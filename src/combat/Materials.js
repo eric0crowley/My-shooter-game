@@ -24,7 +24,7 @@ const TAG_MATERIAL = {
   shack: 'wood', shanty: 'wood', hangar: 'metal', shed: 'metal', jersey: 'concrete', cblock: 'concrete', twall: 'concrete', cwall: 'concrete', cfence: 'concrete',
   // Shahrak
   fence: 'metal', car: 'metal', bus: 'metal', shop: 'concrete', tree: 'wood', lamp: 'metal',
-  dumpster: 'metal', pallet: 'wood', jersey: 'concrete',
+  dumpster: 'metal', pallet: 'wood',
   // generic
   container: 'metal', sandbag: 'dirt', wood: 'wood', metal: 'metal', glass: 'glass',
 };

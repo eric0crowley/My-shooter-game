@@ -1,4 +1,5 @@
 import { regenStep } from './Vitals.js';
+import { absorbSpawnHit, breakSpawnShield, createSpawnShield, shieldActive, stepSpawnShield } from './SpawnShield.js';
 import * as THREE from 'three';
 import { resolveCircleBoxes, clamp, floorHeightAt, spawnFloorAt, boxBlocks, STEP_UP, ceilingHeightAt } from '../core/collision.js';
 
@@ -88,6 +89,10 @@ export class Player {
     this.alive = true;
     this.onDeath = null;
     this.onDamage = null;
+    // v1.9.4 spawn protection: armed by the game at every respawn (never by reset() itself, so a
+    // caller that does not ask for a shield does not silently get one).
+    this.shield = createSpawnShield();
+    this.shieldEnded = false;
 
     camera.position.copy(spawn);
     camera.position.y = this.eyeHeight;
@@ -107,7 +112,16 @@ export class Player {
     this.health = this.maxHealth;
     this.alive = true;
     this.sinceDamage = 99;
+    this.shieldEnded = false;
+    // a respawn drops any leftover protection; the game arms a fresh one where it places the player
+    if (this.shield) breakSpawnShield(this.shield);
   }
+
+  /** True while spawn protection absorbs hits. */
+  get shielded() { return shieldActive(this.shield); }
+
+  /** Drop spawn protection early (the player fired). */
+  breakShield() { return breakSpawnShield(this.shield); }
 
   // CoD-style regeneration (see Vitals.js); called once per simulation step.
   regen(dt, cfg) {
@@ -119,6 +133,8 @@ export class Player {
   // for the directional damage indicator.
   damage(amount, source = null) {
     if (!this.alive || amount <= 0) return;
+    // v1.9.4 spawn protection: a freshly spawned player is not a free kill
+    if (absorbSpawnHit(this.shield, amount)) return;
     const oldHealth = this.health;
     this.health = Math.max(0, this.health - amount);
     this.sinceDamage = 0;
@@ -204,6 +220,8 @@ export class Player {
 
   update(dt, input, bounds) {
     if (!this.alive) return;
+    // v1.9.4: the protection window runs out, or ends when the player walks away from the spawn
+    this.shieldEnded = stepSpawnShield(this.shield, dt, this.camera.position).ended;
     if (this.mantle) { this.stepMantle(dt); this.prevCrouch = !!input.crouch; return; }
     this.noJump = Math.max(0, (this.noJump || 0) - dt);
 

@@ -22,7 +22,7 @@ for (const manualHeld of [false, true]) {
       crouchToggle:true, sprintHeld:true, sprintToggle:true, sprintCtl:{}, resetSprintControl(){},
       document:{body:{classList:{remove(){}}},getElementById(){return {setAttribute(){}}}},
       moveKnob:{style:{}}, assistPick:{}, assistLookT:1, autoFire:{reset(){resets++;}}, gyroPending:{},
-      autoFiring:true, fireHeld:manualHeld, heldButtonResets:[]};
+      autoFiring:true, fireHeld:manualHeld, heldButtonResets:[], touchSprintBtn:{setAttribute(){}}};
     ctx.heldButtonResets.push(() => {ctx.fireHeld=false; ctx.weapon.setTrigger(ctx.autoFiring);});
     vm.runInNewContext(code + '\nclearInput();',ctx);
     assert.equal(ctx.autoFiring,false,'automatic trigger state must be cleared');

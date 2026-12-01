@@ -32,13 +32,13 @@ test('real team respawn reinstates the selected loadout even if runtime state dr
 });
 test('real S&D round spawn reinstates selected loadout and full magazine',()=>{
  const {saved,w}=prep();let positions=0;
- const ctx={THREE,snd:{playerSide:'att'},world:{attackerSpawns:[{x:2,z:3}],defenderSpawns:[{x:3,z:3}],playerSpawn:{y:1.7},pickups:[]},player:{reset:()=>positions++,maxHealth:100},weapon:w,grenades:{reset:noop},bootDiagnostics:{mark:noop},resetPickups:noop,document:{body:{classList:{remove:noop}}},sndHold:true,mainMenu:{loadout:saved}};
+ const ctx={THREE,armPlayerShield:noop,snd:{playerSide:'att'},world:{attackerSpawns:[{x:2,z:3}],defenderSpawns:[{x:3,z:3}],playerSpawn:{y:1.7},pickups:[]},player:{reset:()=>positions++,maxHealth:100},weapon:w,grenades:{reset:noop},bootDiagnostics:{mark:noop},resetPickups:noop,document:{body:{classList:{remove:noop}}},sndHold:true,mainMenu:{loadout:saved}};
  actual('function sndPlacePlayer() {','function sndPlayerDied()',ctx)();
  assert.equal(positions,1);assert.equal(ctx.player.health,100);expectSelectedFull(w,saved);assert.equal(w.rebuilds,1,'one rebuild for S&D spawn');
 });
 test('real match reset reapplies selected loadout on normal start without a Gun Game dirty flag',()=>{
  const {saved,w}=prep();const obj={clear:noop,reset:noop};
- const ctx={matchAudioEpoch:0,createMatchId:()=>1,currentMatchId:null,showError:noop,opticReticle:null,
+ const ctx={armPlayerShield:noop,matchAudioEpoch:0,createMatchId:()=>1,currentMatchId:null,showError:noop,opticReticle:null,
  document:{body:{classList:{remove:noop,toggle:noop}},getElementById:()=>({checked:false})},clearInput:noop,resetMobileAim:noop,bootDiagnostics:{mark:noop},shotEffects:obj,killFx:obj,skinStage:0,explosionFx:obj,shells:obj,grenades:obj,barrels:obj,resetStamina:noop,stamina:{},cameraShake:0,cameraFeel:obj,stepDistance:0,performanceMeter:obj,perfReport:obj,zombieAudio:obj,
  enemyMgr:{setStylizedZombies:noop,setDetailedBots:noop,start:noop,enemies:[]},useDetailedBotModels:()=>true,activeMode:'training',normalizeMode:x=>x,isTeamMode:()=>false,teamRespawn:0,player:{reset:noop,maxHealth:100},world:{playerSpawn:{},playerSpawnYaw:0,pickups:[]},weapon:w,ggRespawn:0,ggLoadoutDirty:false,mainMenu:{loadout:saved},resetPerks:noop,usesSkillCard:()=>false,lanRole:null,streakTracker:{setSelected:noop,reset:noop},streakPrefs:{streaks:[]},uavUntil:0,strikeQueue:[],matchWeaponKills:{},teamFlagsFx:null,resetPickups:noop,scoreKeeper:obj,matchStats:{reset:noop},statsActor:x=>x,pendingKills:[],combatFeed:obj,lowHealthEl:null,preferences:{botDifficulty:'normal'},updateHud:noop,updateStreakButton:noop,gameOver:true,overScreen:{style:{}},postMatch:{close:noop},stopVote:noop};
  actual('function resetGame(mode = activeMode) {','function returnToMenu()',ctx)('training');

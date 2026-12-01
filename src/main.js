@@ -98,6 +98,7 @@ import { DailyChallenges, renderDaily } from './progression/Daily.js';
 import { Ambience, indoorLevel } from './audio/Ambience.js';
 import { initMenuV2, MODE_CARDS } from './ui/MenuV2.js';
 import { MatchStats, boardHtml } from './modes/MatchStats.js';
+import { SPAWN_SHIELD, armSpawnShield, shieldFraction } from './player/SpawnShield.js';
 import { WEAPON_LEVEL_KILLS, weaponLevel } from './progression/Gunsmith.js';
 import { StreakTracker, loadStreakPrefs, saveStreakPrefs, normalizeStreakPrefs, renderStreakMenu, getStreak, usesStreaks, usesSkillCard, skillPerks, airstrikePoints, getSkill } from './combat/Killstreaks.js';
 // C16: display tips while resources load; no forced reading time or blind timeout dismissal.
@@ -545,6 +546,12 @@ let moveStickMag = 0;
 let sprintHeld = false;
 let cameraShake = 0;
 const cameraFeel = new CameraFeel();
+// v1.9.4: cached DOM handles — these were looked up inside the per-frame / per-substep path
+const touchSprintBtn = document.getElementById('touch-sprint');
+// v1.9.4: the thumb pad's rect, cached for the length of a drag (a pointermove used to force a layout
+// read 60-120 times a second). The cache is dropped when the layout, window or touch scale changes.
+let movePadRect = null;
+function invalidateMovePadRect() { movePadRect = null; }
 const scopeOverlay = document.getElementById('scope-overlay');
 const opticReticle = document.getElementById('optic-reticle');
 const scopeBreath = document.getElementById('scope-breath');
@@ -692,6 +699,7 @@ const hudLayouts = new HudLayouts(preferenceStorage);
 const applyHudLayout = () => {
   setTouchScale(preferences.touchScale); // the HUD editor applies layouts itself; it must agree
   applyLayout(hudLayouts.current, document, { touchScale: preferences.touchScale });
+  invalidateMovePadRect?.(); // the thumb pad may have moved or resized (v1.9.4 cached rect)
 };
 applyHudLayout();
 document.getElementById('hud-edit-btn')?.addEventListener('click', () => {
@@ -1026,6 +1034,7 @@ weapon.onHit = (info) => {
   if (running) matchStats.hit(!!info.headshot);
 };
 weapon.onShot = (id) => {
+  player.breakShield(); // v1.9.4: shooting forfeits spawn protection
   soundEffects.shot(id, weapon.loadout?.[id]?.model, !!weapon.current?.quiet);
   // v1.8: the bots hear the player's gunfire from where it came from (suppressed carries less)
   enemyMgr.hearAt(camera.position, 'shot', { suppressed: !!weapon.current?.quiet });
@@ -1306,6 +1315,29 @@ addEventListener('keydown', (e) => { if (e.code === 'Digit5' && running) useStre
   const draw = () => renderStreakMenu(menuEl, streakPrefs, (p) => { streakPrefs = normalizeStreakPrefs(p); saveStreakPrefs(preferenceStorage, streakPrefs); draw(); }, (n) => numberFa.format(n));
   draw();
 }
+// ---------- v1.9.4 spawn protection ----------
+// Armed wherever the player is placed on the map. Walking away from the spawn point or firing ends
+// it early (see src/player/SpawnShield.js), so it protects a spawn, not a camping spot.
+const spawnShieldEl = document.getElementById('spawn-shield');
+let spawnShieldPaint = -1;
+function armPlayerShield(duration = SPAWN_SHIELD.duration) {
+  armSpawnShield(player.shield, camera.position, duration);
+  spawnShieldPaint = -1;
+  if (running) combatFeed.showBanner('محافظت تولد', `${numberFa.format(SPAWN_SHIELD.duration)} ثانیه مصونیت — با شلیک یا حرکت تمام می‌شود`, 'streak');
+}
+function paintPlayerShield(dt) {
+  const shield = player.shield;
+  if (!running || !shieldFraction(shield)) {
+    if (spawnShieldPaint !== 0) { spawnShieldPaint = 0; spawnShieldEl?.classList.remove('on'); spawnShieldEl?.style.setProperty('--shield', '0'); }
+    return;
+  }
+  const fraction = shieldFraction(shield);
+  if (Math.abs(fraction - spawnShieldPaint) < .02) return; // the CSS transition does the smoothing
+  spawnShieldPaint = fraction;
+  spawnShieldEl?.style.setProperty('--shield', fraction.toFixed(3));
+  spawnShieldEl?.classList.add('on');
+}
+
 // ---------- v1.4 Team Deathmatch / Domination ----------
 function ensureTeamLayout() {
   if (teamLayout) return teamLayout;
@@ -1319,6 +1351,7 @@ function teamPlacePlayer(spot = null) {
   const p = spot || teamLayout.ally[0];
   player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), 0) // allies spawn on +z and look toward -z;
   player.health = player.maxHealth;
+  armPlayerShield();
   document.body.classList.remove('gg-dead');
 }
 function teamPlayerDied() {
@@ -1407,6 +1440,7 @@ function ffaPlacePlayer(spot = null) {
   const p = spot || ensureFfaLayout().spawns[0] || { x: 0, z: 0 };
   player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), 0);
   player.health = player.maxHealth;
+  armPlayerShield();
   document.body.classList.remove('gg-dead');
 }
 function ffaThreats() {
@@ -1465,6 +1499,7 @@ function sndPlacePlayer() {
   const p = (side === 'att' ? world.attackerSpawns : world.defenderSpawns)[0];
   player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), side === 'att' ? 0 : Math.PI);
   player.health = player.maxHealth;
+  armPlayerShield();
   weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true });
   weapon.reset(); weapon.setTrigger(false);
   grenades.reset();
@@ -1725,7 +1760,7 @@ function clearInput() {
   moveStickMag = 0;
   document.body.classList.remove('sprinting');
   document.getElementById('touch-aim').setAttribute('aria-pressed', 'false');
-  document.getElementById('touch-sprint').setAttribute('aria-pressed', 'false');
+  touchSprintBtn?.setAttribute('aria-pressed', 'false');
   for (const reset of heldButtonResets) reset();
   moveKnob.style.transform = 'translate(0, 0)';
   lookPointerId = null;
@@ -2196,8 +2231,11 @@ document.addEventListener('wheel', (event) => {
 }, { passive: false });
 
 // Left virtual joystick: the strength of the drag also controls movement speed.
+// v1.9.4: the pad's rect is cached for the length of a drag. A pointermove used to force a layout read
+// on every touch event (60-120 times a second); the pad only moves when the layout, the window or the
+// touch-button scale changes, so the cache is dropped on those.
 function updateMoveStick(event) {
-  const rect = movePad.getBoundingClientRect();
+  const rect = movePadRect || (movePadRect = movePad.getBoundingClientRect());
   const centerX = rect.left + rect.width / 2;
   const centerY = rect.top + rect.height / 2;
   const maxDistance = rect.width * 0.31;
@@ -2213,7 +2251,7 @@ movePad.addEventListener('pointerdown', (event) => {
   event.preventDefault();
   movePointerId = event.pointerId;
   movePad.setPointerCapture(event.pointerId);
-  updateMoveStick(event);
+  updateMoveStick(event); // picks up the cached rect, measured on the first event of the drag
 });
 movePad.addEventListener('pointermove', (event) => {
   if (event.pointerId === movePointerId) {
@@ -2480,7 +2518,7 @@ onTap(document.getElementById('touch-crouch'), (event) => {
 });
 {
   // While scoped the sprint button doubles as "hold breath" (press and hold).
-  const sprintBtn = document.getElementById('touch-sprint');
+  const sprintBtn = touchSprintBtn;
   onTap(sprintBtn, () => {
     if (!running) return;
     if (weapon.scoped) { touchHoldBreath = true; return; } // scoped: hold breath while pressed
@@ -2943,6 +2981,8 @@ function resetGame(mode = activeMode) {
   } else teamFlagsFx?.clear();
   if (activeMode === 'snd') { sndPlacePlayer(); scheduleMatchEffect(() => { if (activeMode === 'snd') sndAnnounceRound(); }, 400); }
   if (activeMode === 'ffa') { ffaPlacePlayer(pickFfaSpawn(ensureFfaLayout().spawns, ffaThreats(), { fallback: { x: 0, z: 0 } })); scheduleMatchEffect(() => { if (activeMode === 'ffa') ffaAnnounce(); }, 400); }
+  // modes without their own placement helper (training / zombie / gun game) get the same window
+  if (!isTeamMode(activeMode) && activeMode !== 'snd' && activeMode !== 'ffa') armPlayerShield();
   if (activeMode === 'gungame') { gunGame.reset(enemyMgr.enemies.filter(e => e.kind === 'bot').length); ggEquip(); }
   bootDiagnostics.mark('reset-hud');
   resetPickups(world.pickups);
@@ -3108,6 +3148,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ---------- Resize + render ----------
 window.addEventListener('resize', () => {
+  invalidateMovePadRect();
   camera.aspect = window.innerWidth / window.innerHeight;
   weapon.baseFov = worldVerticalFov(camera.aspect, preferences.fov);
   if (!weapon.aimBlend) camera.fov = weapon.baseFov;
@@ -3294,7 +3335,7 @@ function animateFrame(now) {
     if (isTouchDevice) {
       // v1.1.1 sprint lock: push the stick past its ring (or hold it at the rim), or tap the button.
       const want = updateSprintControl(sprintCtl, dt, { active: movePointerId !== null, forward: input.moveY || 0, x: input.moveX || 0, mag: moveStickMag, keyboardForward: !!input.forward });
-      if (want !== sprintToggle) { sprintToggle = want; document.getElementById('touch-sprint').setAttribute('aria-pressed', String(want)); }
+      if (want !== sprintToggle) { sprintToggle = want; touchSprintBtn?.setAttribute('aria-pressed', String(want)); }
     }
     const wantRun = (sprintHeld || sprintToggle) && movingForward;
     if (wantRun && !prevWantRun && !player.sliding) standUp(); // starting to sprint stands you up
@@ -3448,6 +3489,7 @@ function animateFrame(now) {
       scopeBreath.classList.toggle('hold', !!weapon.holdingBreath);
     }
     hud.setAimFeedback(weapon);
+    paintPlayerShield(elapsed);
     updateHud();
   }
   if (running && !gameOver) blobShadows.update(blobShadowSources());

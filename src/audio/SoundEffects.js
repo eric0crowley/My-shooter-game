@@ -129,6 +129,11 @@ export class SoundEffects {
     this.samplesLoading = null;
     this.licensed = !(typeof location !== 'undefined' && new URLSearchParams(location.search).has('nolicensed'));
     this.voBusyUntil = 0;
+    // v1.9.4 voice budget: a firefight plus explosions plus echo used to start as many buffer sources as
+    // the graph was asked for, and every one of them costs a mixer voice on a phone. 24 simultaneous
+    // one-shots is well past what is audible; past that the oldest non-priority voice is cut.
+    this.voices = new Map();
+    this.maxVoices = 24;
     this.musicEnabled = true;
     this.musicVolume = .32;
     this.musicEl = null; this.musicKind = null; this.musicFade = null;
@@ -244,7 +249,7 @@ export class SoundEffects {
     if (!buffer) return false;
     if (line === 'vo_headshot') this.lastHeadshotVo = now;
     this.voBusyUntil = now + buffer.duration * .85;
-    return this.sfx(hz(line), { volume: .62, jitter: 0 });
+    return this.sfx(hz(line), { volume: .62, jitter: 0, priority: true });
   }
 
   // ---------- music: streamed <audio> (a 2.5 min track would cost ~28 MB decoded) ----------
@@ -325,9 +330,33 @@ export class SoundEffects {
    * play piled up tens of thousands of them, which costs memory and makes the audio graph slower
    * to traverse. `onended` fires for every started source, delayed or not.
    */
+  /**
+   * v1.9.4: count this one-shot against the voice budget and cut the oldest voice when it is full.
+   * `priority` voices (announcer lines) are never the ones cut.
+   */
+  budgetVoice(source, gain, priority = false) {
+    if (!source || !this.voices || !this.context) return;
+    this.voices.set(source, { gain, priority });
+    if (this.voices.size <= this.maxVoices) return;
+    for (const [oldest, entry] of this.voices) {
+      if (oldest === source || entry.priority) continue;
+      const now = this.context?.currentTime ?? 0;
+      try {
+        const g = entry.gain?.gain;
+        if (g?.cancelScheduledValues) g.cancelScheduledValues(now);
+        if (g?.setValueAtTime) g.setValueAtTime(g.value ?? 0, now);
+        if (g?.linearRampToValueAtTime) g.linearRampToValueAtTime(0.0001, now + 0.03);
+      } catch { /* fake or closed context */ }
+      try { oldest.stop?.(now + 0.035); } catch { /* already stopped */ }
+      this.voices.delete(oldest);
+      break;
+    }
+  }
+
   release(source, ...nodes) {
     if (!source) return;
     source.onended = () => {
+      this.voices?.delete(source);
       try { source.disconnect(); } catch { /* already disconnected (context closed) */ }
       for (const node of nodes) { try { node?.disconnect?.(); } catch { /* already gone */ } }
     };
@@ -335,7 +364,7 @@ export class SoundEffects {
 
   // Generic one-shot: optional rate, delay (s), and world position with
   // distance falloff + stereo pan relative to the camera.
-  sfx(name, { volume = .5, rate = 1, jitter = .03, delay = 0, position = null, listener = null, camera = null, range = 40, colliders = null, muffle = .5 } = {}) {
+  sfx(name, { volume = .5, rate = 1, jitter = .03, delay = 0, position = null, listener = null, camera = null, range = 40, colliders = null, muffle = .5, priority = false } = {}) {
     const buffer = this.samples.get(`sfx:${name}`);
     if (!this.context || !this.master || !buffer) return false;
     let k = 1, pan = 0, blocked = false;
@@ -366,6 +395,7 @@ export class SoundEffects {
     }
     out.connect(this.master);
     this.release(source, ...chain);
+    this.budgetVoice(source, gain, priority);
     source.start(this.context.currentTime + delay);
     return true;
   }
@@ -492,6 +522,7 @@ export class SoundEffects {
     oscillator.connect(gain);
     gain.connect(this.master);
     this.release(oscillator, gain);
+    this.budgetVoice(oscillator, gain);
     oscillator.start(now);
     oscillator.stop(now + duration + 0.012);
   }
@@ -511,6 +542,7 @@ export class SoundEffects {
     filter.connect(gain);
     gain.connect(this.master);
     this.release(source, filter, gain);
+    this.budgetVoice(source, gain);
     source.start(now);
     source.stop(now + duration);
   }

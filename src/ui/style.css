@@ -1409,6 +1409,12 @@ body.radar-off #radar { display: none; }
   background: radial-gradient(ellipse 70% 75% at center, transparent 35%, rgba(110, 0, 0, .45) 70%, rgba(30, 0, 0, .9) 100%);
   box-shadow: inset 0 0 180px 60px rgba(120, 0, 0, .55); transition: opacity .3s; }
 #low-health.beat { animation: lowBeat .45s ease-out; }
+/* v1.9.4 spawn protection: a cool ring that drains with the remaining immunity */
+#spawn-shield { --shield: 0; position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0;
+  transition: opacity .18s; }
+#spawn-shield.on { opacity: calc(.35 + var(--shield) * .45);
+  background: radial-gradient(ellipse 78% 82% at center, transparent 52%, rgba(90, 190, 255, .28) 84%, rgba(40, 120, 220, .5) 100%);
+  box-shadow: inset 0 0 120px 40px rgba(80, 170, 255, .35); }
 @keyframes lowBeat { 0% { filter: brightness(1.6); } 100% { filter: brightness(1); } }
 .difficulty-setting { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
 .difficulty-setting select { background: rgba(10, 13, 18, .9); color: #fff; border: 1px solid rgba(255, 255, 255, .18); padding: 6px 8px; font: inherit; }
