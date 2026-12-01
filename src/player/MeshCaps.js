@@ -73,29 +73,41 @@ export function boundaryLoops(source) {
 /**
  * Split rims into real cuts and seams.
  *
- * A seam (UV or normal split) leaves index-boundary edges even though the surface is closed in space:
- * the two sides of the seam are separate vertices at the same position. Capping a seam adds
- * zero-area fans that can shade as garbage, so callers skip them.
+ * A seam (UV / normal / material split, or the second wall of a cloth shell) leaves index-boundary
+ * edges even though the surface is closed in space: every rim vertex has a coincident twin vertex on
+ * the other side of the split. Capping a seam adds zero-area fans that shade as garbage, so callers
+ * skip them.
+ *
+ * Coincident vertices alone are NOT enough, though (tester's point): isolating the arm drops most of
+ * the body's triangles, and the position buffer keeps thousands of vertices nothing references any
+ * more (8621 of 10168 on the soldier rig). A rim whose only twins are unused vertices is still a hole
+ * you can look through. So a vertex only counts as paired when its twin is referenced by a surviving
+ * triangle of the same index — and the pairing is asked for the whole rim (>= 0.98 of its vertices),
+ * otherwise the rim is a cut. Capping a real seam costs a few invisible triangles; missing a hole
+ * costs the bug, so the threshold is deliberately strict.
  */
-export function classifyLoops(position, loops, eps = 1e-5) {
-  const cells = new Map(), pos = new THREE.Vector3();
-  const key = (x, y, z) => `${Math.round(x / eps)},${Math.round(y / eps)},${Math.round(z / eps)}`;
+export function classifyLoops(position, loops, { eps = 1e-5, index = null } = {}) {
+  const pos = new THREE.Vector3();
+  const keyOf = (x, y, z) => `${Math.round(x / eps)},${Math.round(y / eps)},${Math.round(z / eps)}`;
+  const cells = new Map(); // position key -> referenced vertex ids at that point
+  const at = (i) => { pos.fromBufferAttribute(position, i); return keyOf(pos.x, pos.y, pos.z); };
+  const referenced = index ? new Uint8Array(position.count) : null;
+  if (index) for (let i = 0; i < index.length; i++) referenced[index[i]] = 1;
   for (let i = 0; i < position.count; i++) {
-    pos.fromBufferAttribute(position, i);
-    const k = key(pos.x, pos.y, pos.z);
+    if (referenced && !referenced[i]) continue; // dropped by isolation: cannot close anything
+    const k = at(i);
     if (!cells.has(k)) cells.set(k, []);
     cells.get(k).push(i);
   }
-  const twinCount = (v) => {
-    pos.fromBufferAttribute(position, v);
-    const list = cells.get(key(pos.x, pos.y, pos.z)) || [];
-    return list.length;
+  const paired = (v) => {
+    const twins = cells.get(at(v));
+    if (!twins || twins.length < 2) return false;
+    return twins.length > 1 && twins.some((t) => t !== v);
   };
   const cuts = [], seams = [];
   for (const loop of loops) {
-    // A seam has every rim vertex duplicated at the same position by the other side of the split.
-    const duplicated = loop.filter(v => twinCount(v) > 1).length;
-    (duplicated >= Math.ceil(loop.length * 0.9) ? seams : cuts).push(loop);
+    const n = loop.reduce((acc, v) => acc + (paired(v) ? 1 : 0), 0);
+    (loop.length >= 3 && n >= Math.ceil(loop.length * 0.98) ? seams : cuts).push(loop);
   }
   return { cuts, seams };
 }
@@ -165,7 +177,7 @@ function capOnce(geometry, { maxLoops = 256 } = {}) {
   const body = meshCentroid(position);
   // Seams are closed in space (duplicated vertices on both sides of a UV/normal split); capping them
   // would add zero-area fans that shade as garbage. Only real cuts get a patch.
-  const split = classifyLoops(position, loops);
+  const split = classifyLoops(position, loops, { index });
   const usable = split.cuts.slice(0, maxLoops);
   if (!usable.length) return { geometry, caps: 0, addedTriangles: 0, openEdgesBefore: edges.length, openEdgesAfter: edges.length };
 

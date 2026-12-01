@@ -211,11 +211,37 @@ test('seams (duplicated vertices at the same spot) are not holes and are not cap
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   const { loops } = boundaryLoops(g);
-  const { cuts, seams } = classifyLoops(g.attributes.position, loops);
+  const { cuts, seams } = classifyLoops(g.attributes.position, loops, { index: g.index.array });
   assert.equal(seams.length, 4, 'each end has a rim on each wall = 4 seam rings');
   assert.equal(cuts.length, 0, 'nothing here is a real hole');
   const r = capOpenBoundaries(g);
   assert.equal(r.caps, 0, 'a seam is closed in space: no fan may be added');
   assert.equal(r.addedTriangles, 0);
   assert.equal(r.geometry, g, 'the geometry is returned untouched');
+});
+
+test('coincident twins that no triangle uses do not turn a hole into a seam (tester point 3)', () => {
+  // A single quad ring around an open box. Every rim vertex has a twin at the same position, but the
+  // twins are orphaned vertices left behind by isolation - nothing indexes them. The surface is still
+  // open there, so the rim MUST be capped.
+  const ring = [];
+  const n = 8;
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; ring.push(Math.cos(a), Math.sin(a), 0); }
+  const pos = [...ring];
+  for (let i = 0; i < n; i++) pos.push(ring[i * 3], ring[i * 3 + 1], ring[i * 3 + 2]); // orphan twins: ids n..2n-1
+  pos.push(0, 0, -0.2); // apex
+  const apex = 2 * n;
+  const idx = [];
+  for (let i = 0; i < n; i++) idx.push(i, (i + 1) % n, apex); // a cone, open at the bottom rim
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const loops = boundaryLoops(g.index).loops;
+  assert.equal(loops.length, 1);
+  const { cuts, seams } = classifyLoops(g.attributes.position, loops, { index: g.index.array });
+  assert.equal(seams.length, 0, 'orphan twins must not be mistaken for a seam');
+  assert.equal(cuts.length, 1);
+  const r = capOpenBoundaries(g);
+  assert.equal(r.caps, 1, 'the open rim is capped');
+  assert.ok(r.addedTriangles > 0);
 });

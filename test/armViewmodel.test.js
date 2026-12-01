@@ -101,7 +101,7 @@ test('the shipped default caps every real cut of the arm shell (and leaves seams
   arms.model.traverse((o) => {
     if (!o.isSkinnedMesh || !o.visible) return;
     tris += o.geometry.index.count / 3;
-    const split = classifyLoops(o.geometry.attributes.position, boundaryLoops(o.geometry.index).loops);
+    const split = classifyLoops(o.geometry.attributes.position, boundaryLoops(o.geometry.index).loops, { index: o.geometry.index.array });
     cuts += split.cuts.length;
     seams += split.seams.length;
   });
