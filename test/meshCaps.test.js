@@ -95,3 +95,16 @@ test('armShellMaterial clones instead of changing the shared body material', () 
   assert.equal(arm.color.getHex(), body.color.getHex());
   assert.equal(body.side, THREE.FrontSide, 'the third-person body keeps its own look');
 });
+
+test('boundaryLoops accepts a geometry, an index attribute and a plain array alike', () => {
+  const tube = openTube(8); // same open 8-sided tube used above
+  const asArray = boundaryLoops(tube.index.array);
+  const asAttribute = boundaryLoops(tube.index);
+  const asGeometry = boundaryLoops(tube);
+  assert.equal(asArray.edges.length, 16);
+  assert.equal(asAttribute.edges.length, asArray.edges.length, 'an index attribute must give the same boundary');
+  assert.equal(asAttribute.loops.length, 2);
+  assert.equal(asGeometry.edges.length, asArray.edges.length, 'a geometry must give the same boundary');
+  // tools/arm-cap-probe.mjs used to keep its own copy of this analysis; it now imports this one
+  assert.equal(boundaryLoops({ index: null }).edges.length, 0);
+});

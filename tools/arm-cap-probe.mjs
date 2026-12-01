@@ -15,6 +15,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SkinViewArms } from '../src/player/SkinViewArms.js';
 import { rifleTargets, makeWeapon } from './arm-near-probe.mjs';
+import { boundaryLoops } from '../src/player/MeshCaps.js';
+// one implementation, shared with SkinViewArms/test/meshCaps.test.js (the copy that lived here
+// drifted from it and only accepted a geometry)
+export { boundaryLoops };
 
 globalThis.self = globalThis; globalThis.window = globalThis;
 const warn = console.warn; console.warn = () => {}; console.error = () => {};
@@ -23,43 +27,6 @@ export function load(file) {
   const buf = fs.readFileSync(file);
   const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
   return new Promise((res, rej) => new GLTFLoader().parse(ab, '', g => res(g.scene), rej));
-}
-
-/** Open edge analysis of an indexed BufferGeometry. */
-export function boundaryLoops(geometry) {
-  const idx = geometry.index?.array;
-  if (!idx) return { edges: [], loops: [] };
-  const count = new Map(); // "a,b" (sorted) -> times
-  for (let i = 0; i + 2 < idx.length; i += 3) {
-    const t = [idx[i], idx[i + 1], idx[i + 2]];
-    for (let k = 0; k < 3; k++) {
-      const a = t[k], b = t[(k + 1) % 3];
-      const key = a < b ? `${a},${b}` : `${b},${a}`;
-      count.set(key, (count.get(key) || 0) + 1);
-    }
-  }
-  const open = [];
-  for (const [key, n] of count) if (n === 1) open.push(key.split(',').map(Number));
-  // walk the open edges into loops
-  const adj = new Map();
-  for (const [a, b] of open) {
-    if (!adj.has(a)) adj.set(a, []);
-    if (!adj.has(b)) adj.set(b, []);
-    adj.get(a).push(b); adj.get(b).push(a);
-  }
-  const seen = new Set(), loops = [];
-  for (const [a] of open) {
-    if (seen.has(a)) continue;
-    const loop = [a]; seen.add(a);
-    let prev = -1, cur = a;
-    for (let guard = 0; guard < open.length + 4; guard++) {
-      const next = (adj.get(cur) || []).find(v => v !== prev && !seen.has(v));
-      if (next == null) break;
-      loop.push(next); seen.add(next); prev = cur; cur = next;
-    }
-    if (loop.length >= 3) loops.push(loop);
-  }
-  return { edges: open, loops };
 }
 
 /** Where does each open loop sit on screen? (camera space = the arms' parent space) */

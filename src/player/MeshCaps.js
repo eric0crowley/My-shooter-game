@@ -8,7 +8,13 @@
 import * as THREE from 'three';
 
 /** Open (boundary) edges and the vertex loops they form. Pure: works on any index array. */
-export function boundaryLoops(index) {
+export function boundaryLoops(source) {
+  // Accept a BufferGeometry, its index attribute, or a plain index array — reading an attribute or
+  // a geometry as if it were a flat array used to report "closed" silently.
+  let index = source;
+  if (index?.isBufferGeometry) index = index.index;
+  if (index?.isBufferAttribute || index?.isInterleavedBufferAttribute) index = index.array;
+  else if (!Array.isArray(index) && index?.array) index = index.array;
   if (!index) return { edges: [], loops: [] };
   const uses = new Map(); // "a,b" (sorted) -> triangle count
   for (let i = 0; i + 2 < index.length; i += 3) {

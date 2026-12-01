@@ -1,11 +1,22 @@
 // v1.8.1 — regression guard for the "the player sees the inside of his own hand" bug.
 //
-// It is not a near-plane clip: measured on the real Sarbaz body the nearest arm vertex stays
-// ~0.31 m from the eye (viewmodel near plane is 0.01 m). The cause is that the isolated arm mesh
-// is an open shell (26 cut rims, 19 inside the 62°/20:9 frustum), so single-sided rendering shows
-// the interior. The fix keeps the geometry and draws the arm double-sided; these tests keep both
-// halves honest: the arms must never creep into the near plane, and the double-sided material must
-// stay on the arm clones only (the third-person body must keep its own look).
+// Measured cause: the isolated first-person arm mesh of the Sarbaz body is an OPEN shell (26 cut
+// rims, 19 of them inside the 62°/20:9 frustum), so single-sided rendering shows the interior. The
+// near plane is not the cause: the nearest arm vertex stays ~0.27 m from the eye and no on-screen
+// vertex gets anywhere near the 1 cm viewmodel near plane. The fix keeps the geometry and draws the
+// arms double-sided via cloned materials.
+//
+// The two tests below guard both halves of that statement:
+//   1. gating — the shell really is open, so double-sided is *required*, not a preference. Flip the
+//      arms back to FrontSide and this fails with the reason; cap the geometry and it goes quiet.
+//   2. depth sanity — over a wide grip sweep no arm geometry that lands on screen comes within 2 cm
+//      of the eye, so the fix cannot later be "explained away" by a near-plane story.
+//
+// Metric note (the old 0.022 m vs 0.31 m "mismatch"): distance-to-eye and depth are different
+// numbers. `nearest` is |v| (0.27-0.37 m here); `depth` is -v.z, and the shoulder rim passes the eye
+// *laterally* while staying 0.3 m away — legitimate, it is behind the camera or outside the
+// frustum, and the near plane clips it exactly. A raw `v.z < -near` assertion on every vertex is
+// therefore wrong: it fails on real poses that swing an elbow behind the eye.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,21 +24,34 @@ import fs from 'node:fs';
 globalThis.self = globalThis; globalThis.window = globalThis;
 
 const BODY = 'public/assets/characters/soldier/model.glb';
-const NEAR = 0.01;   // viewCamera near plane (src/main.js)
-const SAFE = 0.05;   // 5 cm of clearance between the eye and any arm vertex
+const NEAR_SAFE = 0.02; // 2 cm: anything *visible* closer than this would be a clipping risk
+const SAFE_DIST = 0.05; // 5 cm: no part of the arm may sit nearer the eye than this
+const FOV = 62;         // VIEWMODEL_FOV (src/player/ViewArms.js), vertical, degrees
+const ASPECT = 20 / 9;  // the phone the bug was reported on
+const TAN_V = Math.tan((FOV / 2) * Math.PI / 180);
+const TAN_H = TAN_V * ASPECT;
 
-test('first-person arms stay out of the near plane and are drawn double-sided', { timeout: 120000 }, async (t) => {
-  if (!fs.existsSync(BODY)) { t.skip(`${BODY} is not in this checkout (public/ is restored separately)`); return; }
+const missing = () => !fs.existsSync(BODY);
+
+/** true when the point projects outside the viewport (or sits behind the eye). */
+function offScreen(v) {
+  const d = -v.z;
+  if (d <= 0) return true;                       // behind the eye: never rasterised
+  return Math.abs(v.x) / d > TAN_H || Math.abs(v.y) / d > TAN_V;
+}
+
+/** Pose the arms through a grip sweep (extended, pulled in, high, low, either side). */
+async function sweep(t, onlyMaterials = false) {
   const THREE = await import('three');
-  const { load, makeWeapon, rifleTargets } = await import('../tools/arm-near-probe.mjs');
+  const { load, makeWeapon, rifleTargets, armVertices } = await import('../tools/arm-near-probe.mjs');
   const { SkinViewArms } = await import('../src/player/SkinViewArms.js');
-
   const body = await load(BODY);
   const bodies = [];
   body.traverse(o => { if (o.isMesh) bodies.push(o); });
   const bodySides = bodies.map(o => [].concat(o.material).map(m => m.side));
+  const bodyMats = bodies.flatMap(o => [].concat(o.material));
 
-  const cam = new THREE.Object3D();
+  const cam = new THREE.Object3D(); // the camera: src/main.js parents the weapon and the arms to it
   const weapon = makeWeapon();
   cam.add(weapon);
   const arms = new SkinViewArms(body, { isolateWeights: true });
@@ -35,48 +59,58 @@ test('first-person arms stay out of the near plane and are drawn double-sided', 
   cam.add(arms.group);
   cam.updateMatrixWorld(true);
 
-  // pose the arms over a range of grip distances / heights, then measure the skinned vertices
-  const v = new THREE.Vector3();
-  let minDistance = Infinity, minDepth = Infinity;
-  for (const forward of [0, 0.05, 0.1, 0.15, 0.2]) {
-    for (const drop of [0, -0.05]) {
-      const targets = rifleTargets({ forward, drop });
-      for (let i = 0; i < 30; i++) arms.update(weapon, targets, 1 / 60);
-      cam.updateMatrixWorld(true);
-      arms.model.updateMatrixWorld(true);
-      arms.model.traverse((o) => {
-        if (!o.isSkinnedMesh || !o.visible || !o.geometry?.index) return;
-        const pos = o.geometry.attributes.position, idx = o.geometry.index.array;
-        const seen = new Set();
-        for (let i = 0; i < idx.length; i++) {
-          const k = idx[i];
-          if (seen.has(k)) continue;
-          seen.add(k);
-          v.fromBufferAttribute(pos, k);
-          o.applyBoneTransform(k, v);
-          o.localToWorld(v);
-          cam.worldToLocal(v);
-          assert.ok(v.z < -NEAR, `arm vertex at z=${v.z.toFixed(3)} would be clipped by the near plane`);
-          minDepth = Math.min(minDepth, -v.z);
-          minDistance = Math.min(minDistance, v.length());
-        }
-      });
+  const poses = [];
+  for (const forward of [0, 0.1, 0.2, 0.3, 0.4, 0.5])
+    for (const drop of [0.05, 0, -0.1, -0.2])
+      for (const side of [-0.1, 0, 0.1]) poses.push({ forward, drop, side });
+
+  let nearest = Infinity, visibleInsideNear = 0, behindEye = 0, worst = null;
+  if (!onlyMaterials) for (const pose of poses) {
+    const targets = rifleTargets(pose);
+    for (let i = 0; i < 40; i++) arms.update(weapon, targets, 1 / 60); // settle the stance smoothing
+    cam.updateMatrixWorld(true);
+    for (const p of armVertices(arms, cam)) {
+      const d = -p.z;
+      nearest = Math.min(nearest, p.length());
+      if (d <= 0) { behindEye++; continue; }
+      if (d < NEAR_SAFE && !offScreen(p)) {
+        visibleInsideNear++;
+        if (!worst) worst = { pose, at: p.toArray().map(n => +n.toFixed(3)), depth: +d.toFixed(4) };
+      }
     }
   }
-  assert.ok(minDistance >= SAFE, `nearest arm vertex ${minDistance.toFixed(3)} m from the eye (want >= ${SAFE})`);
-  assert.ok(minDepth >= 2 * NEAR, `closest arm depth ${minDepth.toFixed(3)} m (near plane is ${NEAR})`);
+  return { THREE, arms, bodies, bodySides, bodyMats, nearest, visibleInsideNear, behindEye, worst };
+}
 
-  // material policy: arms double-sided, body untouched
-  let armMeshes = 0, armMaterials = 0;
+test('an open first-person arm shell must be drawn double-sided', async (t) => {
+  if (missing()) { t.skip(`${BODY} is not in this checkout (public/ is restored separately)`); return; }
+  const { THREE, arms, bodies, bodySides, bodyMats } = await sweep(t, true);
+  const { boundaryLoops } = await import('../src/player/MeshCaps.js');
+
+  let openLoops = 0, armMeshes = 0, armMaterials = 0, cloned = 0;
   arms.model.traverse((o) => {
     if (!o.isSkinnedMesh || !o.visible) return;
     armMeshes++;
+    if (o.geometry?.index) openLoops += boundaryLoops(o.geometry.index).loops.length; // accepts the attribute or its array
     for (const m of [].concat(o.material)) {
       armMaterials++;
+      if (bodyMats.includes(m)) continue; // must be a clone; the body keeps its own material
+      cloned++;
       assert.equal(m.side, THREE.DoubleSide, 'an open shell must be drawn from both sides');
     }
   });
-  assert.ok(armMeshes > 0 && armMaterials > 0);
+  assert.ok(armMeshes > 0 && armMaterials > 0, 'the operator body must yield arm meshes');
+  assert.ok(openLoops > 0, 'the arm mesh is not open any more — if you capped it, this guard can relax');
+  assert.equal(cloned, armMaterials, 'every arm material must be a clone, not the body material');
   const stillFront = bodies.every((o, i) => [].concat(o.material).map(m => m.side).every((s, k) => s === bodySides[i][k]));
   assert.ok(stillFront, 'third-person body materials were not modified');
+});
+
+test('no on-screen arm geometry ever reaches the near plane', async (t) => {
+  if (missing()) { t.skip(`${BODY} is not in this checkout (public/ is restored separately)`); return; }
+  const { nearest, visibleInsideNear, behindEye, worst } = await sweep(t);
+  assert.equal(visibleInsideNear, 0,
+    `arm geometry visible inside ${NEAR_SAFE} m of the eye: ${JSON.stringify(worst)}`);
+  assert.ok(nearest >= SAFE_DIST, `nearest arm vertex ${nearest.toFixed(3)} m from the eye (want >= ${SAFE_DIST})`);
+  assert.ok(behindEye > 0, 'sanity: the sweep must reach poses with the shoulder rim behind the eye');
 });
