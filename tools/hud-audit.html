@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>HUD layout audit — DOM only</title>
+<style>body{background:#101820;color:#eee;font:14px system-ui;margin:16px}button{padding:10px;margin:4px;cursor:pointer}iframe{display:block;border:1px solid #758;margin:8px 0 24px}pre{white-space:pre-wrap;max-height:180px;overflow:auto}h1{font-size:22px}</style>
+<h1>HUD layout audit — no WebGL</h1><p>Real game markup and CSS; simulated CSS viewports/insets, not real-device or gameplay evidence.</p>
+<button id="measure">Measure all</button><button id="edit">Open first editor</button><button id="damage">Move first Fire offscreen</button><button id="scenarios">Run editor scenarios</button><pre id="summary">Loading fixtures…</pre><main></main>
+<script type="module">
+const q=new URLSearchParams(location.search), tag=q.get('tag')||'hud-baseline';
+const source=await (await fetch('/index.html')).text(), css=await (await fetch('/src/ui/style.css')).text();
+const parsed=new DOMParser().parseFromString(source,'text/html');
+const markup=parsed.querySelector('#hud').outerHTML+parsed.querySelector('#touch-controls').outerHTML;
+const targets=['move-pad','touch-fire','touch-aim','touch-reload','touch-switch','touch-jump','touch-sprint','touch-crouch','touch-grenade','view-toggle','emote-btn','pause-btn','bottom-left','bottom-right','radar','kill-feed','top-bar'];
+const frames=[];
+function boot(targets,safe){
+ const interactive=new Set(targets.slice(0,12));
+ const visible=el=>{const r=el.getBoundingClientRect(); if(!r.width||!r.height)return false;for(let e=el;e&&e!==document;e=e.parentElement){const c=getComputedStyle(e);if(c.display==='none'||c.visibility==='hidden'||+c.opacity===0)return false;}return true;};
+ document.querySelector('#emote-btn').hidden=false;
+ document.querySelector('#weapon-name').textContent='کارابین OS-4';
+ document.querySelector('#kill-feed').innerHTML='<div class="feed-row">اپراتور ← ربات</div>';
+ window.fixture={editor:null,
+  openEditor(){
+   if(this.editor?.bar)return this.editor;
+   this.saved=null;this.failSave=false;this.writes=0;
+   const storage={getItem:()=>this.saved,setItem:(_key,value)=>{this.writes++;if(this.failSave)throw new Error('fixture storage full');this.saved=value;}};
+   this.layouts=new window.HudLayouts(storage);
+   this.editor=new window.HudEditor({layouts:this.layouts,isTouch:true});this.editor.open();
+   // Only the fixture substitutes env() in CSS; its runtime probe needs the same explicit insets.
+   this.editor.safeProbe.style.padding=`${safe.top}px ${safe.right}px ${safe.bottom}px ${safe.left}px`;
+   return this.editor;
+  },
+  mode(mode){
+   document.body.classList.toggle('zombie-mode',mode==='zombie');
+   document.querySelector('#wave-panel').style.display=mode==='zombie'?'':'none';
+   document.querySelector('#gg-panel').style.display=mode==='gg'?'':'none';
+   document.querySelector('#mode-label').textContent=mode==='snd'?'جست‌وجو و نابودی':mode==='team'?'نبرد تیمی':'تمرینی · آفلاین';
+   document.querySelector('#snd-panel').style.display=mode==='snd'?'flex':'none';
+  },
+  measure(){const boxes=targets.map(id=>document.getElementById(id)).filter(visible).map(el=>{const r=el.getBoundingClientRect();return {id:el.id,x:r.x,y:r.y,w:r.width,h:r.height,interactive:interactive.has(el.id)};});const issues=[];
+   for(const b of boxes){if(b.interactive&&(b.w<43.9||b.h<43.9))issues.push({type:'small-target',ids:[b.id],w:b.w,h:b.h});if(b.x<safe.left-.5||b.y<safe.top-.5||b.x+b.w>innerWidth-safe.right+.5||b.y+b.h>innerHeight-safe.bottom+.5)issues.push({type:'unsafe',ids:[b.id]});}
+   for(let i=0;i<boxes.length;i++)for(const b of boxes.slice(i+1)){const a=boxes[i],w=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x),h=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);if(!([a.id,b.id].includes('top-bar')&&[a.id,b.id].includes('pause-btn'))&&w>.5&&h>.5&&(a.interactive||b.interactive))issues.push({type:'overlap',ids:[a.id,b.id],area:Math.round(w*h)});}
+   return {w:innerWidth,h:innerHeight,safe,boxes,issues};
+  }};
+}
+const imports="import {HudEditor,HudLayouts} from '/src/ui/HudLayout.js';window.HudEditor=HudEditor;window.HudLayouts=HudLayouts;";
+for(const [w,h] of [[640,360],[844,390],[915,412]])for(const safe of [{left:0,right:0,top:0,bottom:0},{left:32,right:32,top:8,bottom:20},{left:44,right:0,top:0,bottom:16}]){
+ const title=document.createElement('h2');title.textContent=`${w}×${h} / insets ${JSON.stringify(safe)}`;document.querySelector('main').append(title);
+ const f=document.createElement('iframe');f.width=w;f.height=h;f.title=title.textContent;f.dataset.safe=JSON.stringify(safe);
+ const vars=Object.entries(safe).map(([k,v])=>`--qa-safe-${k}:${v}px`).join(';');
+ const testcss=css.replace(/env\(safe-area-inset-(left|right|top|bottom)\)/g,(_,key)=>`var(--qa-safe-${key},0px)`);
+ const loaded=new Promise(resolve=>f.onload=resolve);
+ f.srcdoc=`<!doctype html><html lang="fa" dir="rtl"><style>${testcss}</style><body class="touch-device playing" style="${vars}">${markup}<script type="module">${imports}(${boot.toString()})(${JSON.stringify(targets)},${JSON.stringify(safe)});<\/script>`;
+ document.querySelector('main').append(f);await loaded;frames.push(f);
+}
+async function measure(){const report={tag,evidence:'DOM-only fixture; real HUD markup/CSS, simulated insets; not WebGL/phone',cases:frames.flatMap(f=>['training','zombie','gg','snd','team'].map(mode=>{f.contentWindow.fixture.mode(mode);return {mode,...f.contentWindow.fixture.measure()};}))};document.querySelector('#summary').textContent=JSON.stringify({cases:report.cases.length,failures:report.cases.filter(c=>c.issues.length).map(c=>({mode:c.mode,size:`${c.w}x${c.h}`,safe:c.safe,issues:c.issues}))},null,2);await fetch('/__audit-report',{method:'POST',body:JSON.stringify(report)});return report;}
+document.querySelector('#measure').onclick=measure;
+async function scenarios(){
+ const f=frames[0],w=f.contentWindow,fixture=w.fixture;let e=fixture.openEditor();const results=[];
+ const settle=()=>new Promise(resolve=>w.requestAnimationFrame(()=>w.requestAnimationFrame(resolve)));
+ const check=(name,pass,detail=null)=>results.push({name,pass:!!pass,detail});
+ await settle();e.select('touch-fire');e.patch({x:95});await settle();
+ check('offscreen warning',e.issues.some(i=>i.type==='unsafe'&&i.ids.includes('touch-fire')),e.ui.safety.textContent);
+ e.bar.querySelector('.he-reset-one').click();e.select('touch-jump');e.patch({s:.5});await settle();
+ check('scaled target warning',e.issues.some(i=>i.type==='small-target'&&i.ids.includes('touch-jump')));
+ e.bar.querySelector('.he-reset-all').click();e.select('touch-fire');e.patch({x:-12.8,y:-3.3});await settle();
+ check('overlap warning',e.issues.some(i=>i.type==='overlap'&&i.ids.includes('touch-fire')));
+ e.bar.querySelector('.he-slots button:nth-child(2)').click();e.select('touch-aim');e.patch({x:20});
+ e.bar.querySelector('.he-cancel').click();
+ check('cancel all slots with no write',fixture.writes===0&&fixture.layouts.slots.every(s=>Object.keys(s).length===0)&&fixture.layouts.active===0);
+ e=fixture.openEditor();e.select('touch-fire');e.patch({x:-2});fixture.failSave=true;e.bar.querySelector('.he-save').click();await settle();
+ check('failed save remains open',!!e.bar&&e.ui.msg.textContent.includes('ذخیره نشد'));
+ fixture.failSave=false;e.bar.querySelector('.he-save').click();
+ check('retry persists draft and closes',!e.bar&&fixture.writes===2&&JSON.parse(fixture.saved).slots[0]['touch-fire'].x===-2);
+ // Rotation must schedule a remeasure; do not overwrite a layout.
+ e=fixture.openEditor();await settle();const before=JSON.stringify(e.draft),beforeIssues=e.issues;f.width=360;f.height=640;await settle();
+ check('rotation recalculates warnings without rewriting draft',Array.isArray(e.issues)&&e.issues!==beforeIssues&&JSON.stringify(e.draft)===before);
+ e.close(false);f.width=640;f.height=360;
+ const report={tag:'editor-scenarios',evidence:'Browser DOM fixture; real editor events/API, not game/phone',results};
+ document.querySelector('#summary').textContent=JSON.stringify(report,null,2);await fetch('/__audit-report',{method:'POST',body:JSON.stringify(report)});
+}
+document.querySelector('#scenarios').onclick=()=>scenarios().catch(error=>document.querySelector('#summary').textContent=error.stack);
+document.querySelector('#edit').onclick=()=>frames[0].contentWindow.fixture.openEditor();
+document.querySelector('#damage').onclick=()=>{const e=frames[0].contentWindow.fixture.editor;if(e){e.select('touch-fire');e.patch({x:95});}};
+await measure();
+</script></html>

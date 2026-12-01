@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Camera & operator hands — diagnostic fixture</title>
+<style>body{margin:0;background:#101923;color:#e4eff3;font:15px/1.6 system-ui}header,footer{max-width:1100px;margin:auto;padding:16px 20px}h1{font-size:23px;margin:0}p{margin:5px 0;color:#a9c1ce}button,select{padding:10px;background:#193c4a;color:white;border:1px solid #4a7885;border-radius:8px;min-height:44px}#stage{max-width:1100px;margin:auto}canvas{width:100%;height:auto;display:block;border:1px solid #34505c}pre{white-space:pre-wrap;font-size:12px}b{color:#7fe8bd}.labels{display:flex;justify-content:space-between;padding:5px 8px}#status{color:#ffd285}</style>
+<header><h1>Camera safety + actual operator arms</h1><p>Production modules • world + separate viewmodel pass • no remote resources • diagnostic, not a phone benchmark</p><select id="case"></select> <button id="next">Next case</button> <button id="run">Run / save evidence</button><p id="status">Loading local GLBs…</p></header>
+<div id="stage"><div class="labels"><span>Owner view (left)</span><span>Overview / eye → actual camera (right)</span></div></div><footer><b id="title"></b><pre id="result"></pre></footer>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {clone as cloneSkeleton} from 'three/examples/jsm/utils/SkeletonUtils.js';
+import {ViewModeController,TPP} from '../src/player/ThirdPerson.js';
+import {constrainCamera} from '../src/player/CameraSafety.js';
+import {SkinViewArms,handTargetsFrom} from '../src/player/SkinViewArms.js';
+import {eyeInModelSpace,extendViewArms,findArmRoots} from '../src/player/ViewArms.js';
+import {renderWorldPasses} from '../src/render/WorldPasses.js';
+const $=id=>document.getElementById(id),errors=[];let renderer;
+const report={tag:'camera-audit',fixture:'production modules, diagnostic geometry, actual Immortal/UAL GLBs',cases:[],errors};
+addEventListener('error',e=>errors.push(e.message));addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
+const cases=[
+ {name:'open-tpp',mode:'tpp',yaw:.15},
+ {name:'rear-wall',mode:'tpp',boxes:[{minX:-3,maxX:3,minY:0,maxY:4,minZ:1,maxZ:1.5}],fallback:true},
+ {name:'side-wall-fpp-fallback',mode:'tpp',boxes:[{minX:.2,maxX:.25,minY:0,maxY:4,minZ:-1,maxZ:4}],fallback:true},
+ {name:'parallel-wall-volume',mode:'tpp',boxes:[{minX:.7,maxX:.8,minY:0,maxY:4,minZ:1.5,maxZ:3}]},
+ {name:'upper-deck-boom-below-eye',mode:'tpp',eye:[0,5.7,0],pitch:1.3,fallback:true,boxes:[{minX:-5,maxX:5,minY:3.7,maxY:4,minZ:-5,maxZ:5}]},
+ {name:'low-ceiling-boom-above-eye',mode:'tpp',pitch:-1.1,fallback:true,boxes:[{minX:-5,maxX:5,minY:2.1,maxY:2.4,minZ:-5,maxZ:5}]},
+ {name:'fpp-tpp-transition',mode:'fpp',to:'tpp',frames:5},
+ {name:'cosmetic-shake-near-wall',mode:'tpp',boxes:[{minX:.7,maxX:.8,minY:0,maxY:4,minZ:1.5,maxZ:3}],cosmetic:[.25,-.1,.15]},
+ {name:'immortal-rifle-fpp',mode:'fpp'},
+ {name:'ual-rifle-fpp',mode:'fpp',operator:'ual'},
+ {name:'immortal-pistol-fpp',mode:'fpp',pistol:true},
+ {name:'ual-pistol-fpp',mode:'fpp',operator:'ual',pistol:true},
+];
+let scene,camera,viewCamera,top,body,arms,gun,debug,blocks,sourceModels,gunModels,selection=0;
+function boxMesh(b){const m=new THREE.Mesh(new THREE.BoxGeometry(b.maxX-b.minX,b.maxY-b.minY,b.maxZ-b.minZ),new THREE.MeshStandardMaterial({color:0x9b6254,roughness:.9}));m.position.set((b.minX+b.maxX)/2,(b.minY+b.maxY)/2,(b.minZ+b.maxZ)/2);return m;}
+function marker(pos,r,color){const m=new THREE.Mesh(new THREE.SphereGeometry(r,12,8),new THREE.MeshBasicMaterial({color,wireframe:true}));m.position.copy(pos);m.layers.set(2);debug.add(m);}
+function disposeBlock(){for(const m of [...blocks.children]){blocks.remove(m);m.geometry.dispose();m.material.dispose();}for(const m of [...debug.children]){debug.remove(m);m.geometry.dispose();m.material.dispose();}}
+function renderCase(index){
+ selection=index;const c=cases[index];$('case').value=String(index);disposeBlock();arms?.dispose();if(gun)camera.remove(gun);if(body)scene.remove(body);
+ const source=sourceModels[c.operator||'immortal'];body=cloneSkeleton(source);const bounds=new THREE.Box3().setFromObject(body),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());const scale=1.8/size.y;body.scale.multiplyScalar(scale);body.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);const bodyRoot=new THREE.Group();bodyRoot.add(body);body=bodyRoot;body.rotation.y=Math.PI;scene.add(body);
+ const eye=new THREE.Vector3(...(c.eye||[0,1.7,0])),yaw=c.yaw||0,pitch=c.pitch||0;body.position.copy(eye);body.position.y-=1.7;
+ const boxes=c.boxes||[];boxes.forEach(b=>blocks.add(boxMesh(b)));
+ const v=new ViewModeController(c.mode);if(c.to)v.set(c.to);let offset;for(let i=0;i<(c.frames||60);i++)offset=v.update(1/60,{eye,yaw,pitch,colliders:boxes});
+ camera.position.copy(eye);camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld(true);
+ gun=cloneSkeleton(gunModels[c.pistol?'pistol':'rifle']);gun.position.set(...(c.pistol?[.24,-.23,-.55]:[.27,-.27,-.55]));gun.scale.setScalar(c.pistol ? .68 : 1);camera.add(gun);extendViewArms(gun,eyeInModelSpace(gun));const targets=handTargetsFrom(gun,eyeInModelSpace(gun));if(!targets)throw Error('No grip targets');targets.pistol=!!c.pistol;
+ for(const root of findArmRoots(gun))root.visible=false;gun.traverse(o=>o.layers.set(1));
+ arms=new SkinViewArms(source,{layer:1});if(!arms.ok)throw Error('No actual skin arms');camera.add(arms.group);for(let i=0;i<60;i++)arms.update(gun,targets,1/60);const reach=arms.reachError(gun,targets);
+ body.visible=v.thirdPerson;gun.visible=!v.thirdPerson;arms.group.visible=!v.thirdPerson;
+ const desired=eye.clone().add(offset);if(c.cosmetic)desired.add(new THREE.Vector3(...c.cosmetic));const actual=new THREE.Vector3();if(v.blend>0)constrainCamera(eye,desired,boxes,TPP.radius,TPP.minFloor,actual);else actual.copy(desired);
+ if(v.thirdPerson&&Math.hypot(actual.x-eye.x,actual.z-eye.z)<TPP.ownerClearance)actual.copy(eye).add(offset);
+ camera.position.copy(actual);
+ marker(eye,.07,0x61e4b5);marker(actual,TPP.radius,0xffdb72);const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([eye,actual]),new THREE.LineBasicMaterial({color:0xffdb72}));line.layers.set(2);debug.add(line);
+ top.position.copy(eye).add(new THREE.Vector3(6,7,8));top.lookAt(eye.clone().add(new THREE.Vector3(0,0,-1)));
+ const w=renderer.domElement.width,h=renderer.domElement.height,left=Math.floor(w*.67);camera.aspect=left/h;camera.updateProjectionMatrix();viewCamera.aspect=camera.aspect;viewCamera.updateProjectionMatrix();top.aspect=(w-left)/h;top.updateProjectionMatrix();
+ renderer.setScissorTest(true);renderer.setViewport(0,0,left,h);renderer.setScissor(0,0,left,h);renderWorldPasses(renderer,scene,camera,viewCamera,!v.thirdPerson);
+ renderer.setViewport(left,0,w-left,h);renderer.setScissor(left,0,w-left,h);renderer.autoClear=true;renderer.render(scene,top);renderer.setScissorTest(false);
+ const gl=renderer.getContext();const pixel=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixel);let checksum=2166136261,changed=0;for(let i=0;i<pixel.length;i+=16){checksum=Math.imul(checksum^pixel[i],16777619);if(pixel[i]!==pixel[0])changed++;}
+ const row={name:c.name,thirdPerson:v.thirdPerson,fallback:v.cameraFallback,blend:v.blend,eye:eye.toArray(),camera:actual.toArray(),reach,armTriangles:arms.tris,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,pixelChecksum:(checksum>>>0).toString(16),nonuniformPixels:changed,glError:gl.getError(),expectedFallback:c.fallback||false};
+ row.pass=changed>0&&row.glError===0&&arms.ok&&v.cameraFallback===row.expectedFallback&&reach.r<.01&&reach.l<.01;
+ $('title').textContent=c.name;$('result').textContent=JSON.stringify(row,null,2);return row;
+}
+async function save(){
+ $('run').disabled=true;$('status').textContent='Running 12 deterministic cases…';report.cases=[];
+ for(let i=0;i<cases.length;i++){const row=renderCase(i);report.cases.push(row);await new Promise(r=>requestAnimationFrame(r));const image=renderer.domElement.toDataURL('image/webp',.65);if(!location.search.includes('reportonly')){const res=await fetch('/__camera-report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tag:row.name,image})});if(!res.ok)throw Error('Evidence capture '+res.status);}}
+ report.pass=report.cases.every(c=>c.pass)&&errors.length===0;report.viewport=[renderer.domElement.width,renderer.domElement.height];report.userAgent=navigator.userAgent;await fetch('/__camera-report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report)});
+ $('status').textContent=`${report.pass?'PASS':'FAIL'} — ${report.cases.length} cases saved; diagnostic WebGL only, not gameplay or phone FPS`;$('run').disabled=false;renderCase(2);
+}
+try {
+ renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(1020,510);renderer.setPixelRatio(1);renderer.info.autoReset=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.debug.onShaderError=()=>errors.push('Shader compilation failed');$('stage').append(renderer.domElement);
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x69879b);scene.fog=new THREE.Fog(0x69879b,20,65);scene.add(new THREE.HemisphereLight(0xc9e5ff,0x705e3e,2));const sun=new THREE.DirectionalLight(0xffeccd,3);sun.position.set(5,9,6);scene.add(sun);scene.traverse(o=>{if(o.isLight)o.layers.enable(1);});
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.MeshStandardMaterial({color:0x93876a,roughness:1}));floor.rotation.x=-Math.PI/2;scene.add(floor);scene.add(new THREE.GridHelper(60,30,0x51646a,0x7c8d91));for(let x=-4;x<=4;x+=2){const m=new THREE.Mesh(new THREE.BoxGeometry(.6,1.4,.6),new THREE.MeshStandardMaterial({color:x===0?0xf8d689:0x3a636e}));m.position.set(x,.7,-9);scene.add(m);}
+ blocks=new THREE.Group();debug=new THREE.Group();scene.add(blocks,debug);camera=new THREE.PerspectiveCamera(75,1,.03,100);scene.add(camera);viewCamera=new THREE.PerspectiveCamera(62,1,.01,10);viewCamera.layers.set(1);camera.add(viewCamera);top=new THREE.PerspectiveCamera(55,1,.05,100);top.layers.enable(2);
+ const loader=new GLTFLoader();const urls=['/assets/characters/immortal/model.glb','/third-party/ual-characters/soldier.glb','/openstrike/weapons/carbine.glb','/third-party/dustline/view_deagle.glb'];const models=await Promise.all(urls.map(u=>loader.loadAsync(u)));sourceModels={immortal:models[0].scene,ual:models[1].scene};gunModels={rifle:models[2].scene,pistol:models[3].scene};
+ cases.forEach((c,i)=>$('case').add(new Option(c.name,i)));$('case').onchange=()=>renderCase(Number($('case').value));$('next').onclick=()=>renderCase((selection+1)%cases.length);$('run').onclick=()=>save().catch(e=>{$('status').textContent=String(e);errors.push(String(e));});renderCase(0);$('status').textContent='Ready — actual GLBs loaded';if(location.search.includes('autorun'))await save();
+} catch(e){errors.push(String(e));$('status').textContent='FAIL: '+e;console.error(e);try{await fetch('/__camera-report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...report,pass:false})});}catch{}}
+</script></html>

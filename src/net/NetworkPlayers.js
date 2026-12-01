@@ -1,0 +1,129 @@
+import * as THREE from 'three';
+import { updateCharacterLod } from '../characters/CharacterOptimizer.js';
+
+function createMaterial(color) {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.74, metalness: 0.08 });
+}
+
+export class NetworkPlayers {
+  /** bodyFactory(): a rigged PlayerBody (same model as the TPP body) or null while loading. */
+  constructor(scene, { bodyFactory = null, lodBias = () => 1 } = {}) {
+    this.scene = scene;
+    this.actors = new Map();
+    this.bodyFactory = bodyFactory;
+    this.lodBias = lodBias;
+    this.cameraPosition = null;
+  }
+
+  // v0.9: remote players use the full animated soldier instead of capsules.
+  tryUpgrade(actor) {
+    if (actor.body || !this.bodyFactory || actor.upgradeFailed) return;
+    let body = null;
+    try { body = this.bodyFactory(); } catch (error) { actor.upgradeFailed = true; console.warn('LAN body unavailable.', error); }
+    if (!body) return;
+    actor.body = body;
+    body.group.userData.networkPlayerId = actor.id;
+    body.group.visible = actor.group.visible;
+    for (const c of [...actor.group.children]) { actor.group.remove(c); c.geometry?.dispose(); c.material?.dispose(); }
+    actor.group.add(body.group);
+    body.group.visible = true;
+  }
+
+  createActor(id) {
+    const group = new THREE.Group();
+    group.userData.networkPlayerId = id;
+    const color = id === 'host' ? 0x3ca9a3 : 0x528ad1;
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.82, 4, 8), createMaterial(color));
+    body.position.y = 0.82;
+    body.castShadow = true;
+    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.5, 0.22), createMaterial(0x263841));
+    vest.position.set(0, 0.9, 0.06);
+    vest.castShadow = true;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 12, 10), createMaterial(0xd5ad91));
+    head.position.y = 1.55;
+    head.castShadow = true;
+    const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.62), createMaterial(0x303a40));
+    rifle.position.set(0.31, 1.12, 0.38);
+    rifle.castShadow = true;
+    group.add(body, vest, head, rifle);
+    group.visible = false;
+    this.scene.add(group);
+    return { id, group, initialized: false, name: id === 'host' ? 'میزبان' : 'بازیکن' };
+  }
+
+  disposeActor(actor) {
+    this.scene.remove(actor.group);
+    // Rigged bodies share geometry/materials with the bots: never dispose them.
+    if (actor.body) { actor.body.actor.mixer.stopAllAction(); return; }
+    actor.group.traverse((object) => {
+      object.geometry?.dispose();
+      object.material?.dispose();
+    });
+  }
+
+  update(playerStates, localId, dt) {
+    const seen = new Set();
+    for (const state of playerStates || []) {
+      if (!state || typeof state.id !== 'string' || state.id === localId) continue;
+      const x = Number(state.x);
+      const y = Number(state.y);
+      const z = Number(state.z);
+      const yaw = Number(state.yaw);
+      if (![x, y, z, yaw].every(Number.isFinite)) continue;
+
+      const actorId = state.id;
+      seen.add(actorId);
+      let actor = this.actors.get(actorId);
+      if (!actor) {
+        actor = this.createActor(actorId);
+        this.actors.set(actorId, actor);
+      }
+      actor.name = typeof state.name === 'string' ? state.name.slice(0, 20) : actor.name;
+      const group = actor.group;
+      const target = new THREE.Vector3(x, Math.max(0, Math.min(3.5, y - 1.7)), z);
+      if (!actor.initialized) {
+        group.position.copy(target);
+        actor.initialized = true;
+      } else {
+        group.position.lerp(target, Math.min(1, Math.max(0, dt) * 14));
+      }
+      group.visible = state.alive !== false;
+      this.tryUpgrade(actor);
+      if (actor.body) {
+        // Velocity from the smoothed position; the body handles strafe lean,
+        // walk/run/sprint/crouch clips and spine pitch itself.
+        const prev = actor.prev || group.position.clone();
+        const vel = new THREE.Vector3().subVectors(group.position, prev).divideScalar(Math.max(1e-3, dt));
+        actor.prev = group.position.clone();
+        actor.vel = (actor.vel || new THREE.Vector3()).lerp(vel, Math.min(1, dt * 10));
+        const shots = Number(state.shots) || 0;
+        if (actor.shots !== undefined && shots > actor.shots) actor.body.shot();
+        actor.shots = shots;
+        group.rotation.set(0, 0, 0);
+        const pitch = Number.isFinite(Number(state.pitch)) ? Number(state.pitch) : 0;
+        actor.body.update(dt, {
+          position: { x: 0, z: 0 }, feetY: 0, yaw, pitch, velocity: actor.vel,
+          sprint: actor.vel.length() > 4.6, crouch: state.crouch === true, onGround: true, aiming: false, reloading: false,
+        });
+        actor.body.group.position.set(0, 0, 0);
+        if (this.cameraPosition) updateCharacterLod(actor.body.group, this.cameraPosition, this.lodBias());
+      } else {
+        group.rotation.y = yaw;
+      }
+    }
+
+    for (const [id, actor] of this.actors) {
+      if (!seen.has(id)) {
+        this.disposeActor(actor);
+        this.actors.delete(id);
+      }
+    }
+  }
+
+  clear() {
+    for (const actor of this.actors.values()) {
+      this.disposeActor(actor);
+    }
+    this.actors.clear();
+  }
+}

@@ -12,20 +12,73 @@
     <title>Rage of Fight — شوتر اول‌شخص</title>
     <link rel="icon" type="image/png" href="./rage-of-fight-icon.png" />
     <link rel="apple-touch-icon" href="./rage-of-fight-icon.png" />
-    <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/ui/style.css" />
   </head>
   <body>
+    <div id="loading-screen" aria-live="polite">
+      <div class="loading-art" aria-hidden="true"></div>
+      <img class="loading-logo" src="menu/logo-rof.webp" alt="خشم نبرد" />
+      <div class="loading-title"><small></small><strong></strong></div>
+      <div class="loading-foot">
+        <div class="loading-cards"></div>
+        <button id="loading-skip-tips" type="button">رد کردن نکته‌ها</button>
+        <p id="loading-status" role="status" hidden></p>
+        <div class="loading-progress"><div class="loading-bar"><i></i></div><span class="loading-pct">۰٪</span></div>
+        <p class="loading-kicker">نکته</p>
+        <p id="loading-tip"></p>
+      </div>
+    </div>
     <canvas id="game" aria-label="محیط بازی Rage of Fight"></canvas>
+    <div id="grade-vignette" aria-hidden="true"></div>
     <div id="damage-vignette" aria-hidden="true"></div>
+    <div id="damage-direction" aria-hidden="true"></div>
+    <div id="low-health" aria-hidden="true"></div>
+    <div id="optic-reticle" aria-hidden="true"><i></i></div>
+    <div id="scope-overlay" aria-hidden="true"><i class="scope-h"></i><i class="scope-v"></i><i class="scope-dot"></i><div id="scope-breath"><b></b><span class="desktop-only">Shift: نگه‌داشتن نفس</span><span class="touch-only">دکمهٔ دویدن: نگه‌داشتن نفس</span></div></div>
+    <div id="perk-picker" role="dialog" aria-label="انتخاب مهارت" hidden>
+      <p class="perk-title">یک مهارت انتخاب کن</p>
+      <div class="perk-cards"></div>
+      <p class="perk-hint"><span class="desktop-only">کلید Z / X / C</span><span class="touch-only">روی کارت بزن</span> · انتخاب خودکار بعد از <b class="perk-timer">۱۲</b> ثانیه</p>
+    </div>
 
     <div id="hud">
-      <div id="crosshair" aria-hidden="true"><span></span></div>
+      <div id="crosshair" aria-hidden="true"><span></span><i class="blocked"></i></div>
       <div id="hitmarker" aria-hidden="true">×</div>
+      <div id="perf-stats" class="hud-panel" style="display:none" aria-label="آمار عملکرد"></div>
+      <div id="kill-feed" aria-live="polite"></div>
+      <div id="score-popup" aria-hidden="true"></div>
+      <div id="center-banner" aria-live="polite"></div>
+      <div id="snd-panel" class="snd-block" style="display: none">
+        <b class="us" id="snd-us">۰</b>
+        <span class="mid"><small id="snd-round">راند ۱ · حمله</small><strong id="snd-hint">۱:۳۰</strong></span>
+        <b class="them" id="snd-them">۰</b>
+      </div>
+      <div id="snd-alive" aria-hidden="true"><span class="us"></span><span class="them"></span></div>
+      <div id="dom-flags" aria-hidden="true"></div>
+    <div id="snd-bomb-chip" aria-live="polite">بمب با توست</div>
+    <button id="snd-action" type="button" aria-label="کاشتن یا خنثی کردن بمب"><span class="ring"></span><b>کاشتن</b><small>نگه دار</small></button>
+    <div id="zone-label" aria-live="off"></div>
+    <button id="streak-btn" type="button" hidden aria-label="استفاده از کیل‌استریک"><span>✈</span><small>حملهٔ هوایی</small></button>
+    <canvas id="radar" aria-label="رادار: دشمنان قرمز، هم‌تیمی‌ها آبی، بشکه‌ها نارنجی"></canvas>
 
+      <button id="view-toggle" class="view-toggle" type="button" aria-pressed="false" aria-label="تغییر دید اول‌شخص / سوم‌شخص (کلید T)" title="دید اول‌شخص / سوم‌شخص (T)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3.2"/><path d="M5.5 20c.6-4 3.2-6.4 6.5-6.4s5.9 2.4 6.5 6.4"/><path d="M2.5 9.5 5 12l-2.5 2.5M21.5 9.5 19 12l2.5 2.5"/></svg>
+        <b>اول‌شخص</b>
+      </button>
+      <button id="emote-btn" class="view-toggle emote-btn" type="button" hidden aria-label="حرکت‌ها و رقص‌ها (کلید B)" title="حرکت‌ها (B)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.6"/><path d="M12 8.5v6.5M12 15l-3.5 5M12 15l3.5 5M5 7.5l7 3 7-3"/></svg>
+        <b>حرکت</b>
+      </button>
+      <div id="emote-panel" class="emote-panel" style="display:none" role="menu" aria-label="حرکت‌ها"></div>
       <div id="top-bar" class="hud-panel">
         <div class="score-block">
           <span class="hud-eyebrow">حذف</span>
           <strong id="score">۰</strong>
+        </div>
+        <span class="hud-divider" aria-hidden="true"></span>
+        <div class="score-block points-block">
+          <span class="hud-eyebrow">امتیاز</span>
+          <strong id="points-value">۰</strong>
         </div>
         <span class="hud-divider" aria-hidden="true"></span>
         <span id="mode-label" class="arena-status">تمرینی · آفلاین</span>
@@ -33,6 +86,11 @@
           <span class="hud-eyebrow">موج</span>
           <strong id="wave-value">۱</strong>
           <small id="wave-hint">زامبی باقی‌مانده</small>
+        </div>
+        <div id="gg-panel" class="wave-block gg-block" style="display: none">
+          <span class="hud-eyebrow">سلاح</span>
+          <strong id="gg-level">۱/۸</strong>
+          <small id="gg-hint"></small>
         </div>
         <button id="pause-btn" type="button" aria-label="توقف بازی" title="توقف بازی">Ⅱ</button>
       </div>
@@ -43,6 +101,7 @@
           <strong><span id="health-value">۱۰۰</span><small> / ۱۰۰</small></strong>
         </div>
         <div id="health-bar"><div id="health-fill"></div></div>
+        <div id="stamina-bar" class="full" title="استقامت دویدن"><div id="stamina-fill"></div></div>
       </section>
 
       <section id="bottom-right" class="hud-panel" aria-label="وضعیت سلاح">
@@ -54,7 +113,11 @@
           <strong id="ammo">۳۰ <small>/ ۳۰</small></strong>
           <span class="hud-eyebrow">مهمات</span>
         </div>
-        <span class="weapon-hint">R شارژ · ۱ / ۲ / ۳ تعویض سلاح</span>
+        <div class="grenade-copy" aria-label="تعداد نارنجک">
+          <span class="grenade-icon" aria-hidden="true"></span>
+          <strong id="grenade-count">۲</strong>
+        </div>
+        <span class="weapon-hint">R شارژ · G نارنجک · Shift دویدن · C نشستن · V بازدید سلاح · T دید سوم‌شخص · ۱ تا ۴ سلاح</span>
       </section>
     </div>
 
@@ -62,9 +125,17 @@
       <div id="move-pad" class="virtual-stick" aria-label="برای حرکت انگشت را بکش">
         <div class="stick-base"><div id="move-knob" class="stick-knob"></div></div>
         <span class="stick-caption">حرکت</span>
+        <span class="sprint-lock" aria-hidden="true"><b>»</b><small>دویدن</small></span>
       </div>
+      <!-- v1.1.1: sprint lives next to the stick (tap = lock; or push the stick past its ring) -->
+      <button id="touch-sprint" class="touch-action" type="button" aria-label="روشن یا خاموش کردن دویدن" aria-pressed="false">
+          <span>»</span><small>دویدن</small>
+      </button>
       <div class="touch-actions">
         <div class="action-row">
+          <button id="touch-aim" class="touch-action" type="button" aria-label="فعال یا غیرفعال کردن نشانه‌گیری دقیق" aria-pressed="false">
+            <span>⊕</span><small>نشانه</small>
+          </button>
           <button id="touch-reload" class="touch-action" type="button" aria-label="تعویض خشاب">
             <span>↻</span><small>خشاب</small>
           </button>
@@ -75,54 +146,280 @@
             <span>↑</span><small>پرش</small>
           </button>
         </div>
+        <div class="action-row action-row-secondary">
+          <button id="touch-crouch" class="touch-action" type="button" aria-label="نشستن یا ایستادن" aria-pressed="false">
+            <span>⌄</span><small>نشستن</small>
+          </button>
+          <button id="touch-grenade" class="touch-action grenade-action" type="button" aria-label="پرتاب نارنجک">
+            <span>✹</span><small>نارنجک</small>
+          </button>
+        </div>
         <button id="touch-fire" class="fire-button" type="button" aria-label="برای شلیک نگه دار">
           <span>شلیک</span><small>نگه‌دار</small>
         </button>
       </div>
     </div>
 
-    <section id="start-screen" class="overlay">
-      <div class="panel menu-panel">
-        <span class="panel-kicker"><i></i> میدان تمرین · نسخهٔ آزمایشی</span>
-        <h1>RAGE <em>OF FIGHT</em></h1>
-        <p class="panel-lead">تمرین کن، بجنگ و تا جای ممکن زنده بمان.</p>
-        <p class="panel-copy">تمرین و بقا به‌صورت آفلاین؛ یا بازی گروهی با گوشی‌های دیگر در شبکهٔ محلی.</p>
+    <section id="start-screen" class="overlay main-menu" data-tab="play">
+      <div id="squad-tags" class="squad-tags" aria-hidden="true" hidden></div>
+      <div class="menu-hero" aria-hidden="true"><span class="hero-ring"></span><img class="hero-art" src="menu/hero-immortal.webp" alt="" decoding="async" /><span class="hero-embers"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="menu-vignette" aria-hidden="true"></div>
 
-        <div class="mode-grid" aria-label="انتخاب حالت بازی">
-          <button id="start-training-btn" class="mode-card" type="button">
+      <header class="menu-topbar">
+        <span class="brand-version">v1.8.3-test36</span>
+        <div class="menu-brand">
+          <span class="brand-title"><img class="brand-logo" src="menu/logo-rof.webp" alt="خشم نبرد" /><span class="brand-text">RAGE OF <em>FIGHT</em></span></span>
+          <img class="brand-emblem" src="menu/emblem.webp" alt="" aria-hidden="true" />
+        </div>
+        <div class="menu-player">
+          <button id="player-chip" class="player-chip" type="button" aria-label="کارت بازیکن">
+            <span class="player-avatar" aria-hidden="true"></span><span class="player-rank" aria-hidden="true">★</span>
+            <span><strong data-player-name>اپراتور</strong><small data-player-level>سطح ۱</small><span class="player-xp"><i></i></span></span>
+          </button>
+          <span class="menu-coins" title="سکه"><b>◈</b><strong data-coins>۰</strong><small class="coins-label">سکه</small></span>
+          <span class="menu-icons">
+          <button id="start-training-btn" class="mode-card icon-mode" type="button" title="تمرین با ربات" aria-label="تمرین با ربات">
             <span class="mode-icon" aria-hidden="true">◎</span>
             <strong>تمرین با ربات</strong>
-            <small>نشانه‌گیری و تیراندازی؛ ربات‌ها دوباره ظاهر می‌شوند.</small>
+            <em class="mode-tag">هدف‌گیری • ربات هوشمند</em>
+            <small>سربازهای مسلح؛ هدف‌گیری، پوشش و واکنش سریع.</small>
+            <span class="mode-art" aria-hidden="true"></span>
             <span class="mode-action">شروع تمرین <b>←</b></span>
           </button>
-          <button id="start-zombie-btn" class="mode-card zombie-card" type="button">
-            <span class="mode-icon" aria-hidden="true">☣</span>
-            <strong>بقای زامبی</strong>
-            <small>موج‌ها را پاک‌سازی کن؛ هر موج دشوارتر می‌شود.</small>
-            <span class="mode-action">شروع بقا <b>←</b></span>
-          </button>
+          <button class="menu-tab icon-tab" title="تنظیمات" role="tab" data-menu-tab="settings" aria-selected="false" type="button"><b>۰۶</b>تنظیمات</button>
+          <button class="menu-tab icon-tab" title="سازندگان" role="tab" data-menu-tab="credits" aria-selected="false" type="button"><b>۰۷</b>سازندگان</button>
+          </span>
         </div>
+      </header>
 
-        <div class="lan-roadmap" aria-label="بازی گروهی در شبکه محلی">
-          <span class="lan-mark" aria-hidden="true">⌁</span>
-          <span><strong>بازی گروهی در شبکهٔ محلی</strong><small>بدون اینترنت؛ هر دو گوشی به یک وای‌فای وصل باشند.</small></span>
-          <span class="roadmap-tag">آزمایشی</span>
-        </div>
-        <div class="lan-actions">
-          <button id="lan-host-btn" class="secondary-button" type="button">میزبانی بازی</button>
-          <button id="lan-join-btn" class="secondary-button" type="button">پیوستن به میزبان</button>
-        </div>
+      <nav class="menu-nav" role="tablist" aria-label="منوی اصلی">
+        <button class="menu-tab active" role="tab" data-menu-tab="play" aria-selected="true" type="button"><b>۰۱</b>بازی</button>
+        <button class="menu-tab" role="tab" data-menu-tab="loadout" aria-selected="false" type="button"><b>۰۲</b>تجهیزات</button>
+        <button class="menu-tab" role="tab" data-menu-tab="operator" aria-selected="false" type="button"><b>۰۳</b>اپراتور</button>
+        <button class="menu-tab" role="tab" data-menu-tab="crates" aria-selected="false" type="button"><b>۰۴</b>صندوق‌ها</button>
+        <button class="menu-tab" role="tab" data-menu-tab="lan" aria-selected="false" type="button"><b>۰۵</b>شبکهٔ محلی</button>
+      </nav>
+      <button id="menu-play-btn" class="menu-play" type="button"><strong>شروع</strong><small><span data-play-mode>تمرین با ربات</span><span class="play-en"> · PLAY</span> <b aria-hidden="true">«</b></small></button>
 
-        <ul class="controls">
-          <li class="desktop-only">WASD حرکت · ماوس نشانه‌گیری · کلیک چپ شلیک</li>
-          <li class="desktop-only">Space پرش · R تعویض خشاب · ۱ / ۲ / ۳ تعویض سلاح</li>
-          <li class="touch-only">جوی‌استیک چپ برای حرکت · سمت راست صفحه را بکش تا نشانه بگیری</li>
-          <li class="touch-only">دکمهٔ شلیک را نگه‌دار · دکمه‌های خشاب، سلاح و پرش</li>
-          <li>جعبه‌های سبز سلامتی و جعبه‌های زرد مهمات می‌دهند</li>
-        </ul>
-        <span class="panel-footnote">نسخهٔ آزمایشی · بدون نیاز به اینترنت</span>
+      <div class="menu-body">
+        <section class="menu-page active" data-menu-page="play" role="tabpanel">
+          <h2 class="menu-heading"><span>انتخاب حالت</span>بازی</h2>
+          <div class="mode-grid" aria-label="انتخاب حالت بازی">
+            <button id="start-gungame-btn" class="mode-card gungame-card" type="button">
+              <span class="mode-icon" aria-hidden="true">⇪</span>
+              <strong>گان‌گیم</strong>
+              <em class="mode-tag">رقابتی سریع • سلاح‌های پشت سر هم</em>
+              <small>هر حذف = سلاح بعدی؛ هشت سلاح، اول برس به آخری. شهرک بهترین نقشه است.</small>
+              <span class="mode-art" aria-hidden="true"></span>
+              <span class="mode-action">شروع گان‌گیم <b>←</b></span>
+            </button>
+            <button id="start-zombie-btn" class="mode-card zombie-card" type="button">
+              <span class="mode-icon" aria-hidden="true">☣</span>
+              <strong>بقای زامبی</strong>
+              <em class="mode-tag">موج به موج • تا آخرین گلوله</em>
+              <small>موج به موج؛ زامبی معمولی، دونده و غول‌پیکر.</small>
+              <span class="mode-art" aria-hidden="true"></span>
+              <span class="mode-action">شروع بقا <b>←</b></span>
+            </button>
+            <button id="start-tdm-btn" class="mode-card tdm-card" type="button">
+              <span class="mode-icon" aria-hidden="true">⚔</span>
+              <strong>نبرد تیمی</strong>
+              <em class="mode-tag">۴ در برابر ۴ • تولد دوباره</em>
+              <small>۴ در برابر ۴ با هم‌تیمی‌های ربات؛ هر کس می‌میرد برمی‌گردد. اولین تیم با ۴۰ حذف.</small>
+              <span class="mode-art" aria-hidden="true"></span>
+              <span class="mode-action">شروع نبرد <b>←</b></span>
+            </button>
+            <button id="start-dom-btn" class="mode-card dom-card" type="button">
+              <span class="mode-icon" aria-hidden="true">⚑</span>
+              <strong>تسلط</strong>
+              <em class="mode-tag">سه پرچم • بگیر و نگه دار</em>
+              <small>سه پرچم A، B و C؛ بگیر و نگه دار. هر پرچم امتیاز می‌دهد؛ اولین تیم به ۱۵۰.</small>
+              <span class="mode-art" aria-hidden="true"></span>
+              <span class="mode-action">شروع تسلط <b>←</b></span>
+            </button>
+            <button id="start-snd-btn" class="mode-card snd-card" type="button">
+              <span class="mode-icon" aria-hidden="true">✸</span>
+              <strong>جست‌وجو و نابودی</strong>
+              <em class="mode-tag">یک جان • بمب در سایت A یا B</em>
+              <small>۴ در برابر ۴، یک جان در هر راند؛ بمب را در سایت A یا B بکار یا خنثی کن. نقشه: بازار تهران یا تخت‌جمشید.</small>
+              <span class="mode-art" aria-hidden="true"></span>
+              <span class="mode-action">شروع نبرد <b>←</b></span>
+            </button>
+            <button id="start-hp-btn" class="mode-card hp-card" type="button">
+              <span class="mode-icon" aria-hidden="true">⬢</span>
+              <strong>هاردپوینت</strong>
+              <em class="mode-tag">منطقهٔ چرخان • نگهش دار</em>
+              <small>۴ در برابر ۴؛ یک منطقه که هر دقیقه جابه‌جا می‌شود. تنها داخلش باش تا هر ثانیه یک امتیاز بگیری؛ اولین تیم به ۱۵۰.</small>
+              <span class="mode-art" aria-hidden="true"></span>
+              <span class="mode-action">شروع هاردپوینت <b>←</b></span>
+            </button>
+          </div>
+          <p class="map-label" id="map-label-row">نقشه‌ها — انتخاب منطقهٔ عملیات <span id="map-current-label"></span></p>
+          <div class="map-grid" id="map-grid" aria-label="انتخاب نقشه"></div>
+          <div class="menu-equipped" id="menu-equipped" aria-live="polite"></div>
+          <div class="daily-panel" id="daily-panel"></div>
+        </section>
+
+        <section class="menu-page" data-menu-page="loadout" role="tabpanel" hidden>
+          <h2 class="menu-heading"><span>سلاح و اسکین</span>تجهیزات</h2>
+          <div class="slot-tabs" id="slot-tabs" role="tablist" aria-label="جایگاه سلاح"></div>
+          <p class="loadout-label">مدل سلاح</p>
+          <div class="model-list" id="model-list"></div>
+          <div class="stat-bars" id="stat-bars"></div>
+          <div class="gunsmith-panel" id="gunsmith-panel"></div>
+          <p class="loadout-label">اسکین <small id="skin-name"></small></p>
+          <div class="skin-grid" id="skin-grid"></div>
+          <div class="mythic-panel" id="mythic-panel" hidden></div>
+          <p class="loadout-label">فرسودگی و الگو</p>
+          <div class="wear-row" id="wear-row"></div>
+          <div class="streak-menu" id="streak-menu"></div>
+          <p class="loadout-note">اسکین‌ها فقط ظاهری‌اند و روی آسیب یا دقت اثری ندارند. برای چرخاندن اپراتور، پس‌زمینه را بکش.</p>
+        </section>
+
+        <section class="menu-page" data-menu-page="operator" role="tabpanel" hidden>
+          <h2 class="menu-heading"><span>اپراتورها و اسکین‌ها</span>اپراتور</h2>
+          <div class="operator-info" id="operator-info" aria-live="polite"></div>
+          <div class="skin-grid operator-grid" id="operator-grid"></div>
+          <p class="loadout-label" id="operator-skins-label"></p>
+          <div class="skin-grid operator-grid operator-skins" id="operator-skins"></div>
+          <p class="loadout-note">رده فقط ظاهری است و روی قدرت و گیم‌پلی اثری ندارد. کارت‌های قفل را بزن تا روی اپراتور امتحانشان کنی. برای چرخاندن اپراتور، پس‌زمینه را بکش.</p>
+        </section>
+
+        <section class="menu-page" data-menu-page="crates" role="tabpanel" hidden>
+          <h2 class="menu-heading"><span>صندوق‌ها فقط با بازی کردن به دست می‌آیند</span>صندوق‌ها</h2>
+          <p class="crate-wallet"><b>◈</b> <strong data-coins>۰</strong> سکه · <small data-owned></small></p>
+          <div class="crate-list" id="crate-list"></div>
+          <div class="crate-odds" id="crate-odds" hidden></div>
+          <div class="crate-reel" id="crate-reel" hidden><div class="crate-strip" id="crate-strip"></div><span class="crate-marker" aria-hidden="true"></span></div>
+          <div class="crate-reveal" id="crate-reveal" hidden aria-live="polite"></div>
+          <p class="loadout-note">صندوق‌ها خریدنی نیستند: نفر اول شدن، بردن و امتیاز جمع کردن صندوق می‌دهد. احتمال‌ها همیشه نمایش داده می‌شوند.</p>
+        </section>
+
+        <section class="menu-page" data-menu-page="lan" role="tabpanel" hidden>
+          <h2 class="menu-heading"><span>بدون اینترنت</span>شبکهٔ محلی</h2>
+          <div class="lan-roadmap" aria-label="بازی گروهی در شبکه محلی">
+            <span class="lan-mark" aria-hidden="true">⌁</span>
+            <span><strong>بازی گروهی در شبکهٔ محلی</strong><small>هر دو گوشی به یک وای‌فای وصل باشند.</small></span>
+            <span class="roadmap-tag">آزمایشی</span>
+          </div>
+          <div class="lan-actions">
+            <button id="lan-host-btn" class="secondary-button" type="button">میزبانی بازی</button>
+            <button id="lan-join-btn" class="secondary-button" type="button">پیوستن به میزبان</button>
+          </div>
+        </section>
+
+        <section class="menu-page" data-menu-page="settings" role="tabpanel" hidden>
+          <h2 class="menu-heading"><span>کنترل و نمایش</span>تنظیمات</h2>
+          <div class="control-settings" aria-label="تنظیمات کنترل">
+            <label class="sensitivity-setting" for="look-sensitivity">
+              <span>حساسیت چرخش <output id="sensitivity-value">۱۰۰٪</output></span>
+              <input id="look-sensitivity" type="range" min="50" max="180" step="5" value="100" />
+            </label>
+            <label class="sensitivity-setting" for="ads-sensitivity">
+              <span>حساسیت هنگام نشانه‌گیری <output id="ads-sensitivity-value">۱۰۰٪</output></span>
+              <input id="ads-sensitivity" type="range" min="40" max="160" step="5" value="100" />
+            </label>
+            <label class="sensitivity-setting" for="fov-setting">
+              <span>میدان دید (FOV) <output id="fov-value">۷۵°</output></span>
+              <input id="fov-setting" type="range" min="60" max="95" step="1" value="75" />
+            </label>
+            <label class="motion-setting"><input id="aim-assist" type="checkbox" checked /> کمک نشانه‌گیری (لمسی)</label>
+            <label class="difficulty-setting" for="fire-mode"><span>حالت شلیک</span>
+              <select id="fire-mode"><option value="manual">پیشرفته — با دکمهٔ شلیک</option><option value="auto">ساده — شلیک خودکار روی دشمن</option></select>
+            </label>
+            <label class="difficulty-setting" for="gyro-mode"><span>ژیروسکوپ</span>
+              <select id="gyro-mode"><option value="off">خاموش</option><option value="ads">فقط هنگام نشانه‌گیری</option><option value="always">همیشه</option></select>
+            </label>
+            <label class="sensitivity-setting" for="gyro-sensitivity">
+              <span>حساسیت ژیروسکوپ <output id="gyro-sensitivity-value">۱۰۰٪</output></span>
+              <input id="gyro-sensitivity" type="range" min="20" max="300" step="5" value="100" />
+            </label>
+            <label class="difficulty-setting" for="colorblind-mode"><span>حالت کوررنگی</span>
+              <select id="colorblind-mode"><option value="off">خاموش — دشمن قرمز، هم‌تیمی آبی</option><option value="deutan">قرمز-سبز — دشمن نارنجی، هم‌تیمی آبی</option><option value="tritan">آبی-زرد — دشمن سرخابی، هم‌تیمی فیروزه‌ای</option></select>
+            </label>
+            <label class="difficulty-setting" for="lang-select"><span>زبان / Language</span>
+              <select id="lang-select"><option value="fa">فارسی</option><option value="en">English</option></select>
+            </label>
+            <label class="motion-setting"><input id="reduce-motion" type="checkbox" /> کاهش حرکت نمای سلاح</label>
+            <label class="motion-setting"><input id="show-stats" type="checkbox" /> نمایش FPS</label>
+            <label class="motion-setting"><input id="music-toggle" type="checkbox" checked /> موسیقی منو و پایان بازی</label>
+            <label class="motion-setting"><input id="announcer-toggle" type="checkbox" checked /> گوینده (دوبل‌کیل، هدشات…)</label>
+            <label class="motion-setting"><input id="show-radar" type="checkbox" checked /> رادار</label>
+            <button id="hud-edit-btn" class="secondary-button hud-edit-btn" type="button">✥ ویرایش چیدمان HUD و دکمه‌ها</button>
+            <label class="difficulty-setting" for="graphics-quality"><span>کیفیت گرافیک <small id="graphics-detected"></small></span>
+              <select id="graphics-quality"><option value="auto">خودکار (پیشنهادی)</option><option value="low">کم — گوشی‌های ضعیف، بیشترین FPS</option><option value="medium">متوسط — سایهٔ ثابت، وضوح بهتر</option><option value="high">زیاد — سایهٔ پویا + نور HDRI</option></select>
+            </label>
+            <label class="difficulty-setting" for="fps-cap"><span>حداکثر FPS</span>
+              <select id="fps-cap"><option value="30">۳۰ — کم‌مصرف، گوشی خنک‌تر</option><option value="60">۶۰ — روان (پیشنهادی)</option><option value="0">بدون محدودیت (۹۰/۱۲۰ هرتز)</option></select>
+            </label>
+            <label class="motion-setting"><input id="dynamic-resolution" type="checkbox" checked /> وضوح پویا (در صحنه‌های سنگین وضوح کمی پایین می‌آید تا FPS ثابت بماند)</label>
+            <label class="difficulty-setting" for="gore-level"><span>خون و ضربه</span>
+              <select id="gore-level"><option value="full">کامل</option><option value="reduced">کاهش‌یافته — قطره‌های تیره، بدون لکه</option><option value="off">خاموش — فقط گردوغبار</option></select>
+            </label>
+            <label class="difficulty-setting" for="bot-difficulty"><span>سختی ربات‌ها</span>
+              <select id="bot-difficulty"><option value="easy">آسان — واکنش کند، دقت کم</option><option value="normal">معمولی</option><option value="hard">سخت — واکنش سریع، دقت بالا</option></select>
+            </label>
+          </div>
+          <div class="match-options">
+            <label class="zombie-style-option">
+              <input id="stylized-zombies" type="checkbox" />
+              <span><strong>زامبی‌های کارتونی</strong><small>خاموش = زامبی‌های ریگ‌شدهٔ جدید</small></span>
+            </label>
+            <label class="zombie-style-option">
+              <input id="lightweight-bots" type="checkbox" />
+              <span><strong>ربات سبک‌تر</strong><small>برای گوشی‌های ضعیف‌تر</small></span>
+            </label>
+          </div>
+          <ul class="controls">
+            <li class="desktop-only">WASD حرکت · ماوس نشانه‌گیری · کلیک چپ شلیک · کلیک راست یا F نشانه‌گیری دقیق</li>
+            <li class="desktop-only">Space پرش · R تعویض خشاب · ۱ تا ۴ تعویض سلاح (۴ = تک‌تیر، کلیک راست = دوربین) · Shift دویدن · C یا Ctrl نشستن · V بازدید سلاح (اسکین) · G نارنجک</li>
+            <li class="touch-only">جوی‌استیک چپ برای حرکت · سمت راست صفحه را بکش تا نشانه بگیری</li>
+            <li class="touch-only">دکمهٔ شلیک را نگه‌دار · «نشانه» برای هدف‌گیری دقیق · دکمه‌های خشاب، سلاح و پرش</li>
+            <li>اگر چند ثانیه آسیب نبینی، سلامتی خودش پر می‌شود · جعبهٔ سبز سلامتی و جعبهٔ زرد مهمات می‌دهد · به بشکه‌های قرمز شلیک کن تا منفجر شوند</li>
+          </ul>
+        </section>
+
+        <section class="menu-page" data-menu-page="credits" role="tabpanel" hidden>
+          <h2 class="menu-heading"><span>منابع آزاد</span>سازندگان</h2>
+          <ul class="credits-list">
+            <li><strong>Universal Animation Library 1 و 2</strong><small>Quaternius · CC0 — انیمیشن‌های سرباز و زامبی</small></li>
+            <li><strong>Guns &amp; Explosives Pack</strong><small>3dmodelscc0 (تبدیل GLB: BoQsc) · CC0 — AK-47، M4A1، ماکاروف، شات‌گان، نارنجک</small></li>
+            <li><strong>OpenStrike operator و سلاح‌ها</strong><small>CC0 — بدنهٔ سرباز، کارابین، دست‌ها</small></li>
+            <li><strong>Infected City Man</strong><small>CC0 — مدل زامبی</small></li>
+            <li><strong>Kenney · City Kit (Industrial)</strong><small>CC0 — کارخانه‌ها، برج آب و آسیاب‌های پشت دیوار نقشه</small></li>
+            <li><strong>Poly Haven</strong><small>CC0 — وسایل نقشه و آسمان HDRI</small></li>
+            <li><strong>Dustline</strong><small>MIT — مدل تپانچهٔ دیگل</small></li>
+            <li><strong>قالب «Sample Shooter» (خریداری‌شده)</strong><small>صدای خشاب‌گذاری و کشیدن سلاح، قدم روی سطوح مختلف، برخورد گلوله، پوکه، درد و صدای زامبی‌ها — مجوز خرید صاحب پروژه</small></li>
+            <li><strong>Freesound (CC0)</strong><small>SuperPhat، qubodup و دیگران — صدای سلاح، برخورد، قدم و ضربان قلب</small></li>
+            <li><strong>Claude-of-Duty و counter-strike-in-browser</strong><small>MIT — ایدهٔ بازیابی سلامتی، سختی ربات‌ها، صداگذاری؛ در v0.6: الگوی لگد، فنرهای ضربه، تکان نمای سلاح و انیمیشن کشیدن/خشاب</small></li>
+          </ul>
+          <p class="loadout-note">فهرست کامل با لینک و مجوز در CREDITS.md و پوشه‌های public/third-party.</p>
+        </section>
       </div>
+
+      <footer class="menu-footer">
+        <span class="menu-season"><img class="season-emblem" src="menu/emblem.webp" alt="" aria-hidden="true" /><span class="season-text"><small>فصل صفر</small><strong>نسخهٔ بتا</strong></span><b data-footer-version></b></span>
+      </footer>
     </section>
+
+    <div id="player-card" class="player-card-dialog" role="dialog" aria-label="کارت بازیکن" hidden>
+      <div class="player-card">
+        <button class="card-close" data-card-close type="button" aria-label="بستن">✕</button>
+        <div class="card-head">
+          <span class="card-avatar" aria-hidden="true">★</span>
+          <div class="card-id">
+            <input id="card-name" maxlength="14" autocomplete="off" spellcheck="false" aria-label="نام بازیکن" />
+            <p><b data-card-level>سطح ۱</b> · <small data-card-xp></small></p>
+            <span class="card-xp"><i></i></span>
+          </div>
+        </div>
+        <div class="card-stats"></div>
+        <p class="card-label">آواتار</p>
+        <div class="card-avatars"></div>
+        <p class="card-label">قاب (با سطح باز می‌شود)</p>
+        <div class="card-frames"></div>
+      </div>
+    </div>
 
     <section id="lan-screen" class="overlay" style="display: none">
       <div class="panel lan-panel">
@@ -166,18 +463,53 @@
       </div>
     </section>
 
+    <section id="post-match" class="post-match" style="display: none" aria-live="polite">
+      <div class="pm-title"><strong>پیروزی</strong><small></small></div>
+      <div class="pm-cards"></div>
+      <button class="pm-continue primary-button" type="button" data-pm-continue>ادامه <span data-pm-timer></span></button>
+    </section>
     <section id="game-over" class="overlay" style="display: none">
       <div class="panel compact-panel">
         <span class="panel-kicker">پایان دور</span>
-        <h2>پایان بازی</h2>
+        <h2 id="over-title">پایان بازی</h2>
         <p>عملکرد این دور</p>
         <strong class="final-score"><span id="final-score">۰</span><small id="final-label">حذف</small></strong>
         <p id="final-wave-row" class="final-wave" style="display: none">بالاترین موج: <strong id="final-wave">۱</strong></p>
+        <div class="final-stats">
+          <span><small>امتیاز</small><strong id="final-points">۰</strong></span>
+          <span><small>هدشات</small><strong id="final-headshots">۰</strong></span>
+          <span><small>بهترین زنجیره</small><strong id="final-streak">۰</strong></span>
+          <span class="final-coins"><small>سکهٔ دریافتی</small><strong id="final-coins">۰</strong></span>
+          <span class="final-xp"><small>تجربه</small><strong id="final-xp">۰</strong></span>
+          <span class="final-crates" id="final-crates-row" hidden><small>صندوق</small><strong id="final-crates">۰</strong></span>
+          <span><small>دقت</small><strong id="final-acc">۰٪</strong></span>
+          <span><small>هدشات٪</small><strong id="final-hsrate">۰٪</strong></span>
+          <span><small>برد پشت سر هم</small><strong id="final-winstreak">۰</strong></span>
+        </div>
+        <div id="final-board" class="final-board" hidden></div>
+        <p id="final-weapon" class="final-weapon" hidden></p>
+        <p id="final-best" class="final-best"></p>
+        <div id="map-vote" class="map-vote" hidden>
+          <p class="vote-title">رأی‌گیری بازی بعدی <span id="vote-timer"></span></p>
+          <div id="vote-options" class="vote-options"></div>
+        </div>
         <button id="restart-btn" class="primary-button" type="button">شروع دوباره</button>
         <button id="game-over-menu-btn" class="secondary-button" type="button">بازگشت به منو</button>
       </div>
     </section>
 
+    <section id="context-recovery" role="alertdialog" aria-modal="true" aria-labelledby="context-message" hidden>
+      <div><p id="context-message"></p><p>بارگذاری دوباره، مسابقهٔ جاری را از بین می‌برد. Reload loses the current match.</p>
+      <button id="context-reload" type="button">بارگذاری دوباره · Reload</button></div>
+    </section>
+    <section id="daily-save-status" role="alert" hidden><p></p><button id="daily-save-retry" type="button">تلاش دوباره برای ذخیره · Retry</button></section>
+    <section id="reward-save-error" role="alertdialog" aria-modal="true" aria-labelledby="reward-save-message" hidden>
+      <div><h2 id="reward-save-message">جایزه ذخیره نشد · Reward not saved</h2>
+      <p>حافظه ممکن است پر یا مسدود باشد. هیچ جایزهٔ نیمه‌کاره‌ای ثبت نشده است. بستن صفحه پیش از ذخیره، جایزه را از دست می‌دهد.</p>
+      <p>Storage may be full or blocked. Retry before leaving to keep this reward.</p>
+      <button id="reward-save-retry" type="button">تلاش دوباره · Retry save</button>
+      <button id="reward-save-abandon" type="button">صرف‌نظر از این جایزه و ادامه · Discard unsaved reward</button></div>
+    </section>
     <div id="error" role="alert"></div>
     <script type="module" src="./src/main.js"></script>
   </body>

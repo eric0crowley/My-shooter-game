@@ -1,0 +1,322 @@
+import * as THREE from 'three';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { zombieMaterial } from './ZombieLook.js';
+import { optimizeCharacter, buildLods } from './CharacterOptimizer.js';
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { applyOperatorSkin, getOperatorSkin } from './OperatorSkins.js';
+import { loadOperatorBody, attachOperatorBody, detachOperatorBody } from './OperatorModels.js';
+import { assetUrl } from '../core/AssetUrl.js';
+import { loadOwnRig, OwnRigPuppet } from './OwnRig.js';
+import { syncSoldierLobbyGun, updateSoldierLobbyGun } from '../ui/SoldierLobbyGun.js';
+
+// Characters re-skinned onto Quaternius' Universal Animation Library skeleton
+// (CC0). Every enemy owns its skeleton clone and mixer; geometry, materials and
+// clips are shared and must never be disposed by the actor.
+export const RIG_ASSETS = {
+  soldier: 'third-party/ual-characters/soldier.glb',
+  zombie: 'third-party/ual-characters/zombie.glb',
+  animations: 'third-party/ual-characters/animations.glb',
+};
+
+// Gameplay roles (design doc 01: Walker / Stalker / Breaker). Visual clip
+// choices, scale and telegraph timing live here so tests can check them.
+export const ZOMBIE_ROLES = {
+  walker: {
+    idle: 'Zombie_Idle_Loop', move: 'Zombie_Walk_Fwd_Loop', attack: 'Zombie_Scratch', hit: 'Hit_Chest', death: 'Death01',
+    moveRate: 1.05, scale: 1, tint: 0xffffff,
+    health: 1, speed: 1, damage: 1, attackRate: 1, windup: .5, reach: 1.55,
+  },
+  stalker: {
+    idle: 'Zombie_Idle_Loop', move: 'Sprint_Loop', attack: 'Punch_Cross', hit: 'Hit_Head', death: 'Death01',
+    moveRate: .92, scale: .96, tint: 0xb8c4b0,
+    health: .7, speed: 1.55, damage: .8, attackRate: .85, windup: .34, reach: 1.45,
+  },
+  breaker: {
+    idle: 'Zombie_Idle_Loop', move: 'Zombie_Walk_Fwd_Loop', attack: 'Melee_Hook', hit: 'Hit_Knockback', death: 'Death01',
+    moveRate: .72, scale: 1.2, tint: 0xd7b7a6,
+    health: 2.6, speed: .68, damage: 2.1, attackRate: 1.6, windup: .9, reach: 1.95,
+  },
+};
+
+export const SOLDIER_CLIPS = {
+  idle: 'Pistol_Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', move: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', aim: 'Pistol_Aim_Neutral', shoot: 'Pistol_Shoot',
+  reload: 'Pistol_Reload', hit: 'Hit_Chest', hitHead: 'Hit_Head', death: 'Death01',
+};
+
+// Deterministic role mix: no Breakers before wave 3, no Stalkers before wave 2,
+// and at most 1 Breaker / 3 Stalkers alive so encounters stay readable.
+export function chooseZombieRole(wave, alive = { stalker: 0, breaker: 0 }, random = Math.random) {
+  const level = Math.max(1, Math.floor(wave || 1));
+  const r = random();
+  if (level >= 3 && (alive.breaker || 0) < 1 && r < Math.min(.16, .05 + level * .015)) return 'breaker';
+  if (level >= 2 && (alive.stalker || 0) < 3 && r > 1 - Math.min(.35, .12 + level * .03)) return 'stalker';
+  return 'walker';
+}
+
+export function applyRole(plan, role) {
+  const spec = ZOMBIE_ROLES[role] || ZOMBIE_ROLES.walker;
+  return {
+    ...plan,
+    role,
+    health: Math.round(plan.health * spec.health),
+    speed: plan.speed * spec.speed,
+    damage: Math.round(plan.damage * spec.damage),
+    attackRate: plan.attackRate * spec.attackRate,
+    attackRange: spec.reach,
+    windup: spec.windup,
+  };
+}
+
+export class RiggedLibrary {
+  constructor(soldier, zombie, clips) {
+    this.soldier = soldier;
+    this.zombie = zombie;
+    this.clips = new Map(clips.map(clip => [clip.name, clip]));
+  }
+  // One shared parse per page: the enemy manager and the menu stage both use it.
+  static load(loader, url) {
+    if (!RiggedLibrary.shared) {
+      RiggedLibrary.shared = RiggedLibrary.loadFresh(loader, url);
+      RiggedLibrary.shared.catch(() => { RiggedLibrary.shared = null; });
+    }
+    return RiggedLibrary.shared;
+  }
+  static async loadFresh(loader, url) {
+    const [soldier, zombie, anims] = await Promise.all([
+      loader.loadAsync(url(RIG_ASSETS.soldier)),
+      loader.loadAsync(url(RIG_ASSETS.zombie)),
+      loader.loadAsync(url(RIG_ASSETS.animations)),
+    ]);
+    for (const gltf of [soldier, zombie]) gltf.scene.traverse(o => {
+      if (!o.isMesh) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (!m) continue;
+        m.roughness = Math.max(m.roughness ?? .8, .55);
+        m.envMapIntensity = .6;
+      }
+    });
+    // v0.9: 14 soldier parts → 3 draw calls + LODs; zombies (3 named parts
+    // the zombie shader needs) only get LOD index buffers.
+    await optimizeCharacter(soldier.scene).catch(e => console.warn('Soldier optimisation skipped.', e));
+    try {
+      await MeshoptSimplifier.ready;
+      zombie.scene.traverse(o => { if (o.isSkinnedMesh && o.geometry.index) buildLods(o.geometry); });
+    } catch (e) { console.warn('Zombie LODs skipped.', e); }
+    return new RiggedLibrary(soldier.scene, zombie.scene, anims.animations);
+  }
+}
+
+const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, colorWrite: false, depthWrite: false, visible: false });
+export class RiggedActor {
+  constructor(library, kind = 'zombie', role = 'walker', gunTemplate = null) {
+    this.kind = kind;
+    this.role = kind === 'zombie' ? (ZOMBIE_ROLES[role] ? role : 'walker') : 'soldier';
+    this.spec = kind === 'zombie' ? ZOMBIE_ROLES[this.role] : null;
+    this.clipNames = kind === 'zombie' ? this.spec : SOLDIER_CLIPS;
+    this.group = new THREE.Group();
+    this.model = cloneSkeleton(kind === 'zombie' ? library.zombie : library.soldier);
+    const scale = this.spec?.scale ?? 1;
+    this.model.scale.setScalar(scale);
+    this.model.traverse(o => {
+      if (!o.isMesh) return;
+      o.userData.sharedZombieAsset = true;
+      o.userData.sharedOperatorAsset = true;
+      o.raycast = () => {};
+      o.castShadow = true;
+      o.frustumCulled = false;
+      if (this.spec) {
+        const look = (m) => zombieMaterial(m, this.role);
+        o.material = Array.isArray(o.material) ? o.material.map(look) : look(o.material);
+      }
+    });
+    this.group.add(this.model);
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(.34 * scale, .75 * scale, 4, 8), hitMaterial);
+    body.position.y = .88 * scale; body.userData.part = 'body';
+    const head = new THREE.Mesh(new THREE.SphereGeometry(.22 * scale, 10, 8), hitMaterial);
+    head.position.set(0, 1.62 * scale, .02); head.userData.part = 'head';
+    this.group.add(body, head);
+    this.mixer = new THREE.AnimationMixer(this.model);
+    this.actions = new Map();
+    for (const [key, name] of Object.entries(this.clipNames)) {
+      if (typeof name !== 'string') continue;
+      const clip = library.clips.get(name);
+      if (clip) this.actions.set(key, this.mixer.clipAction(clip));
+    }
+    if (!this.actions.has('idle') || !this.actions.has('move')) throw new Error('Rigged actor clips missing');
+    this.current = null;
+    this.oneShotRemaining = 0;
+    this.dead = false;
+    this.aimHold = 0;
+    this.hand = this.model.getObjectByName('hand_r');
+    this.flash = null;
+    this.flashRemaining = 0;
+    // attachGun creates the flash; do not overwrite its reference afterwards.
+    if (kind === 'bot' && gunTemplate && this.hand) this.attachGun(gunTemplate);
+    this.play('idle', true);
+    this.mixer.update(Math.random() * 2);
+  }
+  attachGun(template) {
+    const gun = template.clone(true);
+    gun.traverse(o => { if (o.isMesh) { o.userData.sharedOperatorAsset = true; o.raycast = () => {}; o.castShadow = true; } });
+    // Weapon templates are normalised so the grip is at the origin and the
+    // muzzle points down -Z; the UAL hand bone's +Y runs along the fingers.
+    const holder = new THREE.Group();
+    holder.add(gun);
+    // RifleRig receives the holder, not the cloned template. Preserve its
+    // calibrated muzzle length so the support-hand target uses this rifle's
+    // proportions rather than the generic .6 m fallback.
+    if (Number.isFinite(template.userData.length) && template.userData.length > 0) holder.userData.length = template.userData.length;
+    // Solved from Pistol_Aim_Neutral so the muzzle follows the character's forward axis.
+    holder.rotation.set(1.3852, -.03, .042);
+    holder.position.set(0, .085, .02);
+    this.hand.add(holder);
+    this.gun = holder; this.gunTemplateUsed = true;
+    this.flash = new THREE.Mesh(new THREE.SphereGeometry(.05, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffc369 }));
+    this.flash.visible = false; this.flash.raycast = () => {};
+    this.flash.position.set(0, .02, -(template.userData.length || .7));
+    gun.add(this.flash);
+  }
+  play(key, loop = true, fade = .15) {
+    if (this.puppet) { this.puppet.restKey = loop ? key : this.puppet.restKey; if (!this.puppet.locked) this.puppet.play(key, loop, fade); }
+    this.currentKey = key;
+    const action = this.actions.get(key);
+    if (!action) return !!this.puppet?.has(key);
+    if (key === 'death') this.dead = true;
+    if (action === this.current && loop) return true;
+    if (this.current && this.current !== action) this.current.fadeOut(fade);
+    action.reset();
+    action.enabled = true;
+    action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+    action.clampWhenFinished = !loop;
+    action.fadeIn(fade).play();
+    this.current = action;
+    if (!loop) this.oneShotRemaining = action.getClip().duration / Math.max(.01, action.getEffectiveTimeScale() || 1);
+    return true;
+  }
+  setMoveRate(rate) {
+    const a = this.actions.get('move');
+    if (a) a.timeScale = rate * (this.spec?.moveRate ?? 1);
+  }
+  update(dt, moving, speed = null) {
+    if (speed !== null) this.setMoveRate(this.kind === 'zombie' ? speed / 2.6 : speed / 3.4);
+    this.aimHold = Math.max(0, this.aimHold - dt);
+    if (this.oneShotRemaining > 0) this.oneShotRemaining = Math.max(0, this.oneShotRemaining - dt);
+    if (this.oneShotRemaining === 0 && !this.dead) {
+      const actual = Number.isFinite(speed) ? Math.max(0, speed) : null;
+      const key = this.kind === 'bot' && moving && actual !== null
+        ? (actual < 1.8 && this.actions.has('walk') ? 'walk' : actual > 4.8 && this.actions.has('sprint') ? 'sprint' : this.actions.has('jog') ? 'jog' : 'move')
+        : moving ? 'move' : (this.aimHold > 0 && this.actions.has('aim') ? 'aim' : 'idle');
+      this.play(key, true);
+      if (this.kind === 'bot' && moving && actual !== null) {
+        const refs = { walk: 1.6, jog: 3.4, move: 3.4, sprint: 5.5 };
+        const action = this.actions.get(key);
+        if (action) action.timeScale = THREE.MathUtils.clamp(actual / refs[key], .35, 2.2);
+        this.puppet?.setRate(key, actual);
+      }
+    }
+    this.tick(dt);
+  }
+  /** Advance the skeleton(s): the UAL mixer and, for own-rig operators, the puppet. */
+  tick(dt) {
+    if (this.flashRemaining > 0) {
+      this.flashRemaining = Math.max(0, this.flashRemaining - dt);
+      if (this.flash) this.flash.visible = this.flashRemaining > 0;
+    }
+    this.mixer.update(dt); this.puppet?.update(dt);
+    if (this.botRifleStage) { this.botRifleStage.foldedArms = this.dead; updateSoldierLobbyGun(this.botRifleStage, dt); }
+  }
+  /** The skeleton the player actually sees (the puppet's for own-rig operators). */
+  get visualModel() { return this.puppet?.model || this.model; }
+  attack() {
+    if (this.dead) return false;
+    return this.play('attack', false, .1);
+  }
+  shot() {
+    this.aimHold = 1.2;
+    if (this.flash) { this.flash.visible = true; this.flashRemaining = .06; }
+    if (!this.botRifleStage && this.oneShotRemaining === 0 && this.actions.has('shoot')) this.play('shoot', false, .06);
+  }
+  hitReact(part = 'body') {
+    if (this.dead || this.oneShotRemaining > 0) return false;
+    return this.play(part === 'head' && this.actions.has('hitHead') ? 'hitHead' : 'hit', false, .06);
+  }
+  /** v1.1 operator skin (soldiers only). opts: { team, quality, gear }. */
+  setOperatorSkin(skinId, opts = {}) {
+    if (this.kind === 'zombie') return null;
+    const wantsBody = !!getOperatorSkin(skinId).body && opts.body !== false;
+    const res = applyOperatorSkin(this.model, skinId, wantsBody ? { ...opts, gear: false } : opts);
+    if (res.gear) res.gear.castShadow = true;
+    this.operatorSkin = res.skin;
+    // v1.6.1: Sketchfab body (async; the procedural soldier shows until it arrives)
+    // v1.8: catalogue models (team GLBs) and texture skins (bodyMap) go through the same path
+    // v1.8: own-skeleton operators (rig "own") ride as a puppet instead of binding to the UAL skeleton
+    const own = wantsBody && res.skin.item?.rig === 'own' && res.skin.item.clips?.core && !res.skin.placeholder ? res.skin.item : null;
+    if (own) { if (this.model.userData.operatorBody) detachOperatorBody(this.model); this.attachOwnRig(own, opts); return res; }
+    this.detachOwnRig();
+    const body = wantsBody ? res.skin.body : null;
+    const bodyKey = body ? `${body}|${res.skin.bodyMap || ''}` : null;
+    if (!body) { if (this.model.userData.operatorBody) detachOperatorBody(this.model); }
+    else if (this.model.userData.operatorBody !== bodyKey) {
+      this.bodyPending = bodyKey;
+      loadOperatorBody(body, assetUrl, { map: res.skin.bodyMap, shading: res.skin.bodyShading }).then((parts) => {
+        if (this.bodyPending !== bodyKey || this.operatorSkin?.body !== body || !parts) return;
+        attachOperatorBody(this.model, parts, bodyKey);
+      }).catch(e => console.warn('Operator body skipped.', e));
+    }
+    return res;
+  }
+  attachOwnRig(item, opts = {}) {
+    const detail = opts.detail === 'hi' ? 'hi' : 'game';
+    const key = `${item.id}|${detail}`;
+    if (this.puppetKey === key) return this.puppetReady;
+    this.puppetKey = key;
+    this.puppetReady = loadOwnRig(item, assetUrl, { detail }).then((asset) => {
+      if (this.puppetKey !== key) return null;
+      this.dropPuppet();
+      const p = new OwnRigPuppet(asset);
+      p.model.scale.multiplyScalar(this.spec?.scale ?? 1);
+      this.group.add(p.model);
+      // hide the soldier's skinned parts (not the gun under the hand)
+      this.model.traverse((o) => { if (o.isSkinnedMesh && o.visible) { o.visible = false; o.userData.hiddenByOwnRig = true; } });
+      if (this.gunTemplateUsed && this.gun && !opts.keepGun) this.gun.visible = !!opts.showGun;
+      this.puppet = p;
+      if (opts.botRifle && item.operatorId === 'soldier' && this.gun) {
+        this.botRifleStage = { actor: this, foldedArms: false };
+        syncSoldierLobbyGun(this.botRifleStage);
+      }
+      p.play(this.currentKey || 'idle', true, 0);
+      this.onPuppet?.(p);
+      return p;
+    }).catch((e) => { console.warn('Own-rig operator skipped.', e); if (this.puppetKey === key) this.puppetKey = null; return null; });
+    return this.puppetReady;
+  }
+  dropPuppet() {
+    if (!this.puppet) return;
+    this.puppet.dispose(); this.puppet = null;
+    if (this.botRifleStage) { syncSoldierLobbyGun(this.botRifleStage); this.botRifleStage = null; }
+    this.model.traverse((o) => { if (o.userData.hiddenByOwnRig) { o.visible = true; delete o.userData.hiddenByOwnRig; } });
+    if (this.gun) this.gun.visible = true;
+    this.onPuppet?.(null);
+  }
+  detachOwnRig() { this.puppetKey = null; this.puppetReady = null; this.dropPuppet(); }
+  /** Swap the idle loop (lobby poses for legendary operators). */
+  setIdleClip(library, name) {
+    const clip = library?.clips?.get(name || SOLDIER_CLIPS.idle);
+    if (!clip) return false;
+    const old = this.actions.get('idle'), next = this.mixer.clipAction(clip);
+    if (old === next) return true;
+    this.actions.set('idle', next);
+    if (this.current === old) { old?.fadeOut(.35); this.current = null; this.play('idle', true, .35); }
+    return true;
+  }
+  reset() {
+    this.dead = false;
+    this.oneShotRemaining = 0;
+    this.aimHold = 0;
+    this.mixer.stopAllAction();
+    this.puppet?.mixer.stopAllAction(); if (this.puppet) { this.puppet.current = null; this.puppet.currentKey = null; }
+    this.current = null;
+    this.play('idle', true, 0);
+  }
+  dispose() { this.detachOwnRig(); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.model); }
+}

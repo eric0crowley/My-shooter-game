@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "_doc": "Crate and unlock rules. Every value here can change without touching code. Guide: docs/CHARACTERS-FA.md. Crates are never bought: they are earned by playing (see 'earn').",
+  "crates": [
+    {
+      "id": "operator", "name_fa": "صندوق اپراتور", "pool": "operator", "color": "#E0263A",
+      "blurb_fa": "اپراتورهای حماسی و اسکین‌های تم‌دار افسانه‌ای",
+      "weights": { "epic": 85, "legendary": 15 }, "pity": 12
+    },
+    {
+      "id": "field", "name_fa": "صندوق میدان نبرد", "pool": "weapon", "color": "#3B82F6",
+      "blurb_fa": "اسکین سلاح، از ممتاز تا اسطوره‌ای",
+      "weights": { "rare": 62, "epic": 28, "legendary": 8.5, "mythic": 1.5 }, "pity": 30
+    },
+    {
+      "id": "black", "name_fa": "صندوق عملیات سیاه", "pool": "weapon", "color": "#E8B54A",
+      "blurb_fa": "اسکین سلاح با شانس بیشتر برای افسانه‌ای و اسطوره‌ای",
+      "weights": { "rare": 30, "epic": 42, "legendary": 22, "mythic": 6 }, "pity": 15
+    }
+  ],
+  "starting": { "operator": 1, "field": 1 },
+  "earn": [
+    { "event": "match_first", "crate": "operator", "count": 1, "label_fa": "نفر اول (MVP) شدن در مسابقه" },
+    { "event": "match_win", "crate": "field", "count": 1, "label_fa": "بردن مسابقه" },
+    { "event": "daily_first_match", "crate": "field", "count": 1, "label_fa": "اولین مسابقهٔ هر روز" },
+    { "event": "points", "every": 3000, "crate": "field", "count": 1, "label_fa": "هر ۳۰۰۰ امتیاز در مسابقه‌ها" },
+    { "event": "level_up", "every": 5, "crate": "black", "count": 1, "label_fa": "هر ۵ سطح" }
+  ],
+  "duplicates": {
+    "_doc": "A duplicate turns into coins (and mythic cards for top tiers). Set mode to 'none' to keep duplicates as nothing.",
+    "mode": "coins",
+    "coins": { "common": 20, "rare": 60, "epic": 180, "legendary": 420, "mythic": 1000 },
+    "mythic_cards": { "legendary": 1, "mythic": 3 }
+  },
+  "unlocks": {
+    "_doc": "How each unlock tag (or a single item id) is obtained. type: owned (free) · crate (from a crate) · level (player level) · locked (not obtainable yet). An id rule overrides its tag. Owned items always stay unlocked.",
+    "default": { "type": "owned" },
+    "crate": { "type": "crate", "hint_fa": "از «صندوق اپراتور»" },
+    "tbd": { "type": "locked", "hint_fa": "روش باز شدن به‌زودی اعلام می‌شود" },
+    "soldier_desert": { "type": "level", "level": 3 },
+    "soldier_urban": { "type": "level", "level": 6 },
+    "soldier_hyrcanian": { "type": "level", "level": 10 },
+    "soldier_alborz": { "type": "level", "level": 15 },
+    "soldier_night": { "type": "level", "level": 20 },
+    "immortal": { "type": "owned", "hint_fa": "رایگان برای آزمایش" }
+  }
+}

@@ -1,0 +1,319 @@
+// v1.3 Search & Destroy bot director. Owns the round flow for the bots: puts
+// both teams on their spawns, hands out the bomb, picks the attack plan, keeps
+// defenders on their sites and rotates them on a callout, and drives every
+// bot (allies included) through targeting, shooting, planting and defusing.
+// Allies fight the enemy bots directly (bot-vs-bot damage); the player can
+// never hit an ally (EnemyManager.getMeshes excludes them).
+
+import * as THREE from 'three';
+import { getBotDifficulty, botHitChance, reactionTime, DEFAULT_BOT_DIFFICULTY } from './BotDifficulty.js';
+import { SND, SND_NAMES, sndAssignments } from '../modes/SearchDestroy.js';
+import { spawnFloorAt } from '../core/collision.js';
+import { canBotShoot, loseBotContact } from './BotCombat.js';
+
+const VIEW_COS = Math.cos(THREE.MathUtils.degToRad(75)); // 150° vision cone
+const NEAR_SENSE = 9; // a bot always notices someone this close (footsteps)
+const RETARGET = .15;
+
+function markerTexture(color) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); if (!g) return null;
+  g.fillStyle = color; g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 4;
+  g.beginPath?.(); g.moveTo?.(32, 54); g.lineTo?.(10, 16); g.lineTo?.(54, 16); g.closePath?.(); g.fill?.(); g.stroke?.();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+export class SndDirector {
+  /** state: SearchDestroyState; layout: { sites, attackerSpawns, defenderSpawns } */
+  constructor(manager, state, layout) {
+    this.m = manager; this.state = state; this.layout = layout;
+    this.plan = 'A'; this.callout = null; this.calloutAge = 0;
+    this.bombMesh = null; this.bombLight = null; this.blink = 0;
+    this.allyMarker = null;
+  }
+
+  get bots() { return this.m.enemies.filter(e => e.kind === 'bot'); }
+  teamBots(team) { return this.bots.filter(b => b.team === team); }
+  sideBots(side) { return this.teamBots(this.state.teamOf(side)); }
+  spawnsFor(side) { return side === 'att' ? this.layout.attackerSpawns : this.layout.defenderSpawns; }
+  /** Player is passed in because the director never stores it. */
+  alive(player) {
+    const out = { att: 0, def: 0 };
+    for (const b of this.bots) if (b.alive) out[this.state.sideOf(b.team)]++;
+    if (player && player.alive !== false) out[this.state.playerSide]++;
+    return out;
+  }
+
+  /** Create the 7 bots once per match (3 allies + 4 enemies). */
+  createTeams(EnemyClass, scene) {
+    const allyCount = SND.teamSize - 1, enemyCount = SND.teamSize;
+    let slot = 0;
+    for (let i = 0; i < allyCount + enemyCount; i++) {
+      const team = i < allyCount ? 'ally' : 'enemy';
+      const bot = this.m.registerEnemy(new EnemyClass(scene, new THREE.Vector3(0, 0, 0), this.m, 'bot'));
+      bot.slot = slot++; bot.team = team;
+      bot.sndName = team === 'ally' ? SND_NAMES.ally[i % SND_NAMES.ally.length] : SND_NAMES.enemy[(i - allyCount) % SND_NAMES.enemy.length];
+      bot.group.userData.team = team;
+      if (team === 'ally') this.addMarker(bot);
+    }
+    this.ensureBombMesh(scene);
+  }
+
+  addMarker(bot) {
+    if (!this.allyMarker) {
+      const map = markerTexture('#5fc8ff');
+      this.allyMarker = map ? new THREE.SpriteMaterial({ map, depthTest: false, transparent: true }) : null;
+    }
+    if (!this.allyMarker) return;
+    const s = new THREE.Sprite(this.allyMarker); s.scale.set(.32, .32, .32); s.position.y = 2.25; s.renderOrder = 5;
+    s.userData.ignoreHit = true; s.raycast = () => {};
+    bot.group.add(s); bot.marker = s;
+  }
+
+  ensureBombMesh(scene) {
+    if (this.bombMesh) return;
+    const g = new THREE.Group(); g.name = 'snd-bomb';
+    const body = new THREE.Mesh(new THREE.BoxGeometry(.42, .16, .28), new THREE.MeshStandardMaterial({ color: 0x3b3f2c, roughness: .7 }));
+    body.position.y = .08; g.add(body);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(.18, .02, .12), new THREE.MeshStandardMaterial({ color: 0x111111 })); pad.position.set(-.06, .17, 0); g.add(pad);
+    this.bombLight = new THREE.Mesh(new THREE.SphereGeometry(.035, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
+    this.bombLight.position.set(.12, .18, 0); g.add(this.bombLight);
+    g.visible = false; scene.add(g); this.bombMesh = g;
+  }
+
+  /** Reset every bot on its side's spawns and hand out the bomb. */
+  beginRound(random = Math.random) {
+    const st = this.state;
+    this.plan = random() < .5 ? 'A' : 'B';
+    this.callout = null; this.calloutAge = 0;
+    for (const side of ['att', 'def']) {
+      const spawns = this.spawnsFor(side), bots = this.sideBots(side);
+      const offset = this.state.teamOf(side) === 'ally' ? 1 : 0; // the player stands on spawn 0
+      const sites = sndAssignments(bots.length, side, this.plan, random);
+      bots.forEach((b, i) => {
+        const p = spawns[(i + offset) % spawns.length];
+        b.spawnAt(new THREE.Vector3(p.x, 0, p.z));
+        b.respawnAt = null; b.sndSite = sites[i]; b.sndHold = null; b.sndTarget = null; b.sndRetarget = 0;
+        b.lastHit = null; b.inContact = false; b.reactionLeft = 0; b.lastShotAt = -9; b.lastDamagedAt = -9; b.sndPathGoal = null;
+        b.group.rotation.y = side === 'att' ? Math.PI : 0; // face the other half of the map
+      });
+    }
+    // the player carries the bomb when attacking; otherwise a random enemy does
+    if (st.playerSide === 'att') st.giveBomb('player');
+    else { const att = this.sideBots('att'); if (att.length) st.giveBomb(att[Math.floor(random() * att.length)].slot); }
+    this.syncBombMesh();
+  }
+
+  botBySlot(slot) { return this.bots.find(b => b.slot === slot) || null; }
+
+  onBotDied(bot) {
+    const r = this.state.actorDied(bot.slot, bot.group.position);
+    if (r?.dropped) this.syncBombMesh();
+    return r;
+  }
+
+  syncBombMesh() {
+    const b = this.state.bomb, g = this.bombMesh; if (!g) return;
+    g.visible = b.state === 'dropped' || b.state === 'planted';
+    if (g.visible) g.position.set(b.pos.x, b.pos.y ?? spawnFloorAt(b.pos.x, b.pos.z, this.m.colliders || []), b.pos.z); // v1.5: on the platform / upper hall
+  }
+
+  /** Opponents of a bot: [{ pos (eye/chest point), alive, isPlayer, bot }] */
+  opponentsOf(bot, player) {
+    const out = [];
+    for (const b of this.bots) {
+      if (b === bot || !b.alive || b.team === bot.team) continue;
+      const p = b.group.position;
+      out.push({ pos: { x: p.x, y: p.y + 1.35, z: p.z }, bot: b });
+    }
+    if (bot.team === 'enemy' && player && player.alive !== false && player.camera) out.push({ pos: player.camera.position, isPlayer: true, player });
+    return out;
+  }
+
+  /** Per-frame director work that is not per bot. */
+  update(dt, player) {
+    const st = this.state;
+    this.calloutAge += dt;
+    if (this.calloutAge > 12) this.callout = null;
+    // bots pick up a dropped bomb by walking over it
+    if (st.bomb.state === 'dropped') {
+      for (const b of this.sideBots('att')) if (b.alive && st.tryPickup(b.slot, b.group.position)) { this.syncBombMesh(); this.m.onSndEvent?.('pickup', b); break; }
+    }
+    if (this.bombMesh?.visible && st.bomb.state === 'planted') {
+      this.blink += dt * (st.bomb.fuse < 10 ? 9 : 4);
+      this.bombLight.visible = Math.sin(this.blink * Math.PI) > 0;
+    } else if (this.bombLight) this.bombLight.visible = true;
+  }
+
+  /** Where should this bot go now? → { x, z, hold, action } */
+  goalFor(bot, player) {
+    const st = this.state, side = st.sideOf(bot.team), sites = this.layout.sites;
+    const slotSpot = (siteName, k = bot.slot) => { const s = sites[siteName]; const list = s.plants || [s]; return list[k % list.length]; };
+    if (st.bomb.state === 'planted') {
+      const bp = st.bomb.pos;
+      if (side === 'def') {
+        const defuser = this.closestTo(bp, this.sideBots('def').filter(b => b.alive));
+        if (defuser === bot) return { x: bp.x, z: bp.z, hold: false, action: 'defuse' };
+        return { ...slotSpot(st.bomb.site, bot.slot + 1), hold: true };
+      }
+      return { ...slotSpot(st.bomb.site, bot.slot + 1), hold: true }; // attackers guard the bomb
+    }
+    if (side === 'att') {
+      if (st.bomb.state === 'carried' && st.bomb.carrier === bot.slot) return { ...slotSpot(this.plan, 0), hold: false, action: 'plant' };
+      if (st.bomb.state === 'dropped') {
+        const playerAtt = st.playerSide === 'att' && player && player.alive !== false;
+        const runner = this.closestTo(st.bomb.pos, this.sideBots('att').filter(b => b.alive));
+        const playerCloser = playerAtt && runner && Math.hypot(player.camera.position.x - st.bomb.pos.x, player.camera.position.z - st.bomb.pos.z) < Math.hypot(runner.group.position.x - st.bomb.pos.x, runner.group.position.z - st.bomb.pos.z);
+        if (runner === bot && !playerCloser) return { x: st.bomb.pos.x, z: st.bomb.pos.z, hold: false, action: 'pickup' };
+      }
+      // escort: follow the plan; when the player carries the bomb, push toward the site the player heads to
+      let site = this.plan;
+      if (st.bomb.state === 'carried' && st.bomb.carrier === 'player' && player?.camera) {
+        const p = player.camera.position, a = sites.A, b = sites.B;
+        site = Math.hypot(p.x - a.x, p.z - a.z) < Math.hypot(p.x - b.x, p.z - b.z) ? 'A' : 'B';
+      }
+      return { ...slotSpot(site, bot.slot + 1), hold: true };
+    }
+    // defenders: hold the assigned site; rotate on a callout
+    const site = this.callout || bot.sndSite || 'A';
+    return { ...slotSpot(site, bot.slot), hold: true };
+  }
+
+  closestTo(p, bots) {
+    let best = null, d = Infinity;
+    for (const b of bots) { const k = Math.hypot(b.group.position.x - p.x, b.group.position.z - p.z); if (k < d) { d = k; best = b; } }
+    return best;
+  }
+
+  canSense(bot, opp, colliders) {
+    const from = bot.group.position, dx = opp.pos.x - from.x, dz = opp.pos.z - from.z, d = Math.hypot(dx, dz);
+    if (d > Math.min(bot.detectRange, bot.shootRange * 1.05)) return false; // farther: keep playing the objective
+    if (d > NEAR_SENSE && this.m.elapsed - (bot.lastDamagedAt ?? -9) > 2) {
+      const fx = Math.sin(bot.group.rotation.y), fz = Math.cos(bot.group.rotation.y);
+      if ((fx * dx + fz * dz) / Math.max(d, 1e-6) < VIEW_COS) return false;
+    }
+    return bot.hasLineOfSight(opp.pos, colliders);
+  }
+
+  /** One bot step (replaces Enemy.update for bots in S&D). */
+  stepBot(bot, dt, player, colliders, bounds) {
+    const st = this.state;
+    bot.botMoving = false;
+    if (st.phase === 'prep' || st.phase === 'over') return;
+    const from = bot.group.position;
+    // --- targeting (throttled) ---
+    bot.sndRetarget = (bot.sndRetarget || 0) - dt;
+    if (bot.sndRetarget <= 0) {
+      bot.sndRetarget = RETARGET;
+      let best = null, bestD = Infinity;
+      for (const opp of this.opponentsOf(bot, player)) {
+        if (!this.canSense(bot, opp, colliders)) continue;
+        const d = Math.hypot(opp.pos.x - from.x, opp.pos.z - from.z);
+        if (d < bestD) { bestD = d; best = opp; }
+      }
+      bot.sndTarget = best;
+      if (best && st.sideOf(bot.team) === 'def') { // callout: an attacker spotted near a site
+        const s = st.siteAt(best.pos.x, best.pos.z) || this.nearSite(best.pos, 14);
+        if (s) { this.callout = s; this.calloutAge = 0; }
+      }
+    }
+    const t = bot.sndTarget;
+    const targetAlive = t && (t.isPlayer ? t.player.alive !== false : t.bot.alive);
+    const difficulty = this.m.botDifficulty || DEFAULT_BOT_DIFFICULTY;
+    if (t && targetAlive) {
+      // Bot aim points were snapshots from acquisition. Refresh them even
+      // between retarget ticks; player camera points are live references.
+      const p = t.isPlayer ? t.player.camera.position : t.bot.group.position;
+      const tp = t.isPlayer ? p : { x: p.x, y: p.y + 1.35, z: p.z };
+      t.pos = tp;
+      const dx = tp.x - from.x, dz = tp.z - from.z, distance = Math.hypot(dx, dz);
+      bot.group.rotation.y = Math.atan2(dx, dz);
+      // break off any plant/defuse
+      st.cancelPlant(bot.slot); st.cancelDefuse(bot.slot);
+      if (!bot.inContact) { bot.inContact = true; bot.contactTime = 0; bot.reactionLeft = reactionTime(difficulty); }
+      else bot.contactTime += dt;
+      bot.lostContact = 0;
+      const prev = bot.lastTargetPos;
+      const raw = prev && dt > 0 ? Math.hypot(tp.x - prev.x, tp.z - prev.z) / dt : 0;
+      bot.targetSpeed = (bot.targetSpeed || 0) + (Math.min(12, raw) - (bot.targetSpeed || 0)) * Math.min(1, dt * 6);
+      bot.lastTargetPos = { x: tp.x, z: tp.z };
+      if (bot.reactionLeft > 0) bot.reactionLeft = Math.max(0, bot.reactionLeft - dt);
+      bot.attackCooldown -= dt;
+      // strafe while fighting (alternating side steps at half speed; never through cover)
+      bot.strafeT = (bot.strafeT ?? Math.random() * 2) - dt;
+      if (bot.strafeT <= 0) { bot.strafeT = .8 + Math.random() * .9; bot.strafeDir = Math.random() < .5 ? -1 : 1; }
+      // objective runners (bomb carrier, defuser, bomb pickup) keep walking while they shoot at range
+      const goal = distance > 9 ? this.goalFor(bot, player) : null;
+      if (goal && goal.action) {
+        const gd = Math.hypot(goal.x - from.x, goal.z - from.z);
+        const speed = bot.speed; bot.speed = speed * .7;
+        if (gd > .6) bot.navigateToward(goal, dt, colliders, bounds, gd, false);
+        bot.speed = speed;
+        bot.group.rotation.y = Math.atan2(dx, dz);
+      } else if (bot.strafeDir) {
+        const sx = from.x + Math.cos(bot.group.rotation.y) * bot.strafeDir * 2, sz = from.z - Math.sin(bot.group.rotation.y) * bot.strafeDir * 2;
+        const speed = bot.speed; bot.speed = speed * .45;
+        bot.moveToward({ x: sx, z: sz }, dt, colliders, bounds, 2, true);
+        bot.speed = speed;
+      }
+      if (bot.attackCooldown > 0 || bot.reactionLeft > 0
+        || !canBotShoot(bot, t.isPlayer ? t.player : t.bot, tp, colliders)) return;
+      const tuning = getBotDifficulty(difficulty);
+      bot.attackCooldown = tuning.fireRate * (.9 + Math.random() * .2);
+      // bot-vs-bot duels are a bit less accurate than shots at the player (keeps fights readable)
+      const shotDistance = Math.hypot(tp.x - from.x, tp.z - from.z);
+      const chance = botHitChance({ difficulty, distance: shotDistance, shootRange: bot.shootRange, targetSpeed: bot.targetSpeed, sinceContact: bot.contactTime || 0 }) * (t.isPlayer ? 1 : 1.15);
+      const hit = Math.random() < chance;
+      bot.lastShotAt = this.m.elapsed;
+      this.m.onBotShot?.(from, tp, hit, t.isPlayer ? t.player : null);
+      bot.operator?.shot(); bot.animatedZombie?.shot?.();
+      this.m.spawnTracer(from, tp, hit);
+      if (hit) {
+        if (t.isPlayer) { this.m.lastAttacker = bot; t.player.damage(bot.damage, from); }
+        else { t.bot.lastDamagedAt = this.m.elapsed; t.bot.takeDamage(bot.damage, { part: 'body', from: from.clone ? from.clone() : { ...from }, by: bot }); }
+      }
+      return;
+    }
+    loseBotContact(bot, dt);
+    // --- objective ---
+    const goal = this.goalFor(bot, player);
+    const gd = Math.hypot(goal.x - from.x, goal.z - from.z);
+    if (goal.action === 'plant' && gd < .8) {
+      const r = st.plantTick(bot.slot, dt, from);
+      if (r?.done) { this.syncBombMesh(); this.m.onSndEvent?.('planted', bot); }
+      return;
+    }
+    if (goal.action === 'defuse' && st.canDefuse(from)) {
+      const r = st.defuseTick(bot.slot, dt, from);
+      if (r?.done) this.m.onSndEvent?.('defused', bot);
+      return;
+    }
+    if (goal.action === 'pickup' && gd < 1) return; // update() handles the pickup
+    if (gd < (goal.hold ? 1.1 : .5)) { // holding: watch the likely approach
+      const look = this.watchPoint(bot);
+      bot.group.rotation.y = Math.atan2(look.x - from.x, look.z - from.z) + Math.sin(this.m.elapsed * .7 + bot.slot) * .5;
+      return;
+    }
+    const before = { x: from.x, z: from.z };
+    bot.navigateToward(goal, dt, colliders, bounds, gd, false);
+    const mx = from.x - before.x, mz = from.z - before.z;
+    if (Math.abs(mx) + Math.abs(mz) > 1e-4) bot.group.rotation.y = Math.atan2(mx, mz);
+  }
+
+  nearSite(p, range) {
+    for (const s of Object.values(this.layout.sites)) if (Math.hypot(p.x - s.x, p.z - s.z) < range) return s.name;
+    return null;
+  }
+
+  /** Defenders look toward the map's attacker half; attackers toward the site's far side. */
+  watchPoint(bot) {
+    const side = this.state.sideOf(bot.team);
+    const spawns = this.spawnsFor(side === 'def' ? 'att' : 'def');
+    return { x: (spawns[0].x + bot.group.position.x) / 2, z: spawns[0].z };
+  }
+
+  dispose(scene) {
+    if (this.bombMesh) { scene.remove(this.bombMesh); this.bombMesh.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.bombMesh = null; }
+  }
+}

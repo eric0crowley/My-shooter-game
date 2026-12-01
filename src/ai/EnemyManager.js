@@ -1,0 +1,1075 @@
+import { buildLods, LOD_TABLE } from '../characters/CharacterOptimizer.js';
+import { getBotDifficulty, botHitChance, reactionTime, DEFAULT_BOT_DIFFICULTY } from './BotDifficulty.js';
+import * as THREE from 'three';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { RealZombie } from '../characters/RealZombie.js';
+import { AnimatedZombie } from '../characters/AnimatedZombie.js';
+import { Operator } from '../characters/Operator.js';
+import { clamp, resolveCircleBoxes, floorHeightAt, spawnFloorAt, BOT_STEP_UP } from '../core/collision.js';
+
+import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact } from './BotCombat.js';
+// Preserve the public import used by diagnostics and existing consumers.
+export { BOT_EYE_HEIGHT, botLineOfSight } from './BotCombat.js';
+import { RECOVERED_ZOMBIE_ASSET } from '../characters/recoveredAssets.js';
+import { NavigationGrid } from './Navigation.js';
+import { standSurfaces } from '../player/Player.js';
+import { RiggedLibrary, RiggedActor, chooseZombieRole, applyRole } from '../characters/RiggedCharacters.js';
+import { assetUrl } from '../core/AssetUrl.js';
+import { botOperatorSkin } from '../characters/OperatorSkins.js';
+import { restoreKillFx } from '../combat/KillFx.js';
+import { SndDirector } from './SndBots.js';
+import { TeamDirector } from './TeamBots.js';
+import { isTeamMode } from '../modes/TeamModes.js';
+
+const TRAINING_BOT = {
+  health: 100,
+  speed: 3.2,
+  detectRange: 60,
+  shootRange: 22,
+  hitChance: 0.34,
+  attackRange: 1.6,
+  fireRate: 1.1,
+  damage: 8,
+};
+
+export function zombieWavePlan(wave) {
+  const level = Math.max(1, Math.floor(Number(wave) || 1));
+  return {
+    count: Math.min(36, 5 + level * 2),
+    maxAlive: Math.min(10, 6 + Math.floor(level / 2)),
+    health: 72 + (level - 1) * 11,
+    speed: Math.min(3.8, 2.55 + (level - 1) * 0.11),
+    damage: Math.min(28, 12 + (level - 1) * 1.5),
+    attackRate: Math.max(0.62, 1.15 - (level - 1) * 0.035),
+  };
+}
+
+// Prefer spawn points at least twelve units from every living player. If no
+// point meets that distance, choose the point furthest from its nearest player.
+export function chooseFairSpawn(spawns, targets, random = Math.random) {
+  const players = (Array.isArray(targets) ? targets : [targets])
+    .filter(p => p?.alive !== false && p?.camera?.position)
+    .map(p => p.camera.position);
+  const distance = spawn => players.length ? Math.min(...players.map(p => Math.hypot(spawn.x-p.x,spawn.z-p.z))) : Infinity;
+  const scored = spawns.map(spawn => ({spawn, distance:distance(spawn)}));
+  const safe = scored.filter(item => item.distance > 12);
+  if (safe.length) return safe[Math.min(safe.length-1, Math.floor(random()*safe.length))].spawn;
+  return scored.reduce((best, item) => !best || item.distance > best.distance ? item : best, null)?.spawn;
+}
+
+function disposeMaterial(material) {
+  if (Array.isArray(material)) material.forEach((part) => part.dispose());
+  else material?.dispose();
+}
+
+export class Enemy {
+  constructor(scene, spawn, manager, kind = 'bot', stats = {}) {
+    this.scene = scene;
+    this.manager = manager;
+    this.kind = kind;
+    this.netId = null;
+    this.radius = kind === 'zombie' ? 0.48 : 0.5;
+    this.alive = true;
+    this.health = 100;
+    this.maxHealth = 100;
+    this.speed = 0;
+    this.detectRange = 40;
+    this.shootRange = 0;
+    this.hitChance = 1;
+    this.attackRange = 1.6;
+    this.attackRate = 1;
+    this.damage = 0;
+    this.attackCooldown = 0;
+    this.respawnAt = null;
+    this.climb = null;
+    this.animationTime = Math.random() * Math.PI * 2;
+
+    this.group = new THREE.Group();
+    this.group.userData.enemy = this;
+    this.lookIndex = Enemy.lookCounter = (Enemy.lookCounter || 0) + 1; // v1.1 bot outfit variety
+    this.role = stats.role || (kind === 'zombie' ? 'walker' : 'soldier');
+    this.windup = 0;
+    this.windupTime = stats.windup ?? .45;
+    this.makeModel();
+    // Preferred visuals: CC0 characters on the shared UAL skeleton with real clips.
+    if (manager.riggedLibrary && (kind === 'zombie' ? manager.useRealZombies : manager.useDetailedBots)) this.setRigged(manager.riggedLibrary);
+    if (kind === 'bot' && manager.useDetailedBots && manager.operatorTemplate && !this.animatedZombie) this.setOperator(manager.operatorTemplate);
+    if (kind === 'zombie' && manager.useStylizedZombies && manager.zombieTemplates?.length) this.setAnimatedZombie(manager.chooseZombieTemplate(spawn));
+    else if (kind === 'zombie' && manager.useRealZombies && manager.realZombieTemplate) this.setRealZombie(manager.realZombieTemplate);
+    else if (manager.recoveredZombieTemplate) this.setRecoveredVisual(manager.recoveredZombieTemplate);
+    scene.add(this.group);
+    this.spawnAt(spawn, stats);
+  }
+
+  makeModel() {
+    const isZombie = this.kind === 'zombie';
+    this.fallbackVisual = new THREE.Group();
+    const bodyMaterial = new THREE.MeshStandardMaterial({
+      color: isZombie ? 0x62734b : 0x58634d,
+      roughness: 0.78,
+      metalness: 0.02,
+    });
+    const skinMaterial = new THREE.MeshStandardMaterial({
+      color: isZombie ? 0x9b9a69 : 0xd7ab8d,
+      roughness: 0.9,
+    });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 0.9, 4, 8), bodyMaterial);
+    body.position.y = 0.9;
+    body.castShadow = true;
+    body.userData.part = 'body';
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), skinMaterial);
+    head.position.y = 1.7;
+    head.castShadow = true;
+    head.userData.part = 'head';
+    this.fallbackVisual.add(body, head);
+    this.head = head;
+
+    if (!isZombie) {
+      // Lightweight tactical silhouette: deliberately procedural, not the
+      // OpenStrike operator rig. Shared materials belong to this actor.
+      const kit = new THREE.MeshStandardMaterial({ color: 0x303a33, roughness: 0.84 });
+      const cloth = new THREE.MeshStandardMaterial({ color: 0x66715a, roughness: 0.95 });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x262b28, roughness: 0.66, metalness: 0.18 });
+      const mesh = (geometry, material, x, y, z, part = 'body') => {
+        const obj = new THREE.Mesh(geometry, material);
+        obj.position.set(x, y, z); obj.userData.part = part; obj.castShadow = true;
+        this.fallbackVisual.add(obj); return obj;
+      };
+      mesh(new THREE.BoxGeometry(.65,.68,.36), kit, 0, 1.04, .18);
+      mesh(new THREE.BoxGeometry(.70,.18,.57), kit, 0, 1.88, 0, 'head');
+      mesh(new THREE.BoxGeometry(.46,.12,.10), dark, 0, 1.73, .25, 'head');
+      this.botLegL = mesh(new THREE.BoxGeometry(.25,.58,.28), cloth, -.19, .30, 0);
+      this.botLegR = mesh(new THREE.BoxGeometry(.25,.58,.28), cloth, .19, .30, 0);
+      this.botArmL = mesh(new THREE.BoxGeometry(.19,.58,.20), cloth, -.44, 1.18, .10);
+      this.botArmR = mesh(new THREE.BoxGeometry(.19,.58,.20), cloth, .44, 1.18, .10);
+      this.botArmL.rotation.x = -.65; this.botArmR.rotation.x = -.65;
+      mesh(new THREE.BoxGeometry(.12,.13,.70), dark, .22, 1.23, .42);
+      mesh(new THREE.BoxGeometry(.08,.08,.48), dark, .22, 1.25, .90);
+    }
+
+    if (isZombie) {
+      const armGeometry = new THREE.CapsuleGeometry(0.115, 0.58, 3, 6);
+      const leftArm = new THREE.Mesh(armGeometry, skinMaterial);
+      leftArm.position.set(-0.43, 1.1, 0.06);
+      leftArm.rotation.z = -0.75;
+      leftArm.castShadow = true;
+      leftArm.userData.part = 'body';
+      const rightArm = new THREE.Mesh(armGeometry, skinMaterial);
+      rightArm.position.set(0.43, 1.1, 0.06);
+      rightArm.rotation.z = 0.75;
+      rightArm.castShadow = true;
+      rightArm.userData.part = 'body';
+      const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0xf07d43 });
+      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), eyeMaterial);
+      const rightEye = leftEye.clone();
+      leftEye.position.set(-0.105, 1.73, 0.248);
+      rightEye.position.set(0.105, 1.73, 0.248);
+      this.fallbackVisual.add(leftArm, rightArm, leftEye, rightEye);
+      this.leftArm = leftArm;
+      this.rightArm = rightArm;
+    }
+    this.group.add(this.fallbackVisual);
+  }
+
+  // A RiggedActor drives both zombies and soldiers; for history reasons the
+  // field is called animatedZombie (death/reset/update paths are shared).
+  setRigged(library, force = false) {
+    if (!library || (this.animatedZombie && !force)) return;
+    try {
+      const actor = new RiggedActor(library, this.kind === 'zombie' ? 'zombie' : 'bot', this.role, this.manager.riggedGunTemplate);
+      if (this.kind === 'bot') {
+        const tier = this.manager.graphicsTier || 'medium';
+        actor.setOperatorSkin(botOperatorSkin(this.lookIndex, this.manager.botDifficulty), { team: 'enemy', quality: tier, gear: tier !== 'low', botRifle: true });
+      }
+      if (this.animatedZombie) { this.animatedZombie.dispose(); this.group.remove(this.animatedZombie.group); }
+      if (this.operator) { this.group.remove(this.operator.group); this.operator = null; }
+      this.animatedZombie = actor;
+      this.group.add(actor.group);
+      this.fallbackVisual.visible = false;
+      if (this.recoveredVisual) this.recoveredVisual.visible = false;
+    } catch (error) {
+      console.warn('Rigged character unavailable; keeping previous visual.', error);
+    }
+  }
+
+  setOperator(template) {
+    if (this.kind !== 'bot' || this.operator || this.animatedZombie || !template) return;
+    try {
+      this.operator = new Operator(template, 'ranger', this.manager.operatorGunTemplate);
+      this.group.add(this.operator.group);
+      this.fallbackVisual.visible = false;
+    } catch (error) {
+      console.warn('OpenStrike operator unavailable; using fallback.', error);
+    }
+  }
+
+  setRecoveredVisual(template) {
+    if (this.kind !== 'zombie' || this.recoveredVisual || this.animatedZombie || !template) return;
+    const visual = template.clone(true);
+    visual.traverse((object) => {
+      if (!object.isMesh) return;
+      if (object.geometry) object.geometry = object.geometry.clone();
+      if (Array.isArray(object.material)) {
+        object.material = object.material.map((material) => material.clone());
+      } else if (object.material) {
+        object.material = object.material.clone();
+      }
+      object.userData.part = object.name.toLowerCase().includes('head') ? 'head' : 'body';
+      object.castShadow = true;
+      object.receiveShadow = true;
+    });
+    this.recoveredVisual = visual;
+    this.group.add(visual);
+    this.fallbackVisual.visible = false;
+  }
+
+  setAnimatedZombie(template) {
+    if (this.kind !== 'zombie' || this.animatedZombie || !template) return;
+    try {
+      this.animatedZombie = new AnimatedZombie(template);
+      this.group.add(this.animatedZombie.group);
+      this.fallbackVisual.visible = false;
+      if (this.recoveredVisual) this.recoveredVisual.visible = false;
+    } catch (error) {
+      console.warn('Animated zombie unavailable; using fallback.', error);
+    }
+  }
+
+  setRealZombie(template) {
+    if (this.kind !== 'zombie' || this.animatedZombie || !template) return;
+    try {
+      this.animatedZombie = new RealZombie(template);
+      this.group.add(this.animatedZombie.group);
+      this.fallbackVisual.visible = false;
+      if (this.recoveredVisual) this.recoveredVisual.visible = false;
+    } catch (error) {
+      console.warn('Realistic zombie unavailable; using fallback.', error);
+    }
+  }
+
+  spawnAt(pos, stats = {}) {
+    this.inContact = false; this.reactionLeft = 0; this.contactTime = 0; this.lostContact = 0; this.lastTargetPos = null; this.targetSpeed = 0;
+    const defaults = this.kind === 'zombie' ? zombieWavePlan(1) : TRAINING_BOT;
+    this.maxHealth = stats.health ?? defaults.health;
+    this.health = this.maxHealth;
+    this.speed = stats.speed ?? defaults.speed;
+    this.detectRange = stats.detectRange ?? (this.kind === 'zombie' ? 44 : defaults.detectRange);
+    this.shootRange = stats.shootRange ?? defaults.shootRange;
+    this.hitChance = stats.hitChance ?? defaults.hitChance ?? 1;
+    this.attackRange = stats.attackRange ?? (this.kind === 'zombie' ? 1.55 : defaults.attackRange);
+    this.attackRate = stats.attackRate ?? (this.kind === 'zombie' ? defaults.attackRate : defaults.fireRate);
+    this.damage = stats.damage ?? defaults.damage;
+    this.attackCooldown = 0.35 + Math.random() * 0.55;
+    this.windup = 0;
+    this.windupTime = stats.windup ?? .45;
+    const role = stats.role || (this.kind === 'zombie' ? 'walker' : 'soldier');
+    if (role !== this.role) {
+      this.role = role;
+      if (this.animatedZombie?.role && this.animatedZombie.role !== role && this.manager.riggedLibrary) this.setRigged(this.manager.riggedLibrary, true);
+    }
+    this.respawnAt = null;
+    this.climb = null;
+    this.animationTime = Math.random() * Math.PI * 2;
+    this.path = [];
+    this.pathTimer = 0;
+    this.botMoving = false;
+    this.animatedZombie?.reset();
+    this.deathRemaining = 0;
+    restoreKillFx(this); // v1.2 skin kill effects
+    // v1.5 multi-level maps: stand on the platform under the spawn (never a balcony / bridge)
+    this.floorY = this.manager?.colliders ? spawnFloorAt(pos.x, pos.z, this.manager.colliders) : 0;
+    this.group.position.set(pos.x, this.floorY, pos.z);
+    this.animationLastPos = { x: pos.x, z: pos.z }; this.actualMoveSpeed = 0;
+    this.group.rotation.set(0, 0, 0);
+    this.group.visible = true;
+    this.alive = true;
+  }
+
+  // info (optional): { part: 'head'|'body', from: Vector3 shooter position }
+  takeDamage(amount, info = null) {
+    if (!this.alive || amount <= 0) return;
+    this.lastHit = info;
+    this.health -= amount;
+    // Flinch: being shot delays a bot's next shot.
+    if (this.kind === 'bot') this.attackCooldown = Math.max(this.attackCooldown || 0, getBotDifficulty(this.manager.botDifficulty).flinch);
+    if (this.health <= 0) this.die();
+    else if (this.role !== 'breaker' || amount >= 40) this.animatedZombie?.hitReact?.(info?.part);
+  }
+
+  die() {
+    if (!this.alive) return;
+    this.alive = false;
+    // v1.1 directional death: Death01 falls backwards, so face the shooter first.
+    const from = this.lastHit?.from;
+    if (from && this.animatedZombie) this.group.rotation.y = Math.atan2(from.x - this.group.position.x, from.z - this.group.position.z);
+    const playingDeath = this.animatedZombie?.play('death', false);
+    if (playingDeath) {
+      const ownDeath = this.animatedZombie.puppet?.duration('death');
+      this.deathRemaining = ownDeath > 0 ? Math.min(5, Math.max(.4, ownDeath)) : Math.min(2.5, Math.max(.4, this.animatedZombie.oneShotRemaining));
+    } else {
+      this.group.visible = false;
+      this.deathRemaining = 0;
+    }
+    this.manager.onKill(this);
+  }
+
+  hasLineOfSight(target, colliders) {
+    return botLineOfSight(this.group.position, target, colliders, this.eyeHeight || BOT_EYE_HEIGHT);
+  }
+
+  moveToward(target, dt, colliders, bounds, distance, isWaypoint = false) {
+    const from = this.group.position;
+    if (distance <= (isWaypoint ? 0.2 : this.attackRange * 0.8)) return;
+    const baseAngle = Math.atan2(target.x - from.x, target.z - from.z);
+    const offsets = [0, 0.55, -0.55, 1.05, -1.05, 1.6, -1.6];
+    let best = { x: from.x, z: from.z, distance };
+
+    for (const offset of offsets) {
+      const angle = baseAngle + offset;
+      let x = from.x + Math.sin(angle) * this.speed * dt;
+      let z = from.z + Math.cos(angle) * this.speed * dt;
+      [x, z] = resolveCircleBoxes(x, z, this.radius, colliders, this.floorY || 0, BOT_STEP_UP);
+      x = clamp(x, -bounds + this.radius, bounds - this.radius);
+      z = clamp(z, -bounds + this.radius, bounds - this.radius);
+      const nextDistance = Math.hypot(target.x - x, target.z - z);
+      if (nextDistance < best.distance - 0.0001) best = { x, z, distance: nextDistance };
+    }
+
+    this.botMoving = Math.hypot(best.x - from.x, best.z - from.z) > 0.0001;
+    from.x = best.x;
+    from.z = best.z;
+    if (this.botMoving && (this.manager?.multiLevel || this.manager?.climbable)) { // v1.5: climb onto / drop off platforms and stairs
+      const nf = floorHeightAt(from.x, from.z, this.floorY || 0, colliders, BOT_STEP_UP);
+      // v1.7: stepping off a container roof drops with a short fall instead of a teleport
+      if (nf < (this.floorY || 0) - .6) this.climb = { up: false, t: 0, dur: Math.min(.5, .22 + ((this.floorY || 0) - nf) * .09), x0: from.x, z0: from.z, y0: from.y, x1: from.x, z1: from.z, y1: nf };
+      else { this.floorY = nf; from.y = nf; }
+    }
+  }
+
+  // v1.7: bots and zombies follow the player onto containers / crates (the same
+  // ledges the player can mantle). Returns true while it handles movement.
+  climbToward(target, feet, dt, colliders, bounds) {
+    const s = this.manager.climbSurfaceAt(target.x, target.z, feet);
+    if (!s) return false;
+    const from = this.group.position, h = s.maxY - (this.floorY || 0);
+    if (h > 3.15 || h < .3) return false;
+    const ex = clamp(from.x, s.minX, s.maxX), ez = clamp(from.z, s.minZ, s.maxZ);
+    const d = Math.hypot(from.x - ex, from.z - ez);
+    if (d > 3.5) return false; // normal navigation brings it next to the box first
+    if (d > this.radius + .35) { this.moveToward({ x: ex, z: ez }, dt, colliders, bounds, d, true); return true; }
+    const nx = (ex - from.x) / (d || 1), nz = (ez - from.z) / (d || 1);
+    const x1 = clamp(ex + nx * (this.radius + .3), s.minX + .25, s.maxX - .25);
+    const z1 = clamp(ez + nz * (this.radius + .3), s.minZ + .25, s.maxZ - .25);
+    this.climb = { up: true, t: 0, dur: (this.kind === 'zombie' ? .95 : .75) + h * .1, x0: from.x, z0: from.z, y0: from.y, x1, z1, y1: s.maxY };
+    this.group.rotation.y = Math.atan2(x1 - from.x, z1 - from.z);
+    return true;
+  }
+
+  stepClimb(dt) {
+    const c = this.climb, p = this.group.position;
+    c.t += dt;
+    const k = Math.min(1, c.t / c.dur);
+    if (c.up) { // hands on the ledge: up first, then over
+      const ky = Math.min(1, k / .65), kx = Math.max(0, (k - .45) / .55);
+      p.y = c.y0 + (c.y1 - c.y0) * (1 - (1 - ky) * (1 - ky));
+      p.x = c.x0 + (c.x1 - c.x0) * kx; p.z = c.z0 + (c.z1 - c.z0) * kx;
+    } else p.y = c.y0 + (c.y1 - c.y0) * k * k;
+    this.botMoving = c.up;
+    if (k >= 1) { this.floorY = c.y1; p.y = c.y1; this.climb = null; this.path = []; this.pathTimer = 0; }
+  }
+
+  navigateToward(target, dt, colliders, bounds, distance, canSeeTarget) {
+    const from = this.group.position;
+    if (canSeeTarget || !this.manager.navigation) {
+      this.path = [];
+      this.pathTimer = 0;
+      this.moveToward(target, dt, colliders, bounds, distance);
+      return;
+    }
+    this.pathTimer -= dt;
+    if (this.pathTimer <= 0) {
+      this.path = this.manager.navigation.findPath(from, target);
+      this.pathTimer = 0.9 + Math.random() * 0.3;
+    }
+    while (this.path.length && Math.hypot(this.path[0].x - from.x, this.path[0].z - from.z) < 0.45) this.path.shift();
+    const waypoint = this.path[0] || target;
+    const waypointDistance = Math.hypot(waypoint.x - from.x, waypoint.z - from.z);
+    // Waypoints need closer approach than an attack target.
+    this.moveToward(waypoint, dt, colliders, bounds, waypointDistance, true);
+  }
+
+  animate(dt) {
+    if (!this.alive) return;
+    this.animationTime += dt;
+    this.animatedZombie?.update(dt, this.botMoving, this.kind === 'bot' ? (this.actualMoveSpeed ?? 0) : this.speed);
+    this.operator?.pose(dt, this.botMoving);
+    if (this.kind === 'bot' && this.botLegL) {
+      const stride = this.botMoving ? Math.sin(this.animationTime * 8) * 0.32 : 0;
+      this.botLegL.rotation.x = stride;
+      this.botLegR.rotation.x = -stride;
+    }
+    if (this.kind === 'zombie' && this.leftArm) {
+      this.leftArm.rotation.z = -0.75 + Math.sin(this.animationTime * 5.2) * 0.14;
+      this.rightArm.rotation.z = 0.75 + Math.sin(this.animationTime * 5.2 + 1.2) * 0.14;
+      this.group.position.y = (this.floorY || 0) + Math.sin(this.animationTime * 5.2) * 0.025;
+    }
+  }
+
+  update(dt, player, colliders, bounds) {
+    if (!this.alive) {
+      if (this.deathRemaining > 0) {
+        if (this.animatedZombie?.tick) this.animatedZombie.tick(dt);
+        else this.animatedZombie?.mixer.update(dt);
+        this.deathRemaining = Math.max(0, this.deathRemaining - dt);
+        if (this.deathRemaining === 0) this.group.visible = false;
+      }
+      return;
+    }
+    // Measure displacement, not the bot's requested top speed (strafing and collisions reduce it).
+    const p = this.group.position, prev = this.animationLastPos;
+    const measured = prev && dt > 0 ? Math.hypot(p.x - prev.x, p.z - prev.z) / dt : 0;
+    this.actualMoveSpeed = measured <= 20 ? measured : 0; // teleport/respawn is not a gait
+    this.animationLastPos = { x: p.x, z: p.z };
+    this.animate(dt);
+    this.botMoving = false;
+    if (this.climb) { this.stepClimb(dt); return; }
+    const director = this.manager.snd || this.manager.team; // v1.3 S&D / v1.4 TDM + Domination
+    if (this.kind === 'bot' && director) { director.stepBot(this, dt, Array.isArray(player) ? player[0] : player, colliders, bounds); return; }
+
+    const candidates = Array.isArray(player) ? player : [player];
+    let targetPlayer = null;
+    let target = null;
+    let distance = Infinity;
+    const from = this.group.position;
+    for (const candidate of candidates) {
+      if (!candidate?.camera?.position || candidate.alive === false) continue;
+      const candidateDistance = Math.hypot(
+        candidate.camera.position.x - from.x,
+        candidate.camera.position.z - from.z
+      );
+      if (candidateDistance < distance) {
+        targetPlayer = candidate;
+        target = candidate.camera.position;
+        distance = candidateDistance;
+      }
+    }
+    if (!targetPlayer) { if (this.kind === 'bot') loseBotContact(this, dt); return; }
+
+    const dx = target.x - from.x;
+    const dz = target.z - from.z;
+    this.group.rotation.y = Math.atan2(dx, dz);
+    this.attackCooldown -= dt;
+    if (distance > this.detectRange) { if (this.kind === 'bot') loseBotContact(this, dt); return; }
+
+    const canSeeTarget = this.hasLineOfSight(target, colliders);
+    if (this.kind === 'bot') {
+      // Track target speed (for accuracy) and contact time (for reaction).
+      const prev = this.lastTargetPos;
+      const rawSpeed = prev && dt > 0 ? Math.hypot(target.x - prev.x, target.z - prev.z) / dt : 0;
+      this.targetSpeed = (this.targetSpeed || 0) + (Math.min(12, rawSpeed) - (this.targetSpeed || 0)) * Math.min(1, dt * 6);
+      this.lastTargetPos = { x: target.x, z: target.z };
+      const difficulty = this.manager.botDifficulty || DEFAULT_BOT_DIFFICULTY;
+      if (canSeeTarget && distance <= this.shootRange) {
+        if (!this.inContact) { this.inContact = true; this.contactTime = 0; this.reactionLeft = reactionTime(difficulty); }
+        else this.contactTime += dt;
+        this.lostContact = 0;
+      } else loseBotContact(this, dt);
+      if (this.reactionLeft > 0) this.reactionLeft = Math.max(0, this.reactionLeft - dt);
+      if (distance > this.shootRange || !canSeeTarget) {
+        const feet = target.y - (targetPlayer.eyeNow?.() ?? 1.7);
+        if (!(this.manager.climbable && !canSeeTarget && feet - (this.floorY || 0) > 1 && this.climbToward(target, feet, dt, colliders, bounds)))
+          this.navigateToward(target, dt, colliders, bounds, distance, canSeeTarget);
+        if (this.climb) return;
+      }
+      const shotDistance = Math.hypot(target.x - from.x, target.z - from.z);
+      if (this.attackCooldown > 0 || this.reactionLeft > 0 || !canBotShoot(this, targetPlayer, target, colliders)) return;
+
+      const tuning = getBotDifficulty(difficulty);
+      this.attackCooldown = tuning.fireRate * (.9 + Math.random() * .2);
+      const chance = this.manager.legacyBotAim ? this.hitChance
+        : botHitChance({ difficulty, distance: shotDistance, shootRange: this.shootRange, targetSpeed: this.targetSpeed, sinceContact: this.contactTime || 0 });
+      const hit = Math.random() < chance;
+      this.manager.onBotShot?.(from, target, hit, targetPlayer);
+      this.operator?.shot();
+      this.animatedZombie?.shot?.();
+      this.manager.spawnTracer(from, target, hit);
+      if (hit) { this.manager.lastAttacker = this; targetPlayer.damage(this.damage, from); }
+      return;
+    }
+
+    // Telegraphed melee: the swing starts, the zombie commits in place, and the
+    // hit lands only if the player is still within reach when the wind-up ends.
+    if (this.windup > 0) {
+      this.windup = Math.max(0, this.windup - dt);
+      if (this.windup === 0) {
+        const reach = Math.hypot(target.x - from.x, target.z - from.z);
+        const feet = target.y - (targetPlayer.eyeNow?.() ?? 1.7);
+        const level = Math.abs(feet - (this.floorY || 0)) < 1.3; // not through a balcony floor
+        if (reach <= this.attackRange + .35 && level && this.hasLineOfSight(target, colliders)) targetPlayer.damage(this.damage, from);
+        else this.manager.onZombieDodged?.(this);
+      }
+      return;
+    }
+    {
+      const feet = target.y - (targetPlayer.eyeNow?.() ?? 1.7);
+      if (!(this.manager.climbable && feet - (this.floorY || 0) > 1 && this.climbToward(target, feet, dt, colliders, bounds)))
+        this.navigateToward(target, dt, colliders, bounds, distance, canSeeTarget);
+      if (this.climb) return;
+    }
+    const updatedDistance = Math.hypot(target.x - from.x, target.z - from.z);
+    if (updatedDistance > this.attackRange || this.attackCooldown > 0 || !this.hasLineOfSight(target, colliders)) return;
+
+    this.attackCooldown = this.attackRate + this.windupTime;
+    this.windup = this.windupTime;
+    this.animatedZombie?.attack();
+    this.manager.onZombieTelegraph?.(this);
+  }
+}
+
+export class EnemyManager {
+  constructor(scene, spawns, colliders, bounds) {
+    this.scene = scene;
+    this.spawns = spawns;
+    this.colliders = colliders;
+    this.multiLevel = colliders.some(b => b.floor); // v1.5 Metro: platforms, stairs, balconies
+    this.bounds = bounds;
+    this.navigation = new NavigationGrid(colliders, bounds);
+    // v1.7: climbable obstacle tops (containers, crates) become walkable floors for
+    // bot movement only — same geometry, so LOS / blocking are unchanged on the ground.
+    // Rebuilt whenever the collider list changes (props load late, barrels come and go).
+    this.refreshClimb();
+    this.enemies = [];
+    this.score = 0;
+    this.kills = 0;
+    this.mode = 'training';
+    this.wave = 0;
+    this.waveQueue = 0;
+    this.maxZombiesAlive = 8;
+    this.waveIntermission = 0;
+    this.spawnCooldown = 0;
+    this.elapsed = 0;
+    this.tracers = [];
+    this.nextNetId = 1;
+    this.networkClient = false;
+    this.onKillEvent = null;
+    this.onWaveCleared = null;
+    this.onBotShot = null;
+    this.botDifficulty = DEFAULT_BOT_DIFFICULTY;
+    this.onWaveStart = null;
+    this.recoveredZombieTemplate = null;
+    this.recoveredZombieAssetsLoading = null;
+    this.operatorTemplate = null;
+    this.operatorGunTemplate = null;
+    this.useDetailedBots = false;
+    this.operatorAssetsLoading = null;
+    this.zombieTemplates = [];
+    this.useStylizedZombies = false;
+    this.useRealZombies = true;
+    this.realZombieTemplate = null;
+    this.realZombieAssetsLoading = null;
+    this.zombieAssetsLoading = null;
+    this.riggedLibrary = null;
+    this.riggedGunTemplate = null;
+    this.riggedLoading = null;
+    this.onZombieTelegraph = null;
+    this.onZombieDodged = null;
+    this.snd = null; // v1.3 S&D director
+    this.team = null; // v1.4 TDM / Domination director
+    this.sndOpts = null;
+    this.onSndEvent = null;
+  }
+
+  loadRigged() {
+    if (this.riggedLibrary || this.riggedLoading || typeof document === 'undefined') return this.riggedLoading;
+    if (typeof location !== 'undefined' && location.search.includes('norig')) return null;
+    const loader = new GLTFLoader();
+    this.riggedLoading = Promise.all([
+      RiggedLibrary.load(loader, assetUrl),
+      loader.loadAsync(assetUrl('third-party/cc0-guns/bot_rifle.glb')).catch(() => null),
+    ]).then(([library, gun]) => {
+      if (gun) {
+        gun.scene.userData.length = .56; this.riggedGunTemplate = gun.scene;
+        // v0.9: the 4.8k-triangle bot rifle follows the body's LOD switch.
+        try { gun.scene.traverse(o => { if (o.isMesh && o.geometry.index && !LOD_TABLE.has(o.geometry)) buildLods(o.geometry); }); }
+        catch (e) { console.warn('Bot rifle LODs skipped.', e); }
+      }
+      this.riggedLibrary = library;
+      for (const enemy of this.enemies) {
+        if (enemy.kind === 'zombie' ? this.useRealZombies : this.useDetailedBots) enemy.setRigged(library, true);
+      }
+    }).catch(error => console.warn('Rigged characters failed to load; using previous visuals.', error))
+      .finally(() => { this.riggedLoading = null; });
+    return this.riggedLoading;
+  }
+
+  setDetailedBots(enabled) {
+    this.useDetailedBots = !!enabled;
+    if (this.useDetailedBots && !this.operatorTemplate && !this.operatorAssetsLoading && typeof document !== 'undefined') {
+      this.operatorAssetsLoading = this.loadOperator().finally(() => { this.operatorAssetsLoading = null; });
+    }
+  }
+
+  async loadOperator() {
+    try {
+      const loader = new GLTFLoader();
+      const [operator, gun] = await Promise.allSettled([
+        loader.loadAsync(assetUrl('openstrike/characters/operator.glb')),
+        loader.loadAsync(assetUrl('openstrike/weapons/carbine.glb')),
+      ]);
+      if (operator.status !== 'fulfilled') throw operator.reason;
+      this.operatorTemplate = operator.value;
+      this.operatorGunTemplate = gun.status === 'fulfilled' ? gun.value : null;
+      if (this.useDetailedBots) for (const enemy of this.enemies) enemy.setOperator(this.operatorTemplate);
+    } catch (error) {
+      console.warn('OpenStrike operator failed to load; retaining procedural bot.', error);
+    }
+  }
+
+  setStylizedZombies(enabled) {
+    this.useStylizedZombies = !!enabled;
+    this.useRealZombies = !this.useStylizedZombies;
+    if (this.useStylizedZombies && !this.zombieAssetsLoading && !this.zombieTemplates.length) {
+      this.zombieAssetsLoading = this.loadAnimatedZombies().finally(() => { this.zombieAssetsLoading = null; });
+    }
+  }
+
+  async loadRealZombie() {
+    const base = 'third-party/city-zombie/';
+    try {
+      const loader = new FBXLoader();
+      const textureLoader = new THREE.TextureLoader();
+      const filenames = ['InfectedCityMan_City_Infected_Man_Body1', 'InfectedCityMan_City_Man_Infected_Outfit1'];
+      const [model, ...textures] = await Promise.all([
+        loader.loadAsync(assetUrl(base + 'model.fbx')),
+        ...filenames.flatMap(n => ['_BaseColor.png','_Normal.png'].map(suffix => textureLoader.loadAsync(assetUrl(base + n + suffix))))
+      ]);
+      textures[0].colorSpace = textures[2].colorSpace = THREE.SRGBColorSpace;
+      model.traverse(object => {
+        if (!object.isSkinnedMesh) return;
+        const original = Array.isArray(object.material) ? object.material : [object.material];
+        const mapped = original.map(material => {
+          const body = material.name.toLowerCase().includes('body');
+          return new THREE.MeshStandardMaterial({ map: textures[body ? 0 : 2], normalMap: textures[body ? 1 : 3], roughness:.95 });
+        });
+        object.material = mapped.length === 1 ? mapped[0] : mapped;
+      });
+      model.animations = []; // Only our own procedural poses are used.
+      this.realZombieTemplate = model;
+      if (this.useRealZombies && this.mode === 'zombie') {
+        for (const enemy of this.enemies) enemy.setRealZombie(model);
+      }
+    } catch (error) {
+      console.warn('City zombie failed to load; retaining fallback.', error);
+    }
+  }
+
+  chooseZombieTemplate(position) {
+    if (!this.zombieTemplates.length) return null;
+    const seed = Math.abs(Math.round(position.x * 7 + position.z * 11));
+    return this.zombieTemplates[seed % this.zombieTemplates.length];
+  }
+
+  async loadAnimatedZombies() {
+    const loader = new GLTFLoader();
+    const urls = ['zombie_a.glb','zombie_b.glb','zombie_c.glb'];
+    const results = await Promise.allSettled(urls.map(file =>
+      loader.loadAsync(assetUrl(`third-party/quaternius/${file}`))));
+    this.zombieTemplates = results.filter(result => result.status === 'fulfilled').map(result => result.value);
+    for (const result of results) if (result.status === 'rejected') console.warn('Zombie asset failed:', result.reason);
+    if (this.useStylizedZombies) {
+      for (const enemy of this.enemies) enemy.setAnimatedZombie(this.chooseZombieTemplate(enemy.group.position));
+    }
+  }
+
+  async loadRecoveredZombieModel() {
+    try {
+      const objectLoader = new OBJLoader();
+      const textureLoader = new THREE.TextureLoader();
+      const [importedModel, texture] = await Promise.all([
+        objectLoader.loadAsync(assetUrl(RECOVERED_ZOMBIE_ASSET.model)),
+        textureLoader.loadAsync(assetUrl(RECOVERED_ZOMBIE_ASSET.texture)),
+      ]);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 4;
+      const sourceMesh = importedModel.getObjectByProperty('isMesh', true);
+      if (!sourceMesh) throw new Error('Recovered ZombieC OBJ contains no mesh.');
+
+      importedModel.updateMatrixWorld(true);
+      const sourceBounds = new THREE.Box3().setFromObject(importedModel);
+      const sourceSize = sourceBounds.getSize(new THREE.Vector3());
+      const sourceHeight = sourceSize.y;
+      if (!Number.isFinite(sourceHeight) || sourceHeight <= 0) {
+        throw new Error('Recovered ZombieC mesh has no usable height.');
+      }
+      const material = new THREE.MeshStandardMaterial({
+        map: texture,
+        roughness: 0.9,
+        metalness: 0,
+        alphaTest: 0.45,
+      });
+      importedModel.traverse((object) => {
+        if (!object.isMesh) return;
+        object.material = material;
+        object.userData.part = 'body';
+        object.castShadow = true;
+        object.receiveShadow = true;
+      });
+
+      // OBJ preserves the bind pose but not the rig. Keep a non-rendering head
+      // hit volume so the existing headshot damage behavior still works.
+      const hitboxMaterial = new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        colorWrite: false,
+        depthWrite: false,
+        visible: false,
+      });
+      const headHitbox = new THREE.Mesh(
+        new THREE.SphereGeometry(sourceHeight * 0.085, 10, 8),
+        hitboxMaterial
+      );
+      headHitbox.name = 'ZombieC_HeadHitbox';
+      headHitbox.userData.part = 'head';
+      const sourceCenter = sourceBounds.getCenter(new THREE.Vector3());
+      headHitbox.position.set(sourceCenter.x, sourceBounds.min.y + sourceHeight * 0.88, sourceCenter.z);
+      importedModel.add(headHitbox);
+      const model = importedModel;
+      model.scale.setScalar(RECOVERED_ZOMBIE_ASSET.targetHeight / sourceHeight);
+      model.updateMatrixWorld(true);
+      const fittedBounds = new THREE.Box3().setFromObject(model);
+      const fittedCenter = fittedBounds.getCenter(new THREE.Vector3());
+      model.position.set(-fittedCenter.x, -fittedBounds.min.y, -fittedCenter.z);
+      model.userData.recoveredAssetId = RECOVERED_ZOMBIE_ASSET.sourceMesh;
+      model.updateMatrixWorld(true);
+
+      this.recoveredZombieTemplate = model;
+      for (const enemy of this.enemies) enemy.setRecoveredVisual(model);
+    } catch (error) {
+      // Keep the original procedural zombie if browser loading fails.
+      console.warn('Could not load recovered ZombieC character model.', error);
+    }
+  }
+
+  registerEnemy(enemy) {
+    enemy.netId = this.nextNetId++;
+    this.enemies.push(enemy);
+    return enemy;
+  }
+
+  get aliveCount() {
+    return this.enemies.reduce((count, enemy) => count + Number(enemy.alive), 0);
+  }
+
+  get remainingCount() {
+    return this.mode === 'zombie' ? this.aliveCount + this.waveQueue : this.aliveCount;
+  }
+
+  getMeshes() {
+    return this.enemies.filter((enemy) => enemy.alive && enemy.team !== 'ally').map((enemy) => enemy.group);
+  }
+
+  clearActors() {
+    for (const enemy of this.enemies) {
+      enemy.animatedZombie?.dispose();
+      this.scene.remove(enemy.group);
+      // SkeletonUtils clones a skeleton per skinned mesh; bone textures belong
+      // to this actor even when model geometry/materials are shared.
+      const skeletons = new Set();
+      enemy.group.traverse((object) => {
+        if (object.isSkinnedMesh && object.skeleton) skeletons.add(object.skeleton);
+        if (object.userData.sharedZombieAsset || object.userData.sharedOperatorAsset) return;
+        object.geometry?.dispose();
+        if (object.material) disposeMaterial(object.material);
+      });
+      for (const skeleton of skeletons) skeleton.dispose();
+    }
+    this.enemies = [];
+    if (this.snd) { this.snd.dispose(this.scene); this.snd = null; }
+    this.team = null;
+    for (const tracer of this.tracers) {
+      this.scene.remove(tracer.line);
+      tracer.line.geometry.dispose();
+      tracer.line.material.dispose();
+    }
+    this.tracers = [];
+  }
+
+  /** opts (S&D only): { state: SearchDestroyState, layout: { sites, attackerSpawns, defenderSpawns } } */
+  start(mode = 'training', opts = null) {
+    this.clearActors();
+    this.loadRigged();
+    this.mode = mode === 'zombie' || mode === 'gungame' || ((mode === 'snd' || isTeamMode(mode)) && opts?.state) ? mode : 'training';
+    this.sndOpts = this.mode === 'snd' || isTeamMode(this.mode) ? opts : null;
+    this.lastAttacker = null;
+    if (this.mode === 'zombie' && this.useRealZombies && !this.realZombieTemplate && !this.realZombieAssetsLoading && typeof document !== 'undefined') {
+      this.realZombieAssetsLoading = this.loadRealZombie().finally(() => { this.realZombieAssetsLoading = null; });
+    }
+    if (this.mode === 'zombie' && !this.recoveredZombieTemplate && !this.recoveredZombieAssetsLoading && typeof document !== 'undefined') {
+      this.recoveredZombieAssetsLoading = this.loadRecoveredZombieModel().finally(() => { this.recoveredZombieAssetsLoading = null; });
+    }
+    this.score = 0;
+    this.kills = 0;
+    this.elapsed = 0;
+    this.wave = 0;
+    this.waveQueue = 0;
+    this.nextNetId = 1;
+    this.networkClient = false;
+    this.waveIntermission = 0;
+    this.spawnCooldown = 0;
+
+    if (this.mode === 'snd') {
+      this.snd = new SndDirector(this, opts.state, opts.layout);
+      this.snd.createTeams(Enemy, this.scene);
+      this.snd.beginRound();
+      return;
+    }
+    if (isTeamMode(this.mode)) {
+      this.team = new TeamDirector(this, opts.state, opts.layout);
+      this.team.createTeams(Enemy, this.scene);
+      this.team.beginMatch();
+      return;
+    }
+    if (this.mode !== 'zombie') {
+      for (let i = 0; i < 6; i++) {
+        const spawn = this.spawns[i % this.spawns.length];
+        const bot = this.registerEnemy(new Enemy(this.scene, spawn, this, 'bot'));
+        bot.slot = i; // v1.2: stable id for Gun Game standings
+      }
+      return;
+    }
+
+    this.beginWave(1);
+  }
+
+  beginWave(wave) {
+    const plan = zombieWavePlan(wave);
+    this.wave = wave;
+    if (this.onWaveStart) this.onWaveStart(wave);
+    this.waveQueue = plan.count;
+    this.maxZombiesAlive = plan.maxAlive;
+    this.spawnCooldown = 0.25;
+  }
+
+  spawnZombie(player) {
+    const alive = { stalker: 0, breaker: 0 };
+    for (const enemy of this.enemies) if (enemy.alive && enemy.kind === 'zombie' && enemy.role in alive) alive[enemy.role]++;
+    const plan = applyRole(zombieWavePlan(this.wave), chooseZombieRole(this.wave, alive));
+    const spawn = chooseFairSpawn(this.spawns, player);
+    let zombie = this.enemies.find((enemy) => enemy.kind === 'zombie' && !enemy.alive && !enemy.group.visible);
+    if (!zombie) {
+      zombie = this.registerEnemy(new Enemy(this.scene, spawn, this, 'zombie', plan));
+    } else {
+      zombie.spawnAt(spawn, plan);
+    }
+    this.waveQueue--;
+  }
+
+  onKill(enemy) {
+    if (this.networkClient) return;
+    if (this.mode === 'snd') {
+      enemy.respawnAt = null;
+      this.snd?.onBotDied(enemy);
+      if (enemy.team === 'enemy' && !enemy.lastHit?.by) { this.score++; this.kills++; }
+      if (this.onKillEvent) this.onKillEvent(enemy);
+      return;
+    }
+    if (this.team) { // v1.4: bots respawn on their side; the killer's team scores
+      const killerTeam = this.team.onBotDied(enemy);
+      if (enemy.team === 'enemy' && !enemy.lastHit?.by) { this.score++; this.kills++; }
+      if (this.onKillEvent) this.onKillEvent(enemy, killerTeam);
+      return;
+    }
+    this.score++;
+    this.kills++;
+    if (this.onKillEvent) this.onKillEvent(enemy);
+    if (this.mode !== 'zombie') {
+      enemy.respawnAt = this.elapsed + Math.max(1.5 + Math.random() * 1.5, (enemy.deathRemaining || 0) + .35);
+    } else {
+      enemy.respawnAt = null;
+    }
+  }
+
+  getNetworkState() {
+    return {
+      mode: this.mode,
+      wave: this.wave,
+      waveQueue: this.waveQueue,
+      waveIntermission: this.waveIntermission,
+      kills: this.kills,
+      enemies: this.enemies.map((enemy) => ({
+        id: enemy.netId,
+        kind: enemy.kind,
+        x: enemy.group.position.x,
+        y: enemy.group.position.y,
+        z: enemy.group.position.z,
+        yaw: enemy.group.rotation.y,
+        health: enemy.health,
+        maxHealth: enemy.maxHealth,
+        alive: enemy.alive,
+        animationTime: enemy.animationTime,
+        speed: enemy.speed,
+        role: enemy.role,
+        winding: enemy.windup > 0,
+      })),
+    };
+  }
+
+  applyNetworkState(state) {
+    if (!state || !Array.isArray(state.enemies)) return;
+    this.mode = state.mode === 'zombie' ? 'zombie' : 'training';
+    this.wave = Math.max(0, Math.floor(Number(state.wave) || 0));
+    this.waveQueue = Math.max(0, Math.floor(Number(state.waveQueue) || 0));
+    this.waveIntermission = Math.max(0, Number(state.waveIntermission) || 0);
+    this.kills = Math.max(0, Math.floor(Number(state.kills) || 0));
+    this.score = this.kills;
+
+    const receivedIds = new Set();
+    let highestId = 0;
+    for (const remote of state.enemies) {
+      const id = Number(remote?.id);
+      const x = Number(remote?.x);
+      const y = Number(remote?.y);
+      const z = Number(remote?.z);
+      if (!Number.isInteger(id) || id < 1 || ![x, y, z].every(Number.isFinite)) continue;
+      const kind = remote.kind === 'zombie' ? 'zombie' : 'bot';
+      const maxHealth = Math.max(1, Number(remote.maxHealth) || 100);
+      const role = kind === 'zombie' && ['walker', 'stalker', 'breaker'].includes(remote.role) ? remote.role : (kind === 'zombie' ? 'walker' : 'soldier');
+      let enemy = this.enemies.find((candidate) => candidate.netId === id);
+      if (!enemy) {
+        enemy = new Enemy(this.scene, new THREE.Vector3(x, y, z), this, kind, {
+          health: maxHealth,
+          speed: Math.max(0, Number(remote.speed) || 0),
+          role,
+        });
+        enemy.netId = id;
+        this.enemies.push(enemy);
+      }
+
+      const alive = remote.alive === true;
+      if (alive && !enemy.alive) {
+        enemy.spawnAt(new THREE.Vector3(x, y, z), {
+          health: maxHealth,
+          speed: Math.max(0, Number(remote.speed) || enemy.speed),
+          role,
+        });
+      }
+      if (remote.winding === true && !enemy.remoteWinding) enemy.animatedZombie?.attack();
+      enemy.remoteWinding = remote.winding === true;
+      enemy.alive = alive;
+      enemy.group.visible = alive;
+      // LAN snapshots arrive at a lower rate than animation frames. Compute speed
+      // over the snapshot interval; local simulation is not run on the client.
+      const distance = Math.hypot(enemy.group.position.x - x, enemy.group.position.z - z);
+      const interval = this.elapsed - (enemy.netMotionAt ?? this.elapsed);
+      const speed = interval > 0 ? distance / interval : 0;
+      enemy.actualMoveSpeed = Number.isFinite(speed) && speed <= 20 ? speed : 0;
+      enemy.botMoving = enemy.actualMoveSpeed > .05 && distance > .025;
+      enemy.netMotionAt = this.elapsed;
+      enemy.group.position.set(x, y, z);
+      enemy.group.rotation.y = Number.isFinite(Number(remote.yaw)) ? Number(remote.yaw) : 0;
+      enemy.maxHealth = maxHealth;
+      enemy.health = Math.max(0, Math.min(maxHealth, Number(remote.health) || 0));
+      if (Number.isFinite(Number(remote.animationTime))) enemy.animationTime = Number(remote.animationTime);
+      enemy.respawnAt = null;
+      receivedIds.add(id);
+      highestId = Math.max(highestId, id);
+    }
+
+    for (const enemy of this.enemies) {
+      if (!receivedIds.has(enemy.netId)) {
+        enemy.alive = false;
+        enemy.group.visible = false;
+      }
+    }
+    this.nextNetId = Math.max(this.nextNetId, highestId + 1);
+  }
+
+  spawnTracer(from, to, hit = true) {
+    const end = new THREE.Vector3(to.x, to.y, to.z);
+    if (!hit) {
+      end.x += (Math.random() * 2 - 1) * 1.8;
+      end.y += (Math.random() * 2 - 1) * 0.9;
+      end.z += (Math.random() * 2 - 1) * 1.8;
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(from.x, from.y + 1.2, from.z),
+      end,
+    ]);
+    const mat = new THREE.LineBasicMaterial({ color: 0xff5533, transparent: true, opacity: 0.85 });
+    const line = new THREE.Line(geo, mat);
+    this.scene.add(line);
+    this.tracers.push({ line, life: 0.12 });
+  }
+
+  refreshClimb() {
+    const cols = this.colliders;
+    this.climbLen = cols.length;
+    this.climbSurfaces = standSurfaces(cols, this.bounds).filter(c => c.climb && c.maxY > BOT_STEP_UP); // waist-high cover stays cover
+    this.climbable = this.climbSurfaces.length > 0;
+    const swap = new Map(this.climbSurfaces.map(c => [c.src, c]));
+    this.moveColliders = this.climbable ? cols.map(b => swap.get(b) || b) : null;
+  }
+
+  climbSurfaceAt(x, z, feet) {
+    for (const c of this.climbSurfaces || []) {
+      if (Math.abs(c.maxY - feet) < .4 && x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) return c;
+    }
+    return null;
+  }
+
+  update(dt, player) {
+    this.elapsed += dt;
+    if (this.networkClient) {
+      for (const enemy of this.enemies) enemy.animate(dt);
+    } else {
+      if (this.climbLen !== this.colliders.length) this.refreshClimb();
+      const cols = this.moveColliders || this.colliders;
+      for (const enemy of this.enemies) enemy.update(dt, player, cols, this.bounds);
+
+      if (this.mode === 'snd') {
+        this.snd?.update(dt, Array.isArray(player) ? player[0] : player);
+      } else if (this.team) {
+        this.team.update(dt, Array.isArray(player) ? player[0] : player);
+      } else if (this.mode !== 'zombie') {
+        for (const enemy of this.enemies) {
+          if (!enemy.alive && enemy.respawnAt !== null && this.elapsed >= enemy.respawnAt) {
+            const spawn = chooseFairSpawn(this.spawns, player);
+            if (spawn) enemy.spawnAt(spawn);
+          }
+        }
+      } else if (this.mode === 'zombie') {
+        if (this.waveIntermission > 0) {
+          this.waveIntermission = Math.max(0, this.waveIntermission - dt);
+          if (this.waveIntermission === 0) this.beginWave(this.wave + 1);
+        } else if (this.waveQueue > 0 && this.aliveCount < this.maxZombiesAlive) {
+          this.spawnCooldown -= dt;
+          if (this.spawnCooldown <= 0) {
+            this.spawnZombie(player);
+            this.spawnCooldown = 0.82;
+          }
+        } else if (this.waveQueue === 0 && this.aliveCount === 0) {
+          this.waveIntermission = 4;
+          if (this.onWaveCleared) this.onWaveCleared(this.wave);
+        }
+      }
+    }
+
+    for (let i = this.tracers.length - 1; i >= 0; i--) {
+      const tracer = this.tracers[i];
+      tracer.life -= dt;
+      tracer.line.material.opacity = Math.max(0, tracer.life / 0.12) * 0.85;
+      if (tracer.life <= 0) {
+        this.scene.remove(tracer.line);
+        tracer.line.geometry.dispose();
+        tracer.line.material.dispose();
+        this.tracers.splice(i, 1);
+      }
+    }
+  }
+
+  reset() {
+    this.start(this.mode, this.sndOpts);
+  }
+}

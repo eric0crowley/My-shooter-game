@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>بازبینی اپراتور — خشم نبرد</title>
+<style>
+  :root { --rar: #E0263A; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0B0D10; color: #e8ecf1; font: 13px/1.5 Vazirmatn, Tahoma, sans-serif; overflow: hidden; }
+  #app { display: flex; height: 100%; }
+  #view { flex: 1; position: relative; min-width: 0; }
+  #view canvas { display: block; touch-action: none; }
+  #hud { position: absolute; top: 10px; right: 12px; left: 12px; pointer-events: none; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  #badge { background: #14171Ccc; border: 1px solid color-mix(in srgb, var(--rar) 60%, transparent); border-bottom: 3px solid var(--rar); box-shadow: 0 0 18px color-mix(in srgb, var(--rar) 40%, transparent); padding: 8px 12px; border-radius: 6px; animation: glow 2.2s ease-in-out infinite; }
+  @keyframes glow { 50% { box-shadow: 0 0 28px var(--rar); } }
+  #title { font-size: 20px; font-weight: 700; }
+  #rarity { font-size: 12px; margin-inline-start: 6px; }
+  #status { font-size: 11.5px; color: #b9c2cc; }
+  #clipname { position: absolute; bottom: 10px; right: 12px; background: #14171Ccc; padding: 4px 10px; border-radius: 4px; font-size: 12px; }
+  #perf { position: absolute; bottom: 10px; left: 12px; color: #7d8792; font: 11px monospace; direction: ltr; }
+  aside { width: 270px; background: #14171C; border-inline-start: 1px solid #222831; overflow-y: auto; padding: 10px; }
+  h3 { margin: 12px 0 6px; font-size: 12px; color: #9AA0A6; font-weight: 600; }
+  h3:first-child { margin-top: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  button { font: inherit; font-size: 12px; color: #e8ecf1; background: #1b2027; border: 1px solid #2a313b; border-radius: 4px; padding: 6px 4px; cursor: pointer; text-align: center; }
+  button:hover { background: #232a33; }
+  button.on { background: #E0263A; border-color: #E0263A; color: #fff; }
+  label { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; cursor: pointer; }
+  input[type=range] { flex: 1; accent-color: #E0263A; }
+  .note { font-size: 11px; color: #8a939d; line-height: 1.7; margin-top: 10px; }
+  @media (max-width: 700px), (max-height: 460px) and (orientation: landscape) {
+    aside { width: 230px; padding: 7px; }
+    button { padding: 4px 3px; font-size: 11px; }
+    #title { font-size: 16px; }
+  }
+  @media (max-width: 560px) and (orientation: portrait) {
+    #app { flex-direction: column; }
+    aside { width: auto; height: 42%; border-inline-start: 0; border-top: 1px solid #222831; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="view">
+    <div id="hud">
+      <div id="badge"><span id="title">…</span><span id="rarity"></span><div id="status">در حال بارگذاری…</div></div>
+    </div>
+    <div id="clipname"></div>
+    <div id="perf"></div>
+  </div>
+  <aside>
+    <h3>انیمیشن‌هایی که بازی پخش می‌کند</h3>
+    <div class="grid" id="clips"></div>
+    <label><input type="checkbox" id="autoreturn" checked> بعد از حرکت‌های یک‌باره برگردد به ایستاده</label>
+    <label><input type="checkbox" id="path" checked> حرکت واقعی در مسیر دایره (سرعت بازی)</label>
+    <label><input type="checkbox" id="follow"> دوربین دنبالش کند</label>
+    <label>سرعت <input type="range" id="speed" min=".1" max="1.5" step=".05" value="1"> <span id="speedv">۱×</span></label>
+    <h3>دوربین</h3>
+    <div class="grid" id="views"></div>
+    <label><input type="checkbox" id="spin"> چرخش خودکار</label>
+    <h3>محیط</h3>
+    <div class="grid"><button type="button" data-env="lobby">لابی منو</button><button type="button" data-env="field">میدان روز</button></div>
+    <h3>مقایسه</h3>
+    <label><input type="checkbox" id="compare"> سرباز پایه کنارش</label>
+    <p class="note">همان اسکلت، انیمیشن‌ها، تفنگ، نور و متریال بازی؛ هر چیزی اینجا دیدی در بازی هم همین‌طور است. با کشیدن، دوربین می‌چرخد و با دو انگشت/چرخ موس زوم می‌شود. این صفحه داخل بازی لینک ندارد.</p>
+  </aside>
+</div>
+<script type="module" src="./src/dev/OperatorReview.js"></script>
+</body>
+</html>

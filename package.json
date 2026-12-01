@@ -1,14 +1,16 @@
 {
   "name": "rage-of-fight",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.8.3",
   "type": "module",
   "description": "Original first-person shooter game built with Three.js",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test \"test/**/*.test.js\"",
+    "android:sync": "bash tools/sync-android-assets.sh",
+    "backup": "bash tools/backup-bundle.sh"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.2",
@@ -17,6 +19,7 @@
   },
   "dependencies": {
     "@capacitor/android": "^8.6.2",
+    "meshoptimizer": "^1.0.1",
     "three": "^0.160.0"
   }
 }

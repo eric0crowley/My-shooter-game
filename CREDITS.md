@@ -1,0 +1,136 @@
+# Credits — Rage of Fight v1.0.1
+Code and UI are original. Third-party assets (details + licence in each public/third-party/<name>/NOTICE.md):
+
+| Asset | Author | Licence |
+|---|---|---|
+| Universal Animation Library 1 & 2 | Quaternius | CC0 |
+| Guns & Explosives Pack (GLB by BoQsc) | 3dmodelscc0 | CC0 |
+| Props + HDRI | Poly Haven | CC0 |
+| Operator, carbine, shotgun, textures | OpenStrike | CC0 |
+| Infected City Man (zombie) | see city-zombie/NOTICE.md | CC0 |
+| Deagle view model | Dustline | MIT |
+| Low-poly zombies (stylised option) | Quaternius | CC0 |
+| Gun, impact, footstep, body-fall, heartbeat SFX (public/third-party/cc0-sfx) | Freesound users: SuperPhat, qubodup and others — see FREESOUND-CREDITS.txt | CC0 1.0 |
+
+## PBR surface textures (v1.0, public/textures — KTX2, encoded by tools/build-textures.py)
+| Set | Poly Haven asset | Licence |
+|---|---|---|
+| sand | [gravelly_sand](https://polyhaven.com/a/gravelly_sand) | CC0 |
+| plaster | [rough_plaster_brick](https://polyhaven.com/a/rough_plaster_brick) | CC0 |
+| concrete | [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | CC0 |
+| asphalt | [asphalt_02](https://polyhaven.com/a/asphalt_02) | CC0 |
+| rustmetal | [rusty_painted_metal](https://polyhaven.com/a/rusty_painted_metal) | CC0 |
+| corrugated | [corrugated_iron_02](https://polyhaven.com/a/corrugated_iron_02) | CC0 |
+| planks | [weathered_planks](https://polyhaven.com/a/weathered_planks) | CC0 |
+| plate | [metal_plate](https://polyhaven.com/a/metal_plate) | CC0 |
+
+## Sketchfab models (v1.5 Lenj Dock — public/third-party/sketchfab, CC BY 4.0)
+| Model | Author | Licence |
+|---|---|---|
+| [Low Poly Ancient Dhow Ship](https://sketchfab.com/3d-models/low-poly-ancient-dhow-ship-f25b4552dce24d379833160dd217db84) | Nisa Nurul Azizah (sketchfab.com/nisanurulazizah) | CC BY 4.0 |
+| [Fishing Boat](https://sketchfab.com/3d-models/fishing-boat-649c006b72e748bf84e7cda011faaff2) | masterjack20 (sketchfab.com/masterjack20) | CC BY 4.0 |
+| [Wooden Boat](https://sketchfab.com/3d-models/wooden-boat-55118b23a5494e4b81eed831b9f8c871) | o0ozexo0o (sketchfab.com/dadndan0091) | CC BY 4.0 |
+| [Wooden Boxes](https://sketchfab.com/3d-models/wooden-boxes-ddecbe4586594bddb4822a90c0cba222) | MaX3Dd (sketchfab.com/MaX3Dd) | CC BY 4.0 |
+| [Crates And Barrels](https://sketchfab.com/3d-models/crates-and-barrels-5ae3c72285474862a89d69c2f2ad2246) | SpatialNeglect (sketchfab.com/jeandiz) | CC BY 4.0 |
+| [Coconut Tree Low poly](https://sketchfab.com/3d-models/coconut-tree-low-poly-8c5d6b661b2f4c37834d87cd187eb907) | Nodeaxis Interactive (sketchfab.com/ar.jethin) | CC BY 4.0 |
+| [Old Tires - Dirt (Low Poly)](https://sketchfab.com/3d-models/old-tires-dirt-low-poly-1929673829054c2b8085d743e652acab) | Berk Gedik (sketchfab.com/berkgedik) | CC BY 4.0 |
+
+## Sketchfab operator bodies (v1.6.1 — public/third-party/sketchfab/operators, CC BY 4.0, retargeted to the UAL skeleton)
+| Model | Author | License |
+|---|---|---|
+| [German KSK operator - rigged](https://sketchfab.com/3d-models/german-ksk-operator-rigged-110daf3d1884412989e41dc95866c579) | 42manako (sketchfab.com/42manako) | CC BY 4.0 |
+| [German Bundeswehr soldier - rigged](https://sketchfab.com/3d-models/german-bundeswehr-soldier-rigged-3d7944fea17b494abf220cc11ddabfd1) | 42manako (sketchfab.com/42manako) | CC BY 4.0 |
+| [Futuristic soldier (lowpoly)](https://sketchfab.com/3d-models/futuristic-soldier-lowpoly-5ebade1ccbff4adb91ddd3a4d1fcd541) — only its Rifle_stand / Rifle_run animations, retargeted onto the Immortal (rifleIdle / rifleRun) | slagperch3d (sketchfab.com/slagperch3d) | CC BY 4.0 |
+
+## Sketchfab desert pieces (v1.6.1 Desert Outpost — public/third-party/sketchfab/desert, CC BY 4.0)
+| File | Model | Author | License |
+|---|---|---|---|
+| shop.glb | [Abandoned / Building / Shop / Old / House](https://sketchfab.com/3d-models/0ed14367314946b298d9a58db66da040) | YadroGames (sketchfab.com/YadroGames) | CC BY 4.0 |
+| shanty.glb | [Shanty / Mansion / Wooden](https://sketchfab.com/3d-models/cf93dfd6da1640f08ebe051ba280426d) | YadroGames (sketchfab.com/YadroGames) | CC BY 4.0 |
+| cabin.glb | [Building / Container / Metal](https://sketchfab.com/3d-models/36380c606bae46848237e9bbe073fa3b) | YadroGames (sketchfab.com/YadroGames) | CC BY 4.0 |
+| fence-*.glb | [Fences / Concretes / Metal / Desert / Old / Pack](https://sketchfab.com/3d-models/0cbf546419cf499cbabfee3af0916215) | YadroGames (sketchfab.com/YadroGames) | CC BY 4.0 |
+| jersey / block / block2 / blockstack / twall / lowwall.glb | [Low / Concretes / Fences / Pack](https://sketchfab.com/3d-models/d51ae3c04800472fbe1e4a7fdeea4eb4) | YadroGames (sketchfab.com/YadroGames) | CC BY 4.0 |
+| cliff-a/b/c, rock-m/s/t.glb | [Desert / Rock / (FIXED) Pack](https://sketchfab.com/3d-models/00c4468f1bca48509d7d2bd66b564cbc) | YadroGames (sketchfab.com/YadroGames) | CC BY 4.0 |
+| hangar.glb | [Abandoned Industrial Hangars - Game Ready](https://sketchfab.com/3d-models/33955ebb463e4efc975b121338d36e56) | Fevzi_Beydili (sketchfab.com/Fevzi_Beydili) | CC BY 4.0 |
+
+Basis Universal transcoder (public/basis) — Binomial LLC, Apache-2.0 (shipped with three.js).
+
+## Code ideas / adapted logic (v0.5)
+| Project | Licence | What was used |
+|---|---|---|
+| [Claude-of-Duty](https://github.com/EricSpencer00/Claude-of-Duty) © 2026 mshumer | MIT | Delayed health-regen curve, low-health vignette + heartbeat concept (re-implemented in src/Vitals.js) |
+| [counter-strike-in-browser](https://github.com/StarKnightt/counter-strike-in-browser) © 2026 StarKnightt | MIT (code), CC0 (audio) | Bot difficulty presets (reaction / accuracy falloff / flinch) → src/BotDifficulty.js; CC0 audio slices → cc0-sfx |
+
+## Code ideas / adapted logic (v0.6 — weapons, skins, gameplay)
+All re-implemented from scratch in src/WeaponFeel.js, src/Weapon.js, src/WeaponSkins.js, src/MenuStage.js.
+
+| Project | Licence | What was used |
+|---|---|---|
+| Claude-of-Duty © 2026 mshumer | MIT | Viewmodel bob / fbm sway / breathing / look-lag numbers, hip vs ADS spread figures, kick-spring idea |
+| counter-strike-in-browser © 2026 StarKnightt | MIT | Exact damped-spring kick, draw (ease-out) and reload (mag drop / charge) timings, ADS FOV timing, additive muzzle-flash sprite sizes |
+| dustline-field-trials © soetang | MIT | Spread = base + speed·k + capped heat·bloom idea (per-weapon bloom) |
+| GUNRPG | MIT | Flinch severity proportional to damage (src/Weapon.js `flinch`) |
+| godot-fps-multiplayer | BSD-2 | Snapshot-interpolation idea only (not implemented yet) |
+| Guns & Explosives Pack (3dmodelscc0, CC0) | CC0 | v0.6 adds the bolt-action sniper (`cc0-guns/sniper.glb`, Bolt + Magazine kept as separate nodes) |
+
+Weapon skins (12 patterns, 5 wear grades, pattern seed, normal-map edge wear) are procedural shaders — original work, no textures from any game.
+
+## v0.7 — skins, crates, HUD editor, skyline
+| Asset / idea | Licence | Use |
+|---|---|---|
+| [Kenney City Kit (Industrial) 2.0](https://kenney.nl/assets/city-kit-industrial) | CC0 | Background skyline + v0.8 Harbor map containers (`public/third-party/kenney-city-industrial`, see NOTICE.md + SHA256SUMS) |
+| Rarity tiers / animated & reactive camo concept | — (game-design ideas, no assets) | Inspired by public CoD camo/mastery articles and Zula skin series; all 18 skins are original procedural shaders |
+| Case-opening reel technique | MIT ideas (holimm/loot-spin, dilapper/LockboxCaseOpening) | Re-implemented: roll first, fixed win index, eased strip — src/Crates.js, src/CrateMenu.js |
+| HUD customisation UX | — (UX idea) | Modelled on CoD Mobile "Customize" (drag, size, transparency, layout codes) — src/HudLayout.js |
+
+Curated CC0 catalogue with vetted next candidates: `docs/CC0-ASSETS-FA.md`.
+
+No code was taken from repos without a licence, GPL repos, leaked sources (e.g. Kisak-Strike) or game dumpers/extractors.
+
+`public/recovered/` (no longer preloaded since v0.5 gun audio uses the CC0 pack) contains assets extracted from the original APK — licence unknown; replace before any public release.
+The menu is "tactical-shooter style" but uses no Valve/Activision names, logos or assets.
+
+## v0.8 Harbor map — design references (ideas only, no assets copied)
+- Public map-design write-ups: three-lane layouts, "every lane needs a purpose", ~1.3 m head-glitch cover, protected spawns, mirrored power positions (StraySpark UE5 FPS map fundamentals, Hannes Bensryd FPS map notes, CODM Store article on Treyarch lanes).
+- Real container ports (RTG / ship-to-shore cranes, numbered bays) and the general idea of container-yard maps such as Call of Duty "Cargo"/"Shipment". All geometry, textures and signs are original/procedural; containers are Kenney CC0.
+
+
+## Licensed (not CC0): "Sample Shooter" template audio — v1.1.2
+
+- **What:** 74 sounds in `public/licensed/template-sfx/` — per-gun reload and draw recordings (AK, M4,
+  MP5, M1911, shotgun shell-by-shell), sights up/down, weapon switch, empty click, grenade pin pull,
+  shell casings, bullet impacts (default/flesh/metal/wood), pain and death, catch-breath, zombie taunts,
+  attack and death, surface footsteps (grass, gravel, stone, metal, wood, water) and landings.
+- **Source:** the "sample shooter" Unity 2022.3 template **purchased by the project owner**, exported to
+  the owner's Google Drive (`AudioClip.tar`). The owner asked for its assets to be used (2026-11-28).
+- **Licence:** owner-purchased template licence — **not** CC0. The template's music track
+  ("Destructor" by David Fesliyan) is deliberately **not** included because its licence is separate.
+  Original clip names and checksums: `public/licensed/template-sfx/NOTICE.md`, `SHA256SUMS`.
+
+## Licensed (not CC0): Hazmob FPS audio — v0.8 audio pass
+
+- **What:** 58 sounds in `public/licensed/hazmob-sfx/` — 8 per-gun fire recordings, footsteps
+  (concrete/metal), landing, bullet fly-bys, hitmarkers and headshot hits, crouch/jump, dry fire,
+  pickup, UI clicks, crate open/roulette/win, coin, English radio announcer (first blood, headshot,
+  double/triple/quad/penta kill, enemy down), match start, air-raid siren, menu/win/lose music.
+- **Source:** Hazmob FPS assets exported from the owner's Google Drive folder
+  "Free to use as much as we want".
+- **Licence:** the project owner stated on 2026-11-28 that they hold permission/licence to use these
+  assets ("Permission confirmed by user" = verified licence). These files are **not** CC0 and are not
+  covered by the CC0 statements above. Details, original clip names and checksums:
+  `public/licensed/hazmob-sfx/NOTICE.md`, `SHA256SUMS`.
+- **Removal:** delete that folder (or open the game with `?nolicensed`) — the CC0 and synthesized
+  sounds take over automatically.
+
+## meshoptimizer (MIT) — v0.9 character / prop LODs
+
+- **What:** `meshoptimizer` npm package (simplifier module) used at load time to build the LOD
+  index buffers for characters, bot rifles and map props.
+- **Source:** https://github.com/zeux/meshoptimizer — © Arseny Kapoulkine, MIT licence.
+
+## v1.0.1 decals & colour grading
+- All decal art (stains, cracks, contact AO, rust, container labels, dry grass) is drawn procedurally at runtime in `src/Decals.js` (Canvas 2D) — no external assets.
+- Colour grading is an original GLSL snippet injected into three.js tone-mapping chunks (`src/Grading.js`).
+
+## v1.1 operator skins
+- Operator outfits, camo, energy camo, glow, kill counter and blood splats are procedural (GLSL + Canvas 2D in `src/OperatorSkins.js`, `src/OperatorView.js`, `src/ShotEffects.js`) — no new external assets. Gear pieces are generated three.js primitives skinned to the existing UAL soldier skeleton.

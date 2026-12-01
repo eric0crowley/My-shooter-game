@@ -1,0 +1,238 @@
+import * as THREE from 'three';
+import { impactFx } from '../combat/Materials.js';
+
+// A small fixed-size particle pool: no mesh or material allocated per shot.
+// Cosmetic only: gameplay collision is determined in Weapon/collision.js.
+export class ShotEffects {
+  constructor(scene, capacity = 72) {
+    this.capacity = capacity;
+    this.next = 0;
+    this.positions = new Float32Array(capacity * 3);
+    this.colors = new Float32Array(capacity * 3);
+    this.velocity = new Float32Array(capacity * 3);
+    this.life = new Float32Array(capacity);
+    this.base = new Float32Array(capacity * 3); // per-particle colour (sparks orange, blood red)
+    for (let i=0;i<capacity;i++) this.positions[i*3+1] = -1000;
+    this.geometry = new THREE.BufferGeometry();
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions,3).setUsage(THREE.DynamicDrawUsage));
+    this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors,3).setUsage(THREE.DynamicDrawUsage));
+    this.material = new THREE.PointsMaterial({size:.075, vertexColors:true, transparent:true, depthWrite:false, sizeAttenuation:true});
+    this.points = new THREE.Points(this.geometry,this.material);
+    this.points.frustumCulled = false;
+    this.points.raycast = () => {};
+    scene.add(this.points);
+
+    // Bullet-hole decals (design cue: FadeOutDecals in the sample APK).
+    // A ring buffer of instanced quads: the oldest hole is reused first.
+    this.decalCapacity = 40;
+    this.decalNext = 0;
+    this.decalAge = new Float32Array(this.decalCapacity).fill(Infinity);
+    // v1.4: a 2×2 atlas — 0 concrete crater, 1 metal (bare-metal ring), 2 wood (splinters), 3 soft dark spot
+    const holeTexture = makeHoleAtlas();
+    const holeGeo = new THREE.PlaneGeometry(.16, .16);
+    this.holeOffset = new Float32Array(this.decalCapacity * 2);
+    holeGeo.setAttribute('holeOffset', new THREE.InstancedBufferAttribute(this.holeOffset, 2).setUsage(THREE.DynamicDrawUsage));
+    const holeMat = new THREE.MeshBasicMaterial({ color: holeTexture ? 0xffffff : 0x111111, map: holeTexture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
+    if (holeTexture) holeMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = 'attribute vec2 holeOffset;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\n  vMapUv = vMapUv * .5 + holeOffset;\n#endif');
+    };
+    this.decals = new THREE.InstancedMesh(holeGeo, holeMat, this.decalCapacity);
+    this.decalTransform = new THREE.Object3D();
+    this.decalNormal = new THREE.Vector3();
+    for (let i = 0; i < this.decalCapacity; i++) this.hideDecal(i);
+    scene.add(this.decals);
+
+    // v1.1 blood splats on the floor (pooled, 1 draw). Disabled by the gore setting.
+    this.bloodCapacity = 18; this.bloodNext = 0;
+    let bloodTex = null;
+    const bc = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    if (bc?.getContext) {
+      bc.width = bc.height = 128; const g = bc.getContext('2d');
+      if (g) {
+        let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        g.fillStyle = 'rgba(92,6,8,.9)';
+        g.beginPath(); g.arc(64, 64, 26, 0, Math.PI * 2); g.fill();
+        for (let i = 0; i < 22; i++) {
+          const a = r() * Math.PI * 2, d = 20 + r() * 38, rad = 2 + r() * 9 * (1 - d / 70);
+          g.globalAlpha = .6 + r() * .35; g.beginPath(); g.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, Math.max(1.2, rad), 0, Math.PI * 2); g.fill();
+        }
+        g.globalAlpha = .45; g.fillStyle = 'rgba(40,2,3,1)'; g.beginPath(); g.arc(60, 66, 15, 0, Math.PI * 2); g.fill();
+        bloodTex = new THREE.CanvasTexture(bc); bloodTex.colorSpace = THREE.SRGBColorSpace;
+      }
+    }
+    this.blood = new THREE.InstancedMesh(new THREE.PlaneGeometry(.9, .9).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: bloodTex ? 0xffffff : 0x4a0405, map: bloodTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, fog: true }),
+      this.bloodCapacity);
+    this.blood.name = 'blood-splats';
+    this.blood.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.blood.frustumCulled = false; this.blood.raycast = () => {};
+    for (let i = 0; i < this.bloodCapacity; i++) this.hideInstance(this.blood, i);
+    scene.add(this.blood);
+
+    // v1.4 dust / splash puffs: soft round points with per-point alpha (1 draw)
+    this.puffCapacity = 28; this.puffNext = 0;
+    this.puffPos = new Float32Array(this.puffCapacity * 3); this.puffCol = new Float32Array(this.puffCapacity * 4);
+    this.puffVel = new Float32Array(this.puffCapacity * 3); this.puffLife = new Float32Array(this.puffCapacity); this.puffMax = new Float32Array(this.puffCapacity).fill(1);
+    for (let i = 0; i < this.puffCapacity; i++) this.puffPos[i * 3 + 1] = -1000;
+    this.puffGeo = new THREE.BufferGeometry();
+    this.puffGeo.setAttribute('position', new THREE.BufferAttribute(this.puffPos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.puffGeo.setAttribute('color', new THREE.BufferAttribute(this.puffCol, 4).setUsage(THREE.DynamicDrawUsage));
+    let puffTex = null;
+    const pc = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    if (pc?.getContext) {
+      pc.width = pc.height = 32; const g = pc.getContext('2d');
+      if (g) { const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); puffTex = new THREE.CanvasTexture(pc); }
+    }
+    this.puffs = new THREE.Points(this.puffGeo, new THREE.PointsMaterial({ size: .42, map: puffTex, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }));
+    this.puffs.name = 'impact-puffs'; this.puffs.frustumCulled = false; this.puffs.raycast = () => {};
+    scene.add(this.puffs);
+  }
+  hideInstance(mesh, i) {
+    this.decalTransform.position.set(0, -1000, 0); this.decalTransform.scale.setScalar(.0001); this.decalTransform.rotation.set(0, 0, 0);
+    this.decalTransform.updateMatrix(); mesh.setMatrixAt(i, this.decalTransform.matrix);
+  }
+  /**
+   * v1.1 body hit: point = hit position, dir = bullet direction, gore: 'full'|'reduced'|'off'.
+   * 'off' shows a grey dust puff only; 'reduced' a few dark drops and no floor splat.
+   */
+  bloodHit(point, dir, { gore = 'full', headshot = false, kill = false, floorY = 0 } = {}) {
+    const n = gore === 'full' ? (headshot ? 10 : 7) : 3;
+    const col = gore === 'off' ? [.55, .53, .5] : gore === 'reduced' ? [.22, .02, .02] : [.5, .03, .03];
+    for (let p = 0; p < n; p++) {
+      const i = this.next++ % this.capacity, k = i * 3;
+      this.life[i] = .28 + Math.random() * .2;
+      this.positions[k] = point.x; this.positions[k + 1] = point.y; this.positions[k + 2] = point.z;
+      const sp = gore === 'off' ? .6 : 1.4 + Math.random() * 1.8;
+      this.velocity[k] = dir.x * sp + (Math.random() - .5) * 1.6;
+      this.velocity[k + 1] = dir.y * sp + Math.random() * 1.4;
+      this.velocity[k + 2] = dir.z * sp + (Math.random() - .5) * 1.6;
+      this.base[k] = col[0]; this.base[k + 1] = col[1]; this.base[k + 2] = col[2];
+      this.colors[k] = col[0]; this.colors[k + 1] = col[1]; this.colors[k + 2] = col[2];
+    }
+    this.geometry.attributes.position.needsUpdate = true; this.geometry.attributes.color.needsUpdate = true;
+    if (gore !== 'full' || (!kill && Math.random() > .45)) return -1;
+    const i = this.bloodNext++ % this.bloodCapacity;
+    const t = this.decalTransform;
+    t.position.set(point.x + dir.x * .45, floorY + .012, point.z + dir.z * .45);
+    t.rotation.set(0, Math.random() * Math.PI * 2, 0);
+    t.scale.setScalar((kill ? 1.1 : .6) * (.8 + Math.random() * .4));
+    t.updateMatrix(); this.blood.setMatrixAt(i, t.matrix); this.blood.instanceMatrix.needsUpdate = true;
+    return i;
+  }
+  hideDecal(i) {
+    this.decalTransform.position.set(0, -1000, 0); this.decalTransform.scale.setScalar(.0001);
+    this.decalTransform.updateMatrix(); this.decals.setMatrixAt(i, this.decalTransform.matrix);
+  }
+  addDecal(point, normal, cell = 0) {
+    const i = this.decalNext++ % this.decalCapacity;
+    if (this.holeOffset) {
+      this.holeOffset[i * 2] = (cell % 2) * .5; this.holeOffset[i * 2 + 1] = cell < 2 ? .5 : 0; // texture v is bottom-up
+      this.decals.geometry.attributes.holeOffset.needsUpdate = true;
+    }
+    this.decalNormal.set(normal.x, normal.y, normal.z).normalize();
+    this.decalTransform.position.set(point.x + normal.x * .012, point.y + normal.y * .012, point.z + normal.z * .012);
+    this.decalTransform.lookAt(this.decalTransform.position.x + this.decalNormal.x, this.decalTransform.position.y + this.decalNormal.y, this.decalTransform.position.z + this.decalNormal.z);
+    this.decalTransform.rotateZ(Math.random() * Math.PI * 2);
+    this.decalTransform.scale.setScalar(.75 + Math.random() * .5);
+    this.decalTransform.updateMatrix();
+    this.decals.setMatrixAt(i, this.decalTransform.matrix);
+    this.decals.instanceMatrix.needsUpdate = true;
+    this.decalAge[i] = 0;
+    return i;
+  }
+  /** v1.4: material-aware hit — sparks, debris, dust/splash puff and a matching bullet hole. */
+  impact(point, normal, material = 'concrete') {
+    const fx = impactFx(material);
+    if (fx.hole >= 0) this.addDecal(point, normal, fx.hole);
+    const spawn = (count, col, speed, life, up = 0) => {
+      for (let p = 0; p < count; p++) {
+        const i = this.next++ % this.capacity, k = i * 3;
+        this.life[i] = life * (.75 + Math.random() * .5); // ≤ 1.25 × base (particles all gone within .4 s)
+        this.positions[k] = point.x + normal.x * .025; this.positions[k + 1] = point.y + normal.y * .025; this.positions[k + 2] = point.z + normal.z * .025;
+        const s = speed * (.5 + Math.random());
+        this.velocity[k] = normal.x * s + (Math.random() - .5) * speed;
+        this.velocity[k + 1] = normal.y * s + (Math.random() - .5) * speed + up;
+        this.velocity[k + 2] = normal.z * s + (Math.random() - .5) * speed;
+        this.colors[k] = this.base[k] = col[0]; this.colors[k + 1] = this.base[k + 1] = col[1]; this.colors[k + 2] = this.base[k + 2] = col[2];
+      }
+    };
+    if (fx.sparks) spawn(fx.sparks, [1, .72, .32], 3.2, .16);
+    if (fx.debris) spawn(fx.debris, fx.debrisColor, fx.splash ? 1.2 : 1.8, .3, fx.splash ? 3.6 : .6);
+    this.geometry.attributes.position.needsUpdate = true; this.geometry.attributes.color.needsUpdate = true;
+    for (let p = 0; p < fx.puff; p++) {
+      const i = this.puffNext++ % this.puffCapacity, k = i * 3, c = i * 4;
+      const life = fx.splash ? .45 : .7 + Math.random() * .3;
+      this.puffLife[i] = this.puffMax[i] = life;
+      this.puffPos[k] = point.x + normal.x * .08; this.puffPos[k + 1] = point.y + normal.y * .08 + .02; this.puffPos[k + 2] = point.z + normal.z * .08;
+      this.puffVel[k] = normal.x * .7 + (Math.random() - .5) * .4; this.puffVel[k + 1] = normal.y * .7 + .25 + (fx.splash ? 1.2 : 0); this.puffVel[k + 2] = normal.z * .7 + (Math.random() - .5) * .4;
+      this.puffCol[c] = fx.puffColor[0]; this.puffCol[c + 1] = fx.puffColor[1]; this.puffCol[c + 2] = fx.puffColor[2]; this.puffCol[c + 3] = .55;
+    }
+    if (fx.puff) { this.puffGeo.attributes.position.needsUpdate = true; this.puffGeo.attributes.color.needsUpdate = true; }
+    return fx;
+  }
+  update(dt) {
+    let dirty=false;
+    for(let i=0;i<this.capacity;i++) {
+      if(this.life[i]<=0) continue;
+      this.life[i]=Math.max(0,this.life[i]-dt);
+      const k=i*3;
+      if(this.life[i]===0) { this.positions[k+1]=-1000; }
+      else {
+        this.velocity[k+1]-=5*dt;
+        for(let j=0;j<3;j++) this.positions[k+j]+=this.velocity[k+j]*dt;
+        const fade=Math.min(1,this.life[i]/.16);
+        this.colors[k]=fade*this.base[k];this.colors[k+1]=fade*this.base[k+1];this.colors[k+2]=fade*this.base[k+2];
+      }
+      dirty=true;
+    }
+    if(dirty){this.geometry.attributes.position.needsUpdate=true;this.geometry.attributes.color.needsUpdate=true;}
+    let puffDirty = false;
+    for (let i = 0; i < (this.puffCapacity || 0); i++) {
+      if (this.puffLife[i] <= 0) continue;
+      this.puffLife[i] = Math.max(0, this.puffLife[i] - dt); puffDirty = true;
+      const k = i * 3, t = this.puffLife[i] / this.puffMax[i];
+      if (t === 0) { this.puffPos[k + 1] = -1000; this.puffCol[i * 4 + 3] = 0; continue; }
+      for (let j = 0; j < 3; j++) { this.puffPos[k + j] += this.puffVel[k + j] * dt; this.puffVel[k + j] *= 1 - 2.2 * dt; }
+      this.puffCol[i * 4 + 3] = .55 * t;
+    }
+    if (puffDirty) { this.puffGeo.attributes.position.needsUpdate = true; this.puffGeo.attributes.color.needsUpdate = true; }
+  }
+  clear() {
+    for (let i = 0; i < this.decalCapacity; i++) this.hideDecal(i);
+    this.decalAge.fill(Infinity); this.decals.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < this.bloodCapacity; i++) this.hideInstance(this.blood, i); this.blood.instanceMatrix.needsUpdate = true;
+    if (this.puffLife) { this.puffLife.fill(0); for (let i = 0; i < this.puffCapacity; i++) this.puffPos[i * 3 + 1] = -1000; this.puffGeo.attributes.position.needsUpdate = true; }
+    this.life.fill(0);for(let i=0;i<this.capacity;i++)this.positions[i*3+1]=-1000;this.geometry.attributes.position.needsUpdate=true; }
+}
+
+// v1.4 bullet-hole atlas (128 px, 2×2): procedural, no download.
+function makeHoleAtlas() {
+  const c = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  const g = c?.getContext?.('2d'); if (!g) return null;
+  c.width = c.height = 128;
+  let seed = 11; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const cell = (ix, iy, draw) => { g.save(); g.translate(ix * 64 + 32, iy * 64 + 32); draw(); g.restore(); };
+  const radial = (stops, rad = 30) => { const gr = g.createRadialGradient(0, 0, 1, 0, 0, rad); for (const [o, col] of stops) gr.addColorStop(o, col); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.fill(); };
+  // 0 concrete: dark core, chipped grey crater with cracks
+  cell(0, 0, () => {
+    radial([[0, 'rgba(6,6,6,1)'], [.24, 'rgba(22,20,18,.95)'], [.42, 'rgba(70,66,60,.6)'], [.7, 'rgba(120,114,104,.25)'], [1, 'rgba(120,114,104,0)']]);
+    g.strokeStyle = 'rgba(30,28,26,.55)'; g.lineWidth = 1.2;
+    for (let i = 0; i < 6; i++) { const a = r() * Math.PI * 2; g.beginPath(); g.moveTo(Math.cos(a) * 7, Math.sin(a) * 7); g.lineTo(Math.cos(a + .2) * (16 + r() * 12), Math.sin(a + .2) * (16 + r() * 12)); g.stroke(); }
+  });
+  // 1 metal: small hole, bright bare-metal ring, scorched halo
+  cell(1, 0, () => {
+    radial([[0, 'rgba(40,30,20,0)'], [.5, 'rgba(25,20,16,.35)'], [1, 'rgba(25,20,16,0)']], 26);
+    g.fillStyle = 'rgba(210,205,195,.95)'; g.beginPath(); g.arc(0, 0, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(4,4,4,1)'; g.beginPath(); g.arc(0, 0, 5.5, 0, Math.PI * 2); g.fill();
+  });
+  // 2 wood: dark hole with pale splinters
+  cell(0, 1, () => {
+    g.strokeStyle = 'rgba(214,180,128,.9)'; g.lineWidth = 2.2;
+    for (let i = 0; i < 9; i++) { const a = r() * Math.PI * 2, l = 10 + r() * 16; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * l, Math.sin(a) * l * .45); g.stroke(); }
+    radial([[0, 'rgba(8,6,4,1)'], [.4, 'rgba(30,20,10,.9)'], [1, 'rgba(30,20,10,0)']], 12);
+  });
+  // 3 soft dark spot (dirt, cloth)
+  cell(1, 1, () => radial([[0, 'rgba(20,14,8,.75)'], [.5, 'rgba(40,30,18,.35)'], [1, 'rgba(40,30,18,0)']], 22));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

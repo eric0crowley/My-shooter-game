@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { Enemy, EnemyManager, zombieWavePlan } from '../src/EnemyManager.js';
+import { Enemy, EnemyManager, zombieWavePlan } from '../src/ai/EnemyManager.js';
 
 test('recovered zombie visuals replace the fallback with independently owned meshes', () => {
   const scene = new THREE.Scene();
@@ -72,6 +72,7 @@ test('training bots fire visible ranged shots and can hit at shooting distance',
     damage(amount) { this.health -= amount; },
   };
   bot.attackCooldown = 0;
+  bot.inContact = true; bot.contactTime = 5; bot.reactionLeft = 0; // already reacted
   const originalRandom = Math.random;
   try {
     Math.random = () => 0.2;
@@ -101,6 +102,7 @@ test('training bots attack the nearest active player in a LAN match', () => {
     damage(amount) { this.health -= amount; },
   };
   bot.attackCooldown = 0;
+  bot.inContact = true; bot.contactTime = 5; bot.reactionLeft = 0; // already reacted
   const originalRandom = Math.random;
   try {
     Math.random = () => 0.2;
@@ -171,6 +173,7 @@ test('training bots miss some shots and cannot shoot through arena cover', () =>
     damage(amount) { this.health -= amount; },
   };
   bot.attackCooldown = 0;
+  bot.inContact = true; bot.contactTime = 5; bot.reactionLeft = 0; // already reacted
   const originalRandom = Math.random;
   try {
     Math.random = () => 0.9;
@@ -183,6 +186,7 @@ test('training bots miss some shots and cannot shoot through arena cover', () =>
   assert.equal(shots[0][2], false);
 
   bot.attackCooldown = 0;
+  bot.inContact = true; bot.contactTime = 5; bot.reactionLeft = 0; // already reacted
   const wall = { minX: -2, maxX: 2, minZ: 4, maxZ: 6 };
   bot.update(0.016, player, [wall], 30);
   assert.equal(player.health, 100);

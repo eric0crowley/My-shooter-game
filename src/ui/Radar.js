@@ -1,0 +1,118 @@
+// Rotating radar mini-map (design cue: bl_MiniMap / bl_MMCompass in the sample
+// APK; original canvas implementation, no third-party code).
+
+// Converts a world offset into camera-relative coordinates for a YXZ camera.
+// forward > 0 means in front of the player, right > 0 means to the right.
+export function toLocal(dx, dz, yaw) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  return { right: dx * c - dz * s, forward: -dx * s - dz * c };
+}
+
+// Radar pixel position (player forward = up). Points outside range are pinned
+// to the rim so the player still sees the direction of a distant threat.
+export function worldToRadar(dx, dz, yaw, range, radiusPx) {
+  const { right, forward } = toLocal(dx, dz, yaw);
+  const distance = Math.hypot(right, forward);
+  const scale = radiusPx / range;
+  let x = right * scale, y = -forward * scale;
+  const inside = distance <= range;
+  if (!inside && distance > 0) {
+    const k = (radiusPx - 3) / (distance * scale);
+    x *= k; y *= k;
+  }
+  return { x, y, inside, distance };
+}
+
+// Angle (radians, clockwise from straight ahead) from the player to a source.
+export function relativeBearing(playerPos, yaw, sourcePos) {
+  const { right, forward } = toLocal(sourcePos.x - playerPos.x, sourcePos.z - playerPos.z, yaw);
+  return Math.atan2(right, forward);
+}
+
+export class Radar {
+  constructor(canvas, colliders, bounds, range = 26) {
+    this.canvas = canvas;
+    this.ctx = canvas?.getContext?.('2d') || null;
+    this.colliders = colliders;
+    this.bounds = bounds;
+    this.range = range;
+    this.timer = 0;
+    this.enabled = true;
+  }
+
+  update(dt, data) {
+    if (!this.ctx || !this.enabled) return;
+    this.timer -= dt;
+    if (this.timer > 0) return;
+    this.timer = 1 / 15;
+    this.draw(data);
+  }
+
+  draw({ position, yaw, enemies = [], pickups = [], barrels = [], allies = [], grenades = [], marks = [] }) {
+    const ctx = this.ctx, canvas = this.canvas;
+    const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    const size = canvas.clientWidth || 132;
+    if (canvas.width !== Math.round(size * dpr)) { canvas.width = Math.round(size * dpr); canvas.height = Math.round(size * dpr); }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const r = size / 2;
+    ctx.clearRect(0, 0, size, size);
+    ctx.save();
+    ctx.beginPath(); ctx.arc(r, r, r - 1, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = 'rgba(8, 16, 18, 0.62)'; ctx.fillRect(0, 0, size, size);
+
+    // Range rings and the compass "north" marker (world -Z).
+    ctx.strokeStyle = 'rgba(160, 230, 220, 0.14)'; ctx.lineWidth = 1;
+    for (const k of [0.33, 0.66]) { ctx.beginPath(); ctx.arc(r, r, r * k, 0, Math.PI * 2); ctx.stroke(); }
+
+    // Cover blocks (rotated rectangles).
+    const scale = (r - 2) / this.range;
+    ctx.save();
+    ctx.translate(r, r);
+    ctx.rotate(yaw);
+    ctx.scale(scale, scale);
+    ctx.translate(-position.x, -position.z);
+    ctx.fillStyle = 'rgba(190, 200, 188, 0.30)';
+    for (const b of this.colliders) {
+      if (b.barrel) continue;
+      ctx.fillRect(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ);
+    }
+    ctx.restore();
+
+    const dot = (p, color, radius, pin = false) => {
+      const q = worldToRadar(p.x - position.x, p.z - position.z, yaw, this.range, r - 2);
+      if (!q.inside && !pin) return;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = q.inside ? 1 : 0.55;
+      ctx.beginPath(); ctx.arc(r + q.x, r + q.y, radius, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    };
+    for (const p of pickups) dot(p.position, p.color, 2.6);
+    for (const p of barrels) dot(p, '#ff7a3d', 2.4);
+    for (const p of grenades) dot(p, '#ffd34d', 2.2);
+    for (const p of allies) dot(p, this.allyColor || '#6fd4ff', 3.4, true);
+    for (const p of enemies) dot(p, this.enemyColor || '#ff3b47', 3.2, true);
+    // v1.3 objective marks (bomb sites, the bomb): a letter in a ring, pinned to the rim
+    for (const m of marks) {
+      const q = worldToRadar(m.x - position.x, m.z - position.z, yaw, this.range, r - 8);
+      ctx.globalAlpha = q.inside ? 1 : .7;
+      ctx.fillStyle = m.fill || 'rgba(20,20,20,.7)'; ctx.strokeStyle = m.color || '#ffb347'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(r + q.x, r + q.y, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = m.color || '#ffb347'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(m.label || '', r + q.x, r + q.y + .5);
+      ctx.globalAlpha = 1;
+    }
+
+    // North tick on the rim.
+    const north = worldToRadar(0, -1, yaw, 1, r - 9);
+    ctx.fillStyle = 'rgba(230, 240, 232, 0.8)';
+    ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('N', r + north.x, r + north.y);
+
+    // Player arrow (always pointing up).
+    ctx.fillStyle = '#e9fff6';
+    ctx.beginPath(); ctx.moveTo(r, r - 7); ctx.lineTo(r + 5, r + 5); ctx.lineTo(r, r + 2); ctx.lineTo(r - 5, r + 5); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(160, 230, 220, 0.35)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(r, r, r - 1, 0, Math.PI * 2); ctx.stroke();
+  }
+}

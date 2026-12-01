@@ -228,8 +228,7 @@ public class LanMultiplayerPlugin extends Plugin {
     private void readPeer(Peer peer) {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(peer.socket.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
-            while ((line = reader.readLine()) != null) {
-                if (line.length() > MAX_MESSAGE_CHARS) break;
+            while ((line = LimitedLineReader.readLine(reader, MAX_MESSAGE_CHARS)) != null) {
                 dispatchMessage(line, peer.id);
             }
         } catch (Exception ignored) {
@@ -246,8 +245,7 @@ public class LanMultiplayerPlugin extends Plugin {
     private void readClient(Socket socket) {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
-            while ((line = reader.readLine()) != null) {
-                if (line.length() > MAX_MESSAGE_CHARS) break;
+            while ((line = LimitedLineReader.readLine(reader, MAX_MESSAGE_CHARS)) != null) {
                 dispatchMessage(line, null);
             }
         } catch (Exception ignored) {

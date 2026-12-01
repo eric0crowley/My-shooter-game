@@ -4,12 +4,12 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { findEnemyFromObject } from '../src/Weapon.js';
+import { findEnemyFromObject } from '../src/player/Weapon.js';
 import {
   RECOVERED_AUDIO_ASSETS,
   RECOVERED_WEAPON_ASSETS,
   RECOVERED_ZOMBIE_ASSET,
-} from '../src/recoveredAssets.js';
+} from '../src/characters/recoveredAssets.js';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 

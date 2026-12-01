@@ -3,14 +3,48 @@ name: Android debug APK
 on:
   push:
     branches:
-      - "arena/5f10d265-my-shooter-game"
+      - main
+      - "arena/6768da06-my-shooter-game"
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  test-and-build:
+    name: Tests + web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the current branch
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Run the test suite
+        run: npm test
+
+      - name: Build web assets
+        run: npm run build
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v7
+        with:
+          name: rage-of-fight-web-dist
+          path: dist/
+          retention-days: 14
+
   build-debug-apk:
+    name: Debug APK
+    needs: test-and-build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -41,12 +75,14 @@ jobs:
       - name: Build web assets
         run: npm run build
 
-      - name: Sync Capacitor Android project
-        run: npx cap sync android
+      - name: Sync web build into the Android project
+        run: bash tools/sync-android-assets.sh
 
       - name: Assemble debug APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
 
       - name: Upload APK for testing
         uses: actions/upload-artifact@v7

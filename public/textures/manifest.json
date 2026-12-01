@@ -1,0 +1,254 @@
+{
+ "generator": "tools/build-textures.py",
+ "licence": "CC0 1.0 (Poly Haven)",
+ "sets": {
+  "sand": {
+   "source": "https://polyhaven.com/a/gravelly_sand",
+   "asset": "gravelly_sand",
+   "metres": 4.0,
+   "files": {
+    "1024/diff": {
+     "bytes": 202229,
+     "sha256": "131c21587c451eb8d2392eee42db5b7e4606a01bdb42f72645b677a29f52923f"
+    },
+    "512/diff": {
+     "bytes": 60487,
+     "sha256": "11cbe04baa35ba0fc94f936c68f786493705e8990a2bb370bf329539afe6432c"
+    },
+    "1024/nor": {
+     "bytes": 1295310,
+     "sha256": "e7e6e455de418603654ec18676a6fface4f71ec67a45057eed550148d62a223d"
+    },
+    "512/nor": {
+     "bytes": 322697,
+     "sha256": "98dc4f5232c6b4dbd30aaed278d94ce6ef21fb239821bdea6519ddb67ea065ad"
+    },
+    "1024/arm": {
+     "bytes": 161981,
+     "sha256": "f4e3836b746c18cd4684a69a24e2c0b134849421c7e3d4951c7ec1f5728101ae"
+    },
+    "512/arm": {
+     "bytes": 45856,
+     "sha256": "764595fd90faf3f237b87fabdc0de60d7970f0c888d2de286e65ad34df8add79"
+    }
+   }
+  },
+  "plaster": {
+   "source": "https://polyhaven.com/a/rough_plaster_brick",
+   "asset": "rough_plaster_brick",
+   "metres": 3.0,
+   "files": {
+    "1024/diff": {
+     "bytes": 223312,
+     "sha256": "17be69094636282184c3193d65e187aa0810a589cf757f456172a43fc2dbe21b"
+    },
+    "512/diff": {
+     "bytes": 67463,
+     "sha256": "bc9b3f2b485e19fde0d44809688022261d1f46b1e679ce646f3a103f90f692b5"
+    },
+    "1024/nor": {
+     "bytes": 968155,
+     "sha256": "35dc06d7839de27a32d738d2b91ed8788e696bb6cb58bc24d0c4b73ea842f2ab"
+    },
+    "512/nor": {
+     "bytes": 257580,
+     "sha256": "0e508d5a2dad477b8e3f1f558b659f570dcb711343f2915fe1f84240a613aa51"
+    },
+    "1024/arm": {
+     "bytes": 211339,
+     "sha256": "7ef43e3753364479efa11bff8a45e3fa4acfb1d1f9d8671eaae9d8bdc7c2a5b5"
+    },
+    "512/arm": {
+     "bytes": 58113,
+     "sha256": "7c22e72cfb0f3099112479f0f0d481be46ec2ac67b993d52d35b8b573cd1e0a6"
+    }
+   }
+  },
+  "concrete": {
+   "source": "https://polyhaven.com/a/concrete_floor_worn_001",
+   "asset": "concrete_floor_worn_001",
+   "metres": 3.0,
+   "files": {
+    "1024/diff": {
+     "bytes": 148537,
+     "sha256": "ed74ea3fe0803c51f8d1cd5cd512ec314109450a47846faef761c425457295e8"
+    },
+    "512/diff": {
+     "bytes": 46440,
+     "sha256": "cafcf369a4779046f37383815b99f2896661e178c3c4967a574c4db69d9f880e"
+    },
+    "1024/nor": {
+     "bytes": 480350,
+     "sha256": "defa47fea0ecc481bd12db2bfca1dffff026ea11f9735f608e403ddb4ceb1a16"
+    },
+    "512/nor": {
+     "bytes": 111413,
+     "sha256": "181198647fbe7c6e3eeada397fa9c00a8cd9fc0beb076ab7aed5bc10bce3b456"
+    },
+    "1024/arm": {
+     "bytes": 152078,
+     "sha256": "5798d806364a408d0f6a73806d75aeb4adc8c4b4deb5fc9c80265ec352e291fb"
+    },
+    "512/arm": {
+     "bytes": 43536,
+     "sha256": "f02a714d8ec726d38986abbe50410874c823ce2612d03afaa61f1dad6ca95bc1"
+    }
+   }
+  },
+  "asphalt": {
+   "source": "https://polyhaven.com/a/asphalt_02",
+   "asset": "asphalt_02",
+   "metres": 4.0,
+   "files": {
+    "1024/diff": {
+     "bytes": 199870,
+     "sha256": "aaa1dfa3271499f2fc0e038335689babf105f236436d0492ee9a0dfe7e8963ac"
+    },
+    "512/diff": {
+     "bytes": 59696,
+     "sha256": "dd0297152c2a2eef32a008f085d624300abc13dd8b7a47629131b5ba6e22c916"
+    },
+    "1024/nor": {
+     "bytes": 1248010,
+     "sha256": "961f7eb9c66dabf9feb37ec44a99ed95ad6c23aaf619c9fe66558a9d03866226"
+    },
+    "512/nor": {
+     "bytes": 291888,
+     "sha256": "a592c523b6dd6625e5760bba5072ab97a1a33b2aeb021ebc35dbb6329cb83931"
+    },
+    "1024/arm": {
+     "bytes": 184554,
+     "sha256": "5575dd100eb8d9ca46148a0df2715a88b3dcf5595ac28170463e8ac5b5185e27"
+    },
+    "512/arm": {
+     "bytes": 48342,
+     "sha256": "c82c9acce85116aaad2cbf9ce7b8ad09137d32d2fabd2b5963cb1ca19101330a"
+    }
+   }
+  },
+  "rustmetal": {
+   "source": "https://polyhaven.com/a/rusty_painted_metal",
+   "asset": "rusty_painted_metal",
+   "metres": 2.5,
+   "files": {
+    "1024/diff": {
+     "bytes": 145613,
+     "sha256": "e8340748e70b122b84a7cf144bb8a8279c2cb18c90c2e97a339387e4b1961fc0"
+    },
+    "512/diff": {
+     "bytes": 47697,
+     "sha256": "6beae1c7c279bc7853bcf43d6e8c5b2d700f144ab5b26e1192e4e46fdb7c6731"
+    },
+    "1024/nor": {
+     "bytes": 518210,
+     "sha256": "30a3880fe6d234621a533217336aadb1f9ed4afa9b65014fe0644bd08310aad0"
+    },
+    "512/nor": {
+     "bytes": 120396,
+     "sha256": "fc89695d22c44c6dca411e9d4131a1b6db8a259baaec5fa1218eb40f8703d3cf"
+    },
+    "1024/arm": {
+     "bytes": 87865,
+     "sha256": "9ff5dba8edc931ea947f9015bdbbbfe0a8a7935b53ba37e4a041799a9cef7d0e"
+    },
+    "512/arm": {
+     "bytes": 28589,
+     "sha256": "0ae468140730dbaa81d17af914228267cc0b4662eba1bb8a17f1ba7c4f69f700"
+    }
+   }
+  },
+  "corrugated": {
+   "source": "https://polyhaven.com/a/corrugated_iron_02",
+   "asset": "corrugated_iron_02",
+   "metres": 2.0,
+   "files": {
+    "1024/diff": {
+     "bytes": 164623,
+     "sha256": "580d3d4c1b5176eb318a3ba8d36abee0f3e6cc770a8524af2e3e227751150328"
+    },
+    "512/diff": {
+     "bytes": 47228,
+     "sha256": "9ad823fb63b9574956ea67cdeb81b8305d577f3ae22f1317776e460b547a97f8"
+    },
+    "1024/nor": {
+     "bytes": 400718,
+     "sha256": "ebeed37d7fbd38ab9b361b7c89ee17f3d64085c25effb23242a8e860d91422c7"
+    },
+    "512/nor": {
+     "bytes": 96285,
+     "sha256": "71b06ef386f6b6e2b8c74dec1baaa21dae368f54b95a9dfb7efb5ee72b92fa55"
+    },
+    "1024/arm": {
+     "bytes": 157111,
+     "sha256": "d73b6d060eeea5a523b9d1c4d463dcaa0ccd63d7dfd22c9d49e69356b5c19d93"
+    },
+    "512/arm": {
+     "bytes": 35738,
+     "sha256": "7761098f72431139275d8030595329d21433009b838d7fd3a7e48569430ce266"
+    }
+   }
+  },
+  "planks": {
+   "source": "https://polyhaven.com/a/weathered_planks",
+   "asset": "weathered_planks",
+   "metres": 2.0,
+   "files": {
+    "1024/diff": {
+     "bytes": 176520,
+     "sha256": "4faf1d277dfdaa0ff6ff2c38ac2130a81e785215f6702ce33a98efb928ef4c6c"
+    },
+    "512/diff": {
+     "bytes": 53767,
+     "sha256": "a28d08b630f63c2fa465a2f20702d14baeb598294a470e3a99f52d1b5f41ebe7"
+    },
+    "1024/nor": {
+     "bytes": 686849,
+     "sha256": "ef3d75ed3ede71ee1b453c389a85e4a72dbbf1f34a2f5dddc99b7288e807460b"
+    },
+    "512/nor": {
+     "bytes": 158864,
+     "sha256": "9bfcdbc29440a13c2ca18f29b960e2fbf543bf1490369c0d7c3e46fe8ac94c81"
+    },
+    "1024/arm": {
+     "bytes": 111981,
+     "sha256": "958c58722c058bc2e0f97907165945525b0baea8eefd08d23fad8478f5132ad0"
+    },
+    "512/arm": {
+     "bytes": 32370,
+     "sha256": "061031a58b2c87bd924c31d85f1066ec661034f2a2edc7c4a446eafdb9867886"
+    }
+   }
+  },
+  "plate": {
+   "source": "https://polyhaven.com/a/metal_plate",
+   "asset": "metal_plate",
+   "metres": 1.5,
+   "files": {
+    "1024/diff": {
+     "bytes": 194759,
+     "sha256": "5c5a384dbdd342fd987fcc7dd861f3dea5e038076d4884322dba2f1ea8949bf7"
+    },
+    "512/diff": {
+     "bytes": 59055,
+     "sha256": "8438c3bef090188ca5207fd3e4d85fdfd843799e8e39a83daade47bae306762c"
+    },
+    "1024/nor": {
+     "bytes": 797237,
+     "sha256": "6052e30931929ab2d582e260919391e15b7b44e570db681f606cf96b542a764a"
+    },
+    "512/nor": {
+     "bytes": 205328,
+     "sha256": "35d35c0ce0eb5f89692351b85c2ea09af5d52659847fb49e70c17a8872b7807a"
+    },
+    "1024/arm": {
+     "bytes": 209538,
+     "sha256": "09e3e35e1afb8676d1b9d9095f3a5581fc1634f95175b8c8a96d861e583531b1"
+    },
+    "512/arm": {
+     "bytes": 58379,
+     "sha256": "bb48a297e653a6d3b1da3d5d10db7c95df6c4e999de959addf0227d4c954fb81"
+    }
+   }
+  }
+ }
+}

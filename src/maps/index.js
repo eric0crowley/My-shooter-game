@@ -1,0 +1,117 @@
+import { buildWorld, YARD_COVER } from '../world/World.js';
+import { buildHarbor } from './Harbor.js';
+import { buildRange } from './Range.js';
+import { rangeColliders, RANGE_HALF } from './RangeLayout.js';
+import { PBRLibrary, FLAT_PBR } from '../render/PBR.js';
+import { harborColliders, HARBOR_HALF } from './HarborLayout.js';
+import { buildShahrak } from './Shahrak.js';
+import { shahrakColliders, SHAHRAK_HALF, shahrakSurfaceAt } from './ShahrakLayout.js';
+import { buildBazaar } from './Bazaar.js';
+import { zoneAtFor } from './Zones.js';
+import { buildPersepolis } from './Persepolis.js';
+import { persepolisColliders, PERSEPOLIS_HALF, persepolisSurfaceAt, SITES as PERSEPOLIS_SITES } from './PersepolisLayout.js';
+import { buildMetro } from './Metro.js';
+import { metroColliders, METRO_HALF, metroSurfaceAt, SITES as METRO_SITES } from './MetroLayout.js';
+import { buildLenj } from './Lenj.js';
+import { lenjColliders, LENJ_HALF, lenjSurfaceAt, SITES as LENJ_SITES } from './LenjLayout.js';
+import { buildOutpost } from './Outpost.js';
+import { outpostColliders, OUTPOST_HALF, outpostSurfaceAt, SITES as OUTPOST_SITES } from './OutpostLayout.js';
+import { bazaarColliders, BAZAAR_HALF, bazaarSurfaceAt, SITES as BAZAAR_SITES } from './BazaarLayout.js';
+
+// v0.8 map registry. The map is chosen before the scene is built (menu choice
+// is stored and the page reloads), so every system keeps its static colliders.
+export const MAP_STORAGE_KEY = 'rof-map-v1';
+export const MAPS = [
+  // v1.5 menu 3: the yard belongs to the Bot-training icon — not in the map card, the vote or the saved choice
+  { id: 'yard', art: 'menu/map-yard.webp', name: 'محوطهٔ تمرین', en: 'TRAINING YARD', desc: 'میدان باز با کاورهای فلزی؛ مناسب گرم کردن دست.', size: '60×60 m', trainingOnly: true },
+  { id: 'range', art: 'menu/map-range.webp', name: 'میدان تیر صحرایی', en: 'DESERT RANGE', desc: 'برج دیده‌بانی وسط، خانهٔ گچی برای درگیری نزدیک، کانتینرها در شرق؛ لاستیک و کیسه‌شن.', size: '60×60 m' },
+  { id: 'harbor', art: 'menu/map-harbor.webp', name: 'بندر', en: 'HARBOR', desc: 'سه مسیر: کوچه‌های کانتینری، اسکلهٔ باز زیر جرثقیل، انبار. کاور کوتاه برای سرک کشیدن.', size: '60×60 m' },
+  { id: 'shahrak', art: 'menu/map-shahrak.webp', name: 'شهرک سازمانی', en: 'SHAHRAK', desc: 'نقشهٔ کوچک و سریع: دو خانهٔ روبه‌رو، اتوبوس و پیکان وسط خیابان؛ مخصوص Gun Game.', size: '44×44 m', small: true },
+  { id: 'bazaar', art: 'menu/map-bazaar.webp', name: 'بازار تهران', en: 'TEHRAN BAZAAR', desc: 'سه مسیر: خیابان بلند تا میدان (A)، کوچهٔ وسط و حیاط حوض، بازار سرپوشیده تا تیمچه (B)؛ مخصوص جست‌وجو و نابودی.', size: '64×64 m', snd: true },
+  { id: 'persepolis', art: 'menu/map-persepolis.webp', name: 'تخت‌جمشید', en: 'PERSEPOLIS', desc: 'ویرانه‌های پارسه: ستون‌های آپادانا (A)، دروازهٔ ملل با لاماسوها در میانه، کاخ صد ستون زیر کوه رحمت (B)؛ برای جست‌وجو و نابودی و نبرد تیمی.', size: '64×64 m', snd: true },
+  { id: 'metro', art: 'menu/map-metro.webp', name: 'مترو تهران', en: 'TEHRAN METRO', desc: 'ایستگاه دوطبقهٔ دروازه دولت: سالن‌های بلیت بالا، سکوها و ریل‌ها پایین، قطار ایستاده؛ سایت A روی سکوی غربی، B در سالن شمالی بالای پله‌ها.', size: '44×64 m', snd: true, levels: 2 },
+  { id: 'lenj', art: 'menu/map-lenj.webp', name: 'اسکلهٔ لنج', en: 'LENJ DOCK', desc: 'لنج‌سازی کنار خلیج فارس: لنج نیمه‌کاره وسط کارگاه با عرشهٔ قابل‌صعود، روستای بادگیردار در غرب (B کنار آب‌انبار)، بازار ماهی روی اسکله در شرق (A).', size: '60×60 m', snd: true, levels: 2 },
+  { id: 'outpost', art: 'menu/map-outpost.webp', name: 'پاسگاه کویر', en: 'DESERT OUTPOST', desc: 'محوطهٔ متروکه وسط کویر: فروشگاه قدیمی وسط، کلبه‌های دوطبقه و آشیانه‌های زنگ‌زده در گوشه‌ها، دیوار بتنی و سیم‌خاردار؛ سایت A در حیاط شمال‌شرقی، B در حیاط غربی.', size: '60×60 m', snd: true },
+];
+export const DEFAULT_MAP = 'range';
+export const TRAINING_MAP = 'yard';
+export const isMapId = id => MAPS.some(m => m.id === id);
+/** Maps on the menu card / in the vote / allowed as the saved choice (everything but the training yard). */
+export const MENU_MAPS = MAPS.filter(m => !m.trainingOnly);
+export const isMenuMapId = id => MENU_MAPS.some(m => m.id === id);
+/** Use the selected menu map in every mode; unsupported modes are checked before launch. */
+export const mapForMode = (mode, menuMap) => (isMenuMapId(menuMap) ? menuMap : DEFAULT_MAP);
+
+/** ?map=… wins (shareable / dev), then the session map (training yard), then the saved menu choice, then default. */
+export function resolveMapId(search = '', storage = null, session = null) {
+  const fromUrl = new URLSearchParams(search).get('map');
+  if (isMapId(fromUrl)) return fromUrl;
+  try { const s = session?.getItem(SESSION_MAP_KEY); if (isMapId(s)) return s; } catch { /* private mode */ }
+  return savedMenuMap(storage);
+}
+/** The map on the menu card (a saved training yard from older builds falls back to the default). */
+export function savedMenuMap(storage = null) {
+  try { const saved = storage?.getItem(MAP_STORAGE_KEY); if (isMenuMapId(saved)) return saved; } catch { /* private mode */ }
+  return DEFAULT_MAP;
+}
+export const SESSION_MAP_KEY = 'rof-session-map';
+export function saveMapId(id, storage) {
+  if (!isMenuMapId(id) || !storage?.setItem) return false;
+  try { storage.setItem(MAP_STORAGE_KEY, id); return true; } catch { return false; }
+}
+
+/** v1.0: one PBR texture library per scene (flat materials without a renderer, e.g. tests). */
+export function pbrFor(options = {}) {
+  if (options.pbr) return options.pbr;
+  if (!options.renderer) return FLAT_PBR;
+  return new PBRLibrary({ renderer: options.renderer, assetUrl: options.assetUrl, tier: options.tier });
+}
+
+export function buildMap(id, scene, options = {}) {
+  const world = buildMapRaw(id, scene, options);
+  world.zoneAt ??= zoneAtFor(world.id); // v1.3 zone name under the radar
+  return world;
+}
+function buildMapRaw(id, scene, options) {
+  const pbr = pbrFor(options);
+  if (id === 'harbor') return buildHarbor(scene, { ...options, pbr });
+  if (id === 'range') return buildRange(scene, { ...options, pbr });
+  if (id === 'shahrak') return buildShahrak(scene, { ...options, pbr });
+  if (id === 'bazaar') return buildBazaar(scene, { ...options, pbr });
+  if (id === 'persepolis') return buildPersepolis(scene, { ...options, pbr });
+  if (id === 'metro') return buildMetro(scene, { ...options, pbr });
+  if (id === 'lenj') return buildLenj(scene, { ...options, pbr });
+  if (id === 'outpost') return buildOutpost(scene, { ...options, pbr });
+  const world = buildWorld(scene);
+  return { id: 'yard', mapProps: true, skyline: {}, ...world };
+}
+
+/** Top-down outline used by the menu preview: { half, boxes:[{minX..maxY}] }. */
+export function mapPreview(id) {
+  if (id === 'harbor') return { half: HARBOR_HALF, boxes: harborColliders(), water: true };
+  if (id === 'range') return { half: RANGE_HALF, boxes: rangeColliders(), sand: true };
+  if (id === 'shahrak') return { half: SHAHRAK_HALF, boxes: shahrakColliders(), street: true };
+  if (id === 'bazaar') return { half: BAZAAR_HALF, boxes: bazaarColliders(), sand: true, sites: BAZAAR_SITES };
+  if (id === 'persepolis') return { half: PERSEPOLIS_HALF, boxes: persepolisColliders(), sand: true, sites: PERSEPOLIS_SITES };
+  if (id === 'metro') return { half: METRO_HALF, boxes: metroColliders(), street: true, sites: METRO_SITES };
+  if (id === 'lenj') return { half: LENJ_HALF, boxes: lenjColliders(), sand: true, water: true, sites: LENJ_SITES };
+  if (id === 'outpost') return { half: OUTPOST_HALF, boxes: outpostColliders(), sand: true, sites: OUTPOST_SITES };
+  const half = 30;
+  const boxes = [
+    { minX: -30.5, maxX: 30.5, minZ: -30.5, maxZ: -29.5, maxY: 6 }, { minX: -30.5, maxX: 30.5, minZ: 29.5, maxZ: 30.5, maxY: 6 },
+    { minX: -30.5, maxX: -29.5, minZ: -30.5, maxZ: 30.5, maxY: 6 }, { minX: 29.5, maxX: 30.5, minZ: -30.5, maxZ: 30.5, maxY: 6 },
+    ...YARD_COVER.map(([x, z, w, d, h]) => ({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, maxY: h })),
+  ];
+  return { half, boxes };
+}
+
+/** v1.2 position-based footstep surface (null = use the height-based default). */
+export function surfaceAt(mapId, x = 0, z = 0) {
+  if (mapId === 'shahrak') return shahrakSurfaceAt(x, z);
+  if (mapId === 'bazaar') return bazaarSurfaceAt(x, z);
+  if (mapId === 'persepolis') return persepolisSurfaceAt(x, z);
+  if (mapId === 'metro') return metroSurfaceAt(x, z);
+  if (mapId === 'lenj') return lenjSurfaceAt(x, z);
+  if (mapId === 'outpost') return outpostSurfaceAt(x, z);
+  return null;
+}

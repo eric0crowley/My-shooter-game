@@ -1,0 +1,19 @@
+<!doctype html><html><body style="margin:0;background:#222"><script type="module">
+import * as THREE from 'three';
+import { Weapon } from '../src/player/Weapon.js';
+const q=new URLSearchParams(location.search);
+const r=new THREE.WebGLRenderer({antialias:true}); r.setSize(innerWidth,innerHeight); document.body.appendChild(r.domElement);
+const s=new THREE.Scene(); s.background=new THREE.Color(0x8899aa);
+s.add(new THREE.HemisphereLight(0xdde8ff,0x443322,1.5)); const d=new THREE.DirectionalLight(0xffffff,2.4); d.position.set(2,5,3); s.add(d);
+const g=new THREE.Mesh(new THREE.PlaneGeometry(50,50),new THREE.MeshStandardMaterial({color:0x667755})); g.rotation.x=-Math.PI/2; s.add(g);
+const box=new THREE.Mesh(new THREE.BoxGeometry(.3,.3,.3),new THREE.MeshStandardMaterial({color:0xaa3333})); box.position.set(0,1.6,-8); s.add(box);
+const cam=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.01,200); cam.position.set(0,1.6,0); s.add(cam);
+const w=new Weapon(cam,s,()=>[],[]);
+const slot=q.get('slot')||'rifle'; const idx={rifle:0,pistol:1,shotgun:2}[slot];
+const lo={rifle:{model:q.get('rifle')||'carbine',skin:q.get('skin')||'factory'},pistol:{model:q.get('pistol')||'deagle',skin:q.get('skin')||'factory'},shotgun:{model:q.get('shotgun')||'pump',skin:q.get('skin')||'factory'}};
+w.setLoadout(lo); w.switchTo(idx); w.setAim(q.get('aim')==='1');
+const ch=document.createElement('div'); ch.style.cssText='position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;background:#0f0;border-radius:50%'; document.body.appendChild(ch);
+const clock=new THREE.Clock();
+(function loop(){const dt=Math.min(.05,clock.getDelta()); w.update(dt,{speed:0,grounded:true}); r.render(s,cam); requestAnimationFrame(loop);})();
+setTimeout(()=>document.title='ready',2500);
+</script></body></html>

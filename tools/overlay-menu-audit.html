@@ -1,0 +1,100 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Overlay and menu audit — DOM only</title>
+<style>body{background:#111b24;color:#eee;font:14px system-ui;margin:16px}iframe{display:block;border:1px solid #8ab;margin:10px 0 20px}pre{white-space:pre-wrap;max-height:180px;overflow:auto}button{padding:12px;margin:5px}h1{font-size:22px}</style>
+<h1>Overlay and menu geometry — no WebGL</h1><p>Real markup/CSS and pure UI renderers, simulated insets. Not a device, match or FPS test.</p>
+<button id="measure">Measure again</button><button id="keyboard">Focus first perk for keyboard test</button><pre id="summary">Loading…</pre><main></main>
+<script type="module">
+const q=new URLSearchParams(location.search),suite=q.get('suite')||'overlay',tag=q.get('tag')||`${suite}-baseline`;
+const raw=await(await fetch('/index.html')).text(),css=await(await fetch('/src/ui/style.css')).text();
+const doc=new DOMParser().parseFromString(raw,'text/html');
+const markup=suite==='menu'?doc.querySelector('#start-screen').outerHTML:doc.querySelector('#hud').outerHTML+doc.querySelector('#touch-controls').outerHTML+doc.querySelector('#perk-picker').outerHTML;
+const frames=[];
+function boot(suite,safe,lang){
+ const el=id=>document.getElementById(id),core=['move-pad','touch-fire','touch-aim','touch-reload','touch-switch','touch-jump','touch-sprint','touch-crouch','touch-grenade','view-toggle','emote-btn','pause-btn','bottom-left','bottom-right','radar','kill-feed','top-bar'];
+ const action=new Set([...core.slice(0,12),'streak-btn','snd-action','perk-choice-0','perk-choice-1','perk-choice-2']);
+ const visible=e=>{if(!e)return false;for(let p=e;p;p=p.parentElement){const c=getComputedStyle(p);if(p.hidden||c.display==='none'||c.visibility==='hidden')return false;}return true;};
+ const rect=(e,id,interactive=false)=>{const r=e.getBoundingClientRect();return {id,x:r.x,y:r.y,w:r.width,h:r.height,interactive};};
+ const contained=(a,b)=>a.parentElement===b||b.contains(a);
+ let menu;
+ if(suite==='menu'){
+  window.translatePage(document,lang);
+  const root=el('start-screen');
+  const mapdata=[{id:'range',name:'میدان تیر صحرایی',en:'DESERT RANGE',desc:'نقشهٔ تمرین',size:'60×60'},{id:'persepolis',name:'تخت‌جمشید',en:'PERSEPOLIS',desc:'ویرانه‌های پارسه',size:'64×64'}];
+  const maps=()=>window.renderMapPicker(el('map-grid'),{maps:mapdata,current:'range',preview:()=>({half:30,boxes:[]}),onPick:()=>{}});maps();
+  window.renderDaily(el('daily-panel'),{pendingXp:180,status:()=>[{text:'۳ برد در نبرد تیمی یا تسلط',have:0,need:3,coins:160},{text:'۲۹ زامبی در حالت بقا',have:0,need:29,coins:130},{text:'زنجیرهٔ ۵ حذف بدون مردن',have:0,need:5,coins:150}]});
+  menu=window.initMenuV2(root,{storage:null,launch:()=>{},lang});
+  for(const b of root.querySelectorAll('[data-menu-tab]'))b.addEventListener('click',()=>window.fixture.state(b.dataset.menuTab));
+ }else{
+  el('weapon-name').textContent='کارابین OS-4';el('emote-btn').hidden=false;
+  el('kill-feed').innerHTML='<div class="feed-row">اپراتور ← ربات</div>';
+  const alive=el('snd-alive');for(const c of alive.children)c.innerHTML='<i class="on"></i>'.repeat(4);
+  window.renderPerkChoices(el('perk-picker').querySelector('.perk-cards'),window.PERKS.slice(0,3),{format:n=>String(n),onChoose:i=>window.fixture.chosen=i});
+ }
+ const perkRoot=el('perk-picker');
+ if(perkRoot)for(const type of ['pointerdown','click'])perkRoot.addEventListener(type,e=>window.fixture.activation=type+':'+(e.detail||0),true);
+ window.fixture={state(name){
+  if(suite==='menu'){
+   const root=el('start-screen');root.dataset.tab=name;
+   for(const b of root.querySelectorAll('[data-menu-tab]')){b.classList.toggle('active',b.dataset.menuTab===name);b.setAttribute('aria-selected',String(b.dataset.menuTab===name));}
+   for(const p of root.querySelectorAll('[data-menu-page]')){p.hidden=p.dataset.menuPage!==name;p.classList.toggle('active',!p.hidden);}
+   root.querySelector('.menu-body').scrollTop=0;return;
+  }
+  const snd=name.startsWith('snd'),perk=name.startsWith('perk');document.body.classList.toggle('zombie-mode',perk);
+  el('snd-panel').style.display=snd?'flex':'none';el('snd-alive').style.display=snd?'flex':'none';
+  el('snd-action').classList.toggle('on',snd);el('snd-action').classList.toggle('defuse',name==='snd-defuse');el('snd-action').querySelector('b').textContent=name==='snd-defuse'?'خنثی‌کردن':'کاشتن';
+  el('snd-bomb-chip').classList.toggle('on',snd);el('streak-btn').hidden=name!=='streak-emote';el('perk-picker').hidden=!perk;
+  if(perk)window.renderPerkChoices(el('perk-picker').querySelector('.perk-cards'),(name==='perk-long'?[4,5,1]:[0,1,2]).map(i=>window.PERKS[i]),{format:String,onChoose:i=>{
+   this.chosen=i;el('perk-picker').hidden=true;
+   parent.postMessage({kind:'perk-selected',index:i,activation:this.activation},parent.location.origin);
+  }});
+ },measure(){
+  let entries=[];const issues=[];
+  if(suite==='menu'){
+   const root=el('start-screen');entries=[...root.querySelectorAll('#player-chip,.menu-tab,#start-training-btn,#menu-play-btn,.mode-grid>button,.row-arrow,.map-card.active')].filter(visible).map((e,i)=>({e,id:e.id||`menu-${i}`,interactive:true}));
+  }else entries=[...core,'streak-btn','snd-action','snd-panel','snd-bomb-chip','perk-choice-0','perk-choice-1','perk-choice-2'].map(id=>({e:el(id),id,interactive:action.has(id)})).filter(x=>visible(x.e));
+  const boxes=entries.map(({e,id,interactive})=>rect(e,id,interactive)).filter(b=>b.w>0&&b.h>0);
+  for(const b of boxes){if(b.interactive&&(b.w<43.9||b.h<43.9))issues.push({type:'small-target',ids:[b.id],size:[b.w,b.h]});if(b.x<safe.left-.5||b.y<safe.top-.5||b.x+b.w>innerWidth-safe.right+.5||b.y+b.h>innerHeight-safe.bottom+.5)issues.push({type:'unsafe',ids:[b.id]});}
+  for(let i=0;i<boxes.length;i++)for(const b of boxes.slice(i+1)){
+   const a=boxes[i],ae=entries.find(e=>e.id===a.id).e,be=entries.find(e=>e.id===b.id).e;
+   if(contained(ae,be)||contained(be,ae))continue;
+   // Map navigation overlays are intentionally within the active map card's painted region.
+   if(suite==='menu'&&((ae.matches('.row-arrow')&&be.matches('.map-card'))||(be.matches('.row-arrow')&&ae.matches('.map-card'))))continue;
+   const w=Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x),h=Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y);
+   if(w>.5&&h>.5&&(a.interactive||b.interactive||[a.id,b.id].includes('snd-panel')))issues.push({type:'overlap',ids:[a.id,b.id],area:Math.round(w*h)});
+  }
+  const reachability=[];
+  if(suite==='menu')for(const e of el('start-screen').querySelectorAll('[data-menu-page]:not([hidden]) input,[data-menu-page]:not([hidden]) select,[data-menu-page]:not([hidden]) button')){
+   if(!visible(e))continue;const t=e.type==='checkbox'?e.closest('label'):e;
+   if(!t)continue;t.scrollIntoView({block:'nearest',inline:'nearest'});
+   const b=rect(t,e.id||e.textContent.slice(0,20),true);reachability.push(b);
+   if(b.w<43.9||b.h<43.9)issues.push({type:'small-form-target',ids:[b.id],size:[b.w,b.h]});
+   const body=el('start-screen').querySelector('.menu-body').getBoundingClientRect();
+   if(b.x<Math.max(safe.left,body.x)-.5||b.y<Math.max(safe.top,body.y)-.5||b.x+b.w>Math.min(innerWidth-safe.right,body.right)+.5||b.y+b.h>Math.min(innerHeight-safe.bottom,body.bottom)+.5)issues.push({type:'unreachable-form-target',ids:[b.id]});
+  }
+  return {w:innerWidth,h:innerHeight,safe,lang,boxes,reachability,issues};
+ }};
+}
+const imports="import {PERKS} from '/src/combat/Perks.js';import {initMenuV2} from '/src/ui/MenuV2.js';import {renderMapPicker} from '/src/ui/MapMenu.js';import {renderDaily} from '/src/progression/Daily.js';import {translatePage} from '/src/core/I18n.js';import {renderPerkChoices} from '/src/ui/PerkChoices.js';Object.assign(window,{PERKS,initMenuV2,renderMapPicker,renderDaily,translatePage,renderPerkChoices});";
+for(const [w,h] of [[640,360],[844,390],[915,412]])for(const safe of [{left:0,right:0,top:0,bottom:0},{left:32,right:32,top:8,bottom:20},{left:44,right:0,top:0,bottom:16}])for(const lang of suite==='menu'?['fa','en']:['fa']){
+ const heading=document.createElement('h2');heading.textContent=`${suite} ${w}×${h} ${lang} ${JSON.stringify(safe)}`;document.querySelector('main').append(heading);
+ const f=document.createElement('iframe');f.width=w;f.height=h;f.title=heading.textContent;
+ const vars=Object.entries(safe).map(([k,v])=>`--qa-safe-${k}:${v}px`).join(';'),testcss=css.replace(/env\(safe-area-inset-(left|right|top|bottom)\)/g,(_,k)=>`var(--qa-safe-${k},0px)`);
+ const ready=new Promise(resolve=>f.onload=resolve);
+ f.srcdoc=`<!doctype html><html lang="${lang}" dir="rtl"><style>${testcss}\n/* Only disable cosmetic animation for deterministic measurement. */*{animation:none!important;transition:none!important;scroll-behavior:auto!important}</style><body class="touch-device ${suite==='menu'?'':'playing'}" style="${vars}">${markup}<script type="module">${imports}(${boot.toString()})(${JSON.stringify(suite)},${JSON.stringify(safe)},${JSON.stringify(lang)});<\/script>`;
+ document.querySelector('main').append(f);await ready;frames.push(f);
+}
+async function measure(){
+ const cases=frames.flatMap(f=>(suite==='menu'?['play','settings','credits']:['snd-plant','snd-defuse','streak-emote','perk-short','perk-long']).map(state=>{f.contentWindow.fixture.state(state);return {state,...f.contentWindow.fixture.measure()};}));
+ const report={tag,suite,evidence:'DOM fixture real markup/CSS + pure UI renderers; simulated insets; not WebGL/device',cases};
+ document.querySelector('#summary').textContent=JSON.stringify({cases:cases.length,failed:cases.filter(c=>c.issues.length).length,sample:cases.filter(c=>c.issues.length).slice(0,3).map(c=>({w:c.w,h:c.h,state:c.state,lang:c.lang,issues:c.issues}))},null,2);
+ await fetch('/__audit-report',{method:'POST',body:JSON.stringify(report)});
+}
+document.querySelector('#measure').onclick=measure;
+document.querySelector('#keyboard').hidden=suite!=='overlay';
+document.querySelector('#keyboard').onclick=()=>{const w=frames[0].contentWindow;w.fixture.state('perk-long');w.document.querySelector('#perk-choice-0').focus();};
+addEventListener('message',async event=>{
+ if(event.origin!==location.origin||!frames.some(f=>f.contentWindow===event.source)||event.data?.kind!=='perk-selected')return;
+ const report={tag:'perk-browser-activation',evidence:'Real browser keyboard/pointer activation of production perk renderer in DOM fixture',...event.data};
+ document.querySelector('#summary').textContent=JSON.stringify(report,null,2);await fetch('/__audit-report',{method:'POST',body:JSON.stringify(report)});
+});
+await measure();
+</script></html>

@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "test_visuals_only": true,
+  "_doc": "Character catalogue. Adding an operator or skin = add an entry here + its files under assets/characters/<operator_id>/. Guide: docs/CHARACTERS-FA.md. status: (omitted)=ready · pending=files not delivered yet, the placeholder is shown · review=delivered, waiting for the owner's approval (visible only with ?review).",
+  "rarities": [
+    { "id": "common", "name_fa": "معمولی", "color": "#9AA0A6" },
+    { "id": "rare", "name_fa": "ممتاز", "color": "#3B82F6" },
+    { "id": "epic", "name_fa": "حماسی", "color": "#9B5DE5" },
+    { "id": "legendary", "name_fa": "افسانه‌ای", "color": "#E8B54A" },
+    { "id": "mythic", "name_fa": "اسطوره‌ای", "color": "#E0263A" }
+  ],
+  "operators": [
+    {
+      "id": "soldier", "name_fa": "سرباز", "rarity": "common", "unlock": "default",
+      "model": "assets/characters/soldier/model.glb", "model_hi": "assets/characters/soldier/model-hi.glb", "rig": "own", "shading": "baked", "status": "ready",
+      "clips": { "core": "assets/characters/soldier/clips-core.glb", "lobby": "assets/characters/soldier/clips-lobby.glb" },
+      "body_clips": { "move": "sprint", "jog": "jog" },
+      "clip_speeds": { "walk": 1.692, "jump": 4.138, "crouchWalk": 1.35, "jog": 1.873, "roll": 3.924, "runBack": 3.002, "slide": 4.139, "sprint": 6.026 },
+      "lobby_idles": ["idle", "idle2", "idle3", "idle4", "offensiveIdle"],
+      "emotes": [
+        {"id": "salute", "name_fa": "احترام نظامی", "clip": "salute", "loop": false, "kind": "emote"},
+        {"id": "taunt", "name_fa": "تمسخر", "clip": "taunt", "loop": false, "kind": "emote"},
+        {"id": "point", "name_fa": "نشانه", "clip": "point", "loop": false, "kind": "emote"},
+        {"id": "happy", "name_fa": "شادی", "clip": "happy", "loop": true, "kind": "emote"},
+        {"id": "joy_jump", "name_fa": "پرش پیروزی", "clip": "joyJump", "loop": false, "kind": "emote"},
+        {"id": "offensive_idle", "name_fa": "آمادهٔ نبرد", "clip": "offensiveIdle", "loop": true, "kind": "emote"},
+        {"id": "stretch", "name_fa": "کش و قوس", "clip": "stretch", "loop": false, "kind": "emote"},
+        {"id": "sad", "name_fa": "غمگین", "clip": "sad", "loop": true, "kind": "emote"},
+        {"id": "entry", "name_fa": "ورود", "clip": "entry", "loop": false, "kind": "emote"},
+        {"id": "singing", "name_fa": "آواز", "clip": "singing", "loop": true, "kind": "emote"},
+        {"id": "dance_hip_hop", "name_fa": "هیپ‌هاپ", "clip": "danceHipHop", "loop": true, "kind": "dance"},
+        {"id": "dance_hip_hop_2", "name_fa": "هیپ‌هاپ ۲", "clip": "danceHipHop2", "loop": true, "kind": "dance"},
+        {"id": "dance_moonwalk", "name_fa": "مون‌واک", "clip": "danceMoonwalk", "loop": true, "kind": "dance"},
+        {"id": "dance_spin", "name_fa": "چرخش", "clip": "danceSpin", "loop": true, "kind": "dance"},
+        {"id": "dance_salsa", "name_fa": "سالسا", "clip": "danceSalsa", "loop": true, "kind": "dance"},
+        {"id": "dance_salsa_2", "name_fa": "سالسا ۲", "clip": "danceSalsa2", "loop": true, "kind": "dance"},
+        {"id": "dance_snake", "name_fa": "مار", "clip": "danceSnake", "loop": true, "kind": "dance"},
+        {"id": "dance_swing", "name_fa": "سوئینگ", "clip": "danceSwing", "loop": true, "kind": "dance"},
+        {"id": "dance_twist", "name_fa": "توئیست", "clip": "danceTwist", "loop": true, "kind": "dance"},
+        {"id": "dance_maraschino", "name_fa": "ماراسکینو", "clip": "danceMaraschino", "loop": true, "kind": "dance"},
+        {"id": "dance_flare", "name_fa": "فلر", "clip": "danceFlare", "loop": true, "kind": "dance"},
+        {"id": "dance_twerk", "name_fa": "توئرک", "clip": "danceTwerk", "loop": true, "kind": "dance"}
+      ],
+      "placeholder": { "look": "op-ranger" }, "legacy": ["op-ranger"],
+      "skins": [
+        { "id": "soldier_desert", "name_fa": "تکاور صحرا", "rarity": "rare", "type": "texture",
+          "textures": { "map": "skins/soldier_desert/basecolor.jpg" }, "unlock": "tbd", "status": "pending",
+          "placeholder": { "look": "op-desert" }, "legacy": ["op-desert", "op-digidesert", "op-sandstorm"] },
+        { "id": "soldier_night", "name_fa": "شب‌رو", "rarity": "rare", "type": "texture",
+          "textures": { "map": "skins/soldier_night/basecolor.jpg" }, "unlock": "tbd", "status": "pending",
+          "placeholder": { "look": "op-navy" }, "legacy": ["op-navy"] },
+        { "id": "soldier_alborz", "name_fa": "البرز", "rarity": "rare", "type": "texture",
+          "textures": { "map": "skins/soldier_alborz/basecolor.jpg" }, "unlock": "tbd", "status": "pending",
+          "placeholder": { "look": "op-arctic" }, "legacy": ["op-arctic"] },
+        { "id": "soldier_hyrcanian", "name_fa": "هیرکانی", "rarity": "rare", "type": "texture",
+          "textures": { "map": "skins/soldier_hyrcanian/basecolor.jpg" }, "unlock": "tbd", "status": "pending",
+          "placeholder": { "look": "op-forest" }, "legacy": ["op-forest", "op-tiger"] },
+        { "id": "soldier_urban", "name_fa": "شهری", "rarity": "rare", "type": "texture",
+          "textures": { "map": "skins/soldier_urban/basecolor.jpg" }, "unlock": "tbd", "status": "pending",
+          "placeholder": { "look": "op-urban" }, "legacy": ["op-urban"] }
+      ]
+    },
+    {
+      "id": "commando", "name_fa": "کماندو", "rarity": "epic", "unlock": "crate",
+      "model": "assets/characters/commando/model.glb", "status": "pending",
+      "placeholder": { "look": "op-ranger", "body": "third-party/sketchfab/operators/ksk.glb" }, "legacy": ["op-commando"],
+      "skins": [
+        { "id": "commando_sentinel", "name_fa": "نگهبان", "rarity": "legendary", "type": "model",
+          "model": "skins/commando_sentinel/model.glb", "unlock": "crate", "status": "pending",
+          "placeholder": { "look": "op-sentinel" }, "legacy": ["op-sentinel"] }
+      ]
+    },
+    {
+      "id": "ranger", "name_fa": "جنگل‌بان", "rarity": "epic", "unlock": "crate",
+      "model": "assets/characters/ranger/model.glb", "status": "pending",
+      "placeholder": { "look": "op-ranger", "body": "third-party/sketchfab/operators/jungle.glb" }, "legacy": ["op-jungle"],
+      "skins": [
+        { "id": "ranger_viper", "name_fa": "افعی", "rarity": "legendary", "type": "model",
+          "model": "skins/ranger_viper/model.glb", "unlock": "crate", "status": "pending",
+          "placeholder": { "look": "op-viper" }, "legacy": ["op-viper"] }
+      ]
+    },
+    {
+      "id": "ghost", "name_fa": "شبح", "rarity": "epic", "unlock": "crate",
+      "model": "assets/characters/ghost/model.glb", "status": "pending",
+      "placeholder": { "look": "op-ghost" }, "legacy": ["op-ghost"],
+      "skins": [
+        { "id": "ghost_phoenix", "name_fa": "ققنوس", "rarity": "legendary", "type": "model",
+          "model": "skins/ghost_phoenix/model.glb", "unlock": "crate", "status": "pending",
+          "placeholder": { "look": "op-phoenix" }, "legacy": ["op-phoenix"] }
+      ]
+    },
+    {
+      "id": "raider", "name_fa": "یورشگر", "rarity": "epic", "unlock": "crate",
+      "model": "assets/characters/raider/model.glb", "status": "pending",
+      "placeholder": { "look": "op-raider" }, "legacy": ["op-raider"],
+      "skins": [
+        { "id": "raider_nebula", "name_fa": "سحابی", "rarity": "legendary", "type": "model",
+          "model": "skins/raider_nebula/model.glb", "unlock": "crate", "status": "pending",
+          "placeholder": { "look": "op-nebula" }, "legacy": ["op-nebula"] }
+      ]
+    },
+    {
+      "id": "immortal", "name_fa": "جاویدان", "rarity": "mythic", "unlock": "tbd",
+      "model": "assets/characters/immortal/model.glb", "model_hi": "assets/characters/immortal/model-hi.glb",
+      "rig": "own", "shading": "baked", "status": "ready",
+      "clips": { "core": "assets/characters/immortal/clips-core.glb", "lobby": "assets/characters/immortal/clips-lobby.glb" },
+      "body_clips": { "move": "sprint", "jog": "jog" },
+      "clip_speeds": { "walk": 1.692, "jump": 4.138, "rifleWalk": 0.899, "crouchWalk": 1.35, "jog": 1.873, "roll": 3.924, "strafe": 3.234, "runBack": 3.002, "runJump": 4.688, "slide": 4.139, "sprint": 6.026 },
+      "lobby_idles": ["idle", "idle2", "idle3", "idle4", "offensiveIdle"],
+      "emotes": [
+        { "id": "salute", "name_fa": "احترام نظامی", "clip": "salute", "loop": false, "kind": "emote" },
+        { "id": "taunt", "name_fa": "تمسخر", "clip": "taunt", "loop": false, "kind": "emote" },
+        { "id": "point", "name_fa": "نشانه", "clip": "point", "loop": false, "kind": "emote" },
+        { "id": "happy", "name_fa": "شادی", "clip": "happy", "loop": true, "kind": "emote" },
+        { "id": "joy_jump", "name_fa": "پرش پیروزی", "clip": "joyJump", "loop": false, "kind": "emote" },
+        { "id": "offensive_idle", "name_fa": "آمادهٔ نبرد", "clip": "offensiveIdle", "loop": true, "kind": "emote" },
+        { "id": "stretch", "name_fa": "کش و قوس", "clip": "stretch", "loop": false, "kind": "emote" },
+        { "id": "sad", "name_fa": "غمگین", "clip": "sad", "loop": true, "kind": "emote" },
+        { "id": "entry", "name_fa": "ورود", "clip": "entry", "loop": false, "kind": "emote" },
+        { "id": "singing", "name_fa": "آواز", "clip": "singing", "loop": true, "kind": "emote" },
+        { "id": "dance_hip_hop", "name_fa": "هیپ‌هاپ", "clip": "danceHipHop", "loop": true, "kind": "dance" },
+        { "id": "dance_hip_hop_2", "name_fa": "هیپ‌هاپ ۲", "clip": "danceHipHop2", "loop": true, "kind": "dance" },
+        { "id": "dance_moonwalk", "name_fa": "مون‌واک", "clip": "danceMoonwalk", "loop": true, "kind": "dance" },
+        { "id": "dance_spin", "name_fa": "چرخش", "clip": "danceSpin", "loop": true, "kind": "dance" },
+        { "id": "dance_salsa", "name_fa": "سالسا", "clip": "danceSalsa", "loop": true, "kind": "dance" },
+        { "id": "dance_salsa_2", "name_fa": "سالسا ۲", "clip": "danceSalsa2", "loop": true, "kind": "dance" },
+        { "id": "dance_snake", "name_fa": "مار", "clip": "danceSnake", "loop": true, "kind": "dance" },
+        { "id": "dance_swing", "name_fa": "سوئینگ", "clip": "danceSwing", "loop": true, "kind": "dance" },
+        { "id": "dance_twist", "name_fa": "توئیست", "clip": "danceTwist", "loop": true, "kind": "dance" },
+        { "id": "dance_maraschino", "name_fa": "ماراسکینو", "clip": "danceMaraschino", "loop": true, "kind": "dance" },
+        { "id": "dance_flare", "name_fa": "فلر", "clip": "danceFlare", "loop": true, "kind": "dance" },
+        { "id": "dance_twerk", "name_fa": "توئرک", "clip": "danceTwerk", "loop": true, "kind": "dance" }
+      ],
+      "skins": []
+    }
+  ]
+}

@@ -1,0 +1,578 @@
+import { RECOVERED_AUDIO_ASSETS } from '../characters/recoveredAssets.js';
+import { assetUrl } from '../core/AssetUrl.js';
+import { SampleLoadQueue } from './SampleLoadQueue.js';
+
+const ZOMBIE_SAMPLES = Object.freeze({
+  'zombie:0': 'third-party/zombie-sfx/01.mp3',
+  'zombie:1': 'third-party/zombie-sfx/02.mp3',
+  'zombie:2': 'third-party/zombie-sfx/03.mp3',
+});
+
+// v0.5: CC0 Freesound one-shots (see public/third-party/cc0-sfx/NOTICE.md).
+const SFX_DIR = 'third-party/cc0-sfx/';
+export const CC0_SFX = Object.freeze([
+  'ak47_fire', 'awp_fire', 'ak47_distant_a', 'ak47_distant_b', 'ak47_reload_1', 'ak47_reload_2', 'ak47_reload_3',
+  'awp_bolt_1', 'brass_1', 'brass_2', 'brass_3', 'bodyfall', 'headshot', 'hurt', 'impact_concrete_1',
+  'impact_concrete_2', 'impact_concrete_3', 'impact_concrete_4', 'impact_dirt', 'impact_flesh_1', 'impact_flesh_2',
+  'impact_flesh_3', 'ricochet_1', 'whiz', 'step_concrete_1', 'step_concrete_2', 'step_concrete_3', 'step_concrete_4',
+  'c4_explode',
+]);
+// How each weapon slot / model sounds: one recorded rifle shot re-pitched per gun.
+export const SHOT_VOICES = Object.freeze({
+  rifle: { id: 'ak47_fire', rate: 1.04, volume: .5 },
+  'rifle:ak47': { id: 'ak47_fire', rate: .96, volume: .56 },
+  'rifle:m4a1': { id: 'ak47_fire', rate: 1.12, volume: .46 },
+  pistol: { id: 'ak47_fire', rate: 1.42, volume: .4 },
+  'pistol:makarov': { id: 'ak47_fire', rate: 1.6, volume: .34 },
+  shotgun: { id: 'awp_fire', rate: .8, volume: .58 },
+  sniper: { id: 'awp_fire', rate: 1, volume: .66 },
+  'shotgun:classic': { id: 'awp_fire', rate: .74, volume: .62 },
+});
+export function shotVoice(weaponId, modelId) {
+  return SHOT_VOICES[`${weaponId}:${modelId}`] || SHOT_VOICES[weaponId] || SHOT_VOICES.rifle;
+}
+
+// v0.8: licensed Hazmob FPS audio (public/licensed/hazmob-sfx, see NOTICE.md).
+// Kept separate from the CC0 pack; if a file is missing the CC0 voice above
+// (or the synthesized fallback) plays instead. ?nolicensed disables the pack.
+export const LICENSED_DIR = 'licensed/hazmob-sfx/';
+const range = (base, n, from = 0) => Array.from({ length: n }, (_, i) => `${base}_${i + from}`);
+export const LICENSED_SFX = Object.freeze([
+  'shot_scar', 'shot_akm', 'shot_m4a1', 'shot_deagle', 'shot_glock', 'shot_benelli', 'shot_sawedoff', 'shot_m24', 'shot_awp', 'shot_aks74',
+  ...range('step', 5), ...range('step_metal', 5), 'land', ...range('flyby', 6), 'hitmarker', 'hitmarker_head', 'headshot_0', 'headshot_1',
+  ...range('crouch', 3, 1), 'dryfire', 'pickup', 'ui_click', 'ui_tab', 'ui_choose', 'crate_open', 'roulette_tick', 'crate_win', 'coin',
+  'vo_double', 'vo_triple', 'vo_quad', 'vo_penta', 'vo_headshot', 'vo_firstblood', 'vo_enemy_down',
+  'match_start', 'siren', 'timer', 'jump', 'achieve',
+]);
+export const LICENSED_MUSIC = Object.freeze({ menu: 'music_menu', win: 'music_win', lose: 'music_lose' });
+// Real per-gun recordings: OS-4 carbine → SCAR-L, D-50 → Desert Eagle, R-7 (Remington 700) → M24.
+export const LICENSED_SHOT_VOICES = Object.freeze({
+  rifle: { id: 'shot_scar', volume: .5 },
+  'rifle:ak47': { id: 'shot_akm', volume: .52 },
+  'rifle:m4a1': { id: 'shot_m4a1', volume: .48 },
+  pistol: { id: 'shot_deagle', volume: .5 },
+  'pistol:makarov': { id: 'shot_glock', volume: .44, rate: 1.06 },
+  shotgun: { id: 'shot_benelli', volume: .56 },
+  'shotgun:classic': { id: 'shot_sawedoff', volume: .58 },
+  sniper: { id: 'shot_m24', volume: .62 },
+});
+export function licensedShotVoice(weaponId, modelId) {
+  return LICENSED_SHOT_VOICES[`${weaponId}:${modelId}`] || LICENSED_SHOT_VOICES[weaponId] || LICENSED_SHOT_VOICES.rifle;
+}
+// Announcer: multi-kill chain length → line. Pure, so it is unit-tested.
+export function announcerLine({ chain = 1, headshot = false, firstBlood = false } = {}) {
+  if (chain >= 5) return 'vo_penta';
+  if (chain === 4) return 'vo_quad';
+  if (chain === 3) return 'vo_triple';
+  if (chain === 2) return 'vo_double';
+  if (firstBlood) return 'vo_firstblood';
+  if (headshot) return 'vo_headshot';
+  return null;
+}
+const hz = (name) => `hz:${name}`;
+
+// v1.1.2: audio from the owner-purchased "sample shooter" template
+// (public/licensed/template-sfx, see NOTICE.md). Loaded as `sfx:tp:<name>`;
+// every use falls back to the Hazmob / CC0 / synth voices when missing.
+export const TEMPLATE_DIR = 'licensed/template-sfx/';
+const nums = (base, n) => Array.from({ length: n }, (_, i) => `${base}_${i + 1}`);
+export const TEMPLATE_SFX = Object.freeze([
+  'm4_reload', 'm4_ready', 'ak_reload', 'ak_ready', 'mp5_reload', 'mp5_ready', 'pistol_reload', 'pistol_ready',
+  'shotgun_reload', 'shotgun_reload_last', 'shotgun_ready', 'sights_up', 'sights_down', 'weapon_switch', 'no_ammo',
+  'grenade_pull', ...nums('shell', 3), 'shell_sg', ...nums('impact_flesh', 2), ...nums('impact', 5), ...nums('impact_metal', 3),
+  ...nums('impact_wood', 2), 'pain_small', 'pain_large', 'player_dead', 'catch_breath',
+  ...nums('z_taunt', 3), 'z_brains', 'z_attack', 'z_die', 'explosion',
+  ...nums('step_grass', 4), ...nums('step_gravel', 4), ...nums('step_stone', 4),
+  ...nums('step_metal', 5), ...nums('step_wood', 5), ...nums('step_water', 5),
+  'land_default', 'land_metal', 'land_wood', 'land_water',
+]);
+const tp = (name) => `tp:${name}`;
+const STEP_VARIANTS = { grass: 4, gravel: 4, stone: 4, metal: 5, wood: 5, water: 5 };
+/** Reload / draw recordings per slot and model (sniper keeps the CC0 bolt). */
+export const TEMPLATE_WEAPON_VOICES = Object.freeze({
+  rifle: { reload: 'm4_reload', ready: 'm4_ready' },
+  'rifle:ak47': { reload: 'ak_reload', ready: 'ak_ready' },
+  'rifle:m4a1': { reload: 'm4_reload', ready: 'm4_ready' },
+  pistol: { reload: 'pistol_reload', ready: 'pistol_ready' },
+  shotgun: { reload: 'shotgun_reload', last: 'shotgun_reload_last', ready: 'shotgun_ready' },
+  sniper: { reload: null, ready: 'mp5_ready' },
+});
+export function templateWeaponVoice(weaponId, modelId) {
+  return TEMPLATE_WEAPON_VOICES[`${weaponId}:${modelId}`] || TEMPLATE_WEAPON_VOICES[weaponId] || TEMPLATE_WEAPON_VOICES.rifle;
+}
+/** Playback rate that fits a recorded reload into the gun's real reload time. */
+export function fitRate(clipSeconds, targetSeconds, min = .85, max = 1.4) {
+  if (!(clipSeconds > 0) || !(targetSeconds > 0)) return 1;
+  return Math.max(min, Math.min(max, clipSeconds / targetSeconds));
+}
+/** Footstep surface: map ground by default; crates/containers when standing on top of them. */
+export function surfaceFor(mapId, feetY = 0) {
+  const elevated = feetY > .25;
+  if (mapId === 'harbor') return elevated ? 'metal' : 'concrete';
+  if (mapId === 'yard') return elevated ? 'metal' : 'stone';
+  if (mapId === 'range') return elevated ? 'wood' : 'gravel';
+  return elevated ? 'wood' : 'concrete';
+}
+const pick = (base, n) => `${base}_${1 + Math.floor(Math.random() * n)}`;
+
+export const REVERB = { outdoor: .05, indoor: .55 };
+
+export class SoundEffects {
+  constructor() {
+    this.context = null;
+    this.master = null;
+    this.noiseBuffer = null;
+    this.samples = new Map();
+    this.sampleLoads = new SampleLoadQueue(4);
+    this.samplesLoading = null;
+    this.licensed = !(typeof location !== 'undefined' && new URLSearchParams(location.search).has('nolicensed'));
+    this.voBusyUntil = 0;
+    this.musicEnabled = true;
+    this.musicVolume = .32;
+    this.musicEl = null; this.musicKind = null; this.musicFade = null;
+  }
+
+  async unlock() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return false;
+    if (!this.context) {
+      this.context = new AudioContextClass();
+      this.master = this.context.createGain();
+      this.master.gain.value = 0.32;
+      this.master.connect(this.context.destination);
+      // v1.4 room reverb send: a generated impulse response; louder indoors (setIndoor)
+      try {
+        const ctx = this.context, len = Math.floor(ctx.sampleRate * 1.5), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+        for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2) * (i < ctx.sampleRate * .012 ? i / (ctx.sampleRate * .012) : 1); }
+        this.reverb = ctx.createConvolver(); this.reverb.buffer = ir;
+        this.reverbSend = ctx.createGain(); this.reverbSend.gain.value = REVERB.outdoor;
+        this.master.connect(this.reverbSend); this.reverbSend.connect(this.reverb); this.reverb.connect(ctx.destination);
+      } catch { this.reverb = null; }
+      this.noiseBuffer = this.context.createBuffer(1, Math.floor(this.context.sampleRate * 0.22), this.context.sampleRate);
+      const samples = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    }
+    if (this.context.state === 'suspended') await this.context.resume();
+    if (!this.samplesLoading) this.samplesLoading = Promise.all([this.loadRecoveredSamples(), this.loadCC0Samples(), this.loadLicensedSamples(), this.loadTemplateSamples()]);
+    return true;
+  }
+
+  async loadRecoveredSamples() {
+    // v0.5: guns use the CC0 pack; the recovered (licence-unknown) gun samples
+    // are no longer preloaded. Pass ?recoveredaudio to load them for comparison.
+    const legacy = typeof location !== 'undefined' && new URLSearchParams(location.search).has('recoveredaudio') ? RECOVERED_AUDIO_ASSETS : {};
+    await Promise.all(Object.entries({ ...legacy, ...ZOMBIE_SAMPLES }).map(([id, url]) => this.sampleLoads.run(async () => {
+      try {
+        const response = await fetch(assetUrl(url));
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const encoded = await response.arrayBuffer();
+        const decoded = await this.context.decodeAudioData(encoded);
+        this.samples.set(id, decoded);
+      } catch (error) {
+        // Synthesized fallbacks below keep audio working if an asset is unavailable.
+        console.warn(`Could not load recovered audio sample ${id}.`, error);
+      }
+    })));
+  }
+
+  async loadCC0Samples() {
+    await Promise.all(CC0_SFX.map(name => this.sampleLoads.run(async () => {
+      try {
+        const response = await fetch(assetUrl(`${SFX_DIR}${name}.ogg`));
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        this.samples.set(`sfx:${name}`, await this.context.decodeAudioData(await response.arrayBuffer()));
+      } catch (error) {
+        console.warn(`Could not load CC0 sample ${name}.`, error);
+      }
+    })));
+  }
+
+  async loadLicensedSamples() {
+    if (!this.licensed) return;
+    await Promise.all(LICENSED_SFX.map(name => this.sampleLoads.run(async () => {
+      try {
+        const response = await fetch(assetUrl(`${LICENSED_DIR}${name}.ogg`));
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        this.samples.set(`sfx:${hz(name)}`, await this.context.decodeAudioData(await response.arrayBuffer()));
+      } catch { /* optional pack: CC0/synth fallbacks cover it */ }
+    })));
+  }
+
+  async loadTemplateSamples() {
+    if (!this.licensed) return;
+    await Promise.all(TEMPLATE_SFX.map(name => this.sampleLoads.run(async () => {
+      try {
+        const response = await fetch(assetUrl(`${TEMPLATE_DIR}${name}.ogg`));
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        this.samples.set(`sfx:${tp(name)}`, await this.context.decodeAudioData(await response.arrayBuffer()));
+      } catch { /* optional pack */ }
+    })));
+  }
+
+  tp(name, options, fallback) {
+    if (this.sfx(tp(name), options)) return true;
+    return fallback ? fallback() : false;
+  }
+  tpDuration(name) { return this.samples.get(`sfx:${tp(name)}`)?.duration || 0; }
+
+  // ---------- v1.1.2 template handling sounds ----------
+  ready(weaponId = 'rifle', modelId = null) {
+    const v = templateWeaponVoice(weaponId, modelId);
+    this.tp(v.ready, { volume: .38, jitter: .02, rate: weaponId === 'sniper' ? .9 : 1 }, () => this.tp('weapon_switch', { volume: .3 }));
+  }
+  sights(up = true) { this.tp(up ? 'sights_up' : 'sights_down', { volume: up ? .22 : .18, jitter: .03 }); }
+  catchBreath() { this.tp('catch_breath', { volume: .22, jitter: .02 }); }
+  zombieAttack(position, listener, camera) { this.tp('z_attack', { volume: .5, jitter: .08, position, listener, camera, range: 18 }); }
+  zombieDie(position, listener, camera) { this.tp('z_die', { volume: .42, jitter: .1, position, listener, camera, range: 30 }); }
+
+  /** Licensed one-shot (falls back to `fallback()` when not loaded). */
+  hz(name, options, fallback) {
+    if (this.sfx(hz(name), options)) return true;
+    return fallback ? fallback() : false;
+  }
+
+  // ---------- announcer (one line at a time, never stacked) ----------
+  announce(line, { force = false } = {}) {
+    if (!line || !this.context) return false;
+    const now = this.context.currentTime;
+    if (!force && now < this.voBusyUntil) return false;
+    // headshot call-outs are rationed so a precise player does not hear it every kill
+    if (line === 'vo_headshot' && now - (this.lastHeadshotVo ?? -99) < 8) return false;
+    const buffer = this.samples.get(`sfx:${hz(line)}`);
+    if (!buffer) return false;
+    if (line === 'vo_headshot') this.lastHeadshotVo = now;
+    this.voBusyUntil = now + buffer.duration * .85;
+    return this.sfx(hz(line), { volume: .62, jitter: 0 });
+  }
+
+  // ---------- music: streamed <audio> (a 2.5 min track would cost ~28 MB decoded) ----------
+  /** v1.4: 0 outdoors … 1 vaulted hall — scales the reverb send. */
+  setIndoor(v) {
+    if (!this.reverbSend || Math.abs((this.indoor ?? -1) - v) < .05) return;
+    this.indoor = v;
+    this.reverbSend.gain.setTargetAtTime(REVERB.outdoor + (REVERB.indoor - REVERB.outdoor) * v, this.context.currentTime, .2);
+  }
+  setMusicEnabled(on) { this.musicEnabled = !!on; if (!on) this.music(null); }
+  music(kind) {
+    if (typeof Audio === 'undefined') return;
+    if (!this.musicEnabled || !this.licensed) kind = null;
+    if (kind === this.musicKind) return;
+    const old = this.musicEl; this.musicKind = kind;
+    clearInterval(this.musicFade); this.musicFade = null;
+    if (old) { const el = old; const step = () => { el.volume = Math.max(0, el.volume - .04); if (el.volume <= 0) { el.pause(); return true; } return false; }; const t = setInterval(() => { if (step()) clearInterval(t); }, 40); }
+    this.musicEl = null;
+    if (!kind || !LICENSED_MUSIC[kind]) return;
+    const el = new Audio(assetUrl(`${LICENSED_DIR}${LICENSED_MUSIC[kind]}.ogg`));
+    el.loop = kind === 'menu'; el.volume = 0; el.preload = 'auto';
+    this.musicEl = el;
+    const target = kind === 'menu' ? this.musicVolume : this.musicVolume * 1.1;
+    el.play().then(() => {
+      // play() may resolve after mute, a match transition or another track.
+      // An obsolete promise must not revive that track or steal the new timer.
+      if (this.musicEl !== el) { el.volume = 0; el.pause(); return; }
+      const fade = setInterval(() => {
+        el.volume = Math.min(target, el.volume + .02);
+        if (el.volume >= target) { clearInterval(fade); if (this.musicFade === fade) this.musicFade = null; }
+      }, 50);
+      this.musicFade = fade;
+    }).catch(() => { if (this.musicEl === el) { this.musicEl = null; this.musicKind = null; } });
+  }
+
+  // ---------- small v0.8 cues ----------
+  ui(kind = 'click') { this.hz(kind === 'tab' ? 'ui_tab' : kind === 'choose' ? 'ui_choose' : 'ui_click', { volume: kind === 'choose' ? .3 : .34, jitter: .02 }); }
+  crouch() { this.hz(`crouch_${1 + Math.floor(Math.random() * 3)}`, { volume: .22, jitter: .05 }); }
+  jump() { this.hz('jump', { volume: .2, jitter: .04 }); }
+  dryFire() { if (this.tp('no_ammo', { volume: .4, jitter: .02 })) return; this.hz('dryfire', { volume: .35, jitter: .02 }, () => this.tone(900, .03, 'square', .03, 600)); }
+  pickup() { this.hz('pickup', { volume: .4 }, () => this.tone(740, .09, 'triangle', .06, 1100)); }
+  matchStart() { this.hz('match_start', { volume: .42, jitter: 0 }); }
+  crateOpen() { this.hz('crate_open', { volume: .45, jitter: 0 }); }
+  crateTick() { this.hz('roulette_tick', { volume: .28, jitter: .04 }, () => this.tone(1400, .025, 'square', .025, 900)); }
+  crateWin(rarity) {
+    const f = { common: 330, rare: 494, epic: 587, legendary: 740, mythic: 880 }[rarity] || 440;
+    const high = rarity === 'legendary' || rarity === 'mythic';
+    if (this.hz('crate_win', { volume: high ? .55 : .42, rate: high ? 1.06 : 1, jitter: 0 })) { if (high) this.hz('achieve', { volume: .4, delay: .25 }); return; }
+    this.tone(f, .35, 'triangle', .07, f * 2);
+  }
+  coin() { this.hz('coin', { volume: .4 }); }
+
+  // Generic one-shot: optional rate, delay (s), and world position with
+  // distance falloff + stereo pan relative to the camera.
+  sfx(name, { volume = .5, rate = 1, jitter = .03, delay = 0, position = null, listener = null, camera = null, range = 40 } = {}) {
+    const buffer = this.samples.get(`sfx:${name}`);
+    if (!this.context || !this.master || !buffer) return false;
+    let k = 1;
+    if (position && listener) {
+      k = SoundEffects.falloff(position, listener, range);
+      if (k <= 0) return true;
+      k = k * k * .85 + .15 * k;
+    }
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = rate * (1 - jitter + Math.random() * jitter * 2);
+    gain.gain.value = volume * k;
+    source.connect(gain);
+    let out = gain;
+    if (position && camera && this.context.createStereoPanner) {
+      const panner = this.context.createStereoPanner();
+      const yaw = camera.rotation?.y || 0;
+      const dx = position.x - listener.x, dz = position.z - listener.z;
+      const right = Math.cos(yaw) * dx - Math.sin(yaw) * dz;
+      panner.pan.value = Math.max(-.85, Math.min(.85, right / Math.max(1, Math.hypot(dx, dz))));
+      gain.connect(panner); out = panner;
+    }
+    out.connect(this.master);
+    source.start(this.context.currentTime + delay);
+    return true;
+  }
+
+  // Enemy rifle fire: close shots use the full report, far ones the echoey tail.
+  enemyShot(position, listener, camera) {
+    if (!position || !listener) return;
+    const d = Math.hypot(position.x - listener.x, position.z - listener.z);
+    if (d < 20) { if (!this.sfx(hz('shot_aks74'), { volume: .34, position, listener, camera, range: 48 })) this.sfx('ak47_fire', { volume: .32, rate: 1.06, position, listener, camera, range: 48 }); }
+    else this.sfx(Math.random() < .5 ? 'ak47_distant_a' : 'ak47_distant_b', { volume: .42, position, listener, camera, range: 90 });
+  }
+
+  whiz(position, listener, camera) {
+    if (this.sfx(hz(`flyby_${Math.floor(Math.random() * 6)}`), { volume: .42, jitter: .06, position, listener, camera, range: 60 })) return;
+    this.sfx('whiz', { volume: .3, rate: 1, jitter: .08, position, listener, camera, range: 12 });
+  }
+
+  impact(position, listener, camera, flesh = false, material = null) {
+    const r = (n) => 1 + Math.floor(Math.random() * n);
+    if (flesh) {
+      if (Math.random() < .5 && this.tp(`impact_flesh_${r(2)}`, { volume: .34, position, listener, camera, range: 30 })) return true;
+      return this.sfx(pick('impact_flesh', 3), { volume: .32, position, listener, camera, range: 30 });
+    }
+    if (material === 'metal' && this.tp(`impact_metal_${r(3)}`, { volume: .2, jitter: .08, position, listener, camera, range: 30 })) return true;
+    if (material === 'wood' && this.tp(`impact_wood_${r(2)}`, { volume: .24, jitter: .08, position, listener, camera, range: 30 })) return true;
+    if (material === 'dirt' && this.sfx('impact_dirt', { volume: .26, jitter: .1, position, listener, camera, range: 30 })) return true;
+    if (material === 'water') { this.noise?.(.12, .08, 2400); return this.sfx('impact_dirt', { volume: .2, rate: 1.5, jitter: .1, position, listener, camera, range: 30 }); }
+    if (Math.random() < .5 && this.tp(`impact_${r(5)}`, { volume: .22, jitter: .08, position, listener, camera, range: 30 })) return true;
+    if (Math.random() < .12) this.sfx('ricochet_1', { volume: .16, jitter: .1, position, listener, camera, range: 30 });
+    return this.sfx(pick('impact_concrete', 4), { volume: .2, jitter: .08, position, listener, camera, range: 30 });
+  }
+
+  bodyfall(position, listener, camera) { this.sfx('bodyfall', { volume: .35, position, listener, camera, range: 35 }); }
+
+  // Low-health heartbeat: a soft double thump (synthesized).
+  heartbeat(strength = 1) {
+    this.tone(62, .11, 'sine', .14 * strength, 44);
+    if (typeof window !== 'undefined') window.setTimeout(() => this.tone(56, .12, 'sine', .1 * strength, 40), 170);
+  }
+
+  playRecoveredSample(id, volume = 0.65) {
+    const buffer = this.samples.get(id);
+    if (!this.context || !this.master || !buffer) return false;
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = 0.96 + Math.random() * 0.08;
+    gain.gain.setValueAtTime(volume, this.context.currentTime);
+    source.connect(gain);
+    gain.connect(this.master);
+    source.start();
+    return true;
+  }
+
+  zombie(position, listener, camera) {
+    if (!this.context || !this.master || !position || !listener) return false;
+    if (Math.random() < .45) {
+      const name = ['z_taunt_1', 'z_taunt_2', 'z_taunt_3', 'z_brains'][Math.floor(Math.random() * 4)];
+      if (this.tp(name, { volume: name === 'z_brains' ? .4 : .5, rate: .92, jitter: .1, position, listener, camera, range: 24 })) return true;
+    }
+    const dx = position.x - listener.x, dz = position.z - listener.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance >= 24) return false;
+    const buffer = this.samples.get(`zombie:${Math.floor(Math.random() * 3)}`);
+    if (!buffer) return false;
+    const source = this.context.createBufferSource();
+    const gain = this.context.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = 0.8 + Math.random() * 0.35;
+    gain.gain.value = 0.58 * Math.max(0, 1 - distance / 24);
+    source.connect(gain);
+    // Camera's right vector projected onto the horizontal plane for stereo.
+    if (typeof this.context.createStereoPanner === 'function' && camera?.matrixWorld && distance > 0.001) {
+      const elements = camera.matrixWorld.elements;
+      const pan = Math.max(-1, Math.min(1, (dx * elements[0] + dz * elements[2]) / distance));
+      const panner = this.context.createStereoPanner();
+      panner.pan.value = pan;
+      gain.connect(panner); panner.connect(this.master);
+    } else gain.connect(this.master);
+    source.start();
+    return true;
+  }
+
+  tone(frequency, duration, type = 'sine', volume = 0.12, endFrequency = frequency) {
+    if (!this.context || !this.master) return;
+    const now = this.context.currentTime;
+    const oscillator = this.context.createOscillator();
+    const gain = this.context.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(Math.max(20, frequency), now);
+    oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, endFrequency), now + duration);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    oscillator.connect(gain);
+    gain.connect(this.master);
+    oscillator.start(now);
+    oscillator.stop(now + duration + 0.012);
+  }
+
+  noise(duration, volume, cutoff = 1800) {
+    if (!this.context || !this.master || !this.noiseBuffer) return;
+    const now = this.context.currentTime;
+    const source = this.context.createBufferSource();
+    const filter = this.context.createBiquadFilter();
+    const gain = this.context.createGain();
+    source.buffer = this.noiseBuffer;
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(cutoff, now);
+    gain.gain.setValueAtTime(Math.max(0.0001, volume), now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.master);
+    source.start(now);
+    source.stop(now + duration);
+  }
+
+  shot(weaponId, modelId, quiet = false) {
+    if (!this.context) return;
+    const lv = licensedShotVoice(weaponId, modelId);
+    // v1.2 suppressor: quieter, higher, shorter-sounding shot
+    if (this.sfx(hz(lv.id), { volume: lv.volume * (quiet ? .32 : 1), rate: (lv.rate || 1) * (quiet ? 1.22 : 1), jitter: .025 })) return;
+    const voice = shotVoice(weaponId, modelId);
+    if (this.sfx(voice.id, { volume: voice.volume, rate: voice.rate, jitter: .02 })) {
+      if (weaponId === 'sniper') this.sfx('awp_bolt_1', { volume: .5, delay: .42 });
+      return;
+    }
+    const isShotgun = weaponId === 'shotgun';
+    const isPistol = weaponId === 'pistol';
+    const sampleVolume = isShotgun ? 0.52 : (isPistol ? 0.4 : 0.46);
+    if (this.playRecoveredSample(`shot:${weaponId}`, sampleVolume)) return;
+    this.tone(isShotgun ? 88 : (isPistol ? 145 : 112), isShotgun ? 0.19 : 0.12, 'sawtooth', isShotgun ? 0.2 : 0.12, isShotgun ? 38 : 62);
+    this.noise(isShotgun ? 0.17 : 0.1, isShotgun ? 0.22 : (isPistol ? 0.14 : 0.09), isShotgun ? 1200 : 2600);
+  }
+
+  hit(headshot = false) {
+    if (headshot && this.sfx(hz('hitmarker_head'), { volume: .42, jitter: 0 })) { this.sfx(hz(`headshot_${Math.random() < .5 ? 0 : 1}`), { volume: .3 }); return; }
+    if (!headshot && this.sfx(hz('hitmarker'), { volume: .3, jitter: .03 })) return;
+    if (headshot && this.sfx('headshot', { volume: .42, jitter: .02 })) return;
+    this.sfx(pick('impact_flesh', 3), { volume: .18 });
+    this.tone(1080, 0.045, 'sine', 0.08, 740);
+    this.tone(1460, 0.055, 'sine', 0.045, 1180);
+  }
+
+  damage(amount = 10) {
+    if (this.tp(amount >= 25 ? 'pain_large' : 'pain_small', { volume: .34, jitter: .05 })) { this.tone(92, 0.18, 'sawtooth', 0.08, 42); return; }
+    if (Math.random() < .55) this.sfx('hurt', { volume: .28, jitter: .06 });
+    this.tone(92, 0.24, 'sawtooth', 0.14, 42);
+    this.noise(0.18, 0.045, 420);
+  }
+
+  // Three-stage reload (mag out, mag in, bolt) spread over the real reload time.
+  reload(weaponId = 'rifle', duration = 1.4, modelId = null) {
+    const t = Math.max(.5, duration);
+    // v1.1.2: real per-gun recordings from the template, time-fitted to the reload.
+    const v = templateWeaponVoice(weaponId, modelId);
+    if (v.reload && v.last) {
+      const shells = Math.max(2, Math.min(5, Math.round((t - .5) / .42)));
+      if (this.tp(v.reload, { volume: .5, jitter: .03 })) {
+        for (let i = 1; i < shells; i++) this.tp(v.reload, { volume: .5, jitter: .03, delay: i * (t - .55) / shells });
+        this.tp(v.last, { volume: .5, jitter: 0, delay: t - .55 });
+        return;
+      }
+    } else if (v.reload && this.tpDuration(v.reload)) {
+      this.tp(v.reload, { volume: .55, jitter: 0, rate: fitRate(this.tpDuration(v.reload), t) });
+      return;
+    }
+    if (weaponId === 'shotgun') {
+      if (this.sfx('ak47_reload_2', { volume: .4, rate: 1.15 })) {
+        this.sfx('ak47_reload_2', { volume: .38, rate: 1.2, delay: t * .42 });
+        this.sfx('awp_bolt_1', { volume: .5, rate: 1.1, delay: t * .82 });
+        return;
+      }
+    } else if (this.sfx('ak47_reload_1', { volume: .45, rate: weaponId === 'pistol' ? 1.25 : 1 })) {
+      this.sfx('ak47_reload_2', { volume: .5, rate: weaponId === 'pistol' ? 1.25 : 1, delay: t * .45 });
+      this.sfx('ak47_reload_3', { volume: .45, rate: weaponId === 'pistol' ? 1.3 : 1, delay: t * .8 });
+      return;
+    }
+    if (this.playRecoveredSample(`reload:${weaponId}`, 0.7)) return;
+    this.tone(420, 0.035, 'square', 0.035, 260);
+    window.setTimeout(() => this.tone(620, 0.055, 'square', 0.04, 380), 160);
+  }
+
+  waveStart(wave) {
+    if (this.hz('siren', { volume: wave >= 3 && wave % 3 === 0 ? .3 : .2, jitter: 0 })) return;
+    const base = wave > 1 ? 350 : 260;
+    this.tone(base, 0.14, 'triangle', 0.09, base * 1.5);
+    window.setTimeout(() => this.tone(base * 1.5, 0.19, 'triangle', 0.075, base * 2), 110);
+  }
+
+  // Distance attenuation shared by world-positioned synthesized sounds.
+  static falloff(position, listener, range) {
+    if (!position || !listener) return 1;
+    const d = Math.hypot(position.x - listener.x, position.z - listener.z);
+    return Math.max(0, 1 - d / range);
+  }
+
+  explosion(position, listener) {
+    const k = 0.35 + 0.65 * SoundEffects.falloff(position, listener, 60);
+    if (Math.random() < .4 && this.tp('explosion', { volume: .7 * k, jitter: .05 })) { this.tone(64, 0.6, 'sine', 0.2 * k, 26); return; }
+    if (this.sfx('c4_explode', { volume: .75 * k, jitter: .05 })) { this.tone(64, 0.6, 'sine', 0.2 * k, 26); return; }
+    this.tone(64, 0.9, 'sine', 0.42 * k, 26);
+    this.tone(120, 0.35, 'sawtooth', 0.12 * k, 40);
+    this.noise(0.22, 0.55 * k, 2600);
+    if (typeof window !== 'undefined') window.setTimeout(() => this.noise(0.22, 0.22 * k, 520), 70);
+  }
+
+  grenadeThrow() {
+    this.tp('grenade_pull', { volume: .4, jitter: .03 });
+    this.noise(0.12, 0.05, 900);
+    this.tone(260, 0.05, 'square', 0.02, 180);
+  }
+
+  grenadeBounce(position, listener) {
+    const k = SoundEffects.falloff(position, listener, 30);
+    if (k <= 0) return;
+    this.tone(1300 + Math.random() * 400, 0.05, 'triangle', 0.05 * k, 900);
+  }
+
+  shellTink(position, listener, weaponId = null) {
+    const k = SoundEffects.falloff(position, listener, 8);
+    if (k <= 0) return;
+    if (this.tp(weaponId === 'shotgun' ? 'shell_sg' : `shell_${1 + Math.floor(Math.random() * 3)}`, { volume: .2 * k, jitter: .08 })) return;
+    if (this.sfx(pick('brass', 3), { volume: .14 * k, jitter: .08 })) return;
+    this.tone(3200 + Math.random() * 1400, 0.035, 'sine', 0.018 * k, 2600);
+  }
+
+  footstep(sprinting = false, surface = 'concrete') {
+    const n = STEP_VARIANTS[surface];
+    if (n && this.tp(`step_${surface}_${1 + Math.floor(Math.random() * n)}`, { volume: (sprinting ? .4 : .28) * (surface === 'water' ? .8 : 1), jitter: .06 })) return;
+    const base = surface === 'metal' ? 'step_metal' : 'step';
+    if (this.sfx(hz(`${base}_${Math.floor(Math.random() * 5)}`), { volume: sprinting ? .34 : .24, jitter: .06 })) return;
+    if (this.sfx(pick('step_concrete', 4), { volume: sprinting ? .3 : .2, jitter: .06 })) return;
+    this.noise(sprinting ? 0.07 : 0.055, sprinting ? 0.06 : 0.04, sprinting ? 520 : 380);
+    this.tone(sprinting ? 78 : 66, 0.06, 'sine', sprinting ? 0.05 : 0.035, 46);
+  }
+
+  land(speed = 8, surface = 'concrete') {
+    const k = Math.min(1, speed / 14);
+    const ls = { metal: 'land_metal', wood: 'land_wood', water: 'land_water' }[surface];
+    if (ls && this.tp(ls, { volume: .2 + .3 * k, jitter: .04 })) return;
+    if (this.sfx(hz('land'), { volume: .18 + .3 * k, jitter: .04 })) return;
+    this.noise(0.1, 0.08 * k, 300);
+    this.tone(58, 0.12, 'sine', 0.09 * k, 38);
+  }
+
+  emptyGrenade() { this.tone(240, 0.06, 'square', 0.03, 200); }
+
+  death() {
+    if (this.tp('player_dead', { volume: .45, jitter: 0 })) return;
+    this.tone(190, 0.42, 'sawtooth', 0.12, 48);
+  }
+}
