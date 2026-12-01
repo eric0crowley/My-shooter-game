@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # the APK is published as a release asset, so it is one tap to install
 
 jobs:
   test-and-build:
@@ -75,14 +75,29 @@ jobs:
       - name: Build web assets
         run: npm run build
 
-      - name: Sync web build into the Android project
-        run: bash tools/sync-android-assets.sh
+      # capacitor-cordova-android-plugins/ is generated (and git-ignored): without this step gradle
+      # fails at configuration time on the missing cordova.variables.gradle / module directory.
+      - name: Sync web build and plugins into the Android project
+        run: npx cap sync android
 
       - name: Assemble debug APK
+        id: assemble
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          set +e
+          ./gradlew --no-daemon --stacktrace assembleDebug > /tmp/gradle.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then
+            echo "---- gradle failure tail ----"
+            tail -n 80 /tmp/gradle.log
+            # A single error annotation is the only failure channel that survives CI log retention,
+            # so collapse the tail onto one line (newlines become ' | ').
+            msg=$(tail -c 50000 /tmp/gradle.log | tr -d '\r' | tr '\n' '|' | sed 's/|/ | /g' | tail -c 60000)
+            echo "::error title=assembleDebug failed::${msg}"
+            exit $code
+          fi
+          ls -l app/build/outputs/apk/debug/
 
       - name: Upload APK for testing
         uses: actions/upload-artifact@v7
@@ -91,3 +106,17 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish the APK as a release asset
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ver=$(node -p "require('./package.json').version")
+          tag="apk-${ver}-r${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" \
+            android/app/build/outputs/apk/debug/app-debug.apk \
+            --title "Rage of Fight ${ver} (build ${GITHUB_RUN_NUMBER})" \
+            --notes "Debug APK built from ${GITHUB_SHA} on ${GITHUB_REF_NAME}. Signed with the repo's fixed debug key, so it installs over the previous test build. Direct download: app-debug.apk" \
+            --target "$GITHUB_SHA"
+          echo "APK: $(gh release view "$tag" --json assets --jq '.assets[0].url')"
