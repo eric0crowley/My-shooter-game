@@ -1003,6 +1003,20 @@ enemyMgr.onBotShot = (from, target, hit, targetPlayer) => {
   enemyMgr.hearAt(from, 'shot');
   if (!hit && targetPlayer === player) soundEffects.whiz(from, camera.position, camera, { colliders: world.colliders });
 };
+// v1.8.15: a bot pulls the pin on you. The sound is positional and the banner only fires when the
+// grenade is actually coming your way, so the warning itself is useful information.
+enemyMgr.onBotGrenadeWindup = (bot) => {
+  soundEffects.botGrenade(bot.group.position, camera.position, camera, { colliders: world.colliders });
+  const aim = bot.grenadeTarget;
+  if (!aim) return;
+  const d = Math.hypot(aim.x - camera.position.x, aim.z - camera.position.z);
+  if (d < 9) combatFeed.showBanner('نارنجک دشمن!', 'از سنگر بزن بیرون', 'wave');
+};
+// The lob itself: the trajectory was solved by the bot brain, this just makes the metal real.
+enemyMgr.onBotGrenade = (bot, plan) => {
+  if (!plan) return;
+  grenades.throwAt(plan.from, plan.vel, { fuse: plan.fuse });
+};
 // ---------- Combat feedback (kill feed, points, streaks, wave banners) ----------
 const scoreKeeper = new ScoreKeeper();
 const matchStats = new MatchStats(); // v1.6 full results: K/D per player, accuracy, headshot %

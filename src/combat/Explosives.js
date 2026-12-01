@@ -220,6 +220,26 @@ export class GrenadeSystem {
     return true;
   }
 
+  /**
+   * v1.8.15: throw a grenade that is not the player's — a bot lobbing one over cover. The trajectory
+   * was solved elsewhere (see src/ai/BotGrenade.js), so this only spawns and pools the body.
+   * Bots do not spend the player's ammo count.
+   */
+  throwAt(from, velocity, { fuse = GRENADE.fuse } = {}) {
+    if (!from || !velocity) return null;
+    const state = {
+      pos: { x: from.x, y: from.y, z: from.z },
+      vel: { x: velocity.x, y: velocity.y, z: velocity.z },
+      fuse: Number.isFinite(fuse) ? fuse : GRENADE.fuse,
+      resting: false,
+    };
+    state.mesh = this.makeMesh();
+    state.mesh.position.set(state.pos.x, state.pos.y, state.pos.z);
+    state.spin = (Math.random() - 0.5) * 18;
+    this.live.push(state);
+    return state;
+  }
+
   add(amount = 1) {
     const before = this.count;
     this.count = Math.min(this.max, this.count + amount);

@@ -12,6 +12,7 @@ import { spawnFloorAt } from '../core/collision.js';
 import { canBotShoot, loseBotContact } from './BotCombat.js';
 import { pickCover, personaFor, shouldRetreat, hears } from './BotTactics.js';
 
+import { BOT_GRENADE, shouldThrow, planLob, allyInBlast, canSeePoint } from './BotGrenade.js';
 const VIEW_COS = Math.cos(THREE.MathUtils.degToRad(75)); // 150° vision cone
 const NEAR_SENSE = 9; // a bot always notices someone this close (footsteps)
 const RETARGET = .15;
@@ -175,6 +176,66 @@ export class SndDirector {
   }
 
   /**
+   * v1.8.15: a player who keeps hiding behind the same rock gets a grenade lobbed over it.
+   * Returns true while the bot is busy (pin out), so the caller skips normal combat this frame.
+   */
+  updateGrenade(bot, dt, player, colliders) {
+    if (bot.kind !== 'bot' || bot.alive === false) return false;
+    const now = Number.isFinite(this.m.elapsed) ? this.m.elapsed : 0;
+    const g = bot.grenade || (bot.grenade = { used: 0, windup: 0, cooldown: 0 });
+    g.cooldown = Math.max(0, g.cooldown - dt);
+
+    if (g.windup > 0) {
+      g.windup -= dt;
+      bot.botMoving = false;
+      if (g.windup <= 0) {
+        const from = { x: bot.group.position.x, y: bot.group.position.y + 1.35, z: bot.group.position.z };
+        const aim = bot.grenadeTarget || bot.lastKnownPlayer;
+        const plan = aim ? planLob(from, aim) : null;
+        if (plan && typeof this.m.onBotGrenade === 'function') {
+          g.used += 1;
+          g.cooldown = BOT_GRENADE.cooldown;
+          bot.grenadeTarget = null;
+          this.m.onBotGrenade(bot, plan);
+        }
+      }
+      return true;
+    }
+
+    const memory = bot.lastKnownPlayer;
+    if (!memory || now - memory.at > BOT_GRENADE.memoryTime) { bot.blindFor = 0; return false; }
+    const from = bot.group.position;
+    const distance = Math.hypot(memory.x - from.x, memory.z - from.z);
+    if (distance > BOT_GRENADE.maxRange + 6) { bot.blindFor = 0; return false; }
+    const visible = canSeePoint(from, memory, colliders);
+    bot.blindFor = visible ? 0 : (bot.blindFor || 0) + dt;
+    if (!shouldThrow({ distance, blindFor: bot.blindFor, visible, used: g.used, cooldown: g.cooldown, alive: bot.alive !== false })) return false;
+
+    const plan = planLob(from, memory);
+    if (!plan) return false;
+    // never drop one on a friend: one draw call worth of ally positions is nothing
+    const allies = [];
+    for (const other of this.m.enemies || []) {
+      if (other === bot || !other.alive) continue;
+      if (!this.sameTeam(bot, other)) continue;
+      allies.push(other.group.position);
+    }
+    if (allyInBlast(plan.landing, allies)) return false;
+
+    g.windup = BOT_GRENADE.windup;
+    bot.grenadeTarget = { x: memory.x, y: memory.y ?? 0.9, z: memory.z };
+    this.m.onBotGrenadeWindup?.(bot);
+    return true;
+  }
+
+  /** Do two bots fight on the same side? (Free-for-all has no teams: everyone is an enemy.) */
+  sameTeam(a, b) {
+    if (!a || !b) return false;
+    if (a.ffaId != null || b.ffaId != null) return false;
+    return a.team != null && a.team === b.team;
+  }
+
+  /**
    * Losing a firefight? back into cover instead of strafing in the open. Returns true when the bot
    * spent this frame retreating (the caller then skips the normal strafe).
    */
@@ -258,6 +319,9 @@ export class SndDirector {
     bot.botMoving = false;
     if (st.phase === 'prep' || st.phase === 'over') return;
     const from = bot.group.position;
+    // v1.8.15: cooking someone out of cover — while the pin is out the bot stands still and stops
+    // shooting, which is the player's cue to move.
+    if (this.updateGrenade(bot, dt, player, colliders)) return;
     // --- targeting (throttled) ---
     bot.sndRetarget = (bot.sndRetarget || 0) - dt;
     if (bot.sndRetarget <= 0) {
@@ -287,6 +351,8 @@ export class SndDirector {
       bot.group.rotation.y = Math.atan2(dx, dz);
       // break off any plant/defuse
       st.cancelPlant(bot.slot); st.cancelDefuse(bot.slot);
+      bot.lastKnownPlayer = { x: tp.x, y: tp.y ?? 0, z: tp.z, at: Number.isFinite(this.m.elapsed) ? this.m.elapsed : 0 };
+      bot.blindFor = 0;
       if (!bot.inContact) { bot.inContact = true; bot.contactTime = 0; bot.reactionLeft = reactionTime(difficulty); }
       else bot.contactTime += dt;
       bot.lostContact = 0;

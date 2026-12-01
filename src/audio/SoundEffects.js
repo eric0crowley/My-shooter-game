@@ -553,6 +553,17 @@ export class SoundEffects {
     if (typeof window !== 'undefined') window.setTimeout(() => this.noise(0.22, 0.22 * k, 520), 70);
   }
 
+  /**
+   * v1.8.15: an enemy pulls the pin. Positional on purpose: the sound is the warning that tells you
+   * which side to run to, so it must come from the bot, not from the middle of the screen.
+   */
+  botGrenade(position, listener, camera, { colliders = null } = {}) {
+    const place = { position, listener, camera, colliders, range: 34, muffle: .45 };
+    if (this.tp('grenade_pull', { ...place, volume: .55, jitter: .04 })) return true;
+    this.tone(240, .07, 'square', .04, 150);
+    return false;
+  }
+
   grenadeThrow() {
     this.tp('grenade_pull', { volume: .4, jitter: .03 });
     this.noise(0.12, 0.05, 900);

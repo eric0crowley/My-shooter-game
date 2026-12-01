@@ -253,6 +253,8 @@ export class Enemy {
 
   spawnAt(pos, stats = {}) {
     this.inContact = false; this.reactionLeft = 0; this.contactTime = 0; this.lostContact = 0; this.lastTargetPos = null; this.targetSpeed = 0;
+    // v1.8.15: a new life means a fresh grenade and no memory of where the player was killed from
+    this.grenade = null; this.grenadeTarget = null; this.lastKnownPlayer = null; this.blindFor = 0;
     const defaults = this.kind === 'zombie' ? zombieWavePlan(1) : TRAINING_BOT;
     this.maxHealth = stats.health ?? defaults.health;
     this.health = this.maxHealth;
