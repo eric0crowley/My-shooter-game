@@ -1003,7 +1003,7 @@ enemyMgr.onBotSlide = (bot) => {
 };
 // Enemy gunfire is audible (it used to be silent) and near misses crack past.
 enemyMgr.onBotShot = (from, target, hit, targetPlayer) => {
-  soundEffects.enemyShot(from, camera.position, camera, { colliders: world.colliders });
+  soundEffects.enemyShot(from, camera.position, camera, { colliders: world.colliders, indoor: currentIndoor });
   enemyMgr.hearAt(from, 'shot');
   if (!hit && targetPlayer === player) soundEffects.whiz(from, camera.position, camera, { colliders: world.colliders });
 };
@@ -1111,13 +1111,13 @@ function scheduleMatchEffect(callback, delay) {
     if (epoch === matchAudioEpoch && !gameOver) callback();
   }, delay);
 }
-let zoneTimer = 0, zoneName = null;
+let zoneTimer = 0, zoneName = null, currentIndoor = 0; // v1.8.17: how enclosed the player is right now
 document.body.classList.toggle('has-zone', !!world.zoneAt);
 function updateZoneLabel(dt) {
   if (!zoneEl || !world.zoneAt) return;
   zoneTimer -= dt; if (zoneTimer > 0) return;
   zoneTimer = .25;
-  { const v = world.indoor ?? indoorLevel(world.zoneAt(camera.position.x, camera.position.z)); soundEffects.setIndoor(v); ambience.setIndoor(v); } // v1.4 reverb + muffled ambience
+  { const v = world.indoor ?? indoorLevel(world.zoneAt(camera.position.x, camera.position.z)); currentIndoor = v; soundEffects.setIndoor(v); ambience.setIndoor(v); } // v1.4 reverb + muffled ambience
   const name = preferences.showRadar ? world.zoneAt(camera.position.x, camera.position.z) : null;
   if (name !== zoneName) { zoneName = name; zoneEl.textContent = name || ''; zoneEl.classList.toggle('on', !!name); }
   if (name && radarEl) { // follow the radar (it can be moved in the HUD editor)

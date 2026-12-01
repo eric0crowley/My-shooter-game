@@ -2,6 +2,7 @@ import { RECOVERED_AUDIO_ASSETS } from '../characters/recoveredAssets.js';
 import { assetUrl } from '../core/AssetUrl.js';
 import { SampleLoadQueue } from './SampleLoadQueue.js';
 import { spatialize, occludedBy } from './Spatial.js';
+import { gunfireMix } from './Gunfire.js';
 
 const ZOMBIE_SAMPLES = Object.freeze({
   'zombie:0': 'third-party/zombie-sfx/01.mp3',
@@ -352,12 +353,23 @@ export class SoundEffects {
   }
 
   // Enemy rifle fire: close shots use the full report, far ones the echoey tail.
-  enemyShot(position, listener, camera, { colliders = null } = {}) {
+  enemyShot(position, listener, camera, { colliders = null, indoor = 0 } = {}) {
     if (!position || !listener) return;
     const d = Math.hypot(position.x - listener.x, position.z - listener.z);
     const place = { position, listener, camera, colliders, muffle: .45 };
-    if (d < 20) { if (!this.sfx(hz('shot_aks74'), { ...place, volume: .34, range: 48 })) this.sfx('ak47_fire', { ...place, volume: .32, rate: 1.06, range: 48 }); }
-    else this.sfx(Math.random() < .5 ? 'ak47_distant_a' : 'ak47_distant_b', { ...place, volume: .42, range: 90 });
+    const mix = gunfireMix(d, indoor);
+    const distant = Math.random() < .5 ? 'ak47_distant_a' : 'ak47_distant_b';
+    // The near crack and the far report overlap instead of switching at a hard distance line.
+    if (mix.near > 0.02) {
+      if (!this.sfx(hz('shot_aks74'), { ...place, volume: .34 * mix.near, range: 48 })) {
+        this.sfx('ak47_fire', { ...place, volume: .32 * mix.near, rate: 1.06, range: 48 });
+      }
+    }
+    if (mix.far > 0.02) this.sfx(distant, { ...place, volume: .42 * mix.far, range: 90 });
+    // What comes back off the world: a long tail outside, a hard slapback in the metro.
+    for (const echo of mix.echoes) {
+      this.sfx(distant, { ...place, volume: echo.gain * .42, rate: echo.rate, delay: echo.delay, range: 120, muffle: .6 });
+    }
   }
 
   /**

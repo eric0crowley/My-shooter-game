@@ -954,3 +954,9 @@ npm run dev -- --host 0.0.0.0
 - `SndBots.updateSlide` در `stepBot`؛ `Enemy.takeDamage` حالا `lastDamagedAt` را از **هر** منبع ثبت می‌کند (قبلاً فقط ربات-به-ربات).
 - صداها: `playerSlide`، `climb`، `botSlide` (جهت‌دار) و `hit(headshot, killed)` با `killConfirm`.
 - آزمون‌ها: ۱۰ تازه → مجموعه **۹۰۷**، build موفق. ظاهر اسلاید روی گوشی تأیید نشده.
+
+## v1.8.17 — پژواک دور/نزدیک
+- `src/audio/Gunfire.js`: `smoothstep`, `gunfireLayers` (ترکیب نرم نزدیک/دور)، `echoesFor` (تأخیر بر اساس `۲d/343`، دنبالهٔ بیرونی یا برگشت تند داخلی، حداکثر ۳ برگشت)، `gunfireMix`.
+- `SoundEffects.enemyShot` حالا هر دو لایه و برگشت‌ها را پخش می‌کند و `indoor` می‌گیرد؛ `main.js` مقدار `currentIndoor` را از ناحیه‌های نقشه نگه می‌دارد و پاس می‌دهد.
+- آزمون‌ها: ۱۰ تازه → مجموعه **۹۱۷**، build موفق. با گوش تنظیم نشده.
+- با این نسخه **همهٔ آیتم‌های v1.8 کامل شد**.

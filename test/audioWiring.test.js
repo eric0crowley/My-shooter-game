@@ -23,7 +23,7 @@ test('every positional sound in the engine goes through the one spatial model', 
 
 test('the occlusion-aware sounds accept the collider list', () => {
   for (const sig of [
-    /enemyShot\(position, listener, camera, \{ colliders = null \} = \{\}\)/,
+    /enemyShot\(position, listener, camera, \{ colliders = null, indoor = 0 \} = \{\}\)/,
     /whiz\(position, listener, camera, \{ colliders = null \} = \{\}\)/,
     /impact\(position, listener, camera, flesh = false, material = null, \{ colliders = null \} = \{\}\)/,
     /explosion\(position, listener, \{ colliders = null \} = \{\}\)/,
@@ -32,7 +32,7 @@ test('the occlusion-aware sounds accept the collider list', () => {
 });
 
 test('main.js actually hands the world colliders to those four sounds', () => {
-  assert.match(mainSrc, /soundEffects\.enemyShot\(from, camera\.position, camera, \{ colliders: world\.colliders \}\)/);
+  assert.match(mainSrc, /soundEffects\.enemyShot\(from, camera\.position, camera, \{ colliders: world\.colliders, indoor: currentIndoor \}\)/);
   assert.match(mainSrc, /soundEffects\.whiz\(from, camera\.position, camera, \{ colliders: world\.colliders \}\)/);
   assert.match(mainSrc, /soundEffects\.impact\(point, camera\.position, camera, false, fx\.sound, \{ colliders: world\.colliders \}\)/);
   const explosions = mainSrc.match(/soundEffects\.explosion\([^)]*\{ colliders: world\.colliders \}\)/g) || [];
