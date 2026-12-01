@@ -72,6 +72,6 @@ test('results: wired into the game-over screen', () => {
   const css = readFileSync(new URL('../src/ui/style.css', import.meta.url), 'utf8');
   for (const id of ['final-acc', 'final-hsrate', 'final-winstreak', 'final-board']) assert.match(html, new RegExp(`id="${id}"`), id);
   for (const hook of ['matchStats.shot()', 'matchStats.hit(', 'matchStats.playerKill(', 'matchStats.botKill(', 'matchStats.playerDied(', 'matchStats.reset(', 'settleMatch(', 'boardHtml(']) assert.ok(main.includes(hook), hook);
-  assert.equal((main.match(/matchStats\.playerDied\(/g) || []).length, 2, 'team + S&D deaths');
+  assert.equal((main.match(/matchStats\.playerDied\(/g) || []).length, 3, 'team, S&D and FFA deaths');
   assert.match(css, /#game-over\.has-board \.compact-panel \{ width: min\(100%, 860px\); display: grid;/);
 });

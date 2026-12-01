@@ -13,6 +13,7 @@ export const MODE_CARDS = [
   { id: 'tdm', btn: 'start-tdm-btn', art: 'menu/mode-tdm.webp', fa: 'نبرد تیمی', en: 'Team Deathmatch', tag: '۴ در برابر ۴ • تولد دوباره', tagEn: '4v4 • respawns' },
   { id: 'dom', btn: 'start-dom-btn', art: 'menu/mode-dom.webp', fa: 'تسلط', en: 'Domination', tag: 'سه پرچم • بگیر و نگه دار', tagEn: 'Three flags • capture & hold' },
   { id: 'snd', btn: 'start-snd-btn', art: 'menu/mode-snd.webp', fa: 'جست‌وجو و نابودی', en: 'Search & Destroy', tag: 'یک جان • بمب در سایت A یا B', tagEn: 'One life • bomb at A or B' },
+  { id: 'ffa', btn: 'start-ffa-btn', art: 'menu/mode-ffa.webp', fa: 'همه علیه همه', en: 'Free-for-all', tag: '۸ نفر • هر کس برای خودش', tagEn: '8 fighters • every man for himself' },
   { id: 'hp', btn: 'start-hp-btn', art: 'menu/mode-hp.webp', fa: 'هاردپوینت', en: 'Hardpoint', tag: 'منطقهٔ چرخان • نگهش دار', tagEn: 'Rotating zone • hold it' },
 ];
 export const isMenuMode = id => MODE_CARDS.some(m => m.id === id);

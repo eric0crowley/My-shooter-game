@@ -91,6 +91,7 @@ import { loadProgression, PROGRESSION_URL, getProgression } from './progression/
 import { itemSwatch } from './ui/OperatorMenu.js';
 import { MenuStage } from './ui/MenuStage.js';
 import { TeamMatchState, isTeamMode, TEAM, TDM, DOM, HP, TEAM_LABEL, pickFlagSpots, pickHillSpots, teamSpawns, teamMatchBonus } from './modes/TeamModes.js';
+import { FfaState, FFA, ffaRanking, pickFfaSpawn } from './modes/FreeForAll.js';
 import { DomFlags } from './modes/DomFlags.js';
 import { DailyChallenges, renderDaily } from './progression/Daily.js';
 import { Ambience, indoorLevel } from './audio/Ambience.js';
@@ -561,7 +562,7 @@ const remotePlayerStates = new Map();
 const lanPeers = new Map();
 let activeMode = 'training';
 // v1.2 modes: training | zombie | gungame (LAN still offers training/zombie only); v1.3 adds snd (maps with bomb sites)
-const normalizeMode = (mode) => (mode === 'zombie' || mode === 'gungame' || isTeamMode(mode) || (mode === 'snd' && world.sites) ? mode : 'training');
+const normalizeMode = (mode) => (mode === 'zombie' || mode === 'gungame' || mode === 'ffa' || isTeamMode(mode) || (mode === 'snd' && world.sites) ? mode : 'training');
 const snd = world.sites ? new SearchDestroyState(world.sites) : null;
 let sndHold = false, sndBeep = 0, sndActionOn = false;
 const sndFrozenInput = { forward: false, back: false, left: false, right: false, jump: false, moveX: 0, moveY: 0, aim: 0, sprint: false, crouch: false };
@@ -569,6 +570,7 @@ const gunGame = new GunGameState(GUN_LADDER);
 let ggRespawn = 0, ggLoadoutDirty = false;
 // v1.4 TDM / Domination (4 v 4 with allied bots, respawns)
 let teamState = null, teamLayout = null, teamRespawn = 0, teamFlagsFx = null;
+let ffaState = null, ffaLayout = null, ffaRespawn = 0;
 let lanRole = null;
 let localLanId = 'host';
 let localPlayerName = 'میزبان';
@@ -867,6 +869,7 @@ function updateHud() {
     gg: activeMode === 'gungame' ? { level: gunGame.level, levels: GUN_LADDER.length, tierKills: gunGame.tierKills, tierNeed: gunGame.tier.kills, leader: gunGame.leader } : null,
     snd: activeMode === 'snd' && snd && enemyMgr.snd ? sndHudStats() : null,
     team: isTeamMode(activeMode) && teamState && enemyMgr.team ? teamHudStats() : null,
+    ffa: activeMode === 'ffa' && ffaState && enemyMgr.ffa ? ffaState.stats('player') : null,
     playerCount: lanRole === 'host' ? lanPeers.size + 1 : remotePlayerStates.size,
   });
   hud.updateTactical({ grenades: grenades.count, stamina: stamina.value, staminaLocked: stamina.locked, sprinting: stamina.sprinting });
@@ -1285,6 +1288,61 @@ function teamRadarMarks() {
   const col = { ally: '#3fa9ff', enemy: '#ff4a3d' };
   return teamState.flags.map(f => ({ x: f.x, z: f.z, label: f.name, color: f.contested ? '#ffc04a' : col[f.owner] || '#e8e2d0' }));
 }
+// ---------- v1.8 Free-for-all ----------
+function ensureFfaLayout() {
+  if (ffaLayout) return ffaLayout;
+  const nav = enemyMgr.navigation;
+  const spawns = teamSpawns(world, nav);
+  const all = [];
+  for (const p of [...spawns.ally, ...spawns.enemy]) {
+    if (all.every(a => Math.hypot(a.x - p.x, a.z - p.z) > 4)) all.push({ x: p.x, z: p.z });
+  }
+  ffaLayout = { spawns: all, flags: pickFlagSpots(nav, world.bounds, world.flagSpots), centre: { x: 0, z: 0 } };
+  return ffaLayout;
+}
+function ffaStartOptions() { return { state: ffaState, layout: ensureFfaLayout() }; }
+function ffaPlacePlayer(spot = null) {
+  const p = spot || ensureFfaLayout().spawns[0] || { x: 0, z: 0 };
+  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), 0);
+  player.health = player.maxHealth;
+  document.body.classList.remove('gg-dead');
+}
+function ffaThreats() {
+  const list = enemyMgr.enemies.filter(e => e.alive).map(e => e.group.position);
+  return list;
+}
+function ffaPlayerDied() {
+  soundEffects.death();
+  scoreKeeper.died();
+  clearInput(); weapon.setTrigger(false);
+  const by = enemyMgr.lastAttacker;
+  matchStats.playerDied(statsActor(by));
+  if (ffaState && by?.ffaId) ffaState.addKill(by.ffaId, 'player');
+  combatFeed.botKill(by?.sndName || 'دشمن', 'تو', { killerAlly: false });
+  document.body.classList.add('gg-dead');
+  combatFeed.showBanner('کشته شدی', `بازگشت تا ${numberFa.format(FFA.respawn)} ثانیه`, 'wave');
+  ffaRespawn = FFA.respawn;
+  updateHud();
+}
+function ffaRespawnPlayer() {
+  const spot = pickFfaSpawn(ensureFfaLayout().spawns, ffaThreats(), { fallback: { x: 0, z: 0 } });
+  ffaPlacePlayer(spot);
+  weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true });
+  weapon.reset(); weapon.setTrigger(false); grenades.reset();
+}
+function ffaAnnounce() {
+  combatFeed.showBanner('همه علیه همه', `۸ نفر، هر کس برای خودش · اولین نفر با ${numberFa.format(FFA.scoreLimit)} حذف`, 'wave');
+}
+function updateFfa(dt) {
+  if (!ffaState) return;
+  if (ffaRespawn > 0) { ffaRespawn -= dt; if (ffaRespawn <= 0) { ffaRespawn = 0; ffaRespawnPlayer(); } }
+  for (const ev of ffaState.update(dt)) {
+    if (ev.type === 'live') { combatFeed.showBanner('برو!', 'همه علیه همه', 'clear'); soundEffects.matchStart(); }
+    else if (ev.type === 'over') { endGame({ team: ev.winner === 'player' ? 'win' : 'lose', ffa: ffaRanking(ffaState.leaderboard()) }); return; }
+  }
+  if (ffaState.over && !gameOver) { endGame({ team: ffaState.winner === 'player' ? 'win' : 'lose', ffa: ffaRanking(ffaState.leaderboard()) }); return; }
+  if (ffaState.phase === 'live') updateHud();
+}
 // ---------- v1.3 Search & Destroy ----------
 function sndHudStats() {
   const dir = enemyMgr.snd, side = snd.playerSide;
@@ -1481,6 +1539,7 @@ player.onDamage = (amount, source) => {
 player.onDeath = () => { if (activeMode === 'gungame' && !gameOver) gunGameDeath(); else endGame(); };
 { const base = player.onDeath; player.onDeath = () => { if (activeMode === 'snd' && !gameOver) sndPlayerDied(); else base(); }; } // v1.3 S&D: spectate until the round ends
 { const base = player.onDeath; player.onDeath = () => { if (isTeamMode(activeMode) && !gameOver) teamPlayerDied(); else base(); }; } // v1.4 team modes: respawn
+{ const base = player.onDeath; player.onDeath = () => { if (activeMode === 'ffa' && !gameOver) ffaPlayerDied(); else base(); }; } // v1.8 free-for-all: respawn
 player.onLand = (speed) => { soundEffects.land(speed, groundSurface()); weapon.land(speed); cameraFeel.land(speed); };
 
 // ---------- State and input ----------
@@ -2748,6 +2807,7 @@ function resetGame(mode = activeMode) {
   document.body.classList.toggle('gungame-mode', activeMode === 'gungame');
   document.body.classList.toggle('snd-mode', activeMode === 'snd');
   document.body.classList.toggle('team-mode', isTeamMode(activeMode));
+  document.body.classList.toggle('ffa-mode', activeMode === 'ffa');
   document.body.classList.remove('gg-dead');
   teamRespawn = 0;
   bootDiagnostics.mark('reset-player-weapon');
@@ -2764,8 +2824,14 @@ function resetGame(mode = activeMode) {
   player.health = player.maxHealth;
   if (activeMode === 'snd') snd.reset();
   if (isTeamMode(activeMode)) { ensureTeamLayout(); teamState ??= new TeamMatchState(activeMode, teamLayout.flags); teamState.hillSpots = teamLayout.hills; teamState.reset(activeMode); }
+  ffaRespawn = 0;
+  if (activeMode === 'ffa') { ensureFfaLayout(); ffaState ??= new FfaState(); }
   bootDiagnostics.mark('reset-enemies');
-  enemyMgr.start(activeMode, activeMode === 'snd' ? sndStartOptions() : isTeamMode(activeMode) ? teamStartOptions() : null);
+  enemyMgr.start(activeMode, activeMode === 'snd' ? sndStartOptions() : isTeamMode(activeMode) ? teamStartOptions() : activeMode === 'ffa' ? ffaStartOptions() : null);
+  if (activeMode === 'ffa' && ffaState) {
+    // the scoreboard exists only once the bots do
+    ffaState.reset([{ id: 'player', name: 'تو' }, ...enemyMgr.enemies.filter(e => e.ffaId).map(e => ({ id: e.ffaId, name: e.sndName }))]);
+  }
   if (isTeamMode(activeMode)) {
     teamPlacePlayer();
     teamFlagsFx ??= new DomFlags(scene);
@@ -2773,6 +2839,7 @@ function resetGame(mode = activeMode) {
     scheduleMatchEffect(() => { if (isTeamMode(activeMode)) teamAnnounce(); }, 400);
   } else teamFlagsFx?.clear();
   if (activeMode === 'snd') { sndPlacePlayer(); scheduleMatchEffect(() => { if (activeMode === 'snd') sndAnnounceRound(); }, 400); }
+  if (activeMode === 'ffa') { ffaPlacePlayer(pickFfaSpawn(ensureFfaLayout().spawns, ffaThreats(), { fallback: { x: 0, z: 0 } })); scheduleMatchEffect(() => { if (activeMode === 'ffa') ffaAnnounce(); }, 400); }
   if (activeMode === 'gungame') { gunGame.reset(enemyMgr.enemies.filter(e => e.kind === 'bot').length); ggEquip(); }
   bootDiagnostics.mark('reset-hud');
   resetPickups(world.pickups);
@@ -2833,7 +2900,7 @@ function publishMatchReward(receipt) {
   crateMenu.updateCoins(); crateMenu.renderList(); drawDaily();
 }
 
-function endGame({ gg = null, snd: sndResult = null, team: teamResult = null } = {}) {
+function endGame({ gg = null, snd: sndResult = null, team: teamResult = null, ffa: ffaResult = null } = {}) {
   // Claim completion before UI; persistent settlement also deduplicates by match ID.
   if (gameOver) return;
   matchAudioEpoch++;
@@ -2871,6 +2938,7 @@ function endGame({ gg = null, snd: sndResult = null, team: teamResult = null } =
   opticReticle?.classList.remove('on'); document.body.classList.remove('optic-ads');
   if ((!gg || gg === 'lose') && !sndResult && !teamResult) soundEffects.death();
   teamRespawn = 0; document.body.classList.remove('team-mode');
+  ffaRespawn = 0; document.body.classList.remove('ffa-mode');
   sndHold = false; document.body.classList.remove('snd-mode');
   document.body.classList.remove('gg-dead');
   ggRespawn = 0;
@@ -2886,7 +2954,9 @@ function endGame({ gg = null, snd: sndResult = null, team: teamResult = null } =
     overTitle.dataset.default ??= overTitle.textContent;
     overTitle.textContent = gg === 'win' ? 'برندهٔ گان‌گیم!' : gg === 'lose' ? `${gunGame.winner?.name || 'ربات'} برنده شد`
       : sndResult ? `${sndResult === 'win' ? 'پیروزی' : 'شکست'} ${numberFa.format(snd.us)} : ${numberFa.format(snd.them)}`
-        : teamResult ? `${teamResult === 'win' ? 'پیروزی' : teamResult === 'draw' ? 'مساوی' : 'شکست'} ${numberFa.format(teamState.score.ally)} : ${numberFa.format(teamState.score.enemy)}` : overTitle.dataset.default;
+        : teamResult ? `${teamResult === 'win' ? 'پیروزی' : teamResult === 'draw' ? 'مساوی' : 'شکست'} ${numberFa.format(teamState.score.ally)} : ${numberFa.format(teamState.score.enemy)}`
+          : ffaResult?.length ? `${teamResult === 'win' ? 'برندهٔ میدان!' : 'باختی'} — ${ffaResult.map(r => `${numberFa.format(r.place)}. ${r.name} ${numberFa.format(r.kills)}`).join(' · ')}`
+            : overTitle.dataset.default;
   }
   finalWaveRow.style.display = activeMode === 'zombie' ? 'block' : 'none';
   finalWave.textContent = numberFa.format(enemyMgr.wave);
@@ -3181,6 +3251,7 @@ function animateFrame(now) {
     if (activeMode === 'gungame') { updateGunGame(dt); if (!running || gameOver) return false; }
     if (activeMode === 'snd') { updateSnd(dt); if (!running || gameOver) return false; }
     if (isTeamMode(activeMode)) { updateTeam(dt); if (!running || gameOver) return false; }
+    if (activeMode === 'ffa') { updateFfa(dt); if (!running || gameOver) return false; }
     updateStrikes();
     player.regen(dt, regenConfig());
     updatePerkPicker(dt);

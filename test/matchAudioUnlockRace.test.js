@@ -27,7 +27,9 @@ test('late unlock while paused starts ambience muted, without a match-start stin
  const f=setup();f.c.run();f.c.running(false);f.callbacks[0]();await flush();assert.deepEqual(f.calls,['ambience:yard','paused:true']);
 });
 test('audio generation is invalidated on reset, end, and return to menu',()=>{
- for(const anchor of ['function resetGame(mode = activeMode) {','function returnToMenu() {','function endGame({ gg = null, snd: sndResult = null, team: teamResult = null } = {}) {']){
-  const fragment=main.slice(main.indexOf(anchor),main.indexOf(anchor)+450); assert.match(fragment,/matchAudioEpoch\+\+/);
+ const anchors=[/function resetGame\(mode = activeMode\) \{/,/function returnToMenu\(\) \{/,/function endGame\(\{[^)]*\) \{/];
+ for(const re of anchors){
+  const at=main.search(re); assert.ok(at>=0,`anchor ${re} exists`);
+  const fragment=main.slice(at,at+450); assert.match(fragment,/matchAudioEpoch\+\+/);
  }
 });

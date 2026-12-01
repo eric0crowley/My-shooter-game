@@ -69,7 +69,7 @@ test('C21 game wiring sends actor IDs on every statistics path, and MVP ID to po
   assert.match(main, /id: `bot:\$\{e.netId\}`/);
   assert.match(main, /matchStats.reset\(enemyMgr.enemies.filter\(e => e.sndName\).map\(statsActor\)\)/);
   assert.match(main, /matchStats.playerKill\(statsActor\(enemy\)/);
-  assert.equal((main.match(/matchStats.playerDied\(statsActor\(by\)\)/g) || []).length, 2);
+  assert.equal((main.match(/matchStats.playerDied\(statsActor\(by\)\)/g) || []).length, 3, 'team, S&D and FFA death paths all keep the actor id');
   assert.match(main, /matchStats.botKill\(statsActor\(by\), statsActor\(enemy\)/);
   assert.match(main, /mvpId: matchStats.mvpRow\(result\)\?\.id/);
 });

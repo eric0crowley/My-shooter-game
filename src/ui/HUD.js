@@ -74,14 +74,14 @@ export class HUD {
     this.weaponEl.textContent = weapon.name;
     this.scoreEl.textContent = formatNumber(stats.kills);
 
-    const isZombie = stats.mode === 'zombie', isGG = stats.mode === 'gungame', isSnd = stats.mode === 'snd', isTeam = stats.mode === 'tdm' || stats.mode === 'dom' || stats.mode === 'hp';
+    const isZombie = stats.mode === 'zombie', isGG = stats.mode === 'gungame', isSnd = stats.mode === 'snd', isTeam = stats.mode === 'tdm' || stats.mode === 'dom' || stats.mode === 'hp', isFfa = stats.mode === 'ffa';
     this.modeEl.textContent = stats.online
       ? `${isZombie ? 'بقا' : 'تمرینی'} · شبکهٔ محلی`
-      : (isZombie ? 'بقا · آفلاین' : isGG ? 'گان‌گیم · آفلاین' : isSnd ? 'جست‌وجو و نابودی' : isTeam ? (stats.mode === 'dom' ? 'تسلط · ۴ در ۴' : stats.mode === 'hp' ? 'هاردپوینت · ۴ در ۴' : 'نبرد تیمی · ۴ در ۴') : 'تمرینی · آفلاین');
+      : (isZombie ? 'بقا · آفلاین' : isGG ? 'گان‌گیم · آفلاین' : isSnd ? 'جست‌وجو و نابودی' : isFfa ? 'همه علیه همه · ۸ نفر' : isTeam ? (stats.mode === 'dom' ? 'تسلط · ۴ در ۴' : stats.mode === 'hp' ? 'هاردپوینت · ۴ در ۴' : 'نبرد تیمی · ۴ در ۴') : 'تمرینی · آفلاین');
     // v1.8.1: always clear S&D-only state first. Skipping this for team modes left the
     // bomb-carrier chip ($ on) and S&D urgency classes behind when a match switched mode.
     this.updateSnd(isSnd ? stats.snd : null);
-    this.updateTeam(isTeam ? stats.team : null);
+    this.updateTeam(isTeam ? stats.team : isFfa ? stats.ffa : null);
     if (this.ggPanel) {
       this.ggPanel.style.display = isGG && stats.gg ? 'grid' : 'none';
       if (isGG && stats.gg) {
@@ -126,17 +126,21 @@ export class HUD {
   /** v1.4 TDM / Domination: the S&D score panel (us · clock · them) plus flag chips. */
   updateTeam(t) {
     if (this.domFlags) this.domFlags.style.display = t && (t.mode === 'dom' || t.mode === 'hp') ? 'flex' : 'none';
+    const ffa = t && t.mode === 'ffa';
     if (!t) { this.teamKey = ''; return; }
     if (this.sndPanel) this.sndPanel.style.display = 'flex';
     const v = Math.max(0, Math.ceil(t.timer));
     const hint = t.phase === 'prep' ? `آماده‌باش ${formatNumber(v)}` : `${formatNumber(Math.floor(v / 60))}:${persianDigits.format(v % 60).padStart(2, '۰')}`;
     const flags = (t.flags || []).map(f => `${f.name}${f.owner || '-'}${f.contested ? '!' : ''}${Math.round(f.progress * 10)}`).join(',');
-    const key = [t.mode, t.us, t.them, hint, flags, Math.ceil(t.hillClock || 0)].join('|');
+    const key = [t.mode, t.us, t.them, hint, flags, Math.ceil(t.hillClock || 0), ffa ? t.leader?.name : ''].join('|');
     if (key === this.teamKey) return;
     this.teamKey = key; this.sndKey = '';
-    this.sndRound.textContent = `${t.mode === 'dom' ? 'تسلط' : t.mode === 'hp' ? 'هاردپوینت' : 'نبرد تیمی'} · تا ${formatNumber(t.limit)}`;
+    this.sndRound.textContent = ffa
+      ? `همه علیه همه · تا ${formatNumber(t.limit)}`
+      : `${t.mode === 'dom' ? 'تسلط' : t.mode === 'hp' ? 'هاردپوینت' : 'نبرد تیمی'} · تا ${formatNumber(t.limit)}`;
     this.sndUs.textContent = formatNumber(t.us); this.sndThem.textContent = formatNumber(t.them);
-    this.sndHint.textContent = hint;
+    // FFA: your kills on the left, the leader's on the right, the leader's name in the hint
+    this.sndHint.textContent = ffa ? `${hint}${t.leader ? ` · رهبر ${t.leader.name} ${formatNumber(t.leader.kills)}` : ''}` : hint;
     this.sndPanel.classList.remove('planted');
     this.sndPanel.classList.toggle('urgent', t.phase === 'live' && t.timer <= 30);
     if (this.domFlags && t.mode === 'hp') { // v1.5: the live zone + seconds until it moves

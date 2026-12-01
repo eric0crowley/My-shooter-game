@@ -22,9 +22,9 @@ test('menu 2: every mode card has a button (or is the upcoming Hardpoint), artwo
   assert.ok(pos('start-training-btn') < pos('start-gungame-btn'), 'training icon sits in the top bar');
   assert.ok(pos('start-gungame-btn') < pos('start-zombie-btn') && pos('start-zombie-btn') < pos('start-tdm-btn'));
   const grid = html.slice(html.indexOf('<div class="mode-grid"'), html.indexOf('id="map-label-row"'));
-  assert.equal((grid.match(/class="mode-card/g) || []).length, 6, 'six picture cards in the grid');
+  assert.equal((grid.match(/class="mode-card/g) || []).length, 7, 'seven picture cards in the grid (FFA joined in v1.8)');
   assert.doesNotMatch(grid, /start-training-btn/);
-  for (const b of ['start-gungame-btn', 'start-zombie-btn', 'start-training-btn', 'start-tdm-btn', 'start-dom-btn', 'start-snd-btn']) {
+  for (const b of ['start-gungame-btn', 'start-zombie-btn', 'start-training-btn', 'start-tdm-btn', 'start-dom-btn', 'start-snd-btn', 'start-ffa-btn']) {
     const card = html.slice(pos(b), html.indexOf('</button>', pos(b)));
     assert.match(card, /class="mode-tag"/, b); assert.match(card, /class="mode-art"/, b);
   }

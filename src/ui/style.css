@@ -2099,7 +2099,7 @@ body.playing #streak-btn:not([hidden]) { display: flex; }
 .main-menu .mode-card.selected { border-color: var(--menu-red); box-shadow: 0 0 0 1px var(--menu-red) inset, 0 0 20px rgba(232, 32, 44, .35); }
 .main-menu .mode-card.selected > .mode-action { color: #ff4a55; background: rgba(232, 32, 44, .14); }
 .main-menu .zombie-card > .mode-icon { color: #8fe36a; } .main-menu .gungame-card > .mode-icon { color: #ff5560; }
-.main-menu .tdm-card > .mode-icon { color: #5fc8ff; } .main-menu .dom-card > .mode-icon { color: #ffd166; } .main-menu .snd-card > .mode-icon { color: #ff8a3a; }
+.main-menu .tdm-card > .mode-icon { color: #5fc8ff; } .main-menu .dom-card > .mode-icon { color: #ffd166; } .main-menu .snd-card > .mode-icon { color: #ff8a3a; } .main-menu .ffa-card > .mode-icon { color: #ff6b5a; }
 .main-menu .zombie-card:hover, .main-menu .gungame-card:hover { background: rgba(20, 12, 13, .95); }
 /* section title between the rows: centred with rules, like the mockup */
 .main-menu .map-label { display: flex; align-items: center; gap: 10px; margin: 8px 0 8px; font-size: 12px; font-weight: 700; color: rgba(240, 236, 232, .8); }
