@@ -3363,7 +3363,9 @@ function animateFrame(now) {
       if (lanRole === 'client') void lanTransport.send({ type: 'heal', amount: restored }).catch(() => {});
     }, grenades, () => soundEffects.pickup());
     updateZoneLabel(dt);
-    if (preferences.showRadar) radar.update(dt, {
+    // The radar draw is throttled to 15 Hz inside Radar.update; hand it a builder so the
+    // filters/maps below only run when a frame is actually drawn.
+    if (preferences.showRadar) radar.update(dt, () => ({
       position: camera.position,
       yaw: camera.rotation.y,
       enemies: enemyMgr.enemies.filter(e => e.alive && e.team !== 'ally' && ((activeMode !== 'snd' && !isTeamMode(activeMode)) || enemyMgr.elapsed < uavUntil || enemyMgr.elapsed - (e.lastShotAt ?? -9) < 1.6)).map(e => e.group.position),
@@ -3372,7 +3374,7 @@ function animateFrame(now) {
       barrels: barrels.barrels.filter(b => b.alive).map(b => b.position),
       allies: radarAllies(remotePlayerStates.values(), enemyMgr.enemies, activeMode === 'snd' || isTeamMode(activeMode)),
       grenades: grenades.live.map(g => g.pos),
-    });
+    }));
     if (lanRole && lanMatchStarted) {
       lanSendTimer += dt;
       if (lanSendTimer >= 0.1) {

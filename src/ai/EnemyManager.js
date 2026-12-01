@@ -1,5 +1,5 @@
 import { buildLods, LOD_TABLE } from '../characters/CharacterOptimizer.js';
-import { getBotDifficulty, botHitChance, reactionTime, DEFAULT_BOT_DIFFICULTY } from './BotDifficulty.js';
+import { getBotDifficulty, botHitChance, botDamage, reactionTime, DEFAULT_BOT_DIFFICULTY } from './BotDifficulty.js';
 import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -34,8 +34,8 @@ const TRAINING_BOT = {
   shootRange: 22,
   hitChance: 0.34,
   attackRange: 1.6,
-  fireRate: 1.1,
-  damage: 8,
+  fireRate: 1.05,
+  damage: 12, // v1.9.2: 8 was so low that a bot could not kill a standing player in under ~38 s
 };
 
 export function zombieWavePlan(wave) {
@@ -561,7 +561,7 @@ export class Enemy {
       this.operator?.shot();
       this.animatedZombie?.shot?.();
       this.manager.spawnTracer(from, target, hit);
-      if (hit) { this.manager.lastAttacker = this; targetPlayer.damage(this.damage, from); }
+      if (hit) { this.manager.lastAttacker = this; targetPlayer.damage(botDamage(difficulty, this.damage), from); }
       return;
     }
 

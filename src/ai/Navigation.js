@@ -1,11 +1,25 @@
 // Small static 2D grid used by enemy AI. Obstacles are expanded by the actor's
 // radius, so a path through a cell cannot clip a wall at a corner.
+const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
 export class NavigationGrid {
   constructor(colliders, bounds, cellSize = 2, clearance = 0.65) {
     this.bounds = bounds;
     this.cellSize = cellSize;
     this.width = Math.ceil(bounds * 2 / cellSize);
     this.blocked = new Uint8Array(this.width * this.width);
+    // v1.9.2: A* scratch buffers, allocated once. They used to be three fresh typed arrays per
+    // findPath() call (20.8 KB for a 40 m map), which eight bots chasing cover turned into ~166 KB
+    // of garbage every second. `searchStamp` replaces fill(Infinity): a node is only valid when its
+    // stamp matches the current search.
+    const n = this.width * this.width;
+    this._cost = new Float64Array(n);
+    this._parent = new Int32Array(n);
+    this._done = new Int32Array(n); // which search settled this node (0 = never)
+    this._stampOf = new Int32Array(n);
+    this._searchStamp = 0;
+    this._heapId = new Int32Array(n);
+    this._heapF = new Float64Array(n);
     // v1.5 multi-level maps: walkable boxes (`floor`) give each cell a height;
     // decks marked `over` (bridges above another walkable level) are left to
     // the player — the grid keeps the level underneath. Neighbouring cells
@@ -90,34 +104,58 @@ export class NavigationGrid {
     const start = this.nearestOpen(this.cell(from));
     const goal = this.nearestOpen(this.cell(to));
     if (!start || !goal) return [];
-    const n = this.width * this.width;
     const startId = start.z * this.width + start.x, goalId = goal.z * this.width + goal.x;
-    const costs = new Float64Array(n); costs.fill(Infinity); costs[startId] = 0;
-    const parent = new Int32Array(n); parent.fill(-1);
-    const closed = new Uint8Array(n);
-    const queue = [];
-    const push = item => { queue.push(item); let i = queue.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (queue[p].f <= item.f) break; queue[i] = queue[p]; i = p; } queue[i] = item; };
-    const pop = () => { const first = queue[0], last = queue.pop(); if (queue.length) { let i = 0; while (true) { let c = i * 2 + 1; if (c >= queue.length) break; if (c + 1 < queue.length && queue[c + 1].f < queue[c].f) c++; if (queue[c].f >= last.f) break; queue[i] = queue[c]; i = c; } queue[i] = last; } return first; };
+    // scratch state, reused between searches (see the constructor): nothing new is allocated here
+    const stamp = (this._searchStamp = (this._searchStamp + 1) >>> 0) || 1;
+    const costs = this._cost, parent = this._parent, stamps = this._stampOf, done = this._done;
+    costs[startId] = 0; parent[startId] = -1; stamps[startId] = stamp;
+    // binary min-heap over two plain arrays (ids + f), so a search allocates no objects at all
+    const heapId = this._heapId, heapF = this._heapF;
+    let size = 0;
+    const push = (id, f) => {
+      let i = size++;
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (heapF[p] <= f) break;
+        heapId[i] = heapId[p]; heapF[i] = heapF[p]; i = p;
+      }
+      heapId[i] = id; heapF[i] = f;
+    };
+    const pop = () => {
+      const topId = heapId[0], lastId = heapId[--size], lastF = heapF[size];
+      if (size > 0) {
+        let i = 0;
+        for (;;) {
+          let c = i * 2 + 1;
+          if (c >= size) break;
+          if (c + 1 < size && heapF[c + 1] < heapF[c]) c++;
+          if (heapF[c] >= lastF) break;
+          heapId[i] = heapId[c]; heapF[i] = heapF[c]; i = c;
+        }
+        heapId[i] = lastId; heapF[i] = lastF;
+      }
+      return topId;
+    };
     const estimate = (x, z) => Math.hypot(goal.x - x, goal.z - z);
-    push({ id: startId, f: estimate(start.x, start.z) });
-    const steps = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-    while (queue.length) {
-      const { id } = pop();
-      if (closed[id]) continue;
-      closed[id] = 1;
+    push(startId, estimate(start.x, start.z));
+    while (size > 0) {
+      const id = pop();
+      if (done[id] === stamp) continue;   // already settled by this search
+      done[id] = stamp;
       if (id === goalId) break;
       const x = id % this.width, z = Math.floor(id / this.width);
-      for (const [dx,dz] of steps) {
+      for (const [dx, dz] of NEIGHBOURS) {
         const nx = x + dx, nz = z + dz;
         if (!this.canTraverse(x, z, nx, nz)) continue;
         const next = nz * this.width + nx;
         const cost = costs[id] + (dx && dz ? Math.SQRT2 : 1);
-        if (cost >= costs[next]) continue;
-        costs[next] = cost; parent[next] = id;
-        push({ id: next, f: cost + estimate(nx, nz) });
+        // a node from an older search has no cost yet: treat it as unreached
+        if (stamps[next] === stamp && cost >= costs[next]) continue;
+        costs[next] = cost; parent[next] = id; stamps[next] = stamp;
+        push(next, cost + estimate(nx, nz));
       }
     }
-    if (!closed[goalId]) return [];
+    if (done[goalId] !== stamp) return [];
     const result = [];
     for (let id = goalId; id !== startId; id = parent[id]) {
       if (id < 0) return [];

@@ -23,6 +23,12 @@ import { RECOIL_PROFILES, RecoilState, KickSprings, fbm1, makeFlashTextures, Tra
 const D2R = Math.PI / 180;
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _g = new THREE.Vector3(), _v = new THREE.Vector3();
+// v1.9.2: fire() used to build 5 vectors plus one clone per pellet on every shot (a shotgun pulled
+// ~15 objects out of the allocator for one trigger pull). The ray maths only needs scratch space;
+// every consumer either reads the values immediately or clones them itself (TracerPool.spawn).
+const _rayOrigin = new THREE.Vector3(), _rayDir = new THREE.Vector3(), _rayUp = new THREE.Vector3(0, 1, 0);
+const _rayRight = new THREE.Vector3(), _rayRealUp = new THREE.Vector3(), _rayPellet = new THREE.Vector3();
+const _rayEnd = new THREE.Vector3(), _rayMuzzle = new THREE.Vector3();
 const HIP_PIVOT = new THREE.Vector3(.2, -.22, -.42), ADS_PIVOT = new THREE.Vector3(0, -.1, -.34);
 
 // Multi-weapon hitscan system (rifle / pistol / shotgun).
@@ -33,7 +39,8 @@ const HIP_PIVOT = new THREE.Vector3(.2, -.22, -.42), ADS_PIVOT = new THREE.Vecto
 export const WEAPONS = [
   { id: 'rifle',   name: 'تفنگ تهاجمی', auto: true,  damage: 22, fireRate: 0.10, mag: 30, spread: 0.012, pellets: 1, range: 120, color: 0x2b2f3a, reload: 1.4, draw: .5,  falloff: [18, 70, .6] },
   { id: 'pistol',  name: 'تپانچه',       auto: false, damage: 34, fireRate: 0.22, mag: 12, spread: 0.02,  pellets: 1, range: 100, color: 0x444a55, reload: 1.1, draw: .32, falloff: [10, 45, .55] },
-  { id: 'shotgun', name: 'شات‌گان',      auto: false, damage: 11, fireRate: 0.75, mag: 6,  spread: 0.09,  pellets: 9, range: 40,  color: 0x5a3a22, reload: 1.8, draw: .6,  falloff: [6, 26, .3] },
+  // v1.9.2: 9 pellets x 11 = 99 damage at point blank, i.e. never a one-shot on a 100 HP bot.
+  { id: 'shotgun', name: 'شات‌گان',      auto: false, damage: 12, fireRate: 0.75, mag: 6,  spread: 0.09,  pellets: 9, range: 40,  color: 0x5a3a22, reload: 1.8, draw: .6,  falloff: [6, 26, .3] },
   // v0.6 bolt-action: inaccurate from the hip, pin-point through the scope; the bolt cycle drops the scope briefly.
   { id: 'sniper',  name: 'تک‌تیرانداز',  auto: false, damage: 92, fireRate: 1.3,  mag: 5,  spread: 0.07,  pellets: 1, range: 220, color: 0x2f3a2c, reload: 2.6, draw: .75, falloff: [60, 220, .85], headshot: 2.5, scoped: true, scopedSpread: .0006, adsFov: 20, adsTime: .3, bolt: true },
 ];
@@ -866,16 +873,15 @@ export class Weapon {
     if (this.onShot) this.onShot(w.id);
 
     this.camera.updateMatrixWorld();
-    const origin = new THREE.Vector3();
-    const dir = new THREE.Vector3();
+    const origin = _rayOrigin, dir = _rayDir;
     this.camera.getWorldPosition(origin);
     this.camera.getWorldDirection(dir);
     // v0.9 third person: bend the eye ray onto the shoulder camera's crosshair.
     if (this.aimResolver) dir.copy(this.aimResolver(origin, dir, w.range));
 
-    const up = new THREE.Vector3(0, 1, 0);
-    const right = new THREE.Vector3().crossVectors(dir, up).normalize();
-    const realUp = new THREE.Vector3().crossVectors(right, dir).normalize();
+    const up = _rayUp;
+    const right = _rayRight.crossVectors(dir, up).normalize();
+    const realUp = _rayRealUp.crossVectors(right, dir).normalize();
     if (punch.x || punch.y) {
       dir.addScaledVector(right, Math.tan(punch.x * D2R)).addScaledVector(realUp, Math.tan(punch.y * D2R)).normalize();
       right.crossVectors(dir, up).normalize(); realUp.crossVectors(right, dir).normalize();
@@ -885,13 +891,13 @@ export class Weapon {
     let hitSomething = false;
     let headshot = false;
     let killed = false;
-    const tracerFrom = this.tracers ? this.muzzleWorld(new THREE.Vector3()) : null;
+    const tracerFrom = this.tracers ? this.muzzleWorld(_rayMuzzle) : null;
     this.shotCount = (this.shotCount || 0) + 1;
     const tracerPellets = prof.tracerPellets || 1;
     const wantTracer = this.tracers && (this.shotCount % (prof.tracerEvery || 1) === 0);
 
     for (let p = 0; p < w.pellets; p++) {
-      const d = dir.clone();
+      const d = _rayPellet.copy(dir);
       if (spread > 0) {
         // uniform in a disk (not a square): centre-biased like Source
         const ang = Math.random() * Math.PI * 2, rad = Math.sqrt(Math.random()) * spread;
@@ -918,7 +924,7 @@ export class Weapon {
       } else if (impact.normal && this.onImpact) {
         this.onImpact(impact.point, impact.normal, impact.box);
       }
-      if (wantTracer && p < tracerPellets) this.tracers.spawn(tracerFrom, origin.clone().addScaledVector(d, travel));
+      if (wantTracer && p < tracerPellets) this.tracers.spawn(tracerFrom, _rayEnd.copy(origin).addScaledVector(d, travel));
     }
     if (hitSomething && this.onHit) this.onHit({ headshot, killed });
   }

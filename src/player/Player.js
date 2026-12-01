@@ -8,6 +8,13 @@ import { resolveCircleBoxes, clamp, floorHeightAt, spawnFloorAt, boxBlocks, STEP
  * maxHeight: tallest ledge above the floor you jumped from (shipping containers
  * are 2.56 m, the outpost block stack 3.05 m; sheds / houses stay out of reach).
  */
+// v1.9.2: Player.update runs up to five times per frame on a slow frame. Building a Vector3 per
+// direction there was ~20 short-lived objects per frame; these three scratch vectors are reused.
+const _forward = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+const _wish = new THREE.Vector3();
+
 export const PLAYER_HEAD_CLEARANCE = .15; // eye-to-top-of-head clearance
 export const MANTLE = Object.freeze({ maxHeight: 3.1, minHeight: .3, reach: 2.25, probe: .45, minSize: .7, edge: .8, headroom: 1.75 });
 
@@ -201,19 +208,17 @@ export class Player {
     this.noJump = Math.max(0, (this.noJump || 0) - dt);
 
     // Build movement directions from the camera, ignoring its pitch.
-    const forward = new THREE.Vector3();
+    const forward = _forward, right = _right;
     this.camera.getWorldDirection(forward);
     forward.y = 0;
     if (forward.lengthSq() < 1e-6) forward.set(0, 0, -1);
     forward.normalize();
-    const right = new THREE.Vector3()
-      .crossVectors(forward, new THREE.Vector3(0, 1, 0))
-      .normalize();
+    right.crossVectors(forward, _up).normalize();
 
     // Keyboard values and the virtual joystick share the same movement path.
     const ix = (input.right ? 1 : 0) - (input.left ? 1 : 0) + (input.moveX || 0);
     const iz = (input.forward ? 1 : 0) - (input.back ? 1 : 0) + (input.moveY || 0);
-    const wish = new THREE.Vector3();
+    const wish = _wish.set(0, 0, 0);
     wish.addScaledVector(forward, iz);
     wish.addScaledVector(right, ix);
 

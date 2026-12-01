@@ -6,7 +6,7 @@
 // never hit an ally (EnemyManager.getMeshes excludes them).
 
 import * as THREE from 'three';
-import { getBotDifficulty, botHitChance, reactionTime, DEFAULT_BOT_DIFFICULTY } from './BotDifficulty.js';
+import { getBotDifficulty, botHitChance, botDamage, reactionTime, DEFAULT_BOT_DIFFICULTY } from './BotDifficulty.js';
 import { SND, SND_NAMES, sndAssignments } from '../modes/SearchDestroy.js';
 import { spawnFloorAt } from '../core/collision.js';
 import { canBotShoot, loseBotContact } from './BotCombat.js';
@@ -430,7 +430,7 @@ export class SndDirector {
       bot.operator?.shot(); bot.animatedZombie?.shot?.();
       this.m.spawnTracer(from, tp, hit);
       if (hit) {
-        if (t.isPlayer) { this.m.lastAttacker = bot; t.player.damage(bot.damage, from); }
+        if (t.isPlayer) { this.m.lastAttacker = bot; t.player.damage(botDamage(difficulty, bot.damage), from); }
         else { t.bot.lastDamagedAt = this.m.elapsed; t.bot.takeDamage(bot.damage, { part: 'body', from: from.clone ? from.clone() : { ...from }, by: bot }); }
       }
       return;

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Enemy, EnemyManager, zombieWavePlan } from '../src/ai/EnemyManager.js';
+import { BOT_DIFFICULTY } from '../src/ai/BotDifficulty.js';
 
 test('recovered zombie visuals replace the fallback with independently owned meshes', () => {
   const scene = new THREE.Scene();
@@ -81,7 +82,8 @@ test('training bots fire visible ranged shots and can hit at shooting distance',
     Math.random = originalRandom;
   }
 
-  assert.equal(player.health, 92);
+  // v1.9.2: a normal bot hit is 12 now, not the old flat 8
+  assert.equal(player.health, 100 - BOT_DIFFICULTY.normal.damage);
   assert.equal(shots.length, 1);
   assert.equal(shots[0][2], true);
   assert.equal(bot.group.position.z, 0, 'the bot holds a clear firing lane');
@@ -111,7 +113,7 @@ test('training bots attack the nearest active player in a LAN match', () => {
     Math.random = originalRandom;
   }
   assert.equal(host.health, 100);
-  assert.equal(guest.health, 92);
+  assert.equal(guest.health, 100 - BOT_DIFFICULTY.normal.damage);
 });
 
 test('network snapshots keep training bots aligned without client-side score authority', () => {

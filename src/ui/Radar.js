@@ -40,12 +40,17 @@ export class Radar {
     this.enabled = true;
   }
 
-  update(dt, data) {
+  /**
+   * v1.9.2: `source` is an object OR a function that builds the data. The frame passes a function,
+   * because collecting enemies/pickups/barrels costs five array allocations and this canvas only
+   * redraws 15 times a second — at 60-120 FPS that was ~300 throwaway arrays per second for nothing.
+   */
+  update(dt, source) {
     if (!this.ctx || !this.enabled) return;
     this.timer -= dt;
     if (this.timer > 0) return;
     this.timer = 1 / 15;
-    this.draw(data);
+    this.draw(typeof source === 'function' ? source() : source);
   }
 
   draw({ position, yaw, enemies = [], pickups = [], barrels = [], allies = [], grenades = [], marks = [] }) {
