@@ -148,7 +148,12 @@ export class SkinViewArms {
       // Default fix: draw both sides (see below). capCut plugs the rims with triangle fans instead —
       // kept behind ?armcaps for an A/B test on a real phone, it changes the silhouette at the cut.
       const capped = capCut ? capOpenBoundaries(g) : null;
-      if (capped?.caps) { g = capped.geometry; this.caps = (this.caps || 0) + capped.addedTriangles; }
+      if (capped?.caps) {
+        g = capped.geometry;
+        this.caps = (this.caps || 0) + capped.caps;                       // rims capped
+        this.capTris = (this.capTris || 0) + capped.addedTriangles;       // triangles added
+        this.openEdgesAfterCap = capped.openEdgesAfter;
+      }
       o.geometry = g; tris += idx.length / 3;
       // v1.8.1: an open shell drawn single-sided is a window into the arm. Materials are shared with
       // the third-person body, so each arm mesh gets its own cloned, double-sided material.

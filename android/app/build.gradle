@@ -1,5 +1,8 @@
 apply plugin: 'com.android.application'
 
+// version.json (repo root) is the single source of truth for the version, shared with the web build.
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../version.json'))
+
 android {
     namespace = "com.rageoffight.game"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +10,8 @@ android {
         applicationId "com.rageoffight.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 37
-        versionName "1.8.4-test37"
+        versionCode appVersion.androidVersionCode as int
+        versionName "${appVersion.version}-test${appVersion.androidVersionCode}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

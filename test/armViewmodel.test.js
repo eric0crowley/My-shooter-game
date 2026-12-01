@@ -82,6 +82,31 @@ async function sweep(t, onlyMaterials = false) {
   return { THREE, arms, bodies, bodySides, bodyMats, nearest, visibleInsideNear, behindEye, worst };
 }
 
+test('the shipped default caps every rim of the real arm shell', async (t) => {
+  if (missing()) { t.skip(`${BODY} is not in this checkout (public/ is restored separately)`); return; }
+  const THREE = await import('three');
+  const { load } = await import('../tools/arm-near-probe.mjs');
+  const { SkinViewArms } = await import('../src/player/SkinViewArms.js');
+  const { boundaryLoops } = await import('../src/player/MeshCaps.js');
+  const body = await load(BODY);
+  // src/main.js builds the arms with capCut unless ?armshell is set, so this is the shipped path.
+  // It used to THROW inside the constructor (three r160 has no InterleavedBufferAttribute
+  // .getComponent), main.js caught it and silently showed the stock arms instead.
+  const arms = new SkinViewArms(body, { isolateWeights: true, capCut: true });
+  assert.ok(arms.ok, 'the capped arm build must not throw');
+  let loops = 0, tris = 0;
+  arms.model.traverse((o) => {
+    if (!o.isSkinnedMesh || !o.visible) return;
+    tris += o.geometry.index.count / 3;
+    loops += boundaryLoops(o.geometry.index).loops.length;
+  });
+  assert.equal(loops, 0, 'no open rim may survive capping (an open rim is a window into the arm)');
+  assert.ok(arms.caps >= 20, `expected the cut rims to be capped, got ${arms.caps}`);
+  assert.ok(arms.capTris > 0, 'capping must add triangles');
+  assert.ok(tris > 2192, 'the capped geometry keeps the original triangles and adds fans');
+  void THREE;
+});
+
 test('an open first-person arm shell must be drawn double-sided', async (t) => {
   if (missing()) { t.skip(`${BODY} is not in this checkout (public/ is restored separately)`); return; }
   const { THREE, arms, bodies, bodySides, bodyMats } = await sweep(t, true);

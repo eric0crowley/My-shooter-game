@@ -108,3 +108,44 @@ test('boundaryLoops accepts a geometry, an index attribute and a plain array ali
   // tools/arm-cap-probe.mjs used to keep its own copy of this analysis; it now imports this one
   assert.equal(boundaryLoops({ index: null }).edges.length, 0);
 });
+
+test('capping works on interleaved attributes (three r160 has no getComponent there)', () => {
+  const tube = openTube(8);
+  const n = tube.attributes.position.count;
+  const pos = tube.attributes.position.array;
+  // pack position + normal into one interleaved buffer, the way a GLB skin comes out of the loader
+  const data = new THREE.InterleavedBuffer(new Float32Array(n * 6), 6);
+  for (let i = 0; i < n; i++) {
+    data.array[i * 6] = pos[i * 3]; data.array[i * 6 + 1] = pos[i * 3 + 1]; data.array[i * 6 + 2] = pos[i * 3 + 2];
+    data.array[i * 6 + 3] = 0; data.array[i * 6 + 4] = 0; data.array[i * 6 + 5] = 1;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.InterleavedBufferAttribute(data, 3, 0));
+  g.setAttribute('normal', new THREE.InterleavedBufferAttribute(data, 3, 3));
+  g.setIndex(tube.index.array);
+  const attr = g.attributes.position;
+  assert.ok(attr.isInterleavedBufferAttribute);
+  // the bug: plainAttribute() called attr.getComponent() unconditionally, threw, and the capped arm
+  // path died inside the SkinViewArms constructor -> main.js fell back to the stock arms
+  // three stores a raw typed array in setIndex() as-is, so the index is not a BufferAttribute here:
+  // capOpenBoundaries must accept both shapes (it used to cap nothing, silently)
+  const r = capOpenBoundaries(g);
+  assert.equal(r.caps, 2, 'both tube ends are capped');
+  assert.equal(r.openEdgesAfter, 0);
+  assert.ok(r.geometry.attributes.position.isBufferAttribute);
+  assert.ok(Math.abs(r.geometry.attributes.position.getX(0) - pos[0]) < 1e-6, 'positions survive the copy');
+  assert.ok(Math.abs(r.geometry.attributes.normal.getY(0) - 0) < 1e-6, 'normals survive the copy');
+});
+
+test('capping repeats on a leftover sliver instead of stopping half-closed', () => {
+  // an open tube plus one rim vertex reused by a stray triangle: the first pass leaves a sliver
+  const tube = openTube(8);
+  const idx = [...tube.index.array, 0, 8, 1];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', tube.attributes.position);
+  g.setIndex(idx);
+  const one = capOpenBoundaries(g, { passes: 1 });
+  const many = capOpenBoundaries(g, { passes: 3 });
+  assert.ok(many.openEdgesAfter <= one.openEdgesAfter, 'more passes never make it worse');
+  assert.ok(many.caps >= one.caps, 'the extra pass keeps what it capped');
+});

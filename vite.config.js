@@ -1,9 +1,18 @@
 import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
+
+// version.json is the single source of truth: the web label, package.json and the APK versionCode
+// all derive from it (test/versionConsistency.test.js fails when they drift).
+const version = JSON.parse(readFileSync(new URL('./version.json', import.meta.url), 'utf8'));
 
 // base: './' makes asset paths relative so the built site can be wrapped
 // into a Capacitor Android app (file:// or bundled webview) without a server.
 export default defineConfig({
   base: './',
+  define: {
+    __APP_VERSION__: JSON.stringify(version.version),
+    __APP_BUILD__: JSON.stringify(version.androidVersionCode),
+  },
   server: {
     host: true,
     port: 5173,

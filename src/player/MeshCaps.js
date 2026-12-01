@@ -81,17 +81,31 @@ function meshCentroid(position) {
  * centre vertex and flat normals. Winding is chosen so the cap faces away from the mesh body.
  * Returns a NEW geometry (the input is not modified) plus a report.
  */
+/** One component of an attribute, with a fallback for three builds without getComponent(). */
+function componentAt(attr, i, k) {
+  if (typeof attr.getComponent === 'function') return attr.getComponent(i, k);
+  const data = attr.data; // InterleavedBuffer: read through its stride instead of the API
+  if (data?.array) return data.array[attr.offset + i * data.stride + k];
+  return typeof attr.array?.[i * attr.itemSize + k] === 'number' ? attr.array[i * attr.itemSize + k] : 0;
+}
+
 /** Interleaved attributes store the whole buffer in .array; extract just this attribute's values. */
 function plainAttribute(attr) {
   if (!attr || !attr.isInterleavedBufferAttribute) return attr;
   const { count, itemSize } = attr;
   const array = new attr.array.constructor(count * itemSize);
-  for (let i = 0; i < count; i++) for (let k = 0; k < itemSize; k++) array[i * itemSize + k] = attr.getComponent(i, k);
+  // v1.8.4: three r160's InterleavedBufferAttribute has no getComponent(), and the old code called it
+  // unconditionally - the capped-arm path threw, main.js caught it, and ?armcaps silently showed the
+  // STOCK arms instead of capped operator arms (a tester saw exactly that and called it "simpler").
+  for (let i = 0; i < count; i++) for (let k = 0; k < itemSize; k++) array[i * itemSize + k] = componentAt(attr, i, k);
   return new THREE.BufferAttribute(array, itemSize, attr.normalized);
 }
 
-export function capOpenBoundaries(geometry, { maxLoops = 256 } = {}) {
-  const index = geometry.index?.array;
+function capOnce(geometry, { maxLoops = 256 } = {}) {
+  // geometry.index is normally a BufferAttribute, but three also accepts a raw typed array in
+  // setIndex() and then stores it as-is — read both shapes instead of silently capping nothing.
+  const raw = geometry.index;
+  const index = raw?.array ?? (ArrayBuffer.isView(raw) || Array.isArray(raw) ? raw : null);
   const source = geometry.attributes || {};
   const attrs = {};
   for (const [name, attr] of Object.entries(source)) attrs[name] = plainAttribute(attr);
@@ -163,6 +177,24 @@ export function capOpenBoundaries(geometry, { maxLoops = 256 } = {}) {
   g.computeBoundingBox(); g.computeBoundingSphere();
   const after = boundaryLoops(newIndex).edges.length;
   return { geometry: g, caps: frames.length, addedTriangles: triangles, openEdgesBefore: edges.length, openEdgesAfter: after };
+}
+
+/**
+ * Cap every rim of `geometry`, repeating on the leftovers: a non-simple rim (a vertex used twice) can
+ * leave a sliver behind after the first pass — on the real Sarbaz arm 26 rims went to 25 with one
+ * 3-vertex sliver left, so a bounded second pass closes it.
+ */
+export function capOpenBoundaries(geometry, { maxLoops = 256, passes = 3 } = {}) {
+  let g = geometry, caps = 0, triangles = 0, before = 0, after = 0;
+  for (let pass = 0; pass < passes; pass++) {
+    const r = capOnce(g, { maxLoops });
+    if (pass === 0) before = r.openEdgesBefore;
+    after = r.openEdgesAfter;
+    if (!r.caps) break;                 // nothing left to cap
+    g = r.geometry; caps += r.caps; triangles += r.addedTriangles;
+    if (after === 0) break;
+  }
+  return { geometry: g, caps, addedTriangles: triangles, openEdgesBefore: before, openEdgesAfter: after };
 }
 
 /** View-model arm materials are shared with the third-person body: clone before changing the look. */

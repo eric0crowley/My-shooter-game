@@ -7,6 +7,7 @@ import { decalPlan, addDecals, decalAtlas } from './render/Decals.js';
 import { TIER_PRESETS, resolveTier, gpuInfo, pixelRatioFor, DynamicResolution, FrameLimiter } from './render/Graphics.js';
 import { BlobShadows } from './render/BlobShadows.js';
 import { VIEW_LAYER, VIEWMODEL_FOV, worldVerticalFov } from './player/ViewArms.js';
+import { applyVersionLabel } from './version.js';
 import { updateSkinFx } from './progression/WeaponSkins.js';
 import { ProgressStore, createMatchId } from './progression/ProgressStore.js';
 import { DailyJournal } from './progression/DailyRewards.js';
@@ -239,6 +240,7 @@ function shareLightsWithViewmodel(root) {
 // ---------- World + actors ----------
 const skyDome = addSky(scene);
 const debugFlags = new URLSearchParams(location.search);
+applyVersionLabel(); // v1.8.4: menu/footer show the version the build actually is (version.json)
 // v1.7 mobile aiming state (declared early: resetGame/pause may run before the touch section)
 let assistPick = null, assistLookT = 0, fireHeld = false, autoFiring = false, assistAimWas = false;
 const autoFire = new AutoFire();
@@ -406,7 +408,7 @@ function updateFppArms(dt) {
     fppArmsSig = sig;
     fppArms?.dispose(); fppArms = null;
     try {
-      const arms = new SkinViewArms(a.visualModel, { layer: VIEW_LAYER, isolateWeights: a.operatorSkin?.item?.operatorId === 'soldier', capCut: debugFlags.has('armcaps') });
+      const arms = new SkinViewArms(a.visualModel, { layer: VIEW_LAYER, isolateWeights: a.operatorSkin?.item?.operatorId === 'soldier', capCut: !debugFlags.has('armshell') });
       if (arms.ok) { fppArms = arms; camera.add(arms.group); }
     } catch (e) { console.warn('Operator arms unavailable; stock arms stay.', e); }
     weapon.setSkinArms(!!fppArms);
