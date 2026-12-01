@@ -9,6 +9,7 @@ import { AnimatedZombie } from '../characters/AnimatedZombie.js';
 import { Operator } from '../characters/Operator.js';
 import { clamp, resolveCircleBoxes, floorHeightAt, spawnFloorAt, BOT_STEP_UP } from '../core/collision.js';
 import { advanceStep } from '../audio/BotSteps.js';
+import { BOT_SLIDE, stepSlide, slideSpeedCurve } from './BotSlide.js';
 
 import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact } from './BotCombat.js';
 // Preserve the public import used by diagnostics and existing consumers.
@@ -255,6 +256,8 @@ export class Enemy {
     this.inContact = false; this.reactionLeft = 0; this.contactTime = 0; this.lostContact = 0; this.lastTargetPos = null; this.targetSpeed = 0;
     // v1.8.15: a new life means a fresh grenade and no memory of where the player was killed from
     this.grenade = null; this.grenadeTarget = null; this.lastKnownPlayer = null; this.blindFor = 0;
+    // v1.8.16: and no slide cooldown carried over from the last life
+    this.slide = { t: 0, dur: BOT_SLIDE.duration, cooldown: 0, active: false };
     const defaults = this.kind === 'zombie' ? zombieWavePlan(1) : TRAINING_BOT;
     this.maxHealth = stats.health ?? defaults.health;
     this.health = this.maxHealth;
@@ -295,6 +298,9 @@ export class Enemy {
   takeDamage(amount, info = null) {
     if (!this.alive || amount <= 0) return;
     this.lastHit = info;
+    // v1.8.16: any damage counts, whoever it came from. Bots use this to notice they are being shot
+    // at (reaction, cover, slide); before this, a player's bullet never updated it.
+    this.lastDamagedAt = Number.isFinite(this.manager?.elapsed) ? this.manager.elapsed : (this.lastDamagedAt ?? -9);
     this.health -= amount;
     // Flinch: being shot delays a bot's next shot.
     if (this.kind === 'bot') this.attackCooldown = Math.max(this.attackCooldown || 0, getBotDifficulty(this.manager.botDifficulty).flinch);
@@ -303,6 +309,9 @@ export class Enemy {
   }
 
   die() {
+    if (this.slide) { this.slide.active = false; this.slide.t = 0; }
+    const root = this.slideRoot();
+    if (root) { root.rotation.x = 0; root.position.y = 0; }
     if (!this.alive) return;
     this.alive = false;
     // v1.1 directional death: Death01 falls backwards, so face the shooter first.
@@ -323,17 +332,23 @@ export class Enemy {
     return botLineOfSight(this.group.position, target, colliders, this.eyeHeight || BOT_EYE_HEIGHT);
   }
 
+  /** Speed multiplier for this frame: a sliding bot covers more ground than a walking one. */
+  get speedScale() {
+    return this.slide && this.slide.active ? slideSpeedCurve(this.slide.t / this.slide.dur) : 1;
+  }
+
   moveToward(target, dt, colliders, bounds, distance, isWaypoint = false) {
     const from = this.group.position;
     if (distance <= (isWaypoint ? 0.2 : this.attackRange * 0.8)) return;
     const baseAngle = Math.atan2(target.x - from.x, target.z - from.z);
     const offsets = [0, 0.55, -0.55, 1.05, -1.05, 1.6, -1.6];
+    const speed = this.speed * this.speedScale;
     let best = { x: from.x, z: from.z, distance };
 
     for (const offset of offsets) {
       const angle = baseAngle + offset;
-      let x = from.x + Math.sin(angle) * this.speed * dt;
-      let z = from.z + Math.cos(angle) * this.speed * dt;
+      let x = from.x + Math.sin(angle) * speed * dt;
+      let z = from.z + Math.cos(angle) * speed * dt;
       [x, z] = resolveCircleBoxes(x, z, this.radius, colliders, this.floorY || 0, BOT_STEP_UP);
       x = clamp(x, -bounds + this.radius, bounds - this.radius);
       z = clamp(z, -bounds + this.radius, bounds - this.radius);
@@ -414,11 +429,41 @@ export class Enemy {
       this.botLegL.rotation.x = stride;
       this.botLegR.rotation.x = -stride;
     }
+    if (this.kind === 'bot') this.poseSlide(dt);
     if (this.kind === 'zombie' && this.leftArm) {
       this.leftArm.rotation.z = -0.75 + Math.sin(this.animationTime * 5.2) * 0.14;
       this.rightArm.rotation.z = 0.75 + Math.sin(this.animationTime * 5.2 + 1.2) * 0.14;
       this.group.position.y = (this.floorY || 0) + Math.sin(this.animationTime * 5.2) * 0.025;
     }
+  }
+
+  /**
+   * v1.8.16 slide pose. Deliberately plain: the whole visual tips forward and drops while sliding.
+   * It lives with the rest of the procedural bot animation so the first-person work stays untouched,
+   * and it never touches the group transform (that would move the world position and the shots).
+   */
+  poseSlide(dt) {
+    const pose = stepSlide(this.slide, dt);
+    this.slide = pose.state;
+    const root = this.slideRoot();
+    if (!root) return;
+    root.rotation.x = pose.lean;
+    root.position.y = -pose.drop;
+    if (this.botLegL && pose.slide) {
+      // legs tuck in behind while sliding (knees forward, feet up)
+      const tuck = 0.55 * Math.sin(Math.PI * Math.min(1, pose.k * 1.1));
+      this.botLegL.rotation.x = this.botLegL.rotation.x * (1 - tuck) - tuck;
+      this.botLegR.rotation.x = this.botLegR.rotation.x * (1 - tuck) - tuck * 0.8;
+    }
+  }
+
+  /** Whichever visual this bot is drawn with; sliding tips this node, never the group. */
+  slideRoot() {
+    if (this.operator?.group?.visible) return this.operator.group;
+    if (this.animatedZombie?.group?.visible) return this.animatedZombie.group;
+    if (this.recoveredVisual?.visible) return this.recoveredVisual;
+    if (this.fallbackVisual?.visible) return this.fallbackVisual;
+    return null;
   }
 
   update(dt, player, colliders, bounds) {

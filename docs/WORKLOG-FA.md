@@ -948,3 +948,9 @@ npm run dev -- --host 0.0.0.0
 - `SndBots.updateGrenade` در ابتدای `stepBot` صدا زده می‌شود؛ حافظهٔ محل بازیکن (`bot.lastKnownPlayer`) و زمان کوری (`blindFor`) نگه داشته می‌شود؛ در حین مکث ربات می‌ایستد و شلیک نمی‌کند.
 - `GrenadeSystem.throwAt` (نارنجک غیربازیکن، بدون مصرف مهمات بازیکن)، `SoundEffects.botGrenade` (صدای ضامن جهت‌دار)، بنر هشدار در `main.js`، صفر شدن حافظه/نارنجک در `spawnAt`.
 - آزمون‌ها: ۱۰ + ۹ تازه → مجموعه **۸۹۷**، build موفق. حس بازی روی گوشی تأیید نشده.
+
+## v1.8.16 — سُر خوردن ربات + صداهای تازه
+- `src/ai/BotSlide.js`: منحنی سرعت، دروازهٔ تصمیم، چرخهٔ عمر اسلاید و پوز (خم/پایین آمدن). `Enemy.speedScale` در `moveToward` و `poseSlide` در `animate` (پوز فقط روی روت بصری، نه گروه)، ریست در `spawnAt`/`die`.
+- `SndBots.updateSlide` در `stepBot`؛ `Enemy.takeDamage` حالا `lastDamagedAt` را از **هر** منبع ثبت می‌کند (قبلاً فقط ربات-به-ربات).
+- صداها: `playerSlide`، `climb`، `botSlide` (جهت‌دار) و `hit(headshot, killed)` با `killConfirm`.
+- آزمون‌ها: ۱۰ تازه → مجموعه **۹۰۷**، build موفق. ظاهر اسلاید روی گوشی تأیید نشده.

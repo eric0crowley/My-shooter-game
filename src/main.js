@@ -949,7 +949,7 @@ weapon.onHit = (info) => {
     pendingKills = [];
   }
   hud.showHit(info);
-  soundEffects.hit(info.headshot);
+  soundEffects.hit(info.headshot, info.killed);
   if (running) matchStats.hit(!!info.headshot);
 };
 weapon.onShot = (id) => {
@@ -986,10 +986,10 @@ function standUp() {
   crouchToggle = false; input.crouch = false;
   document.getElementById('touch-crouch')?.setAttribute('aria-pressed', 'false');
 }
-player.onSlide = () => { soundEffects.crouch(); cameraFeel.land?.(5); };
+player.onSlide = () => { soundEffects.playerSlide(groundSurface()); cameraFeel.land?.(5); };
 player.onSlideEnd = () => { if (sprintHeld || sprintToggle) standUp(); };
 // v1.6.2 mantle: cloth rustle on the grab, a light landing on top; a crouch toggle is cleared (you climb up standing)
-player.onMantle = () => { soundEffects.crouch(); cameraFeel.land?.(4); standUp(); };
+player.onMantle = () => { soundEffects.climb(); cameraFeel.land?.(4); standUp(); };
 player.onMantleEnd = () => { soundEffects.land(5, groundSurface()); weapon.land?.(5); };
 let prevWantRun = false;
 // v1.8.13: bot footsteps. Walking and sprinting bots can be located by ear, and a bot behind a
@@ -997,6 +997,10 @@ let prevWantRun = false;
 enemyMgr.onBotStep = (enemy, sprint) => soundEffects.botStep(enemy.group.position, camera.position, camera, {
   colliders: world.colliders, sprint, zombie: enemy.kind === 'zombie',
 });
+// v1.8.16: an enemy sliding — positional, because that scrape is how you hear a flank coming.
+enemyMgr.onBotSlide = (bot) => {
+  soundEffects.botSlide(bot.group.position, camera.position, camera, { colliders: world.colliders });
+};
 // Enemy gunfire is audible (it used to be silent) and near misses crack past.
 enemyMgr.onBotShot = (from, target, hit, targetPlayer) => {
   soundEffects.enemyShot(from, camera.position, camera, { colliders: world.colliders });

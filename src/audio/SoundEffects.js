@@ -282,6 +282,26 @@ export class SoundEffects {
   // ---------- small v0.8 cues ----------
   ui(kind = 'click') { this.hz(kind === 'tab' ? 'ui_tab' : kind === 'choose' ? 'ui_choose' : 'ui_click', { volume: kind === 'choose' ? .3 : .34, jitter: .02 }); }
   crouch() { this.hz(`crouch_${1 + Math.floor(Math.random() * 3)}`, { volume: .22, jitter: .05 }); }
+  /** v1.8.16: your own slide — cloth and gravel scraping under you, not a body thump. */
+  playerSlide(surface = 'concrete') {
+    this.noise(0.26, 0.12, 760);
+    this.tone(96, 0.2, 'sawtooth', 0.05, 58);
+    if (this.tp(`step_${surface}_${1 + Math.floor(Math.random() * 4)}`, { volume: .22, rate: .82, jitter: .1 })) return;
+    this.sfx(pick('step_concrete', 4), { volume: .2, rate: .8, jitter: .1 });
+  }
+  /** v1.8.16: pulling yourself up onto a ledge — a scuff, a grunt of effort, then a landed thud. */
+  climb() {
+    this.noise(0.14, 0.09, 1500);
+    this.tone(190, 0.09, 'square', 0.035, 120);
+    this.tp('catch_breath', { volume: .16, delay: .08 });
+  }
+  /** v1.8.16: an enemy sliding on the ground, from where it is (so you can hear the flank). */
+  botSlide(position, listener, camera, { colliders = null } = {}) {
+    const place = { position, listener, camera, colliders, range: 26, muffle: .45 };
+    this.noise(0.24, 0.09, 820);
+    if (position) this.hz('step_0', { ...place, volume: .18, rate: .74, jitter: .12 });
+    else this.sfx(pick('step_concrete', 4), { volume: .16, rate: .74, jitter: .12 });
+  }
   jump() { this.hz('jump', { volume: .2, jitter: .04 }); }
   dryFire() { if (this.tp('no_ammo', { volume: .4, jitter: .02 })) return; this.hz('dryfire', { volume: .35, jitter: .02 }, () => this.tone(900, .03, 'square', .03, 600)); }
   pickup() { this.hz('pickup', { volume: .4 }, () => this.tone(740, .09, 'triangle', .06, 1100)); }
@@ -480,13 +500,31 @@ export class SoundEffects {
     this.noise(isShotgun ? 0.17 : 0.1, isShotgun ? 0.22 : (isPistol ? 0.14 : 0.09), isShotgun ? 1200 : 2600);
   }
 
-  hit(headshot = false) {
-    if (headshot && this.sfx(hz('hitmarker_head'), { volume: .42, jitter: 0 })) { this.sfx(hz(`headshot_${Math.random() < .5 ? 0 : 1}`), { volume: .3 }); return; }
-    if (!headshot && this.sfx(hz('hitmarker'), { volume: .3, jitter: .03 })) return;
-    if (headshot && this.sfx('headshot', { volume: .42, jitter: .02 })) return;
-    this.sfx(pick('impact_flesh', 3), { volume: .18 });
-    this.tone(1080, 0.045, 'sine', 0.08, 740);
-    this.tone(1460, 0.055, 'sine', 0.045, 1180);
+  /**
+   * v1.8.16: three different confirmations, so you can tell what you did without reading the HUD.
+   *   body  — a dull tick (the old hitmarker)
+   *   head  — a brighter, higher tick plus the headshot ring
+   *   kill  — a short falling two-note chime on top of whichever tick it was
+   */
+  hit(headshot = false, killed = false) {
+    const body = () => {
+      if (this.sfx(hz('hitmarker'), { volume: .3, jitter: .03 })) return true;
+      this.sfx(pick('impact_flesh', 3), { volume: .18 });
+      this.tone(1080, 0.045, 'sine', 0.08, 740);
+      return false;
+    };
+    if (headshot) {
+      if (this.sfx(hz('hitmarker_head'), { volume: .42, jitter: 0 })) this.sfx(hz(`headshot_${Math.random() < .5 ? 0 : 1}`), { volume: .3 });
+      else if (!this.sfx('headshot', { volume: .42, jitter: .02 })) { body(); this.tone(1460, 0.055, 'sine', 0.045, 1180); }
+    } else body();
+    if (killed) this.killConfirm();
+  }
+
+  /** Kill confirmation: a short, unmistakable drop in pitch under the hitmarker. */
+  killConfirm() {
+    this.tone(660, 0.075, 'triangle', 0.075, 495);
+    this.tone(392, 0.11, 'sine', 0.055, 300);
+    this.tp('achieve', { volume: .12, rate: 1.5 });
   }
 
   damage(amount = 10) {

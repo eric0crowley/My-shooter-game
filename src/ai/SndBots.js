@@ -13,6 +13,7 @@ import { canBotShoot, loseBotContact } from './BotCombat.js';
 import { pickCover, personaFor, shouldRetreat, hears } from './BotTactics.js';
 
 import { BOT_GRENADE, shouldThrow, planLob, allyInBlast, canSeePoint } from './BotGrenade.js';
+import { BOT_SLIDE, shouldSlide, beginSlide } from './BotSlide.js';
 const VIEW_COS = Math.cos(THREE.MathUtils.degToRad(75)); // 150° vision cone
 const NEAR_SENSE = 9; // a bot always notices someone this close (footsteps)
 const RETARGET = .15;
@@ -176,6 +177,38 @@ export class SndDirector {
   }
 
   /**
+   * v1.8.16: a bot that is hit while it is moving slides for about half a second. The speed itself is
+   * applied by Enemy.moveToward (speedScale), the pose by EnemyManager; this only runs the clock and
+   * decides when.
+   */
+  updateSlide(bot, dt) {
+    if (bot.kind !== 'bot') return false;
+    if (bot.slide?.active) return true;
+    const now = Number.isFinite(this.m.elapsed) ? this.m.elapsed : 0;
+    const sinceDamage = now - (bot.lastDamagedAt ?? -99);
+    const target = bot.sndTarget;
+    const threat = target
+      ? (target.isPlayer ? target.player?.camera?.position : target.bot?.group?.position)
+      : null;
+    const threatDistance = threat
+      ? Math.hypot(threat.x - bot.group.position.x, threat.z - bot.group.position.z)
+      : Infinity;
+    const moving = bot.botMoving || (bot.actualMoveSpeed ?? 0) > 0.5;
+    if (!shouldSlide({
+      alive: bot.alive !== false,
+      sliding: !!bot.slide?.active,
+      cooldown: bot.slide?.cooldown || 0,
+      speed: moving ? Math.max(bot.speed || 0, 2.4) : 0,
+      sinceDamage,
+      threatDistance,
+    })) return false;
+    if (!bot.slide) bot.slide = { t: 0, dur: BOT_SLIDE.duration, cooldown: 0, active: false };
+    beginSlide(bot.slide);
+    this.m.onBotSlide?.(bot);
+    return true;
+  }
+
+  /**
    * v1.8.15: a player who keeps hiding behind the same rock gets a grenade lobbed over it.
    * Returns true while the bot is busy (pin out), so the caller skips normal combat this frame.
    */
@@ -322,6 +355,8 @@ export class SndDirector {
     // v1.8.15: cooking someone out of cover — while the pin is out the bot stands still and stops
     // shooting, which is the player's cue to move.
     if (this.updateGrenade(bot, dt, player, colliders)) return;
+    // v1.8.16: getting shot while out in the open buys a short slide towards cover.
+    this.updateSlide(bot, dt);
     // --- targeting (throttled) ---
     bot.sndRetarget = (bot.sndRetarget || 0) - dt;
     if (bot.sndRetarget <= 0) {
