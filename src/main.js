@@ -67,6 +67,7 @@ import { PostMatchScreen } from './ui/PostMatch.js';
 import { showLoadingTip, renderLoadingScreen, setLoadingPercent, loadingPercent, rotateTipCard, skipLoadingTips } from './ui/LoadingTips.js';
 import { addSky, setSkyColors } from './render/Sky.js';
 import { PerformanceMeter } from './core/PerformanceMeter.js';
+import { PerfReport } from './core/PerfReport.js';
 import { EnemyVisualCuller } from './render/EnemyCulling.js';
 import { GrenadeSystem, BarrelSystem, ExplosionEffects, collectExplosionHits } from './combat/Explosives.js';
 import { createStamina, updateStamina, resetStamina } from './player/Stamina.js';
@@ -688,7 +689,8 @@ function applyOperatorLook(id = operatorMenu.skinId, fromMenu = false) {
 if (debugFlags.get('operator')) operatorMenu.equip(debugFlags.get('operator')); // dev: ?operator=op-ghost
 else applyOperatorLook();
 const hudLayouts = new HudLayouts(preferenceStorage);
-applyLayout(hudLayouts.current);
+const applyHudLayout = () => applyLayout(hudLayouts.current, document, { touchScale: preferences.touchScale });
+applyHudLayout();
 document.getElementById('hud-edit-btn')?.addEventListener('click', () => {
   const startScreen = document.getElementById('start-screen');
   startScreen.style.visibility = 'hidden';
@@ -720,6 +722,45 @@ const fpsCapSelect = document.getElementById('fps-cap');
 const dynamicResToggle = document.getElementById('dynamic-resolution');
 const perfStats = document.getElementById('perf-stats');
 const performanceMeter = new PerformanceMeter();
+// v1.9: a rolling frame-time history, so a player can send real numbers instead of "it is laggy"
+const perfReport = new PerfReport();
+/** Everything a maintainer needs besides the frame times themselves. */
+function perfContext() {
+  let device = '';
+  try {
+    const render = String(gpu?.renderer || '').slice(0, 60);
+    device = [render, `DPR ${(window.devicePixelRatio || 1).toFixed(2)}`, `cores ${navigator.hardwareConcurrency || 0}`].filter(Boolean).join(' · ');
+  } catch { device = ''; }
+  return {
+    mode: (() => { try { return MODE_CARDS.find((m) => m.id === activeMode)?.fa || activeMode; } catch { return ''; } })(),
+    bots: (() => { try { return enemyMgr.enemies.filter((e) => e.alive).length; } catch { return null; } })(),
+    tier: (() => { try { return graphicsTier; } catch { return ''; } })(),
+    calls: (() => { try { return renderer.info.render.calls; } catch { return null; } })(),
+    triangles: (() => { try { return renderer.info.render.triangles; } catch { return null; } })(),
+    pixelRatio: (() => { try { return renderer.getPixelRatio(); } catch { return null; } })(),
+    resolution: `${window.innerWidth}×${window.innerHeight}`,
+    device,
+  };
+}
+let perfHold = 0, copyTimer = 0;
+perfStats?.addEventListener('click', async () => {
+  const text = perfReport.text(perfContext());
+  let copied = false;
+  try { await navigator.clipboard?.writeText(text); copied = true; } catch { copied = false; }
+  perfStats.dataset.copied = copied ? '1' : '0';
+  clearTimeout(copyTimer);
+  // the ticker below rewrites this box once a second; keep the confirmation on screen while it means something
+  copyTimer = setTimeout(() => { perfStats.dataset.copied = '0'; }, 3000);
+  if (!copied) { // no clipboard permission (some browsers): show it so it can be read off the screen
+    perfHold = performance.now() + 12000;
+    perfStats.textContent = text;
+    perfStats.style.whiteSpace = 'normal';
+    perfStats.style.maxWidth = '92vw';
+    perfStats.style.pointerEvents = 'auto';
+  }
+});
+const touchScaleSlider = document.getElementById('touch-scale'), touchScaleLabel = document.getElementById('touch-scale-value');
+const optimizeButton = document.getElementById('optimize-btn'), optimizeNote = document.getElementById('optimize-note');
 // v1.3 settings: ADS sensitivity, FOV, colour-blind palette, language
 const adsSlider = document.getElementById('ads-sensitivity'), adsLabel = document.getElementById('ads-sensitivity-value');
 const fovSlider = document.getElementById('fov-setting'), fovLabel = document.getElementById('fov-value');
@@ -772,10 +813,39 @@ function displayPreferences() {
   if (graphicsSelect) graphicsSelect.value = preferences.graphics;
   if (fpsCapSelect) fpsCapSelect.value = String(preferences.fpsCap);
   if (dynamicResToggle) dynamicResToggle.checked = preferences.dynamicResolution;
+  if (touchScaleSlider) { touchScaleSlider.value = String(Math.round(preferences.touchScale * 100)); touchScaleLabel.textContent = `${numberFa.format(Math.round(preferences.touchScale * 100))}٪`; }
   const detected = document.getElementById('graphics-detected');
   if (detected) detected.textContent = '· ' + ({ low: 'کم', medium: 'متوسط', high: 'زیاد' })[graphicsTier];
   document.body.classList.toggle('radar-off', !preferences.showRadar);
 }
+touchScaleSlider?.addEventListener('input', () => {
+  preferences.touchScale = Number(touchScaleSlider.value) / 100;
+  saveSettings(preferenceStorage, preferences);
+  displayPreferences();
+  applyHudLayout();
+});
+/**
+ * v1.9: one button for a player who does not want to know what "dynamic resolution" means. It picks
+ * the safe side of every performance setting at once and says what it did, in plain words.
+ */
+optimizeButton?.addEventListener('click', () => {
+  const detected = graphicsTier;
+  preferences.graphics = detected === 'high' ? 'medium' : 'low';
+  preferences.fpsCap = 60;
+  preferences.dynamicResolution = true;
+  preferences.reduceMotion = true;
+  preferences.showStats = true;
+  saveSettings(preferenceStorage, preferences);
+  applyGraphicsTier();
+  displayPreferences();
+  const frames = preferences.graphics === 'low' ? 'کم' : 'متوسط';
+  if (optimizeNote) {
+    optimizeNote.hidden = false;
+    optimizeNote.classList.remove('warn');
+    optimizeNote.textContent = `انجام شد: کیفیت گرافیک «${frames}»، وضوح پویا روشن، کاهش حرکت روشن، نمایش FPS روشن. اگر باز کند بود، FPS را از همین صفحه بخوان و برایم بفرست.`;
+  }
+  soundEffects.ui('choose');
+});
 displayPreferences();
 applyFov(); applyPalette();
 if (debugFlags.has('firemode')) { const v = debugFlags.get('firemode') === 'manual' ? 'manual' : 'auto'; devOverrides.fireMode = { dev: v, stored: preferences.fireMode }; preferences.fireMode = v; } // dev: ?firemode=auto (not saved)
@@ -3447,8 +3517,13 @@ function animateFrame(now) {
   }
   if (running && !gameOver && preferences.showStats) {
     perfStats.style.display = 'block';
+    perfReport.push(wallElapsed);
     const sample = performanceMeter.frame(wallElapsed, renderer.info.render);
-    if (sample) perfStats.textContent = `${sample.fps} FPS · ${sample.calls} draws · ${sample.triangles} tris · ${graphicsTier} ×${renderer.getPixelRatio().toFixed(2)}`;
+    if (sample && performance.now() >= perfHold) {
+      const stats = perfReport.summary();
+      perfStats.textContent = `${sample.fps} FPS · میانگین ${stats.fps} · بدترین ۱٪ ${stats.low} · ${sample.calls} draws · ${Math.round(sample.triangles / 1000)}k tris · ${graphicsTier} ×${renderer.getPixelRatio().toFixed(2)}`
+        + '\n' + 'برای فرستادن گزارش، همین کادر را بزن';
+    }
     if (sample && debugFlags.has('perfdebug')) perfStats.textContent += '\n' + perfBreakdown();
   } else perfStats.style.display = 'none';
 }

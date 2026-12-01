@@ -39,6 +39,8 @@ export function normalizeSettings(data = {}) {
     fireMode: data.fireMode === 'auto' ? 'auto' : 'manual',
     gyro: ['off', 'ads', 'always'].includes(data.gyro) ? data.gyro : 'off',
     gyroSensitivity: clampNum(data.gyroSensitivity, .2, 3, 1, .05),
+    // v1.9: one slider for the size of every on-screen touch button (0.7 = small, 1.5 = big thumbs)
+    touchScale: clampNum(data.touchScale, .7, 1.5, 1, .05),
   };
 }
 export function loadSettings(storage) {

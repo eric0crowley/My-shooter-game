@@ -10,6 +10,7 @@ import { Operator } from '../characters/Operator.js';
 import { clamp, resolveCircleBoxes, floorHeightAt, spawnFloorAt, BOT_STEP_UP } from '../core/collision.js';
 import { advanceStep } from '../audio/BotSteps.js';
 import { BOT_SLIDE, stepSlide, slideSpeedCurve } from './BotSlide.js';
+import { animationDue } from './BotLod.js';
 
 import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact } from './BotCombat.js';
 // Preserve the public import used by diagnostics and existing consumers.
@@ -258,6 +259,7 @@ export class Enemy {
     this.grenade = null; this.grenadeTarget = null; this.lastKnownPlayer = null; this.blindFor = 0;
     // v1.8.16: and no slide cooldown carried over from the last life
     this.slide = { t: 0, dur: BOT_SLIDE.duration, cooldown: 0, active: false };
+    this.animAccum = 0;
     const defaults = this.kind === 'zombie' ? zombieWavePlan(1) : TRAINING_BOT;
     this.maxHealth = stats.health ?? defaults.health;
     this.health = this.maxHealth;
@@ -421,9 +423,15 @@ export class Enemy {
 
   animate(dt) {
     if (!this.alive) return;
-    this.animationTime += dt;
-    this.animatedZombie?.update(dt, this.botMoving, this.kind === 'bot' ? (this.actualMoveSpeed ?? 0) : this.speed);
-    this.operator?.pose(dt, this.botMoving);
+    // v1.9: skeleton animation is throttled with distance (BotLod). Everything that decides where the
+    // bot is, what it can see and what you can hit runs at full rate — only the pose is cheaper far away.
+    const lod = animationDue(this.animAccum || 0, dt, this.animDistance ?? Infinity);
+    this.animAccum = lod.accum;
+    if (lod.update) {
+      this.animationTime += lod.dt;
+      this.animatedZombie?.update(lod.dt, this.botMoving, this.kind === 'bot' ? (this.actualMoveSpeed ?? 0) : this.speed);
+      this.operator?.pose(lod.dt, this.botMoving);
+    }
     if (this.kind === 'bot' && this.botLegL) {
       const stride = this.botMoving ? Math.sin(this.animationTime * 8) * 0.32 : 0;
       this.botLegL.rotation.x = stride;
@@ -480,6 +488,8 @@ export class Enemy {
     const p = this.group.position, prev = this.animationLastPos;
     const measured = prev && dt > 0 ? Math.hypot(p.x - prev.x, p.z - prev.z) / dt : 0;
     this.actualMoveSpeed = measured <= 20 ? measured : 0; // teleport/respawn is not a gait
+    const camPos = (Array.isArray(player) ? player[0] : player)?.camera?.position;
+    this.animDistance = camPos ? Math.hypot(camPos.x - p.x, camPos.z - p.z) : Infinity;
     this.animationLastPos = { x: p.x, z: p.z };
     // v1.8.13: audible footsteps, driven by real distance walked (see src/audio/BotSteps.js).
     // A bot stuck against a wall walks nothing, so it stays silent instead of tap-dancing.

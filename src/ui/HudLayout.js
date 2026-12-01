@@ -110,12 +110,21 @@ export class HudLayouts {
   }
 }
 
-export function applyLayout(layout, doc = document) {
+const TOUCH_IDS = new Set(HUD_ELEMENTS.filter((e) => e.touch).map((e) => e.id));
+
+/**
+ * Apply a saved layout. `touchScale` is the global "how big are my buttons" preference (v1.9): touch
+ * buttons get it multiplied on top of their own saved scale, so the slider keeps working for players
+ * who have already resized individual buttons. Everything is clamped to the layout limits.
+ */
+export function applyLayout(layout, doc = document, { touchScale = 1 } = {}) {
+  const global = clamp(num(touchScale, 1), LIMITS.scaleMin, LIMITS.scaleMax);
   for (const id of IDS) {
     const el = doc.getElementById(id); if (!el) continue;
     const e = layout[id] || DEFAULT_ENTRY;
+    const scale = TOUCH_IDS.has(id) ? clamp(e.s * global, LIMITS.scaleMin, LIMITS.scaleMax) : e.s;
     el.style.translate = e.x || e.y ? `${e.x}vw ${e.y}vh` : '';
-    el.style.scale = e.s !== 1 ? String(e.s) : '';
+    el.style.scale = scale !== 1 ? String(round(scale)) : '';
     el.style.opacity = e.o !== 1 ? String(e.o) : '';
   }
 }
