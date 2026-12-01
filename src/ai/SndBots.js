@@ -10,6 +10,7 @@ import { getBotDifficulty, botHitChance, reactionTime, DEFAULT_BOT_DIFFICULTY } 
 import { SND, SND_NAMES, sndAssignments } from '../modes/SearchDestroy.js';
 import { spawnFloorAt } from '../core/collision.js';
 import { canBotShoot, loseBotContact } from './BotCombat.js';
+import { pickCover, personaFor, shouldRetreat, hears } from './BotTactics.js';
 
 const VIEW_COS = Math.cos(THREE.MathUtils.degToRad(75)); // 150° vision cone
 const NEAR_SENSE = 9; // a bot always notices someone this close (footsteps)
@@ -31,6 +32,9 @@ export class SndDirector {
     this.plan = 'A'; this.callout = null; this.calloutAge = 0;
     this.bombMesh = null; this.bombLight = null; this.blink = 0;
     this.allyMarker = null;
+    // v1.8: bots react to gunfire they can hear. S&D keeps its site discipline, team modes roam.
+    this.investigateHeard = false;
+    this.heardCount = 0;
   }
 
   get bots() { return this.m.enemies.filter(e => e.kind === 'bot'); }
@@ -146,6 +150,58 @@ export class SndDirector {
     } else if (this.bombLight) this.bombLight.visible = true;
   }
 
+  /**
+   * Somebody fired (or something blew up) at `pos`. Every bot close enough remembers where.
+   * Suppressed shots carry much less (see BotTactics.hearingRadius).
+   */
+  hear(pos, type = 'shot', { suppressed = false, by = null } = {}) {
+    if (!pos || !Array.isArray(this.m?.enemies)) return 0;   // manager not wired yet (fixtures)
+    let heard = 0;
+    const now = Number.isFinite(this.m.elapsed) ? this.m.elapsed : 0;
+    for (const b of this.bots) {
+      if (!b.alive || b === by) continue;
+      const persona = b.persona || (b.persona = personaFor(b.slot ?? 0));
+      const event = { x: pos.x, z: pos.z, type, suppressed };
+      if (!hears(b.group.position, event)) continue;
+      // a personality scales how far it cares, not how far the sound travels
+      const reach = Math.hypot(event.x - b.group.position.x, event.z - b.group.position.z);
+      const limit = (type === 'explosion' ? 52 : type === 'shot' ? 38 : 11) * persona.hearScale;
+      if (reach > limit) continue;
+      b.heard = { x: pos.x, z: pos.z, at: now, type };
+      heard++;
+    }
+    this.heardCount += heard;
+    return heard;
+  }
+
+  /**
+   * Losing a firefight? back into cover instead of strafing in the open. Returns true when the bot
+   * spent this frame retreating (the caller then skips the normal strafe).
+   */
+  tryCover(bot, threat, colliders, bounds, dt, distance) {
+    if (typeof bot.navigateToward !== 'function' || !threat) return false;
+    const persona = bot.persona || (bot.persona = personaFor(bot.slot ?? 0));
+    const now = Number.isFinite(this.m.elapsed) ? this.m.elapsed : 0;
+    const sinceDamaged = now - (bot.lastDamagedAt ?? -9);
+    if (!shouldRetreat(bot.health, bot.maxHealth || 100, persona, { sinceDamaged, distance })) {
+      bot.cover = null;
+      return false;
+    }
+    if (!bot.cover || this.m.elapsed > (bot.coverUntil || 0)) {
+      bot.cover = pickCover({ from: bot.group.position, threat, colliders, maxDist: 18 });
+      bot.coverUntil = now + persona.coverHold;
+    }
+    if (!bot.cover) return false;
+    const d = Math.hypot(bot.cover.x - bot.group.position.x, bot.cover.z - bot.group.position.z);
+    if (d < .7) { bot.cover = null; return false; }   // arrived: turn and fight again
+    const speed = bot.speed;
+    bot.speed = speed * 1.3;
+    bot.navigateToward(bot.cover, dt, colliders, bounds, d, false);
+    bot.speed = speed;
+    bot.group.rotation.y = Math.atan2(threat.x - bot.group.position.x, threat.z - bot.group.position.z);
+    return true;
+  }
+
   /** Where should this bot go now? → { x, z, hold, action } */
   goalFor(bot, player) {
     const st = this.state, side = st.sideOf(bot.team), sites = this.layout.sites;
@@ -251,6 +307,8 @@ export class SndDirector {
         if (gd > .6) bot.navigateToward(goal, dt, colliders, bounds, gd, false);
         bot.speed = speed;
         bot.group.rotation.y = Math.atan2(dx, dz);
+      } else if (this.tryCover(bot, tp, colliders, bounds, dt, distance)) {
+        // backing off to real cover instead of strafing in the open
       } else if (bot.strafeDir) {
         const sx = from.x + Math.cos(bot.group.rotation.y) * bot.strafeDir * 2, sz = from.z - Math.sin(bot.group.rotation.y) * bot.strafeDir * 2;
         const speed = bot.speed; bot.speed = speed * .45;
@@ -266,6 +324,7 @@ export class SndDirector {
       const chance = botHitChance({ difficulty, distance: shotDistance, shootRange: bot.shootRange, targetSpeed: bot.targetSpeed, sinceContact: bot.contactTime || 0 }) * (t.isPlayer ? 1 : 1.15);
       const hit = Math.random() < chance;
       bot.lastShotAt = this.m.elapsed;
+      this.hear(from, 'shot', { suppressed: !!bot.suppressed, by: bot });
       this.m.onBotShot?.(from, tp, hit, t.isPlayer ? t.player : null);
       bot.operator?.shot(); bot.animatedZombie?.shot?.();
       this.m.spawnTracer(from, tp, hit);
@@ -278,6 +337,19 @@ export class SndDirector {
     loseBotContact(bot, dt);
     // --- objective ---
     const goal = this.goalFor(bot, player);
+    // a sound heard a moment ago is worth a look, but only when the objective can wait
+    if (this.investigateHeard && bot.heard && !goal.action && this.m.elapsed - bot.heard.at < 5) {
+      const hx = bot.heard.x - from.x, hz = bot.heard.z - from.z, hd = Math.hypot(hx, hz);
+      if (hd > 2.5) {
+        const speed = bot.speed;
+        bot.speed = speed * .9;
+        bot.navigateToward({ x: bot.heard.x, z: bot.heard.z }, dt, colliders, bounds, hd, false);
+        bot.speed = speed;
+        bot.botMoving = true;
+        return;
+      }
+      bot.heard = null;
+    }
     const gd = Math.hypot(goal.x - from.x, goal.z - from.z);
     if (goal.action === 'plant' && gd < .8) {
       const r = st.plantTick(bot.slot, dt, from);

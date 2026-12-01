@@ -1019,6 +1019,15 @@ export class EnemyManager {
     return null;
   }
 
+  /** v1.8: a sound happened at `pos`; the active bot director decides who hears it. */
+  hearAt(pos, type = 'shot', opts = {}) {
+    const d = this.snd || this.team;
+    return d ? d.hear(pos, type, opts) : 0;
+  }
+
+  /** The live bot director (S&D, team modes), or null in training/zombie. */
+  get director() { return this.snd || this.team || null; }
+
   update(dt, player) {
     this.elapsed += dt;
     if (this.networkClient) {

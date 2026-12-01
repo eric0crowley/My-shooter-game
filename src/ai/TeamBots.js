@@ -8,6 +8,7 @@ import { SndDirector } from './SndBots.js';
 import { insideObjective, playerFeetPosition } from '../modes/ObjectiveSpace.js';
 import { SND_NAMES } from '../modes/SearchDestroy.js';
 import { TEAM, TeamMatchState, pickTeamSpawn } from '../modes/TeamModes.js';
+import { laneFor, laneGoal } from './BotTactics.js';
 
 const ROAM_HOLD = 2.5; // seconds a TDM bot lingers on a reached roam point
 
@@ -18,6 +19,15 @@ export class TeamDirector extends SndDirector {
     this.spawns = { ally: layout.ally, enemy: layout.enemy };
     this.flags = layout.flags || [];
     this.mode = state.mode;
+    // v1.8: the squad fans out across lanes, and a roaming bot will go and look at a gunshot.
+    this.investigateHeard = true;
+    const centre = (list = []) => (Array.isArray(list) && list.length
+      ? list.reduce((a, p) => ({ x: a.x + p.x / list.length, z: a.z + p.z / list.length }), { x: 0, z: 0 })
+      : null);
+    const a0 = centre(this.spawns.ally), e0 = centre(this.spawns.enemy);
+    this.advance = a0 && e0
+      ? { ally: { x: e0.x - a0.x, z: e0.z - a0.z }, enemy: { x: a0.x - e0.x, z: a0.z - e0.z } }
+      : { ally: { x: 0, z: -1 }, enemy: { x: 0, z: 1 } };
   }
 
   /** 3 allies + 4 enemies, created once per match. */
@@ -94,7 +104,10 @@ export class TeamDirector extends SndDirector {
     const allies = this.teamBots(bot.team).filter(b => b.alive && b !== bot);
     if (allies.length && random() < .3) { const a = allies[Math.floor(random() * allies.length)].group.position; return { x: a.x, z: a.z }; } // regroup
     const p = pts[Math.floor(random() * pts.length)] || { x: 0, z: 0 };
-    return { x: p.x + (random() - .5) * 4, z: p.z + (random() - .5) * 4 };
+    const spot = { x: p.x + (random() - .5) * 4, z: p.z + (random() - .5) * 4 };
+    // v1.8: each bot keeps its own lane across the advance, so the team arrives from three directions
+    // instead of in single file down the middle.
+    return laneGoal(spot, laneFor(bot.slot ?? 0), 6.5, this.advance[bot.team] || { x: 0, z: -1 });
   }
 
   goalFor(bot, player) {

@@ -886,6 +886,7 @@ function sendEnemyDamage(enemy, amount) {
 }
 
 function triggerExplosion(position, { radius = 6, maxDamage = 120, source = 'grenade', barrel = null, selfDamage = true } = {}) {
+  enemyMgr.hearAt(position, 'explosion');   // v1.8: an explosion is heard from much farther away
   explosionFx.spawn(position, radius);
   soundEffects.explosion(position, camera.position);
   const playerDistance = camera.position.distanceTo(position);
@@ -944,6 +945,8 @@ weapon.onHit = (info) => {
 };
 weapon.onShot = (id) => {
   soundEffects.shot(id, weapon.loadout?.[id]?.model, !!weapon.current?.quiet);
+  // v1.8: the bots hear the player's gunfire from where it came from (suppressed carries less)
+  enemyMgr.hearAt(camera.position, 'shot', { suppressed: !!weapon.current?.quiet });
   playerBodyCtl?.shot();
   localShotCount++;
   if (running) matchStats.shot();
@@ -983,6 +986,7 @@ let prevWantRun = false;
 // Enemy gunfire is audible (it used to be silent) and near misses crack past.
 enemyMgr.onBotShot = (from, target, hit, targetPlayer) => {
   soundEffects.enemyShot(from, camera.position, camera);
+  enemyMgr.hearAt(from, 'shot');
   if (!hit && targetPlayer === player) soundEffects.whiz(from, camera.position, camera);
 };
 // ---------- Combat feedback (kill feed, points, streaks, wave banners) ----------
