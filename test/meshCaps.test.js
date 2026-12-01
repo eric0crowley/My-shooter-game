@@ -149,3 +149,26 @@ test('capping repeats on a leftover sliver instead of stopping half-closed', () 
   assert.ok(many.openEdgesAfter <= one.openEdgesAfter, 'more passes never make it worse');
   assert.ok(many.caps >= one.caps, 'the extra pass keeps what it capped');
 });
+
+test('cap fans take the sleeve normals, not a flat cut plane', () => {
+  // A sleeve rim: same open tube, but every rim vertex carries the cloth's own (tilted) normal.
+  const tube = openTube(8);
+  const n = tube.attributes.position.count;
+  const tilted = new THREE.Vector3(0.6, 0, 1).normalize();
+  tube.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+  const nor = tube.attributes.normal;
+  for (let i = 0; i < n; i++) nor.setXYZ(i, tilted.x, tilted.y, tilted.z);
+  const r = capOpenBoundaries(tube, { passes: 1 });
+  assert.equal(r.caps, 2);
+  const out = r.geometry.attributes.normal;
+  const added = [r.geometry.attributes.position.count - 2, r.geometry.attributes.position.count - 1];
+  const v = new THREE.Vector3();
+  for (const i of added) {
+    v.fromBufferAttribute(out, i);
+    assert.ok(Math.abs(v.length() - 1) < 1e-6, 'cap normals are unit length');
+    // the old code wrote the loop's flat normal (0,0,±1); the patch must now follow the cloth
+    assert.ok(v.dot(tilted) > 0.999, `cap normal ${v.toArray().map(x => x.toFixed(2))} does not match the sleeve normal`);
+  }
+  // and the geometry is still sealed
+  assert.equal(r.openEdgesAfter, 0);
+});

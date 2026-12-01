@@ -50,7 +50,7 @@ export function boundaryLoops(source) {
   return { edges, loops };
 }
 
-const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3();
 
 /** Newell normal + centroid of a closed loop of vertices (geometry space). */
 function loopFrame(position, loop) {
@@ -148,7 +148,18 @@ function capOnce(geometry, { maxLoops = 256 } = {}) {
     // centre vertex: position/normal from the loop, skinning/uv copied from a rim vertex
     copyVertex(attributes, attrs, loop[0], cursor);
     if (attributes.position) attributes.position.setXYZ(cursor, centroid.x, centroid.y, centroid.z);
-    if (attributes.normal) attributes.normal.setXYZ(cursor, normal.x, normal.y, normal.z);
+    if (attributes.normal) {
+      // v1.8.6: the fan centre used to take the loop's FLAT normal, so the patch was lit differently
+      // from the sleeve around it and read as a dark, straight-edged cut plane (the owner's
+      // screenshot). Averaging the rim vertices' own normals makes the patch shade like the sleeve,
+      // while the rim vertices keep their normals, so the fan interpolates smoothly out of the cloth.
+      const avg = new THREE.Vector3();
+      for (const i of loop) avg.add(_n.fromBufferAttribute(attrs.normal, i));
+      // No hemisphere fix-up: the shader flips normals on back faces for DoubleSide materials, so the
+      // patch should keep the cloth's own normal even when the fan faces the other way.
+      if (avg.lengthSq() < 1e-6) avg.copy(normal); else avg.normalize();
+      attributes.normal.setXYZ(cursor, avg.x, avg.y, avg.z);
+    }
     const centre = cursor++;
     // winding: (a, b, centre) must face `normal`
     _a.fromBufferAttribute(position, loop[0]);
