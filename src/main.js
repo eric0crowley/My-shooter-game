@@ -408,7 +408,7 @@ function updateFppArms(dt) {
     fppArmsSig = sig;
     fppArms?.dispose(); fppArms = null;
     try {
-      const arms = new SkinViewArms(a.visualModel, { layer: VIEW_LAYER, isolateWeights: a.operatorSkin?.item?.operatorId === 'soldier', capCut: !debugFlags.has('armshell'), debugMaterial: debugFlags.get('armdebug'), isolation: debugFlags.get('armisolation') || 'arm' });
+      const arms = new SkinViewArms(a.visualModel, { layer: VIEW_LAYER, isolateWeights: a.operatorSkin?.item?.operatorId === 'soldier', capCut: !debugFlags.has('armshell'), debugMaterial: debugFlags.get('armdebug'), isolation: debugFlags.get('armisolation') || 'arm', shoulderDepth: Number(debugFlags.get('armdepth')) || -0.5 });
       if (arms.ok) { fppArms = arms; camera.add(arms.group); }
     } catch (e) { console.warn('Operator arms unavailable; stock arms stay.', e); }
     weapon.setSkinArms(!!fppArms);

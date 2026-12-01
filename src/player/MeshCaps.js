@@ -15,7 +15,8 @@ export function boundaryLoops(source) {
   if (index?.isBufferGeometry) index = index.index;
   if (index?.isBufferAttribute || index?.isInterleavedBufferAttribute) index = index.array;
   else if (!Array.isArray(index) && index?.array) index = index.array;
-  if (!index) return { edges: [], loops: [] };
+  if (!index) return { edges: [], loops: [], paths: [], branches: [] };
+
   const uses = new Map(); // "a,b" (sorted) -> triangle count
   for (let i = 0; i + 2 < index.length; i += 3) {
     const t0 = index[i], t1 = index[i + 1], t2 = index[i + 2];
@@ -29,25 +30,74 @@ export function boundaryLoops(source) {
   }
   const edges = [];
   for (const [key, n] of uses) if (n === 1) edges.push(key.split(',').map(Number));
-  const adj = new Map();
-  for (const [a, b] of edges) {
-    if (!adj.has(a)) adj.set(a, []);
-    if (!adj.has(b)) adj.set(b, []);
-    adj.get(a).push(b); adj.get(b).push(a);
-  }
-  const seen = new Set(), loops = [];
-  for (const [a] of edges) {
-    if (seen.has(a)) continue;
-    const loop = [a]; seen.add(a);
-    let prev = -1, cur = a;
-    for (let guard = 0; guard < edges.length + 4; guard++) {
-      const next = (adj.get(cur) || []).find(v => v !== prev && !seen.has(v));
-      if (next == null) break;
-      loop.push(next); seen.add(next); prev = cur; cur = next;
+
+  // Walk the open edges as EDGES, not as vertices: a vertex first-walk (the old code) hopped across
+  // branch points and could return a "loop" whose last and first vertices were not connected.
+  // Tester's counter-example: [0,1,2, 0,1,3, 2,3,4] used to come back as one bogus path [1,2,0,3,4].
+  const incident = new Map(); // vertex -> [edge ids]
+  edges.forEach((e, id) => {
+    for (const v of e) {
+      if (!incident.has(v)) incident.set(v, []);
+      incident.get(v).push(id);
     }
-    if (loop.length >= 3) loops.push(loop);
+  });
+  const used = new Uint8Array(edges.length);
+  const branches = [...incident.entries()].filter(([, ids]) => ids.length > 2).map(([v]) => v);
+  const loops = [], paths = [];
+
+  for (let id = 0; id < edges.length; id++) {
+    if (used[id]) continue;
+    used[id] = 1;
+    const startVertex = edges[id][0];
+    let [prevV, curV] = edges[id];
+    const path = [startVertex];
+    let closed = false;
+    for (let guard = 0; guard < edges.length + 2; guard++) {
+      path.push(curV);
+      // next: an unused open edge at curV that is not the one we came from
+      const nextId = (incident.get(curV) || []).find(x => !used[x]);
+      if (nextId == null) break;
+      used[nextId] = 1;
+      const [a, b] = edges[nextId];
+      const nextV = a === curV ? b : a;
+      prevV = curV; curV = nextV;
+      if (curV === startVertex) { closed = true; break; }
+      void prevV;
+    }
+    if (closed && path.length >= 3) loops.push(path);
+    else if (path.length >= 2) paths.push(path);
   }
-  return { edges, loops };
+  return { edges, loops, paths, branches };
+}
+
+/**
+ * Split rims into real cuts and seams.
+ *
+ * A seam (UV or normal split) leaves index-boundary edges even though the surface is closed in space:
+ * the two sides of the seam are separate vertices at the same position. Capping a seam adds
+ * zero-area fans that can shade as garbage, so callers skip them.
+ */
+export function classifyLoops(position, loops, eps = 1e-5) {
+  const cells = new Map(), pos = new THREE.Vector3();
+  const key = (x, y, z) => `${Math.round(x / eps)},${Math.round(y / eps)},${Math.round(z / eps)}`;
+  for (let i = 0; i < position.count; i++) {
+    pos.fromBufferAttribute(position, i);
+    const k = key(pos.x, pos.y, pos.z);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(i);
+  }
+  const twinCount = (v) => {
+    pos.fromBufferAttribute(position, v);
+    const list = cells.get(key(pos.x, pos.y, pos.z)) || [];
+    return list.length;
+  };
+  const cuts = [], seams = [];
+  for (const loop of loops) {
+    // A seam has every rim vertex duplicated at the same position by the other side of the split.
+    const duplicated = loop.filter(v => twinCount(v) > 1).length;
+    (duplicated >= Math.ceil(loop.length * 0.9) ? seams : cuts).push(loop);
+  }
+  return { cuts, seams };
 }
 
 const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _n = new THREE.Vector3();
@@ -113,7 +163,10 @@ function capOnce(geometry, { maxLoops = 256 } = {}) {
   if (!index || !position) return { geometry, caps: 0, addedTriangles: 0, openEdgesBefore: 0, openEdgesAfter: 0 };
   const { edges, loops } = boundaryLoops(index);
   const body = meshCentroid(position);
-  const usable = loops.slice(0, maxLoops);
+  // Seams are closed in space (duplicated vertices on both sides of a UV/normal split); capping them
+  // would add zero-area fans that shade as garbage. Only real cuts get a patch.
+  const split = classifyLoops(position, loops);
+  const usable = split.cuts.slice(0, maxLoops);
   if (!usable.length) return { geometry, caps: 0, addedTriangles: 0, openEdgesBefore: edges.length, openEdgesAfter: edges.length };
 
   // per-loop frames
@@ -187,7 +240,11 @@ function capOnce(geometry, { maxLoops = 256 } = {}) {
   for (const group of groups) g.addGroup(group.start, group.count, group.materialIndex);
   g.computeBoundingBox(); g.computeBoundingSphere();
   const after = boundaryLoops(newIndex).edges.length;
-  return { geometry: g, caps: frames.length, addedTriangles: triangles, openEdgesBefore: edges.length, openEdgesAfter: after };
+  return {
+    geometry: g, caps: frames.length, addedTriangles: triangles,
+    openEdgesBefore: edges.length, openEdgesAfter: after,
+    cuts: split.cuts.length, seams: split.seams.length,
+  };
 }
 
 /**

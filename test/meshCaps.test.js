@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { boundaryLoops, capOpenBoundaries, armShellMaterial } from '../src/player/MeshCaps.js';
+import { boundaryLoops, capOpenBoundaries, armShellMaterial, classifyLoops } from '../src/player/MeshCaps.js';
 
 /** Closed tetrahedron: no boundary edges at all. */
 function tetra() {
@@ -171,4 +171,51 @@ test('cap fans take the sleeve normals, not a flat cut plane', () => {
   }
   // and the geometry is still sealed
   assert.equal(r.openEdgesAfter, 0);
+});
+
+test('a rim walk never returns a path whose ends are not connected (tester case)', () => {
+  // index-boundary edges here form TWO real cycles (1-2-0-3 and 2-3-4) meeting at branch vertices
+  // 2 and 3. The old vertex-walker returned one bogus "loop" [1,2,0,3,4] whose last edge 4-1 does not
+  // exist in the mesh.
+  const index = [0, 1, 2, 0, 1, 3, 2, 3, 4];
+  const { edges, loops, paths, branches } = boundaryLoops(index);
+  assert.equal(edges.length, 7);
+  assert.deepEqual(loops.map(l => l.length).sort(), [3, 4]);
+  assert.equal(paths.length, 0, 'no half-open path may be reported as a loop');
+  assert.deepEqual(branches.sort(), [2, 3]);
+  const edgeSet = new Set(edges.map(([a, b]) => (a < b ? `${a},${b}` : `${b},${a}`)));
+  for (const loop of loops) {
+    assert.ok(loop.length >= 3);
+    for (let i = 0; i < loop.length; i++) {
+      const a = loop[i], b = loop[(i + 1) % loop.length];
+      const key = a < b ? `${a},${b}` : `${b},${a}`;
+      assert.ok(edgeSet.has(key), `loop edge ${a}-${b} is not an open edge of the mesh`);
+    }
+  }
+});
+
+test('seams (duplicated vertices at the same spot) are not holes and are not capped', () => {
+  // A double-walled sleeve: two identical open tubes, one wound the other way, whose rim vertices are
+  // SEPARATE vertices at the same positions. The surface is closed in space (like the arm's cloth),
+  // but the index boundary shows two rings per end. Those are seams, not holes.
+  const n = 6, pos = [], idx = [];
+  const ring = (z) => { const out = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; out.push(Math.cos(a), Math.sin(a), z); } return out; };
+  pos.push(...ring(0), ...ring(1));            // outer tube: vertices 0..2n-1
+  pos.push(...ring(0), ...ring(1));            // inner tube: vertices 2n..4n-1 (same positions)
+  for (let i = 0; i < n; i++) {
+    const a = i, b = (i + 1) % n, c = n + i, d = n + (i + 1) % n;
+    idx.push(a, b, d, a, d, c);                              // outer wall
+    idx.push(2 * n + a, 2 * n + d, 2 * n + b, 2 * n + a, 2 * n + c, 2 * n + d); // inner wall, reversed
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  const { loops } = boundaryLoops(g);
+  const { cuts, seams } = classifyLoops(g.attributes.position, loops);
+  assert.equal(seams.length, 4, 'each end has a rim on each wall = 4 seam rings');
+  assert.equal(cuts.length, 0, 'nothing here is a real hole');
+  const r = capOpenBoundaries(g);
+  assert.equal(r.caps, 0, 'a seam is closed in space: no fan may be added');
+  assert.equal(r.addedTriangles, 0);
+  assert.equal(r.geometry, g, 'the geometry is returned untouched');
 });
