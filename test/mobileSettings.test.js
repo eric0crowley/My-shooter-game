@@ -58,7 +58,7 @@ test('the settings screen really has the slider and the one-tap optimisation', (
   assert.match(html, /بهینه‌سازی خودکار برای گوشی من/);
 
   const main = read('src/main.js');
-  assert.match(main, /const applyHudLayout = \(\) => applyLayout\(hudLayouts\.current, document, \{ touchScale: preferences\.touchScale \}\);/);
+  assert.match(main, /const applyHudLayout = \(\) => \{[^}]*setTouchScale\(preferences\.touchScale\);[^}]*applyLayout\(hudLayouts\.current, document, \{ touchScale: preferences\.touchScale \}\);[^}]*\};/);
   assert.match(main, /touchScaleSlider\?\.addEventListener\('input'/);
   assert.match(main, /optimizeButton\?\.addEventListener\('click'/);
   // the one-tap button must actually change the expensive settings

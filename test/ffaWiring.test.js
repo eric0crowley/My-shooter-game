@@ -31,6 +31,8 @@ test('the enemy manager routes ffa mode and credits kills to the scoreboard', ()
 test('the HUD shows your kills against the leader instead of a team score', () => {
   assert.match(hud, /isFfa = stats\.mode === 'ffa'/);
   assert.match(hud, /همه علیه همه · ۸ نفر/);
-  assert.match(hud, /this\.updateTeam\(isTeam \? stats\.team : isFfa \? stats\.ffa : null\)/);
+  // the team/FFA panel is handed to updateTeam after updateSnd (which must not hide it in between)
+  assert.match(hud, /this\.updateTeam\(teamPanel \? \(isTeam \? stats\.team : stats\.ffa\) : null\)/);
+  assert.match(hud, /updateSnd\(isSnd \? stats\.snd : null, \{ keepPanel: teamPanel \}\)/);
   assert.match(hud, /رهبر \$\{t\.leader\.name\}/);
 });

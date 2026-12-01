@@ -14,7 +14,7 @@ import { DailyJournal } from './progression/DailyRewards.js';
 import { settleMatch } from './progression/MatchRewards.js';
 import { Wallet } from './progression/Crates.js';
 import { CrateMenu } from './ui/CrateMenu.js';
-import { HudLayouts, HudEditor, applyLayout } from './ui/HudLayout.js';
+import { HudLayouts, HudEditor, applyLayout, setTouchScale } from './ui/HudLayout.js';
 import { SKIN_SWATCH } from './ui/MainMenu.js';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
@@ -689,7 +689,10 @@ function applyOperatorLook(id = operatorMenu.skinId, fromMenu = false) {
 if (debugFlags.get('operator')) operatorMenu.equip(debugFlags.get('operator')); // dev: ?operator=op-ghost
 else applyOperatorLook();
 const hudLayouts = new HudLayouts(preferenceStorage);
-const applyHudLayout = () => applyLayout(hudLayouts.current, document, { touchScale: preferences.touchScale });
+const applyHudLayout = () => {
+  setTouchScale(preferences.touchScale); // the HUD editor applies layouts itself; it must agree
+  applyLayout(hudLayouts.current, document, { touchScale: preferences.touchScale });
+};
 applyHudLayout();
 document.getElementById('hud-edit-btn')?.addEventListener('click', () => {
   const startScreen = document.getElementById('start-screen');
@@ -2898,6 +2901,7 @@ function resetGame(mode = activeMode) {
   cameraFeel.reset();
   stepDistance = 0;
   performanceMeter.reset();
+  perfReport.reset(); // a new match must not inherit the previous match's frame times
   zombieAudio.reset();
   enemyMgr.setStylizedZombies(document.getElementById('stylized-zombies').checked);
   enemyMgr.setDetailedBots(useDetailedBotModels(document.getElementById('lightweight-bots').checked));

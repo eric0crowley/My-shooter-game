@@ -112,12 +112,23 @@ export class HudLayouts {
 
 const TOUCH_IDS = new Set(HUD_ELEMENTS.filter((e) => e.touch).map((e) => e.id));
 
+// v1.9.1: the "how big are my buttons" preference lives here as well as in Settings, because the HUD
+// EDITOR calls applyLayout itself (drag, refresh, close). Those calls used to fall back to 1 and the
+// player's slider was silently undone the moment they opened the editor.
+let globalTouchScale = 1;
+/** Set the global touch-button scale (the settings slider). Returns the clamped value. */
+export function setTouchScale(value) {
+  globalTouchScale = clamp(num(value, 1), LIMITS.scaleMin, LIMITS.scaleMax);
+  return globalTouchScale;
+}
+
 /**
  * Apply a saved layout. `touchScale` is the global "how big are my buttons" preference (v1.9): touch
  * buttons get it multiplied on top of their own saved scale, so the slider keeps working for players
  * who have already resized individual buttons. Everything is clamped to the layout limits.
+ * Defaults to the value set with setTouchScale(), so every caller (editor included) agrees.
  */
-export function applyLayout(layout, doc = document, { touchScale = 1 } = {}) {
+export function applyLayout(layout, doc = document, { touchScale = globalTouchScale } = {}) {
   const global = clamp(num(touchScale, 1), LIMITS.scaleMin, LIMITS.scaleMax);
   for (const id of IDS) {
     const el = doc.getElementById(id); if (!el) continue;

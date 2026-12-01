@@ -10,7 +10,7 @@ function harness(mode) {
   const ctx={ matchAudioEpoch:0, createMatchId:()=>1, currentMatchId:null, showError:noop, opticReticle:null,
     document:{body:{classList:{remove:noop,toggle:noop}},getElementById:()=>({checked:false})},
     clearInput:noop, resetMobileAim:noop, bootDiagnostics:{mark:noop}, shotEffects:obj,killFx:obj,skinStage:0,explosionFx:obj,shells:obj,grenades:obj,barrels:obj,
-    resetStamina:noop,stamina:{},cameraShake:0,cameraFeel:obj,stepDistance:0,performanceMeter:obj,zombieAudio:obj,
+    resetStamina:noop,stamina:{},cameraShake:0,cameraFeel:obj,stepDistance:0,performanceMeter:obj,perfReport:obj,zombieAudio:obj,
     enemyMgr:{setStylizedZombies:noop,setDetailedBots:noop,start:noop,enemies:[]}, useDetailedBotModels:()=>true,
     activeMode:mode,normalizeMode:x=>x,isTeamMode:x=>x==='tdm',teamRespawn:0,player:{reset:noop,maxHealth:100},
     world:{playerSpawn:{},playerSpawnYaw:0,pickups:[]},weapon:{setLoadout:noop,reset:noop},ggRespawn:0,ggLoadoutDirty:false,

@@ -317,6 +317,22 @@ export class SoundEffects {
   }
   coin() { this.hz('coin', { volume: .4 }); }
 
+  /**
+   * v1.9.1: free the node chain when the sound ends.
+   *
+   * Every shot used to leave its GainNode (plus a panner or filter) connected to the master bus
+   * for the life of the page: a busy firefight creates ~70 nodes a second, so a few minutes of
+   * play piled up tens of thousands of them, which costs memory and makes the audio graph slower
+   * to traverse. `onended` fires for every started source, delayed or not.
+   */
+  release(source, ...nodes) {
+    if (!source) return;
+    source.onended = () => {
+      try { source.disconnect(); } catch { /* already disconnected (context closed) */ }
+      for (const node of nodes) { try { node?.disconnect?.(); } catch { /* already gone */ } }
+    };
+  }
+
   // Generic one-shot: optional rate, delay (s), and world position with
   // distance falloff + stereo pan relative to the camera.
   sfx(name, { volume = .5, rate = 1, jitter = .03, delay = 0, position = null, listener = null, camera = null, range = 40, colliders = null, muffle = .5 } = {}) {
@@ -336,18 +352,20 @@ export class SoundEffects {
     gain.gain.value = volume * k;
     source.connect(gain);
     let out = gain;
+    const chain = [gain];
     if (blocked) {
       // behind a wall: keep it audible, take the edge off it (a wall is a lowpass, not a fade)
       const filter = this.context.createBiquadFilter();
       filter.type = 'lowpass'; filter.frequency.value = 1100; filter.Q.value = .6;
-      out.connect(filter); out = filter;
+      out.connect(filter); out = filter; chain.push(filter);
     }
     if (position && camera && this.context.createStereoPanner) {
       const panner = this.context.createStereoPanner();
       panner.pan.value = Math.max(-.85, Math.min(.85, pan));
-      out.connect(panner); out = panner;
+      out.connect(panner); out = panner; chain.push(panner);
     }
     out.connect(this.master);
+    this.release(source, ...chain);
     source.start(this.context.currentTime + delay);
     return true;
   }
@@ -426,6 +444,7 @@ export class SoundEffects {
     gain.gain.setValueAtTime(volume, this.context.currentTime);
     source.connect(gain);
     gain.connect(this.master);
+    this.release(source, gain);
     source.start();
     return true;
   }
@@ -472,6 +491,7 @@ export class SoundEffects {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     oscillator.connect(gain);
     gain.connect(this.master);
+    this.release(oscillator, gain);
     oscillator.start(now);
     oscillator.stop(now + duration + 0.012);
   }
@@ -490,6 +510,7 @@ export class SoundEffects {
     source.connect(filter);
     filter.connect(gain);
     gain.connect(this.master);
+    this.release(source, filter, gain);
     source.start(now);
     source.stop(now + duration);
   }

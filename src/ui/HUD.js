@@ -1,6 +1,29 @@
 const persianDigits = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0, useGrouping: false });
 const formatNumber = (value) => persianDigits.format(Math.max(0, Math.floor(value || 0)));
 
+// v1.9.1: this HUD is refreshed on every rendered frame (60-120 times a second), so a write that
+// changes nothing is pure cost: the browser invalidates style/layout for it anyway. Each helper
+// remembers the last value it wrote on the element and skips the identical one. A steady frame
+// (standing still, full mag) now touches almost no DOM instead of a dozen properties.
+const setText = (el, value) => { if (!el || el.__rofText === value) return; el.__rofText = value; el.textContent = value; };
+const setHtml = (el, value) => { if (!el || el.__rofHtml === value) return; el.__rofHtml = value; el.innerHTML = value; };
+const setWidth = (el, percent) => {
+  if (!el) return;
+  const value = `${Math.round(percent)}%`;
+  if (el.__rofWidth === value) return;
+  el.__rofWidth = value; el.style.width = value;
+};
+const setDisplay = (el, value) => {
+  if (!el || el.__rofDisplay === value) return;
+  el.__rofDisplay = value; el.style.display = value;
+};
+const toggleClass = (el, name, on) => {
+  if (!el) return;
+  const key = `__rofClass_${name}`, want = !!on;
+  if (el[key] === want) return;
+  el[key] = want; el.classList.toggle(name, want);
+};
+
 export class HUD {
   constructor() {
     this.healthFill = document.getElementById('health-fill');
@@ -37,13 +60,11 @@ export class HUD {
   }
 
   updateTactical({ grenades = 0, stamina = 1, staminaLocked = false, sprinting = false } = {}) {
-    if (this.grenadeEl) this.grenadeEl.textContent = formatNumber(grenades);
-    if (this.staminaFill) this.staminaFill.style.width = `${Math.round(Math.max(0, Math.min(1, stamina)) * 100)}%`;
-    if (this.staminaBar) {
-      this.staminaBar.classList.toggle('locked', staminaLocked);
-      this.staminaBar.classList.toggle('sprinting', sprinting);
-      this.staminaBar.classList.toggle('full', stamina >= .999 && !sprinting);
-    }
+    setText(this.grenadeEl, formatNumber(grenades));
+    setWidth(this.staminaFill, Math.max(0, Math.min(1, stamina)) * 100);
+    toggleClass(this.staminaBar, 'locked', staminaLocked);
+    toggleClass(this.staminaBar, 'sprinting', sprinting);
+    toggleClass(this.staminaBar, 'full', stamina >= .999 && !sprinting);
   }
 
   // angle: radians clockwise from straight ahead (see Radar.relativeBearing).
@@ -64,47 +85,50 @@ export class HUD {
   update(player, weapon, stats) {
     const health = Math.max(0, Math.ceil(player.health));
     const healthPercent = (health / player.maxHealth) * 100;
-    this.healthFill.style.width = `${healthPercent}%`;
-    this.healthValue.textContent = formatNumber(health);
-    this.healthPanel.classList.toggle('low-health', healthPercent <= 30);
+    setWidth(this.healthFill, healthPercent);
+    setText(this.healthValue, formatNumber(health));
+    toggleClass(this.healthPanel, 'low-health', healthPercent <= 30);
 
-    this.ammoEl.innerHTML = weapon.reloading
+    setHtml(this.ammoEl, weapon.reloading
       ? 'خشاب‌گذاری'
-      : `${formatNumber(weapon.ammo)} <small>/ ${formatNumber(weapon.maxAmmo)}</small>`;
-    this.weaponEl.textContent = weapon.name;
-    this.scoreEl.textContent = formatNumber(stats.kills);
+      : `${formatNumber(weapon.ammo)} <small>/ ${formatNumber(weapon.maxAmmo)}</small>`);
+    setText(this.weaponEl, weapon.name);
+    setText(this.scoreEl, formatNumber(stats.kills));
 
     const isZombie = stats.mode === 'zombie', isGG = stats.mode === 'gungame', isSnd = stats.mode === 'snd', isTeam = stats.mode === 'tdm' || stats.mode === 'dom' || stats.mode === 'hp', isFfa = stats.mode === 'ffa';
-    this.modeEl.textContent = stats.online
+    setText(this.modeEl, stats.online
       ? `${isZombie ? 'بقا' : 'تمرینی'} · شبکهٔ محلی`
-      : (isZombie ? 'بقا · آفلاین' : isGG ? 'گان‌گیم · آفلاین' : isSnd ? 'جست‌وجو و نابودی' : isFfa ? 'همه علیه همه · ۸ نفر' : isTeam ? (stats.mode === 'dom' ? 'تسلط · ۴ در ۴' : stats.mode === 'hp' ? 'هاردپوینت · ۴ در ۴' : 'نبرد تیمی · ۴ در ۴') : 'تمرینی · آفلاین');
+      : (isZombie ? 'بقا · آفلاین' : isGG ? 'گان‌گیم · آفلاین' : isSnd ? 'جست‌وجو و نابودی' : isFfa ? 'همه علیه همه · ۸ نفر' : isTeam ? (stats.mode === 'dom' ? 'تسلط · ۴ در ۴' : stats.mode === 'hp' ? 'هاردپوینت · ۴ در ۴' : 'نبرد تیمی · ۴ در ۴') : 'تمرینی · آفلاین'));
     // v1.8.1: always clear S&D-only state first. Skipping this for team modes left the
     // bomb-carrier chip ($ on) and S&D urgency classes behind when a match switched mode.
-    this.updateSnd(isSnd ? stats.snd : null);
-    this.updateTeam(isTeam ? stats.team : isFfa ? stats.ffa : null);
+    // A team/FFA match reuses the S&D score panel: tell updateSnd to keep its hands off the
+    // visibility, otherwise the panel is hidden and shown again on every single frame.
+    const teamPanel = isTeam || isFfa;
+    this.updateSnd(isSnd ? stats.snd : null, { keepPanel: teamPanel });
+    this.updateTeam(teamPanel ? (isTeam ? stats.team : stats.ffa) : null);
     if (this.ggPanel) {
-      this.ggPanel.style.display = isGG && stats.gg ? 'grid' : 'none';
+      setDisplay(this.ggPanel, isGG && stats.gg ? 'grid' : 'none');
       if (isGG && stats.gg) {
         const g = stats.gg;
-        this.ggLevel.textContent = `${formatNumber(Math.min(g.level + 1, g.levels))}/${formatNumber(g.levels)}`;
-        this.ggHint.textContent = g.leader ? `${formatNumber(g.tierKills)}/${formatNumber(g.tierNeed)} · رهبر ${g.leader.name} ${formatNumber(g.leader.level + 1)}` : `${formatNumber(g.tierKills)}/${formatNumber(g.tierNeed)} حذف`;
+        setText(this.ggLevel, `${formatNumber(Math.min(g.level + 1, g.levels))}/${formatNumber(g.levels)}`);
+        setText(this.ggHint, g.leader ? `${formatNumber(g.tierKills)}/${formatNumber(g.tierNeed)} · رهبر ${g.leader.name} ${formatNumber(g.leader.level + 1)}` : `${formatNumber(g.tierKills)}/${formatNumber(g.tierNeed)} حذف`);
       }
     }
-    this.wavePanel.style.display = isZombie ? 'grid' : 'none';
+    setDisplay(this.wavePanel, isZombie ? 'grid' : 'none');
     if (isZombie) {
-      this.waveValue.textContent = formatNumber(stats.wave);
-      this.waveHint.textContent = stats.waveIntermission > 0
+      setText(this.waveValue, formatNumber(stats.wave));
+      setText(this.waveHint, stats.waveIntermission > 0
         ? `موج بعدی تا ${formatNumber(Math.ceil(stats.waveIntermission))} ثانیه`
-        : `${formatNumber(stats.remainingCount)} زامبی باقی‌مانده`;
+        : `${formatNumber(stats.remainingCount)} زامبی باقی‌مانده`);
     }
   }
 
   /** v1.3 S&D: round/score panel, alive pips under it, "bomb is yours" chip. */
-  updateSnd(s) {
-    if (this.sndPanel) this.sndPanel.style.display = s ? 'flex' : 'none';
+  updateSnd(s, { keepPanel = false } = {}) {
+    if (!keepPanel) setDisplay(this.sndPanel, s ? 'flex' : 'none');
     if (!s) { this.sndKey = ''; this.sndPanel?.classList.remove('planted'); this.sndPanel?.classList.remove('urgent'); }
-    if (this.sndAlive) this.sndAlive.style.display = s ? 'flex' : 'none';
-    if (this.sndChip) this.sndChip.classList.toggle('on', !!s?.carrier);   // off for null / non-carrier
+    setDisplay(this.sndAlive, s ? 'flex' : 'none');
+    toggleClass(this.sndChip, 'on', !!s?.carrier);   // off for null / non-carrier
     if (!s) return;
     const clock = (t) => { const v = Math.max(0, Math.ceil(t)); return `${formatNumber(Math.floor(v / 60))}:${persianDigits.format(v % 60).padStart(2, '۰')}`; };
     const hint = s.phase === 'prep' ? `آماده‌باش ${formatNumber(Math.ceil(s.timer))}`
@@ -125,10 +149,10 @@ export class HUD {
 
   /** v1.4 TDM / Domination: the S&D score panel (us · clock · them) plus flag chips. */
   updateTeam(t) {
-    if (this.domFlags) this.domFlags.style.display = t && (t.mode === 'dom' || t.mode === 'hp') ? 'flex' : 'none';
+    setDisplay(this.domFlags, t && (t.mode === 'dom' || t.mode === 'hp') ? 'flex' : 'none');
     const ffa = t && t.mode === 'ffa';
     if (!t) { this.teamKey = ''; return; }
-    if (this.sndPanel) this.sndPanel.style.display = 'flex';
+    setDisplay(this.sndPanel, 'flex');
     const v = Math.max(0, Math.ceil(t.timer));
     const hint = t.phase === 'prep' ? `آماده‌باش ${formatNumber(v)}` : `${formatNumber(Math.floor(v / 60))}:${persianDigits.format(v % 60).padStart(2, '۰')}`;
     const flags = (t.flags || []).map(f => `${f.name}${f.owner || '-'}${f.contested ? '!' : ''}${Math.round(f.progress * 10)}`).join(',');
@@ -159,7 +183,10 @@ export class HUD {
     // Visual cue, not a precise angular measurement of bullet spread.
     const bloom = Math.min(1, ((weapon.shotPenalty || 0) + (weapon.movementPenalty || 0)) / .02);
     const scale = 1 + .38 * bloom - .24 * (weapon.aimBlend || 0);
-    this.crosshair.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+    const value = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+    if (!this.crosshair || this.crosshair.__rofTransform === value) return;
+    this.crosshair.__rofTransform = value;
+    this.crosshair.style.transform = value;
   }
 
   showHit({ headshot = false, killed = false } = {}) {
