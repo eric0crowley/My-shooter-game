@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { NOMINAL_SPEED, gaitAmplitude, gaitPhase, gaitWave } from './Gait.js';
+
+// v1.9.3: the walk cycle is driven by real ground speed (see Gait.js) and allocates nothing per frame.
+const DOWN = new THREE.Vector3(0, -0.44, 0);
+const _knee = new THREE.Vector3();
 
 // OpenStrike's operator ships without animation clips. This is our modest
 // procedural posing adapter, not a port of OpenStrike's full IK/ragdoll rig.
@@ -54,6 +59,10 @@ export class Operator {
       const hitbox=new THREE.Mesh(geometry,material); hitbox.position.y=y;hitbox.userData.part=part;this.group.add(hitbox);
     }
     this.time = 0;
+    // v1.9.3: leg phase advances with distance walked, not with wall-clock time.
+    this.phase = 0;
+    this.legs = [[this.joints.thigh_r, this.joints.shin_r, 1], [this.joints.thigh_l, this.joints.shin_l, -1]];
+    this.pelvisBaseY = this.joints.pelvis.position.y;
     if (gunTemplate) this.setGun(gunTemplate);
     this.flash = new THREE.Mesh(new THREE.SphereGeometry(.07, 6, 4),
       new THREE.MeshBasicMaterial({color:0xffc369}));
@@ -96,16 +105,26 @@ export class Operator {
       fore.quaternion.setFromUnitVectors(new THREE.Vector3(0,-1,0),wrist.sub(elbow).normalize());
     }
   }
-  pose(dt,moving) {
+  /**
+   * @param dt seconds
+   * @param moving whether the bot is walking this frame
+   * @param speed ground speed in m/s; the stride follows it (2.5 rad of phase per metre walked, which
+   *   is the old fixed 8 rad/s at the nominal 3.2 m/s, and 45% of that while strafing)
+   */
+  pose(dt, moving, speed = moving ? NOMINAL_SPEED : 0) {
     this.time += dt;
     this.flashRemaining = Math.max(0,this.flashRemaining-dt);
     this.flash.visible = this.flashRemaining > 0;
-    const wave = moving ? Math.sin(this.time * 8) : 0;
-    const {thigh_r,thigh_l,shin_r,shin_l} = this.joints;
-    for (const [thigh,shin,sign] of [[thigh_r,shin_r,1],[thigh_l,shin_l,-1]]) {
-      thigh.rotation.set(wave * sign * .45,0,sign*.087);
-      shin.rotation.set(wave * sign * .25 + Math.max(0,-wave*sign)*.25,0,sign*.087);
-      shin.position.copy(thigh.position).add(new THREE.Vector3(0,-.44,0).applyQuaternion(thigh.quaternion));
+    const sp = moving ? speed : 0;
+    this.phase = gaitPhase(this.phase, sp, dt);
+    const wave = gaitWave(this.phase, sp);
+    for (const [thigh, shin, sign] of this.legs) {
+      thigh.rotation.set(wave * sign * .45, 0, sign * .087);
+      shin.rotation.set(wave * sign * .25 + Math.max(0, -wave * sign) * .25, 0, sign * .087);
+      shin.position.copy(thigh.position).add(_knee.copy(DOWN).applyQuaternion(thigh.quaternion));
     }
+    // a small head-height bob at double cadence sells the weight without moving the hitboxes
+    const pelvis = this.joints.pelvis;
+    if (pelvis) pelvis.position.y = this.pelvisBaseY + Math.abs(Math.sin(this.phase)) * .03 * gaitAmplitude(sp);
   }
 }

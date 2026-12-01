@@ -11,6 +11,7 @@ import { clamp, resolveCircleBoxes, floorHeightAt, spawnFloorAt, BOT_STEP_UP } f
 import { advanceStep } from '../audio/BotSteps.js';
 import { BOT_SLIDE, stepSlide, slideSpeedCurve } from './BotSlide.js';
 import { animationDue } from './BotLod.js';
+import { GAIT_SWING, gaitAmplitude, gaitPhase } from '../characters/Gait.js';
 
 import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact } from './BotCombat.js';
 // Preserve the public import used by diagnostics and existing consumers.
@@ -26,6 +27,17 @@ import { SndDirector } from './SndBots.js';
 import { TeamDirector } from './TeamBots.js';
 import { FfaDirector } from './FfaBots.js';
 import { isTeamMode } from '../modes/TeamModes.js';
+
+// v1.9.3 — bot-bot separation. SLACK lets two bots stand a little inside the sum of their radii (a
+// squad huddling on a bombsite looks normal; two 0.5 m circles touching at exactly 1 m does not), and
+// STEP caps how far one frame may shove them so separation can never look like a teleport.
+const SEPARATION_SLACK = 0.9;
+const SEPARATION_STEP = 0.12;
+// v1.9.3 — the body turns at this rate (rad/s) instead of snapping: half a turn in ~0.35 s, which is
+// still faster than a human pivots with a rifle up. Gameplay keeps using the exact `group.rotation.y`.
+const BOT_TURN_RATE = 9;
+const TAU = Math.PI * 2;
+const wrapAngle = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 
 const TRAINING_BOT = {
   health: 100,
@@ -284,6 +296,10 @@ export class Enemy {
     this.path = [];
     this.pathTimer = 0;
     this.botMoving = false;
+    // v1.9.3: a new life starts facing wherever the spawn left it; the smoothed turn eases from there
+    this.visualYaw = this.group.rotation.y;
+    const spawnRoot = this.slideRoot();
+    if (spawnRoot) { spawnRoot.rotation.x = 0; spawnRoot.rotation.y = 0; spawnRoot.position.y = 0; }
     this.animatedZombie?.reset();
     this.deathRemaining = 0;
     restoreKillFx(this); // v1.2 skin kill effects
@@ -313,7 +329,9 @@ export class Enemy {
   die() {
     if (this.slide) { this.slide.active = false; this.slide.t = 0; }
     const root = this.slideRoot();
-    if (root) { root.rotation.x = 0; root.position.y = 0; }
+    // v1.9.3: drop the smoothed-turn offset so the corpse is not left twisted
+    if (root) { root.rotation.x = 0; root.rotation.y = 0; root.position.y = 0; }
+    this.visualYaw = null;
     if (!this.alive) return;
     this.alive = false;
     // v1.1 directional death: Death01 falls backwards, so face the shooter first.
@@ -427,22 +445,45 @@ export class Enemy {
     // bot is, what it can see and what you can hit runs at full rate — only the pose is cheaper far away.
     const lod = animationDue(this.animAccum || 0, dt, this.animDistance ?? Infinity);
     this.animAccum = lod.accum;
+    // v1.9.3: walk at the speed the bot really walked, not at a fixed cadence. A bot glued to a wall
+    // measures 0 m/s here, so its legs stop instead of running in place; a strafing bot at 45% pumps
+    // its legs at 45%; a sliding bot keeps the gait it had (the slide pose takes over the legs).
+    const walkSpeed = this.botMoving ? Math.max(0, this.actualMoveSpeed ?? 0) : 0;
     if (lod.update) {
       this.animationTime += lod.dt;
-      this.animatedZombie?.update(lod.dt, this.botMoving, this.kind === 'bot' ? (this.actualMoveSpeed ?? 0) : this.speed);
-      this.operator?.pose(lod.dt, this.botMoving);
-    }
-    if (this.kind === 'bot' && this.botLegL) {
-      const stride = this.botMoving ? Math.sin(this.animationTime * 8) * 0.32 : 0;
-      this.botLegL.rotation.x = stride;
-      this.botLegR.rotation.x = -stride;
+      this.animatedZombie?.update(lod.dt, this.botMoving, walkSpeed);
+      this.operator?.pose(lod.dt, this.botMoving, walkSpeed);
+      if (this.kind === 'bot' && this.botLegL) {
+        this.gaitPhase = gaitPhase(this.gaitPhase || 0, walkSpeed, lod.dt);
+        const stride = Math.sin(this.gaitPhase) * gaitAmplitude(walkSpeed) * GAIT_SWING;
+        this.botLegL.rotation.x = stride;
+        this.botLegR.rotation.x = -stride;
+      }
     }
     if (this.kind === 'bot') this.poseSlide(dt);
+    this.smoothTurn(dt);
     if (this.kind === 'zombie' && this.leftArm) {
       this.leftArm.rotation.z = -0.75 + Math.sin(this.animationTime * 5.2) * 0.14;
       this.rightArm.rotation.z = 0.75 + Math.sin(this.animationTime * 5.2 + 1.2) * 0.14;
       this.group.position.y = (this.floorY || 0) + Math.sin(this.animationTime * 5.2) * 0.025;
     }
+  }
+
+  /**
+   * v1.9.3: the body used to snap around instantly whenever a director changed the facing, which reads as
+   * a twitch rather than a step. The visual root now turns toward the gameplay yaw at BOT_TURN_RATE; the
+   * parent group already carries the exact yaw, so the root only holds the difference. Shots, hitboxes
+   * and navigation keep using `group.rotation.y` — nothing about aiming moved.
+   */
+  smoothTurn(dt) {
+    const root = this.slideRoot();
+    if (!root) { this.visualYaw = null; return; }
+    const target = this.group.rotation.y;
+    if (!Number.isFinite(this.visualYaw)) this.visualYaw = target;
+    const delta = wrapAngle(target - this.visualYaw);
+    const step = BOT_TURN_RATE * (Number.isFinite(dt) && dt > 0 ? dt : 0);
+    this.visualYaw = wrapAngle(this.visualYaw + Math.max(-step, Math.min(step, delta)));
+    root.rotation.y = wrapAngle(this.visualYaw - target);
   }
 
   /**
@@ -486,7 +527,10 @@ export class Enemy {
     }
     // Measure displacement, not the bot's requested top speed (strafing and collisions reduce it).
     const p = this.group.position, prev = this.animationLastPos;
-    const measured = prev && dt > 0 ? Math.hypot(p.x - prev.x, p.z - prev.z) / dt : 0;
+    // v1.9.3: ignore the bot-bot shove, otherwise a squad huddling together twitches its legs
+    const shoveX = this.shoveX || 0, shoveZ = this.shoveZ || 0;
+    this.shoveX = 0; this.shoveZ = 0;
+    const measured = prev && dt > 0 ? Math.hypot(p.x - prev.x - shoveX, p.z - prev.z - shoveZ) / dt : 0;
     this.actualMoveSpeed = measured <= 20 ? measured : 0; // teleport/respawn is not a gait
     const camPos = (Array.isArray(player) ? player[0] : player)?.camera?.position;
     this.animDistance = camPos ? Math.hypot(camPos.x - p.x, camPos.z - p.z) : Infinity;
@@ -1098,6 +1142,71 @@ export class EnemyManager {
     return null;
   }
 
+  /**
+   * v1.9.3: bots used to walk straight through each other — eight fighters could stand in one square
+   * metre and their meshes interpenetrate. Movement is per-bot, so the cheapest honest fix is one
+   * pairwise pass after everyone has moved: overlapping pairs are pushed apart half each, through the
+   * same collision solver and map bounds that movement uses, and never onto a ledge they could not
+   * step onto. Cost is n(n-1)/2 cheap distance checks: 28 for eight bots, 120 for sixteen.
+   *
+   * @returns {number} how many pairs were separated this frame
+   */
+  separateBots(colliders) {
+    const list = this.enemies;
+    if (list.length < 2) return 0;
+    const cols = colliders || this.moveColliders || this.colliders || [];
+    let pairs = 0;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (!a.alive || a.climb) continue;
+      const pa = a.group.position;
+      for (let j = i + 1; j < list.length; j++) {
+        const b = list[j];
+        if (!b.alive || b.climb) continue;
+        const pb = b.group.position;
+        const min = (a.radius + b.radius) * SEPARATION_SLACK;
+        const dx = pb.x - pa.x, dz = pb.z - pa.z;
+        const gap = Math.hypot(dx, dz);
+        if (gap >= min) continue;
+        // exactly stacked (same spawn point, or the same cover spot): pick a pair-specific direction so
+        // the pair does not stay fused staring at a zero-length normal
+        let nx, nz, overlap;
+        if (gap < 1e-4) {
+          const angle = i * 2.39996 + j * 1.7;
+          nx = Math.cos(angle); nz = Math.sin(angle); overlap = min;
+        } else {
+          nx = dx / gap; nz = dz / gap; overlap = min - gap;
+        }
+        const push = Math.min(overlap, SEPARATION_STEP) * .5;
+        this.shoveBot(a, -nx, -nz, push, cols);
+        this.shoveBot(b, nx, nz, push, cols);
+        pairs++;
+      }
+    }
+    return pairs;
+  }
+
+  /** Move one bot `amount` metres along a unit direction, solved against colliders and bounds. */
+  shoveBot(bot, nx, nz, amount, colliders) {
+    if (!(amount > 0)) return false;
+    const p = bot.group.position, r = bot.radius;
+    const [rawX, rawZ] = resolveCircleBoxes(p.x + nx * amount, p.z + nz * amount, r, colliders, bot.floorY || 0, BOT_STEP_UP);
+    const x = clamp(rawX, -this.bounds + r, this.bounds - r);
+    const z = clamp(rawZ, -this.bounds + r, this.bounds - r);
+    if (this.climbable || this.multiLevel) {
+      const nextFloor = floorHeightAt(x, z, bot.floorY || 0, colliders, BOT_STEP_UP);
+      if (Math.abs(nextFloor - (bot.floorY || 0)) > BOT_STEP_UP) return false; // never shove onto a ledge
+      bot.floorY = nextFloor;
+      p.y = nextFloor;
+    }
+    // the walk cycle must not read this nudge as walking: the frame subtracts it back out
+    bot.shoveX = (bot.shoveX || 0) + (x - p.x);
+    bot.shoveZ = (bot.shoveZ || 0) + (z - p.z);
+    p.x = x;
+    p.z = z;
+    return true;
+  }
+
   /** v1.8: a sound happened at `pos`; the active bot director decides who hears it. */
   hearAt(pos, type = 'shot', opts = {}) {
     const d = this.snd || this.team || this.ffa;
@@ -1115,6 +1224,7 @@ export class EnemyManager {
       if (this.climbLen !== this.colliders.length) this.refreshClimb();
       const cols = this.moveColliders || this.colliders;
       for (const enemy of this.enemies) enemy.update(dt, player, cols, this.bounds);
+      this.separateBots(cols);
 
       if (this.mode === 'snd') {
         this.snd?.update(dt, Array.isArray(player) ? player[0] : player);
