@@ -119,7 +119,7 @@ export class SkinViewArms {
    * source: the third-person visual model (RiggedActor.visualModel) with the skin applied.
    * Returns an object whose .ok is false when the skin has no usable arms (keep the stock arms then).
    */
-  constructor(source, { layer = null, height = 1.8, isolateWeights = false, capCut = false } = {}) {
+  constructor(source, { layer = null, height = 1.8, isolateWeights = false, capCut = false, debugMaterial = null } = {}) {
     this.ok = false;
     this.group = new THREE.Group(); this.group.name = 'skin-view-arms';
     const rig = detectRig(source);
@@ -157,7 +157,9 @@ export class SkinViewArms {
       o.geometry = g; tris += idx.length / 3;
       // v1.8.1: an open shell drawn single-sided is a window into the arm. Materials are shared with
       // the third-person body, so each arm mesh gets its own cloned, double-sided material.
-      if (o.material) {
+      if (debugMaterial) { // ?armdebug=… : diagnostic look instead of the real cloth
+        o.material = Array.isArray(o.material) ? o.material.map(() => debugMaterial) : debugMaterial;
+      } else if (o.material) {
         const own = [].concat(o.material).map(armShellMaterial);
         o.material = Array.isArray(o.material) ? own : own[0];
       }

@@ -8,6 +8,7 @@ import { TIER_PRESETS, resolveTier, gpuInfo, pixelRatioFor, DynamicResolution, F
 import { BlobShadows } from './render/BlobShadows.js';
 import { VIEW_LAYER, VIEWMODEL_FOV, worldVerticalFov } from './player/ViewArms.js';
 import { applyVersionLabel } from './version.js';
+import { armDebugMaterial } from './player/ArmDebug.js';
 import { updateSkinFx } from './progression/WeaponSkins.js';
 import { ProgressStore, createMatchId } from './progression/ProgressStore.js';
 import { DailyJournal } from './progression/DailyRewards.js';
@@ -408,7 +409,7 @@ function updateFppArms(dt) {
     fppArmsSig = sig;
     fppArms?.dispose(); fppArms = null;
     try {
-      const arms = new SkinViewArms(a.visualModel, { layer: VIEW_LAYER, isolateWeights: a.operatorSkin?.item?.operatorId === 'soldier', capCut: !debugFlags.has('armshell') });
+      const arms = new SkinViewArms(a.visualModel, { layer: VIEW_LAYER, isolateWeights: a.operatorSkin?.item?.operatorId === 'soldier', capCut: !debugFlags.has('armshell'), debugMaterial: armDebugMaterial(debugFlags.get('armdebug')) });
       if (arms.ok) { fppArms = arms; camera.add(arms.group); }
     } catch (e) { console.warn('Operator arms unavailable; stock arms stay.', e); }
     weapon.setSkinArms(!!fppArms);
