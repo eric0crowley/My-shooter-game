@@ -1,0 +1,322 @@
+[
+  {
+    "pose": "hip",
+    "iso": "arm",
+    "caps": true,
+    "capPixels": 3285,
+    "skirtPixels": 0,
+    "insidePixels": 7588,
+    "armPixels": 11382,
+    "gunPixels": 17123,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 267,
+    "skirtTris": 0,
+    "tris": 2459,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/hip-arm-caps-20x9.png"
+  },
+  {
+    "pose": "hip",
+    "iso": "arm",
+    "caps": false,
+    "capPixels": 0,
+    "skirtPixels": 0,
+    "insidePixels": 7588,
+    "armPixels": 11034,
+    "gunPixels": 17123,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 0,
+    "tris": 2192,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/hip-arm-shell-20x9.png"
+  },
+  {
+    "pose": "hip",
+    "iso": "forearm",
+    "caps": true,
+    "capPixels": 257,
+    "skirtPixels": 0,
+    "insidePixels": 3222,
+    "armPixels": 4830,
+    "gunPixels": 17123,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 131,
+    "skirtTris": 0,
+    "tris": 1580,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/hip-forearm-caps-20x9.png"
+  },
+  {
+    "pose": "hip",
+    "iso": "forearm",
+    "caps": false,
+    "capPixels": 0,
+    "skirtPixels": 0,
+    "insidePixels": 3222,
+    "armPixels": 4819,
+    "gunPixels": 17123,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 0,
+    "tris": 1449,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/hip-forearm-shell-20x9.png"
+  },
+  {
+    "pose": "ads",
+    "iso": "arm",
+    "caps": true,
+    "capPixels": 2484,
+    "skirtPixels": 0,
+    "insidePixels": 6878,
+    "armPixels": 10481,
+    "gunPixels": 19464,
+    "capNearCentre": 0,
+    "minZ": 0.24817413253337992,
+    "capTris": 267,
+    "skirtTris": 0,
+    "tris": 2459,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/ads-arm-caps-20x9.png"
+  },
+  {
+    "pose": "ads",
+    "iso": "arm",
+    "caps": false,
+    "capPixels": 0,
+    "skirtPixels": 0,
+    "insidePixels": 6878,
+    "armPixels": 10182,
+    "gunPixels": 19464,
+    "capNearCentre": 0,
+    "minZ": 0.24817413253337992,
+    "capTris": 0,
+    "skirtTris": 0,
+    "tris": 2192,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/ads-arm-shell-20x9.png"
+  },
+  {
+    "pose": "ads",
+    "iso": "forearm",
+    "caps": true,
+    "capPixels": 176,
+    "skirtPixels": 0,
+    "insidePixels": 3288,
+    "armPixels": 4531,
+    "gunPixels": 19464,
+    "capNearCentre": 0,
+    "minZ": 0.24817413253337992,
+    "capTris": 131,
+    "skirtTris": 0,
+    "tris": 1580,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/ads-forearm-caps-20x9.png"
+  },
+  {
+    "pose": "ads",
+    "iso": "forearm",
+    "caps": false,
+    "capPixels": 0,
+    "skirtPixels": 0,
+    "insidePixels": 3288,
+    "armPixels": 4528,
+    "gunPixels": 19464,
+    "capNearCentre": 0,
+    "minZ": 0.24817413253337992,
+    "capTris": 0,
+    "skirtTris": 0,
+    "tris": 1449,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/ads-forearm-shell-20x9.png"
+  },
+  {
+    "pose": "recoil",
+    "iso": "arm",
+    "caps": true,
+    "capPixels": 2380,
+    "skirtPixels": 0,
+    "insidePixels": 7013,
+    "armPixels": 9354,
+    "gunPixels": 16936,
+    "capNearCentre": 0,
+    "minZ": 0.23813268067735516,
+    "capTris": 267,
+    "skirtTris": 0,
+    "tris": 2459,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/recoil-arm-caps-20x9.png"
+  },
+  {
+    "pose": "recoil",
+    "iso": "arm",
+    "caps": false,
+    "capPixels": 0,
+    "skirtPixels": 0,
+    "insidePixels": 7013,
+    "armPixels": 9083,
+    "gunPixels": 16936,
+    "capNearCentre": 0,
+    "minZ": 0.23813268067735516,
+    "capTris": 0,
+    "skirtTris": 0,
+    "tris": 2192,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/recoil-arm-shell-20x9.png"
+  },
+  {
+    "pose": "recoil",
+    "iso": "forearm",
+    "caps": true,
+    "capPixels": 324,
+    "skirtPixels": 0,
+    "insidePixels": 3282,
+    "armPixels": 3916,
+    "gunPixels": 16936,
+    "capNearCentre": 0,
+    "minZ": 0.23813268067735516,
+    "capTris": 131,
+    "skirtTris": 0,
+    "tris": 1580,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/recoil-forearm-caps-20x9.png"
+  },
+  {
+    "pose": "recoil",
+    "iso": "forearm",
+    "caps": false,
+    "capPixels": 0,
+    "skirtPixels": 0,
+    "insidePixels": 3282,
+    "armPixels": 3909,
+    "gunPixels": 16936,
+    "capNearCentre": 0,
+    "minZ": 0.23813268067735516,
+    "capTris": 0,
+    "skirtTris": 0,
+    "tris": 1449,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/recoil-forearm-shell-20x9.png"
+  },
+  {
+    "pose": "sprint",
+    "iso": "arm",
+    "caps": true,
+    "capPixels": 3895,
+    "skirtPixels": 0,
+    "insidePixels": 8798,
+    "armPixels": 9901,
+    "gunPixels": 10574,
+    "capNearCentre": 0,
+    "minZ": 0.31608425533764845,
+    "capTris": 267,
+    "skirtTris": 0,
+    "tris": 2459,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/sprint-arm-caps-20x9.png"
+  },
+  {
+    "pose": "sprint",
+    "iso": "arm",
+    "caps": false,
+    "capPixels": 0,
+    "skirtPixels": 0,
+    "insidePixels": 8798,
+    "armPixels": 9735,
+    "gunPixels": 10574,
+    "capNearCentre": 0,
+    "minZ": 0.31608425533764845,
+    "capTris": 0,
+    "skirtTris": 0,
+    "tris": 2192,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/sprint-arm-shell-20x9.png"
+  },
+  {
+    "pose": "sprint",
+    "iso": "forearm",
+    "caps": true,
+    "capPixels": 888,
+    "skirtPixels": 0,
+    "insidePixels": 3455,
+    "armPixels": 4268,
+    "gunPixels": 10574,
+    "capNearCentre": 0,
+    "minZ": 0.31608425533764845,
+    "capTris": 131,
+    "skirtTris": 0,
+    "tris": 1580,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/sprint-forearm-caps-20x9.png"
+  },
+  {
+    "pose": "sprint",
+    "iso": "forearm",
+    "caps": false,
+    "capPixels": 0,
+    "skirtPixels": 0,
+    "insidePixels": 3455,
+    "armPixels": 4202,
+    "gunPixels": 10574,
+    "capNearCentre": 0,
+    "minZ": 0.31608425533764845,
+    "capTris": 0,
+    "skirtTris": 0,
+    "tris": 1449,
+    "skirt": {
+      "rims": 0,
+      "added": 0
+    },
+    "file": "docs/images/viewmodel/sprint-forearm-shell-20x9.png"
+  }
+]

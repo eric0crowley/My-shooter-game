@@ -1,0 +1,308 @@
+[
+  {
+    "len": 0.02,
+    "dir": "eye",
+    "capPixels": 0,
+    "skirtPixels": 317,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-2cm-eye-hip-20x9.png"
+  },
+  {
+    "len": 0.02,
+    "dir": "in",
+    "capPixels": 0,
+    "skirtPixels": 131,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-2cm-in-hip-20x9.png"
+  },
+  {
+    "len": 0.02,
+    "dir": "axis",
+    "capPixels": 0,
+    "skirtPixels": 1534,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-2cm-axis-hip-20x9.png"
+  },
+  {
+    "len": 0.04,
+    "dir": "eye",
+    "capPixels": 0,
+    "skirtPixels": 747,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-4cm-eye-hip-20x9.png"
+  },
+  {
+    "len": 0.04,
+    "dir": "in",
+    "capPixels": 0,
+    "skirtPixels": 211,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-4cm-in-hip-20x9.png"
+  },
+  {
+    "len": 0.04,
+    "dir": "axis",
+    "capPixels": 0,
+    "skirtPixels": 2580,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-4cm-axis-hip-20x9.png"
+  },
+  {
+    "len": 0.06,
+    "dir": "eye",
+    "capPixels": 0,
+    "skirtPixels": 1210,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-6cm-eye-hip-20x9.png"
+  },
+  {
+    "len": 0.06,
+    "dir": "in",
+    "capPixels": 0,
+    "skirtPixels": 266,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-6cm-in-hip-20x9.png"
+  },
+  {
+    "len": 0.06,
+    "dir": "axis",
+    "capPixels": 0,
+    "skirtPixels": 3524,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-6cm-axis-hip-20x9.png"
+  },
+  {
+    "len": 0.08,
+    "dir": "eye",
+    "capPixels": 0,
+    "skirtPixels": 1750,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-8cm-eye-hip-20x9.png"
+  },
+  {
+    "len": 0.08,
+    "dir": "in",
+    "capPixels": 0,
+    "skirtPixels": 305,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-8cm-in-hip-20x9.png"
+  },
+  {
+    "len": 0.08,
+    "dir": "axis",
+    "capPixels": 0,
+    "skirtPixels": 4221,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-8cm-axis-hip-20x9.png"
+  },
+  {
+    "len": 0.1,
+    "dir": "eye",
+    "capPixels": 0,
+    "skirtPixels": 2348,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-10cm-eye-hip-20x9.png"
+  },
+  {
+    "len": 0.1,
+    "dir": "in",
+    "capPixels": 0,
+    "skirtPixels": 334,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-10cm-in-hip-20x9.png"
+  },
+  {
+    "len": 0.1,
+    "dir": "axis",
+    "capPixels": 0,
+    "skirtPixels": 4544,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-10cm-axis-hip-20x9.png"
+  },
+  {
+    "len": 0.14,
+    "dir": "eye",
+    "capPixels": 0,
+    "skirtPixels": 3761,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-14cm-eye-hip-20x9.png"
+  },
+  {
+    "len": 0.14,
+    "dir": "in",
+    "capPixels": 0,
+    "skirtPixels": 359,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-14cm-in-hip-20x9.png"
+  },
+  {
+    "len": 0.14,
+    "dir": "axis",
+    "capPixels": 0,
+    "skirtPixels": 4580,
+    "insidePixels": 7588,
+    "capNearCentre": 0,
+    "minZ": 0.29826716873750825,
+    "capTris": 0,
+    "skirtTris": 534,
+    "tris": 2726,
+    "skirt": {
+      "rims": 8,
+      "added": 534
+    },
+    "file": "docs/images/viewmodel/extend-14cm-axis-hip-20x9.png"
+  }
+]
