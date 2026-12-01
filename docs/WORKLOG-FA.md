@@ -936,3 +936,9 @@ npm run dev -- --host 0.0.0.0
 - `SoundEffects.sfx` حالا `spatialize` را صدا می‌زند و اگر صدا پشت مانع باشد فیلتر پایین‌گذر ۱۱۰۰ هرتز می‌گیرد؛ `enemyShot`/`whiz`/`impact`/`explosion` لیست جعبه‌ها را می‌گیرند و `main.js` هر چهار محل را با `world.colliders` وصل می‌کند.
 - قدم ربات‌ها: `src/audio/BotSteps.js` ریتم را با **مسافت پیموده‌شده** می‌سنجد (۱٫۶/۲٫۰/۱٫۷۵ متر) و `EnemyManager` از طریق `onBotStep` صدای `botStep` را می‌زند — ربات گیرکرده بی‌صدا می‌ماند.
 - آزمون‌ها: `audioSpatial` ۶ + `audioBotSteps` ۷ + `audioWiring` ۵ → کل مجموعه **۸۵۷**، build موفق. صدا روی گوشی/هدفون تأیید نشده؛ عددهای بلندی با گوش تنظیم نشده‌اند. جزئیات: `docs/DIRECTIONAL-AUDIO-FA.md`.
+
+## v1.8.14 — انفجار چندلایه
+- `src/combat/Blast.js`: ریاضی خالص افکت (منحنی رنگ جسم سیاه، دود، حلقه، نور، پلن ذرات با seed قطعی، بافت نویزی پف)؛ `src/combat/ExplosionVfx.js`: سه لایه `THREE.Points` با شیدر اندازه/رنگ/آلفا و سه draw call، فلاش، حلقه، لکهٔ سوختگی و یک نور پوینت.
+- `Explosives.js` فقط re-export می‌کند؛ `main.js` تیر گرافیک و اندازهٔ صفحه را به افکت می‌دهد و با تغییر تنظیمات گرافیک عوض می‌شود.
+- `tools/blast-sheet.mjs` تصویر تشخیصی بدون مرورگر می‌سازد (`docs/images/explosion-vfx/sheet.png`).
+- آزمون‌ها: ۱۱ + ۱۰ تازه → مجموعه **۸۷۸**، build موفق. ظاهر نهایی داخل موتور روی گوشی تأیید نشده.

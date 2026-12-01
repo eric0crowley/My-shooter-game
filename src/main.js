@@ -528,7 +528,12 @@ const shotEffects = new ShotEffects(scene);
 const killFx = new KillFx(scene); // v1.2 skin kill effects
 let skinStage = 1, fxClock = 0;
 const enemyVisualCuller = new EnemyVisualCuller();
-const explosionFx = new ExplosionEffects(scene);
+// v1.8.14: real blast VFX (embers + smoke plume + sparks + dust ring). The particle count follows the
+// graphics tier, and the point-sprite scale follows the real drawing buffer so it looks the same on any screen.
+const explosionFx = new ExplosionEffects(scene, {
+  tier: graphicsTier,
+  viewport: () => ({ height: renderer.domElement.height, fov: camera.fov }),
+});
 const grenades = new GrenadeSystem(scene, world.colliders, world.bounds, (position, options) => triggerExplosion(position, options));
 const shells = new ShellCasings(scene);
 const stamina = createStamina();
@@ -792,6 +797,7 @@ if (botDifficultySelect) {
 function applyGraphicsTier() {
   graphicsTier = resolveTier(preferences.graphics, { ...gpu, touch: gpu.touch || isTouchDevice });
   enemyMgr.graphicsTier = graphicsTier;
+  explosionFx.tier = graphicsTier;
   const p = tierPreset();
   dynamicRes.min = p.minScale; dynamicRes.reset();
   applyPixelRatio();
