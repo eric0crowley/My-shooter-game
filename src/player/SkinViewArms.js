@@ -14,6 +14,7 @@ import { RifleRig, RIFLE_HOLD, detectRig } from '../characters/RifleRig.js';
 import { handTargetsForRig } from './ViewCalibration.js';
 import { findArmRoots } from './ViewArms.js';
 import { capOpenBoundaries, armShellMaterial } from './MeshCaps.js';
+import { armDebugMaterials } from './ArmDebug.js';
 
 /** Keep stock view-model arms while a selected own-rig model is loading or failed.
  * An old puppet can remain visible during an asynchronous skin switch, so its
@@ -26,6 +27,8 @@ export function waitForOwnRigArms(skin, puppet) {
 const ARM_BONE = {
   ual: /^(upperarm|lowerarm|hand_|thumb_|index_|middle_|ring_|pinky_)/i,
   mixamo: /(Left|Right)(Arm|ForeArm|Hand)/,
+  forearm: /^(lowerarm|hand_|thumb_|index_|middle_|ring_|pinky_)/i,
+  forearmMixamo: /(Left|Right)(ForeArm|Hand)/,
 };
 // No clavicle/shoulder: capes, pauldrons and straps skinned to it would stream toward the camera.
 
@@ -119,7 +122,7 @@ export class SkinViewArms {
    * source: the third-person visual model (RiggedActor.visualModel) with the skin applied.
    * Returns an object whose .ok is false when the skin has no usable arms (keep the stock arms then).
    */
-  constructor(source, { layer = null, height = 1.8, isolateWeights = false, capCut = false, debugMaterial = null } = {}) {
+  constructor(source, { layer = null, height = 1.8, isolateWeights = false, capCut = false, debugMaterial = null, shoulderDepth = -0.5, isolation = 'arm' } = {}) {
     this.ok = false;
     this.group = new THREE.Group(); this.group.name = 'skin-view-arms';
     const rig = detectRig(source);
@@ -127,7 +130,9 @@ export class SkinViewArms {
     const model = cloneSkeleton(source);
     model.position.set(0, 0, 0); model.quaternion.identity();
     model.rotation.y = Math.PI; // the body faces +Z, the camera looks down -Z
-    const re = ARM_BONE[rig];
+    // v1.8.8: 'forearm' keeps the hand and forearm only, like a dedicated view model - the elbow
+    // cut then sits much closer to (usually outside) the frame edge instead of the shoulder cut.
+    const re = isolation === 'forearm' ? (rig === 'mixamo' ? ARM_BONE.forearmMixamo : ARM_BONE.forearm) : ARM_BONE[rig];
     let tris = 0;
     const drop = [];
     model.traverse((o) => {
@@ -158,7 +163,17 @@ export class SkinViewArms {
       // v1.8.1: an open shell drawn single-sided is a window into the arm. Materials are shared with
       // the third-person body, so each arm mesh gets its own cloned, double-sided material.
       if (debugMaterial) { // ?armdebug=… : diagnostic look instead of the real cloth
-        o.material = Array.isArray(o.material) ? o.material.map(() => debugMaterial) : debugMaterial;
+        const dm = this.debugMaterials || (this.debugMaterials = armDebugMaterials(debugMaterial) || [debugMaterial]);
+        const cappedTris = capped?.addedTriangles ? capped.addedTriangles * 3 : 0;
+        if (dm.length > 1 && cappedTris > 0 && cappedTris < g.index.count) {
+          // grey arm, green cap fans: the tester's "which pixels are our patch?" test
+          g.clearGroups();
+          g.addGroup(0, g.index.count - cappedTris, 0);
+          g.addGroup(g.index.count - cappedTris, cappedTris, 1);
+          o.material = dm.slice();
+        } else {
+          o.material = Array.isArray(o.material) ? o.material.map(() => dm[0]) : dm[0];
+        }
       } else if (o.material) {
         const own = [].concat(o.material).map(armShellMaterial);
         o.material = Array.isArray(o.material) ? own : own[0];
@@ -187,6 +202,7 @@ export class SkinViewArms {
     this.scale = THREE.MathUtils.clamp(.52 / Math.max(.2, this.reach0), 1, 1.3); // short-armed skins only; the bladed stance does the rest
     for (const s of ['r', 'l']) this.rig.arms[s].hand.scale.setScalar(1 / this.scale); // life-size hands
     this.stance = null; // { phi, z }: torso yaw + shoulder depth, solved per frame
+    this.shoulderDepth = shoulderDepth; // floor for the solved shoulder depth (see update())
     // Elbow angles the stance solver aims for. The trigger arm copies the rifle idle (RIFLE_HOLD); the
     // support arm reaches the handguard of a gun held up at the eye, which the low-ready clip never does,
     // so it keeps a firing-grip angle. Pistols: two-handed bent-arm grip.
@@ -234,7 +250,10 @@ export class SkinViewArms {
       if (!best || err < best.err) best = { err, phi, z: (zr + zl) / 2 };
     }
     if (best) {
-      best.z = THREE.MathUtils.clamp(best.z, -.5, .08);
+      // v1.8.8: the shoulder end of the arm is only hidden when it sits behind the eye. The solver
+      // is free to pull it forward (down to -0.5); `shoulderDepth` is the floor, so a positive value
+      // keeps the cut at/behind the camera plane where the near plane discards it.
+      best.z = THREE.MathUtils.clamp(best.z, this.shoulderDepth, .08);
       if (!this.stance) this.stance = { phi: best.phi, z: best.z };
       else {
         // Same response as the old .2/frame at 60Hz, independent of render rate.

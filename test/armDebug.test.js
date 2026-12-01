@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { armDebugMaterial, ARM_DEBUG_MODES } from '../src/player/ArmDebug.js';
+import { armDebugMaterial, armDebugMaterials, ARM_DEBUG_MODES } from '../src/player/ArmDebug.js';
 
 test('no flag keeps the game look', () => {
   assert.equal(armDebugMaterial(undefined), null);
@@ -25,6 +25,16 @@ test('solid mode is unmistakable magenta', () => {
 });
 
 test('the documented modes are the ones implemented', () => {
-  assert.deepEqual(ARM_DEBUG_MODES, ['normals', 'solid']);
+  assert.deepEqual(ARM_DEBUG_MODES, ['normals', 'solid', 'caps']);
   for (const mode of ARM_DEBUG_MODES) assert.ok(armDebugMaterial(mode), `${mode} must build a material`);
+});
+
+test('caps mode paints the arm grey and our cap fans bright green', () => {
+  const mats = armDebugMaterials('caps');
+  assert.equal(mats.length, 2, 'a base material plus one for the caps');
+  assert.equal(mats[0].color.getHex(), 0x8a8a8a);
+  assert.equal(mats[1].color.getHex(), 0x22ff55);
+  for (const m of mats) assert.equal(m.side, THREE.DoubleSide);
+  const single = armDebugMaterial('caps');
+  assert.ok(single.isMeshBasicMaterial, 'a mesh with one material still gets the grey base');
 });
