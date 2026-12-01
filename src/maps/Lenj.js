@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
-import { BoxBatch } from './BoxBatch.js';
+import { BoxBatch, finishPlate, FINISH_LIFT } from './BoxBatch.js';
 import { loadModelProps } from './ModelProps.js';
 import {
   LENJ_HALF, DECK_Y, QUAY_X, HULL, STAIRS, STEP, CABIN, MARKET, SHEDS, SITES, BADGIR,
@@ -260,7 +260,7 @@ export function buildLenj(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   }
   for (const s of SHEDS) {
     batch.add(M.thatch, (s.minX + s.maxX) / 2, s.roofY + .14, (s.minZ + s.maxZ) / 2, s.maxX - s.minX + .6, .28, s.maxZ - s.minZ + .6);
-    for (let x = s.minX; x <= s.maxX + .01; x += .9) batch.add(M.wood, x, s.roofY - .05, (s.minZ + s.maxZ) / 2, .1, .1, s.maxZ - s.minZ + .8);
+    for (let x = s.minX; x <= s.maxX + .01; x += .9) batch.add(M.wood, x, s.roofY - .05 - FINISH_LIFT, (s.minZ + s.maxZ) / 2, .1, .1, s.maxZ - s.minZ + .8); // lattice sits just under the thatch, never in its plane
   }
   { const m = MARKET, cx = (m.minX + m.maxX) / 2, cz = (m.minZ + m.maxZ) / 2;
     batch.add(M.roof, cx, m.roofY + .15, cz, m.maxX - m.minX + .8, .16, m.maxZ - m.minZ + .8);
@@ -297,9 +297,13 @@ export function buildLenj(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
       for (const s of [-1, 1]) batch.add(M.plaster, p.x + s * 1.1, y + p.h + 1.5, p.z + s * 1.1, .6, 1.8, .6, 0, 0xd8c8a8);
       batch.add(M.teak, p.x - p.w / 2 - .01, y + .9, p.z, .04, 1.6, .9); // door
     } else if (p.tag === 'lowwall') {
-      batch.add(M.plaster, p.x, y + p.h / 2, p.z, p.w, p.h, p.d, 0, 0xd8c8a6); batch.add(M.stone, p.x, y + p.h + .05, p.z, p.w + .1, .1, p.d + .1);
+      batch.add(M.plaster, p.x, y + p.h / 2, p.z, p.w, p.h, p.d, 0, 0xd8c8a6);
+      const wallCap = finishPlate(y + p.h, .1); // cap plate, never in the wall's top plane
+      batch.add(M.stone, p.x, wallCap.centerY, p.z, p.w + .1, .1, p.d + .1);
     } else if (p.tag === 'well') {
-      batch.add(M.stone, p.x, y + p.h / 2, p.z, p.w, p.h, p.d); batch.add(M.dark, p.x, y + p.h + .01, p.z, p.w - .4, .02, p.d - .4);
+      batch.add(M.stone, p.x, y + p.h / 2, p.z, p.w, p.h, p.d);
+      const wellCap = finishPlate(y + p.h, .02); // lid plate, never in the rim's top plane
+      batch.add(M.dark, p.x, wellCap.centerY, p.z, p.w - .4, .02, p.d - .4);
       for (const s of [-1, 1]) batch.add(M.wood, p.x + s * .6, y + 1.5, p.z, .12, 1.4, .12); batch.add(M.wood, p.x, y + 2.2, p.z, 1.4, .12, .12);
     } else batch.add(M.wood, p.x, y + p.h / 2, p.z, p.w, p.h, p.d);
   }

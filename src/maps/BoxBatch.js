@@ -6,6 +6,18 @@ const UP = new THREE.Vector3(0, 1, 0);
 export const tint = (material, color) => ({ material, color, isTint: true });
 const unwrap = (m, color) => (m && m.isTint ? [m.material, color ?? m.color] : [m, color]);
 
+// v1.8.1 — coplanar finish plates.
+// A thin floor/cap plate laid exactly on top of a structural box puts two faces in the SAME plane,
+// and the depth buffer cannot order them: that is the shimmer that looks like z-fighting at grazing
+// angles (platforms, ticket halls, stair treads, well and low-wall caps). Lifting the plate by a
+// sub-millimetre-scale epsilon removes the shared plane; colliders and the walkable height stay as
+// they were, and the offset is far below what a phone screen can resolve.
+export const FINISH_LIFT = 0.0015; // metres (1.5 mm)
+/** Placement of a plate of `thickness` whose visible top should sit at `topY`. */
+export function finishPlate(topY, thickness, lift = FINISH_LIFT) {
+  return { centerY: topY + lift - thickness / 2, top: topY + lift, bottom: topY + lift - thickness };
+}
+
 /**
  * Collects box parts and turns them into ONE InstancedMesh per material
  * (v0.8 Harbor, shared by every map since v1.0). Optional per-part colour

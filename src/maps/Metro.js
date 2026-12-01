@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR, applyWorldProjection } from '../render/PBR.js';
-import { BoxBatch } from './BoxBatch.js';
+import { BoxBatch, finishPlate } from './BoxBatch.js';
 import {
   METRO_HALF, HALL_X, CONC_Y, PLAT_Y, CEIL_Y, HALL_Z, STEP, TRACKS, PLATFORMS, STAIRS_X, TRAIN, SIGN_BEAM, SITES,
   metroLayout, metroColliders, metroZoneAt,
@@ -147,7 +147,8 @@ export function buildMetro(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   for (const [a, b] of PLATFORMS) {
     const w = b - a, c = (a + b) / 2;
     batch.add(M.conc, c, PLAT_Y / 2, 0, w, PLAT_Y - .02, 2 * HALL_Z, 0, 0x6e6c66);
-    batch.add(M.floor, c, PLAT_Y - .01, 0, w, .02, 2 * HALL_Z);
+    const platformFloor = finishPlate(PLAT_Y, .02);
+    batch.add(M.floor, c, platformFloor.centerY, 0, w, .02, 2 * HALL_Z);
     for (const edge of [a, b]) {
       if (Math.abs(edge) >= X - .01) continue;
       const inward = edge === a ? 1 : -1;
@@ -160,7 +161,8 @@ export function buildMetro(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   for (const s of [1, -1]) {
     const zc = s * (HALL_Z + H) / 2, d = H - HALL_Z;
     batch.add(M.tile, 0, CONC_Y / 2, zc, 2 * X, CONC_Y - .02, d);
-    batch.add(M.floor, 0, CONC_Y - .01, zc, 2 * X, .02, d);
+    const hallFloor = finishPlate(CONC_Y, .02);
+    batch.add(M.floor, 0, hallFloor.centerY, zc, 2 * X, .02, d);
     // the face toward the platforms below the front wall: concrete with a red line band
     batch.add(M.red, 0, 2.6, s * (HALL_Z - .01), 2 * X, .3, .04);
   }
@@ -170,7 +172,8 @@ export function buildMetro(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     const escalator = Math.abs(cx) < 3 && sx > 4;
     if (sx < 1) { batch.add(M.yellow, cx, c.maxY / 2, cz, sx, c.maxY, sz); continue; } // service steps
     batch.add(escalator ? M.dark : M.conc, cx, c.maxY / 2, cz, sx, c.maxY, sz, 0, escalator ? null : 0x8a8780);
-    batch.add(escalator ? M.steel : M.floor, cx, c.maxY - .01, cz, sx, .02, sz);
+    const tread = finishPlate(c.maxY, .02);
+    batch.add(escalator ? M.steel : M.floor, cx, tread.centerY, cz, sx, .02, sz);
     if (!escalator) batch.add(M.yellow, cx, c.maxY + .006, cz + Math.sign(cz) * (sz / 2 - .06) * -1, sx, .012, .08); // nosing
     else for (let i = 0; i < 4; i++) batch.add(M.yellow, cx + (i - 1.5) * 1.15, c.maxY + .006, cz, .04, .012, sz * .9); // escalator comb lines
   }

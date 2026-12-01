@@ -78,7 +78,9 @@ export class HUD {
     this.modeEl.textContent = stats.online
       ? `${isZombie ? 'بقا' : 'تمرینی'} · شبکهٔ محلی`
       : (isZombie ? 'بقا · آفلاین' : isGG ? 'گان‌گیم · آفلاین' : isSnd ? 'جست‌وجو و نابودی' : isTeam ? (stats.mode === 'dom' ? 'تسلط · ۴ در ۴' : stats.mode === 'hp' ? 'هاردپوینت · ۴ در ۴' : 'نبرد تیمی · ۴ در ۴') : 'تمرینی · آفلاین');
-    if (!isTeam) this.updateSnd(isSnd ? stats.snd : null); else if (this.sndAlive) this.sndAlive.style.display = 'none';
+    // v1.8.1: always clear S&D-only state first. Skipping this for team modes left the
+    // bomb-carrier chip ($ on) and S&D urgency classes behind when a match switched mode.
+    this.updateSnd(isSnd ? stats.snd : null);
     this.updateTeam(isTeam ? stats.team : null);
     if (this.ggPanel) {
       this.ggPanel.style.display = isGG && stats.gg ? 'grid' : 'none';
@@ -100,8 +102,9 @@ export class HUD {
   /** v1.3 S&D: round/score panel, alive pips under it, "bomb is yours" chip. */
   updateSnd(s) {
     if (this.sndPanel) this.sndPanel.style.display = s ? 'flex' : 'none';
+    if (!s) { this.sndKey = ''; this.sndPanel?.classList.remove('planted'); this.sndPanel?.classList.remove('urgent'); }
     if (this.sndAlive) this.sndAlive.style.display = s ? 'flex' : 'none';
-    if (this.sndChip) this.sndChip.classList.toggle('on', !!s?.carrier);
+    if (this.sndChip) this.sndChip.classList.toggle('on', !!s?.carrier);   // off for null / non-carrier
     if (!s) return;
     const clock = (t) => { const v = Math.max(0, Math.ceil(t)); return `${formatNumber(Math.floor(v / 60))}:${persianDigits.format(v % 60).padStart(2, '۰')}`; };
     const hint = s.phase === 'prep' ? `آماده‌باش ${formatNumber(Math.ceil(s.timer))}`
