@@ -13,6 +13,7 @@ import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.j
 import { RifleRig, RIFLE_HOLD, detectRig } from '../characters/RifleRig.js';
 import { handTargetsForRig } from './ViewCalibration.js';
 import { findArmRoots } from './ViewArms.js';
+import { capOpenBoundaries, armShellMaterial } from './MeshCaps.js';
 
 /** Keep stock view-model arms while a selected own-rig model is loading or failed.
  * An old puppet can remain visible during an asynchronous skin switch, so its
@@ -118,7 +119,7 @@ export class SkinViewArms {
    * source: the third-person visual model (RiggedActor.visualModel) with the skin applied.
    * Returns an object whose .ok is false when the skin has no usable arms (keep the stock arms then).
    */
-  constructor(source, { layer = null, height = 1.8, isolateWeights = false } = {}) {
+  constructor(source, { layer = null, height = 1.8, isolateWeights = false, capCut = false } = {}) {
     this.ok = false;
     this.group = new THREE.Group(); this.group.name = 'skin-view-arms';
     const rig = detectRig(source);
@@ -136,12 +137,25 @@ export class SkinViewArms {
       const groups = Array.isArray(o.material) ? [] : null;
       const idx = bones.size ? armTriangles(o.geometry, bones, .5, groups) : null;
       if (!idx?.length) { drop.push(o); return; }
-      const g = new THREE.BufferGeometry();
+      let g = new THREE.BufferGeometry();
       for (const [k, v] of Object.entries(o.geometry.attributes)) g.setAttribute(k, v);
       if (isolateWeights) g.setAttribute('skinWeight', isolatedArmWeights(o.geometry, bones));
       g.setIndex(idx);
       if (groups) for (const group of groups) g.addGroup(group.start, group.count, group.materialIndex);
+      // v1.8.1: the kept triangles form an OPEN shell — measured on the Sarbaz body: 26 cut rims,
+      // 19 of them inside the 62°/20:9 viewmodel frustum, while the nearest arm vertex is 0.31 m from
+      // the eye. So the "view shows the inside of my hand" bug is the open rim, not near-plane clipping.
+      // Default fix: draw both sides (see below). capCut plugs the rims with triangle fans instead —
+      // kept behind ?armcaps for an A/B test on a real phone, it changes the silhouette at the cut.
+      const capped = capCut ? capOpenBoundaries(g) : null;
+      if (capped?.caps) { g = capped.geometry; this.caps = (this.caps || 0) + capped.addedTriangles; }
       o.geometry = g; tris += idx.length / 3;
+      // v1.8.1: an open shell drawn single-sided is a window into the arm. Materials are shared with
+      // the third-person body, so each arm mesh gets its own cloned, double-sided material.
+      if (o.material) {
+        const own = [].concat(o.material).map(armShellMaterial);
+        o.material = Array.isArray(o.material) ? own : own[0];
+      }
       o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false;
       o.raycast = () => {};
     });

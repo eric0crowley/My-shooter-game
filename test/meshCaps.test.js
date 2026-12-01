@@ -1,0 +1,97 @@
+// v1.8.1 — the first-person arm mesh is a triangle subset, so it is an OPEN shell.
+// Measured on the Sarbaz body: 26 cut rims, 19 inside the viewmodel frustum. With back-face
+// culling that reads as "the player sees the inside of his own hand". These tests pin the two
+// building blocks of the fix: boundary-loop detection / capping, and the material policy.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { boundaryLoops, capOpenBoundaries, armShellMaterial } from '../src/player/MeshCaps.js';
+
+/** Closed tetrahedron: no boundary edges at all. */
+function tetra() {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], 3));
+  g.setIndex([0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2]);
+  return g;
+}
+
+/** Open tube: two rings of `n` vertices, side quads only (both ends open). */
+function openTube(n = 8) {
+  const pos = [], idx = [];
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; pos.push(Math.cos(a), Math.sin(a), 0); }
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; pos.push(Math.cos(a), Math.sin(a), 1); }
+  for (let i = 0; i < n; i++) {
+    const a = i, b = (i + 1) % n, c = n + i, d = n + (i + 1) % n;
+    idx.push(a, b, d, a, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+test('a closed mesh has no boundary loops', () => {
+  const { edges, loops } = boundaryLoops(tetra().index.array);
+  assert.equal(edges.length, 0);
+  assert.equal(loops.length, 0);
+});
+
+test('an open tube exposes exactly two boundary loops', () => {
+  const { loops } = boundaryLoops(openTube(8).index.array);
+  assert.equal(loops.length, 2);
+  assert.deepEqual(loops.map(l => l.length).sort((a, b) => a - b), [8, 8]);
+});
+
+test('capping closes the tube and keeps the original vertices welded', () => {
+  const tube = openTube(8);
+  const before = { verts: tube.attributes.position.count, tris: tube.index.count / 3 };
+  const r = capOpenBoundaries(tube);
+  assert.equal(r.caps, 2, 'both ends are capped');
+  assert.equal(r.addedTriangles, 16, '8 fan triangles per end');
+  assert.equal(r.openEdgesBefore, 16);
+  assert.equal(r.openEdgesAfter, 0, 'the shell is closed — no more window into the arm');
+  assert.equal(r.geometry.attributes.position.count, before.verts + 2, 'one fan centre per loop');
+  assert.equal(r.geometry.index.count / 3, before.tris + 16);
+  // the input geometry is never modified (it shares buffers with the third-person body)
+  assert.equal(tube.attributes.position.count, before.verts);
+  assert.equal(tube.index.count / 3, before.tris);
+});
+
+test('cap triangles face away from the body of the mesh', () => {
+  const r = capOpenBoundaries(openTube(8));
+  const pos = r.geometry.attributes.position, index = r.geometry.index.array;
+  const body = new THREE.Vector3(0, 0, .5); // middle of the tube
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  let checked = 0;
+  for (let i = 16 * 3; i < index.length; i += 3) { // the appended fan triangles
+    a.fromBufferAttribute(pos, index[i]); b.fromBufferAttribute(pos, index[i + 1]); c.fromBufferAttribute(pos, index[i + 2]);
+    const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
+    if (n.lengthSq() < 1e-12) continue;
+    const centre = a.clone().add(b).add(c).divideScalar(3);
+    assert.ok(n.dot(centre.clone().sub(body)) > 0, 'cap normal points outward');
+    checked++;
+  }
+  assert.ok(checked >= 14);
+});
+
+test('array-material groups survive capping and cover the caps', () => {
+  const tube = openTube(8);
+  const half = tube.index.count / 2;
+  tube.addGroup(0, half, 0);
+  tube.addGroup(half, tube.index.count - half, 1);
+  const r = capOpenBoundaries(tube);
+  assert.equal(r.geometry.groups.length, 2);
+  const covered = r.geometry.groups.reduce((s, g) => Math.max(s, g.start + g.count), 0);
+  assert.equal(covered, r.geometry.index.count, 'every triangle still belongs to a group');
+  assert.ok(r.geometry.groups[1].count > tube.index.count - half, 'the caps joined the last group');
+});
+
+test('armShellMaterial clones instead of changing the shared body material', () => {
+  const body = new THREE.MeshStandardMaterial({ color: 0x6b705c, side: THREE.FrontSide });
+  const arm = armShellMaterial(body);
+  assert.notEqual(arm, body, 'a clone, not the shared instance');
+  assert.equal(arm.side, THREE.DoubleSide);
+  assert.equal(arm.shadowSide, THREE.FrontSide);
+  assert.equal(arm.color.getHex(), body.color.getHex());
+  assert.equal(body.side, THREE.FrontSide, 'the third-person body keeps its own look');
+});
