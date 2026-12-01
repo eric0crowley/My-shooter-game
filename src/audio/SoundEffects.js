@@ -1,6 +1,7 @@
 import { RECOVERED_AUDIO_ASSETS } from '../characters/recoveredAssets.js';
 import { assetUrl } from '../core/AssetUrl.js';
 import { SampleLoadQueue } from './SampleLoadQueue.js';
+import { spatialize, occludedBy } from './Spatial.js';
 
 const ZOMBIE_SAMPLES = Object.freeze({
   'zombie:0': 'third-party/zombie-sfx/01.mp3',
@@ -297,14 +298,15 @@ export class SoundEffects {
 
   // Generic one-shot: optional rate, delay (s), and world position with
   // distance falloff + stereo pan relative to the camera.
-  sfx(name, { volume = .5, rate = 1, jitter = .03, delay = 0, position = null, listener = null, camera = null, range = 40 } = {}) {
+  sfx(name, { volume = .5, rate = 1, jitter = .03, delay = 0, position = null, listener = null, camera = null, range = 40, colliders = null, muffle = .5 } = {}) {
     const buffer = this.samples.get(`sfx:${name}`);
     if (!this.context || !this.master || !buffer) return false;
-    let k = 1;
+    let k = 1, pan = 0, blocked = false;
     if (position && listener) {
-      k = SoundEffects.falloff(position, listener, range);
-      if (k <= 0) return true;
-      k = k * k * .85 + .15 * k;
+      // v1.8.13: one model for distance, stereo pan and "is there a wall in between"
+      const mix = spatialize(position, listener, camera?.rotation?.y || 0, { range, colliders, muffle });
+      if (mix.silent) return true;
+      k = mix.gain; pan = mix.pan; blocked = mix.occluded;
     }
     const source = this.context.createBufferSource();
     const gain = this.context.createGain();
@@ -313,13 +315,16 @@ export class SoundEffects {
     gain.gain.value = volume * k;
     source.connect(gain);
     let out = gain;
+    if (blocked) {
+      // behind a wall: keep it audible, take the edge off it (a wall is a lowpass, not a fade)
+      const filter = this.context.createBiquadFilter();
+      filter.type = 'lowpass'; filter.frequency.value = 1100; filter.Q.value = .6;
+      out.connect(filter); out = filter;
+    }
     if (position && camera && this.context.createStereoPanner) {
       const panner = this.context.createStereoPanner();
-      const yaw = camera.rotation?.y || 0;
-      const dx = position.x - listener.x, dz = position.z - listener.z;
-      const right = Math.cos(yaw) * dx - Math.sin(yaw) * dz;
-      panner.pan.value = Math.max(-.85, Math.min(.85, right / Math.max(1, Math.hypot(dx, dz))));
-      gain.connect(panner); out = panner;
+      panner.pan.value = Math.max(-.85, Math.min(.85, pan));
+      out.connect(panner); out = panner;
     }
     out.connect(this.master);
     source.start(this.context.currentTime + delay);
@@ -327,31 +332,48 @@ export class SoundEffects {
   }
 
   // Enemy rifle fire: close shots use the full report, far ones the echoey tail.
-  enemyShot(position, listener, camera) {
+  enemyShot(position, listener, camera, { colliders = null } = {}) {
     if (!position || !listener) return;
     const d = Math.hypot(position.x - listener.x, position.z - listener.z);
-    if (d < 20) { if (!this.sfx(hz('shot_aks74'), { volume: .34, position, listener, camera, range: 48 })) this.sfx('ak47_fire', { volume: .32, rate: 1.06, position, listener, camera, range: 48 }); }
-    else this.sfx(Math.random() < .5 ? 'ak47_distant_a' : 'ak47_distant_b', { volume: .42, position, listener, camera, range: 90 });
+    const place = { position, listener, camera, colliders, muffle: .45 };
+    if (d < 20) { if (!this.sfx(hz('shot_aks74'), { ...place, volume: .34, range: 48 })) this.sfx('ak47_fire', { ...place, volume: .32, rate: 1.06, range: 48 }); }
+    else this.sfx(Math.random() < .5 ? 'ak47_distant_a' : 'ak47_distant_b', { ...place, volume: .42, range: 90 });
   }
 
-  whiz(position, listener, camera) {
-    if (this.sfx(hz(`flyby_${Math.floor(Math.random() * 6)}`), { volume: .42, jitter: .06, position, listener, camera, range: 60 })) return;
-    this.sfx('whiz', { volume: .3, rate: 1, jitter: .08, position, listener, camera, range: 12 });
+  /**
+   * v1.8.13: an enemy footstep. Bots used to move in complete silence, which made them impossible to
+   * track by ear. Distance and walls both matter: a step behind a wall is duller, not just quieter.
+   */
+  botStep(position, listener, camera, { colliders = null, sprint = false, zombie = false } = {}) {
+    if (!this.context || !position || !listener) return false;
+    if (Math.hypot(position.x - listener.x, position.z - listener.z) > 30) return false;
+    const place = { position, listener, camera, colliders, muffle: .45, range: zombie ? 18 : 26 };
+    const volume = zombie ? .3 : sprint ? .34 : .24;
+    const rate = sprint ? 1.16 : zombie ? .82 : .97;
+    if (this.sfx(hz(`step_${Math.floor(Math.random() * 5)}`), { ...place, volume, rate, jitter: .06 })) return true;
+    if (this.tp(`step_concrete_${1 + Math.floor(Math.random() * 4)}`, { ...place, volume: volume * .85, rate, jitter: .06 })) return true;
+    this.noise(0.05, volume * .25, 380);
+    return false;
   }
 
-  impact(position, listener, camera, flesh = false, material = null) {
+  whiz(position, listener, camera, { colliders = null } = {}) {
+    if (this.sfx(hz(`flyby_${Math.floor(Math.random() * 6)}`), { volume: .42, jitter: .06, position, listener, camera, colliders, range: 60 })) return;
+    this.sfx('whiz', { volume: .3, rate: 1, jitter: .08, position, listener, camera, colliders, range: 12 });
+  }
+
+  impact(position, listener, camera, flesh = false, material = null, { colliders = null } = {}) {
     const r = (n) => 1 + Math.floor(Math.random() * n);
     if (flesh) {
-      if (Math.random() < .5 && this.tp(`impact_flesh_${r(2)}`, { volume: .34, position, listener, camera, range: 30 })) return true;
-      return this.sfx(pick('impact_flesh', 3), { volume: .32, position, listener, camera, range: 30 });
+      if (Math.random() < .5 && this.tp(`impact_flesh_${r(2)}`, { volume: .34, position, listener, camera, colliders, range: 30 })) return true;
+      return this.sfx(pick('impact_flesh', 3), { volume: .32, position, listener, camera, colliders, range: 30 });
     }
-    if (material === 'metal' && this.tp(`impact_metal_${r(3)}`, { volume: .2, jitter: .08, position, listener, camera, range: 30 })) return true;
-    if (material === 'wood' && this.tp(`impact_wood_${r(2)}`, { volume: .24, jitter: .08, position, listener, camera, range: 30 })) return true;
-    if (material === 'dirt' && this.sfx('impact_dirt', { volume: .26, jitter: .1, position, listener, camera, range: 30 })) return true;
-    if (material === 'water') { this.noise?.(.12, .08, 2400); return this.sfx('impact_dirt', { volume: .2, rate: 1.5, jitter: .1, position, listener, camera, range: 30 }); }
-    if (Math.random() < .5 && this.tp(`impact_${r(5)}`, { volume: .22, jitter: .08, position, listener, camera, range: 30 })) return true;
-    if (Math.random() < .12) this.sfx('ricochet_1', { volume: .16, jitter: .1, position, listener, camera, range: 30 });
-    return this.sfx(pick('impact_concrete', 4), { volume: .2, jitter: .08, position, listener, camera, range: 30 });
+    if (material === 'metal' && this.tp(`impact_metal_${r(3)}`, { volume: .2, jitter: .08, position, listener, camera, colliders, range: 30 })) return true;
+    if (material === 'wood' && this.tp(`impact_wood_${r(2)}`, { volume: .24, jitter: .08, position, listener, camera, colliders, range: 30 })) return true;
+    if (material === 'dirt' && this.sfx('impact_dirt', { volume: .26, jitter: .1, position, listener, camera, colliders, range: 30 })) return true;
+    if (material === 'water') { this.noise?.(.12, .08, 2400); return this.sfx('impact_dirt', { volume: .2, rate: 1.5, jitter: .1, position, listener, camera, colliders, range: 30 }); }
+    if (Math.random() < .5 && this.tp(`impact_${r(5)}`, { volume: .22, jitter: .08, position, listener, camera, colliders, range: 30 })) return true;
+    if (Math.random() < .12) this.sfx('ricochet_1', { volume: .16, jitter: .1, position, listener, camera, colliders, range: 30 });
+    return this.sfx(pick('impact_concrete', 4), { volume: .2, jitter: .08, position, listener, camera, colliders, range: 30 });
   }
 
   bodyfall(position, listener, camera) { this.sfx('bodyfall', { volume: .35, position, listener, camera, range: 35 }); }
@@ -520,8 +542,9 @@ export class SoundEffects {
     return Math.max(0, 1 - d / range);
   }
 
-  explosion(position, listener) {
-    const k = 0.35 + 0.65 * SoundEffects.falloff(position, listener, 60);
+  explosion(position, listener, { colliders = null } = {}) {
+    // A blast behind a wall keeps most of its weight but loses its crack (v1.8.13).
+    const k = (0.35 + 0.65 * SoundEffects.falloff(position, listener, 60)) * (occludedBy(position, listener, colliders || []) ? .62 : 1);
     if (Math.random() < .4 && this.tp('explosion', { volume: .7 * k, jitter: .05 })) { this.tone(64, 0.6, 'sine', 0.2 * k, 26); return; }
     if (this.sfx('c4_explode', { volume: .75 * k, jitter: .05 })) { this.tone(64, 0.6, 'sine', 0.2 * k, 26); return; }
     this.tone(64, 0.9, 'sine', 0.42 * k, 26);

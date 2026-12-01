@@ -8,6 +8,7 @@ import { RealZombie } from '../characters/RealZombie.js';
 import { AnimatedZombie } from '../characters/AnimatedZombie.js';
 import { Operator } from '../characters/Operator.js';
 import { clamp, resolveCircleBoxes, floorHeightAt, spawnFloorAt, BOT_STEP_UP } from '../core/collision.js';
+import { advanceStep } from '../audio/BotSteps.js';
 
 import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact } from './BotCombat.js';
 // Preserve the public import used by diagnostics and existing consumers.
@@ -433,6 +434,13 @@ export class Enemy {
     const measured = prev && dt > 0 ? Math.hypot(p.x - prev.x, p.z - prev.z) / dt : 0;
     this.actualMoveSpeed = measured <= 20 ? measured : 0; // teleport/respawn is not a gait
     this.animationLastPos = { x: p.x, z: p.z };
+    // v1.8.13: audible footsteps, driven by real distance walked (see src/audio/BotSteps.js).
+    // A bot stuck against a wall walks nothing, so it stays silent instead of tap-dancing.
+    if (this.kind === 'bot' || this.kind === 'zombie') {
+      const step = advanceStep(this.stepDistance || 0, this.actualMoveSpeed, dt, { zombie: this.kind === 'zombie' });
+      this.stepDistance = step.distance;
+      if (step.step) this.manager?.onBotStep?.(this, step.sprint);
+    }
     this.animate(dt);
     this.botMoving = false;
     if (this.climb) { this.stepClimb(dt); return; }

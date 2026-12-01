@@ -930,3 +930,9 @@ npm run dev -- --host 0.0.0.0
 - قطعات دیگل از merge جدا و reset قطع reload اصلاح شد؛ هیچ تغییر stats/تایمر/مبدأ damage نداریم.
 - ۵۹۴تست،۱۰۸pose sweep واقعی،۸pose WebGL تازه و۶+۱۲regression PASS؛ build موفق. main smoke در loading۸۷٪/browser timeout تأیید نشد.
 - این پایان کل C1/C2 نیست؛ reload دست‌دار، twist/reach، سایر مدل‌ها و گوشی/APK بازند. جزئیات: `ITERATION11-FA.md`.
+
+## v1.8.13 — نوبت: صدای جهت‌دار سه‌بعدی
+- `src/audio/Spatial.js`: یک مدل خالص برای پن (چپ/راست)، افت فاصله `(1−t)²` و انسداد با تست پاره‌خط سه‌بعدی روی جعبه‌های نقشه (زیر ۰٫۹ متر مانع نیست).
+- `SoundEffects.sfx` حالا `spatialize` را صدا می‌زند و اگر صدا پشت مانع باشد فیلتر پایین‌گذر ۱۱۰۰ هرتز می‌گیرد؛ `enemyShot`/`whiz`/`impact`/`explosion` لیست جعبه‌ها را می‌گیرند و `main.js` هر چهار محل را با `world.colliders` وصل می‌کند.
+- قدم ربات‌ها: `src/audio/BotSteps.js` ریتم را با **مسافت پیموده‌شده** می‌سنجد (۱٫۶/۲٫۰/۱٫۷۵ متر) و `EnemyManager` از طریق `onBotStep` صدای `botStep` را می‌زند — ربات گیرکرده بی‌صدا می‌ماند.
+- آزمون‌ها: `audioSpatial` ۶ + `audioBotSteps` ۷ + `audioWiring` ۵ → کل مجموعه **۸۵۷**، build موفق. صدا روی گوشی/هدفون تأیید نشده؛ عددهای بلندی با گوش تنظیم نشده‌اند. جزئیات: `docs/DIRECTIONAL-AUDIO-FA.md`.

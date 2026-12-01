@@ -891,7 +891,7 @@ function sendEnemyDamage(enemy, amount) {
 function triggerExplosion(position, { radius = 6, maxDamage = 120, source = 'grenade', barrel = null, selfDamage = true } = {}) {
   enemyMgr.hearAt(position, 'explosion');   // v1.8: an explosion is heard from much farther away
   explosionFx.spawn(position, radius);
-  soundEffects.explosion(position, camera.position);
+  soundEffects.explosion(position, camera.position, { colliders: world.colliders });
   const playerDistance = camera.position.distanceTo(position);
   cameraShake = Math.max(cameraShake, Math.max(0, 1 - playerDistance / (radius * 3.2)));
   const candidates = [];
@@ -964,7 +964,7 @@ weapon.onShot = (id) => {
 weapon.onImpact = (point, normal, box) => {
   const mat = box ? materialForBox(box, currentMapId) : materialForGround(currentMapId, point.x, point.z);
   const fx = shotEffects.impact(point, normal, mat);
-  soundEffects.impact(point, camera.position, camera, false, fx.sound);
+  soundEffects.impact(point, camera.position, camera, false, fx.sound, { colliders: world.colliders });
 };
 weapon.onReload = (id) => soundEffects.reload(id, weapon.current?.reload, weapon.loadout?.[id]?.model);
 // v1.1.2 template handling sounds: draw/ready on switch, sights up/down on ADS.
@@ -986,11 +986,16 @@ player.onSlideEnd = () => { if (sprintHeld || sprintToggle) standUp(); };
 player.onMantle = () => { soundEffects.crouch(); cameraFeel.land?.(4); standUp(); };
 player.onMantleEnd = () => { soundEffects.land(5, groundSurface()); weapon.land?.(5); };
 let prevWantRun = false;
+// v1.8.13: bot footsteps. Walking and sprinting bots can be located by ear, and a bot behind a
+// wall sounds duller (lowpass) instead of just quieter, which is what tells you it is indoors.
+enemyMgr.onBotStep = (enemy, sprint) => soundEffects.botStep(enemy.group.position, camera.position, camera, {
+  colliders: world.colliders, sprint, zombie: enemy.kind === 'zombie',
+});
 // Enemy gunfire is audible (it used to be silent) and near misses crack past.
 enemyMgr.onBotShot = (from, target, hit, targetPlayer) => {
-  soundEffects.enemyShot(from, camera.position, camera);
+  soundEffects.enemyShot(from, camera.position, camera, { colliders: world.colliders });
   enemyMgr.hearAt(from, 'shot');
-  if (!hit && targetPlayer === player) soundEffects.whiz(from, camera.position, camera);
+  if (!hit && targetPlayer === player) soundEffects.whiz(from, camera.position, camera, { colliders: world.colliders });
 };
 // ---------- Combat feedback (kill feed, points, streaks, wave banners) ----------
 const scoreKeeper = new ScoreKeeper();
@@ -1401,7 +1406,7 @@ function sndBombExploded() {
   const p = snd.bomb.pos; if (!p) return;
   const pos = new THREE.Vector3(p.x, .4, p.z);
   explosionFx.spawn(pos, 9);
-  soundEffects.explosion(pos, camera.position);
+  soundEffects.explosion(pos, camera.position, { colliders: world.colliders });
   const d = camera.position.distanceTo(pos);
   cameraShake = Math.max(cameraShake, Math.max(0, 1 - d / 30));
   if (player.alive && d < 9) player.damage(400, pos);
