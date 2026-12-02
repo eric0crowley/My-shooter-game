@@ -167,7 +167,7 @@
       <div class="menu-vignette" aria-hidden="true"></div>
 
       <header class="menu-topbar">
-        <span class="brand-version">v1.9.7-test58</span>
+        <span class="brand-version">v1.9.8-test59</span>
         <div class="menu-brand">
           <span class="brand-title"><img class="brand-logo" src="menu/logo-rof.webp" alt="خشم نبرد" /><span class="brand-text">RAGE OF <em>FIGHT</em></span></span>
           <img class="brand-emblem" src="menu/emblem.webp" alt="" aria-hidden="true" />
@@ -433,6 +433,17 @@
         <div class="card-avatars"></div>
         <p class="card-label">قاب (با سطح باز می‌شود)</p>
         <div class="card-frames"></div>
+        <p class="card-label">پیشرفت · کد بازیابی (برای عوض کردن گوشی)</p>
+        <div class="progress-transfer">
+          <textarea id="progress-code" dir="ltr" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="ROFP1-… یا محتوای فایل ذخیره" aria-label="کد بازیابی پیشرفت"></textarea>
+          <div class="progress-actions">
+            <button id="progress-export" class="secondary-button" type="button">ساختن کد</button>
+            <button id="progress-copy" class="secondary-button" type="button">کپی</button>
+            <button id="progress-download" class="secondary-button" type="button">ذخیرهٔ فایل</button>
+            <button id="progress-import" class="primary-button" type="button">بازیابی</button>
+          </div>
+          <p id="progress-status" class="progress-status" role="status"></p>
+        </div>
       </div>
     </div>
 

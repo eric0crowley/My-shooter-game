@@ -39,6 +39,8 @@ import { EnemyManager } from './ai/EnemyManager.js';
 import { HUD } from './ui/HUD.js';
 import { radarAllies } from './ui/RadarActors.js';
 import { bindHoldButton as bindHoldButtonRaw } from './ui/HoldButton.js';
+import { installProgressTransfer } from './ui/ProgressTransfer.js';
+import { createDevShot, installShotBindings } from './dev/ShotCapture.js';
 import { LanTransport, DEFAULT_PORT } from './net/LanTransport.js';
 import { NetworkPlayers } from './net/NetworkPlayers.js';
 import { announcerLine, SoundEffects, surfaceFor } from './audio/SoundEffects.js';
@@ -2158,6 +2160,9 @@ const lanListenersReady = Promise.all([
   }),
 ]);
 
+// v1.9.8: progress recovery — the replacement for the cloud backup turned off in 1.9.6.
+installProgressTransfer({ document, storage: window.localStorage, clipboard: navigator.clipboard,
+  confirmImport: s => window.confirm(`پیشرفت فعلی با ${s.matches} مسابقه و ${s.coins} سکهٔ این کد جایگزین می‌شود. ادامه؟`), onApplied: () => location.reload() });
 document.getElementById('lan-host-btn').addEventListener('click', startLanHost);
 document.getElementById('lan-join-btn').addEventListener('click', openLanJoin);
 document.getElementById('lan-connect-btn').addEventListener('click', connectToLanHost);
@@ -3182,11 +3187,7 @@ const decalProbe = debugFlags.has('decalprobe') ? {
   },
 } : null;
 // ?shots (dev): press P to POST the WebGL canvas to the preview server (tools/preview-server.py).
-const devShot = { pending: null, n: 0,
-  capture() {
-    const name = this.pending; this.pending = null;
-    try { fetch('/__shot?name=' + name, { method: 'POST', body: renderer.domElement.toDataURL('image/png') }).catch(() => {}); } catch { /* dev only */ }
-  } };
+const devShot = createDevShot(renderer);
 // ?layoutaudit (dev, with tools/preview-server.py): POST the boxes of every visible HUD/menu/touch element
 // to /__log so tools/layout-audit.py can draw them over a canvas shot and flag overlaps at phone sizes.
 // ?autostart=training|zombie starts a match once the menu is up.
@@ -3238,8 +3239,7 @@ if (debugFlags.has('shots')) {
   });
 }
 // ?autoshot=<ms> (dev, with tools/preview-server.py): a canvas shot every <ms> while a match runs
-if (debugFlags.has('autoshot')) setInterval(() => { if (running) devShot.pending = 'auto-' + (++devShot.n); }, Math.max(1000, +(debugFlags.get('autoshot') || 5000)));
-if (debugFlags.has('shots')) addEventListener('keydown', (e) => { if (e.code === 'KeyP') devShot.pending = (debugFlags.get('shots') || 'shot') + '-' + (++devShot.n); });
+installShotBindings({ devShot, debugFlags, isRunning: () => running });
 let firstWorldFramePending = true;
 function renderWorldAndViewmodel() {
   if (firstWorldFramePending) bootDiagnostics.mark('first-world-render-enter');

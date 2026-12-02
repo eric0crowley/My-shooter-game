@@ -2595,3 +2595,13 @@ body.touch-device .touch-action[aria-pressed="true"] { border-color: rgba(130,23
 /* v1.9 performance report: clickable, and it says so */
 #perf-stats { cursor: pointer; }
 #perf-stats[data-copied="1"]::after { content: " ✓ کپی شد"; color: #9fd7a6; }
+
+/* v1.9.8 — progress recovery inside the player card */
+.progress-transfer { display: grid; gap: 8px; margin: 6px 0 2px; }
+.progress-transfer textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 56px; padding: 8px; font: 12px/1.5 ui-monospace, monospace; color: #dfe7ec; background: rgba(0, 0, 0, .35); border: 1px solid rgba(255, 255, 255, .14); border-radius: 4px; }
+.progress-transfer textarea:focus { outline: 2px solid rgba(120, 210, 255, .5); outline-offset: 1px; }
+.progress-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.progress-actions button { flex: 1 1 auto; min-height: 36px; }
+.progress-status { margin: 0; min-height: 16px; font-size: 11px; color: #9fb3bf; }
+.progress-status[data-kind="ok"] { color: #7fd6a2; }
+.progress-status[data-kind="error"] { color: #ff9a9a; }
