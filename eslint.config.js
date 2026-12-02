@@ -83,7 +83,7 @@ export default [
     rules: { 'no-unused-vars': 'off' },
   },
   {
-    files: ['test/**/*.js', 'test-support/**/*.js', 'tools/**/*.mjs', 'vite.config.js', 'eslint.config.js'],
+    files: ['test/**/*.js', 'test-support/**/*.js', 'tools/**/*.mjs', 'server/**/*.mjs', 'vite.config.js', 'eslint.config.js'],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',
