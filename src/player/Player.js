@@ -55,6 +55,18 @@ export class Player {
     this.stopSpeed = 2.5;
     this.gravity = 22.0;
     this.jumpSpeed = 8.2;
+    // v1.9.6: jump is edge-triggered with a short landing buffer.
+    // `input.jump` is a level flag (the touch button stays true while held), so the old
+    // check re-fired the moment the feet touched the ground — holding the button bunny-hopped
+    // forever (1.9.1 audit item 6). Now a press is latched for jumpBufferTime and spent on the
+    // first frame the player is grounded: tap just before landing still jumps, holding does not.
+    this.jumpBufferTime = .12;
+    this.jumpBuffer = 0;
+    this.prevJumpHeld = false;
+    // v1.9.6: the mirror of the buffer — walking off a ledge keeps the jump available for a
+    // tenth of a second, so a press on the last step of a platform does not silently vanish.
+    this.coyoteTime = .1;
+    this.coyote = 0;
     this.sprintMultiplier = 1.5;
     this.landingSpeed = 0;
     this.onLand = null;
@@ -109,6 +121,7 @@ export class Player {
     this.crouchBlend = 0; this.slideBlend = 0; this.standBlocked = false;
     this.slideTime = 0; this.slideCooldown = 0; this.prevCrouch = false;
     this.mantle = null; this.launchFloor = this.floorY; this.noJump = 0;
+    this.jumpBuffer = 0; this.prevJumpHeld = false; this.coyote = 0;
     this.health = this.maxHealth;
     this.alive = true;
     this.sinceDamage = 99;
@@ -266,8 +279,15 @@ export class Player {
     }
 
     // Vertical motion: gravity and a grounded jump.
+    // v1.9.6: latch the press, spend it on landing (see jumpBufferTime in the constructor).
+    const jumpHeld = !!input.jump;
+    if (jumpHeld && !this.prevJumpHeld) this.jumpBuffer = this.jumpBufferTime;
+    else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
+    this.prevJumpHeld = jumpHeld;
     this.vel.y -= this.gravity * dt;
-    if (input.jump && this.onGround && !(this.noJump > 0)) {
+    if (this.jumpBuffer > 0 && (this.onGround || this.coyote > 0) && !(this.noJump > 0)) {
+      this.jumpBuffer = 0;
+      this.coyote = 0;
       if (this.slideTime > 0) this.endSlide(); // slide-jump keeps the momentum
       this.vel.y = this.jumpSpeed;
       this.onGround = false;
@@ -344,6 +364,8 @@ export class Player {
       if (this.onGround) this.launchFloor = ground; // left the floor (jump or walked off an edge)
       this.onGround = false;
     }
+    // v1.9.6 coyote window: refreshed while grounded, counted down in the air.
+    this.coyote = this.onGround ? this.coyoteTime : Math.max(0, this.coyote - dt);
 
     this.camera.position.set(nx, y, nz);
   }
