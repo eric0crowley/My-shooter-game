@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { segmentBoxEntry } from '../core/collision.js';
 
 const EPS = 1e-6;

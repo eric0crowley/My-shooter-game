@@ -74,7 +74,7 @@ test('squad + post-match wiring: stage modes, tags, the results wait for the lin
   assert.match(html, /id="post-match"/); assert.match(html, /id="squad-tags"/); assert.match(html, /data-pm-continue/);
   assert.match(main, /postMatch\.show\(\{ rows: matchStats\.table\('ally'\)/);
   assert.match(main, /const showResults = \(\) => \{ overScreen\.style\.display = 'flex'; startVote\(\); \}/);
-  assert.match(main, /postMatch\.close\(\);\n  stopVote\(\);/, 'menu / restart close the line-up');
+  assert.match(main, /postMatch\.close\(\);\n {2}stopVote\(\);/, 'menu / restart close the line-up');
   assert.match(main, /setSquadVisible\(id !== 'operator' && id !== 'loadout'\)/, 'the operator tab shows only your operator');
   assert.match(css, /#start-screen\[data-tab="play"\] \.squad-tags/);
 });

@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { updateCharacterLod } from '../characters/CharacterOptimizer.js';
 
+// v1.9.5 scratch vectors: the update runs per remote player per frame (60-120 Hz), so the old
+// new Vector3 / .clone() pairs were a few hundred throwaway objects a second in a LAN match.
+const _netTarget = new THREE.Vector3();
+const _netVel = new THREE.Vector3();
+
 function createMaterial(color) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.74, metalness: 0.08 });
 }
@@ -13,6 +18,7 @@ export class NetworkPlayers {
     this.bodyFactory = bodyFactory;
     this.lodBias = lodBias;
     this.cameraPosition = null;
+    this._seen = new Set();
   }
 
   // v0.9: remote players use the full animated soldier instead of capsules.
@@ -62,7 +68,8 @@ export class NetworkPlayers {
   }
 
   update(playerStates, localId, dt) {
-    const seen = new Set();
+    const seen = this._seen;
+    seen.clear();
     for (const state of playerStates || []) {
       if (!state || typeof state.id !== 'string' || state.id === localId) continue;
       const x = Number(state.x);
@@ -80,7 +87,7 @@ export class NetworkPlayers {
       }
       actor.name = typeof state.name === 'string' ? state.name.slice(0, 20) : actor.name;
       const group = actor.group;
-      const target = new THREE.Vector3(x, Math.max(0, Math.min(3.5, y - 1.7)), z);
+      const target = _netTarget.set(x, Math.max(0, Math.min(3.5, y - 1.7)), z);
       if (!actor.initialized) {
         group.position.copy(target);
         actor.initialized = true;
@@ -92,10 +99,11 @@ export class NetworkPlayers {
       if (actor.body) {
         // Velocity from the smoothed position; the body handles strafe lean,
         // walk/run/sprint/crouch clips and spine pitch itself.
-        const prev = actor.prev || group.position.clone();
-        const vel = new THREE.Vector3().subVectors(group.position, prev).divideScalar(Math.max(1e-3, dt));
-        actor.prev = group.position.clone();
-        actor.vel = (actor.vel || new THREE.Vector3()).lerp(vel, Math.min(1, dt * 10));
+        if (!actor.prev) actor.prev = group.position.clone();
+        _netVel.subVectors(group.position, actor.prev).divideScalar(Math.max(1e-3, dt));
+        actor.prev.copy(group.position);
+        if (!actor.vel) actor.vel = new THREE.Vector3();
+        actor.vel.lerp(_netVel, Math.min(1, dt * 10));
         const shots = Number(state.shots) || 0;
         if (actor.shots !== undefined && shots > actor.shots) actor.body.shot();
         actor.shots = shots;

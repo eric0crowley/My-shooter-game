@@ -29,6 +29,11 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci
 
+      # Lint runs before the tests: a lint failure is cheaper to read than a stack trace
+      # from a test that only failed because an identifier went undefined.
+      - name: Lint the source
+        run: npm run lint
+
       - name: Run the test suite
         run: npm test
 

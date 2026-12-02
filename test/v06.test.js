@@ -140,8 +140,13 @@ test('sniper: scoped spread is pin-point, hip spread is not, bolt cycle drops th
   assert.equal(w.scoped, false); w.aimBlend = .9; assert.equal(w.scoped, true);
   w.movementPenalty = .01; w.aimBlend = 1;
   assert.ok(w.getSpread() > .015, 'moving while scoped is punished');
-  // head = 92 * 2.5 > 100 hp, body < 100 (two body shots)
-  assert.ok(base.damage < 100 && base.damage * base.headshot > 100);
+  // v1.9.5 balance: a body shot inside the band one-shots a 100 HP bot, the 220 m tail needs two,
+  // and the head is always lethal. (Before 1.9.5 the body never one-shot, which made the weapon
+  // strictly worse than the rifle it shares a loadout with.)
+  const { shotDamage } = await import('../src/combat/DamageModel.js');
+  assert.ok(shotDamage(base, 20, { part: 'body' }) >= 100, 'close body shot must be lethal');
+  assert.ok(shotDamage(base, 200, { part: 'body' }) < 100, 'distant body shot needs a second round');
+  assert.ok(shotDamage(base, 200, { part: 'head' }) >= 100, 'head is lethal at the far end');
 });
 
 test('model recoil multiplier: AK kicks harder than M4A1', async () => {

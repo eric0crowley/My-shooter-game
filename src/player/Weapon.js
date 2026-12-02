@@ -3,6 +3,7 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RECOVERED_WEAPON_ASSETS } from '../characters/recoveredAssets.js';
 import { traceAimRay } from './AimSolution.js';
+import { shotDamage } from '../combat/DamageModel.js';
 import { Spring } from '../thirdParty/Spring.js';
 import { assetUrl } from '../core/AssetUrl.js';
 import { defaultLoadout, normalizeLoadout, getModelSpec, applyModelStats, getSkin } from '../progression/Loadout.js';
@@ -29,7 +30,6 @@ const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _g = new THREE.Vector
 const _rayOrigin = new THREE.Vector3(), _rayDir = new THREE.Vector3(), _rayUp = new THREE.Vector3(0, 1, 0);
 const _rayRight = new THREE.Vector3(), _rayRealUp = new THREE.Vector3(), _rayPellet = new THREE.Vector3();
 const _rayEnd = new THREE.Vector3(), _rayMuzzle = new THREE.Vector3();
-const HIP_PIVOT = new THREE.Vector3(.2, -.22, -.42), ADS_PIVOT = new THREE.Vector3(0, -.1, -.34);
 
 // Multi-weapon hitscan system (rifle / pistol / shotgun).
 // Patterns inspired by open-source Three.js FPS projects (mr-vance/ShooterGame,
@@ -42,7 +42,11 @@ export const WEAPONS = [
   // v1.9.2: 9 pellets x 11 = 99 damage at point blank, i.e. never a one-shot on a 100 HP bot.
   { id: 'shotgun', name: 'شات‌گان',      auto: false, damage: 12, fireRate: 0.75, mag: 6,  spread: 0.09,  pellets: 9, range: 40,  color: 0x5a3a22, reload: 1.8, draw: .6,  falloff: [6, 26, .3] },
   // v0.6 bolt-action: inaccurate from the hip, pin-point through the scope; the bolt cycle drops the scope briefly.
-  { id: 'sniper',  name: 'تک‌تیرانداز',  auto: false, damage: 92, fireRate: 1.3,  mag: 5,  spread: 0.07,  pellets: 1, range: 220, color: 0x2f3a2c, reload: 2.6, draw: .75, falloff: [60, 220, .85], headshot: 2.5, scoped: true, scopedSpread: .0006, adsFov: 20, adsTime: .3, bolt: true },
+  // v1.9.5 balance: a bolt-action that needed two body shots was strictly worse than the rifle
+  // (0.40 s TTK), so nobody picked it. 105 damage inside a [55, 160, .8] band one-shots the body
+  // out to ~75 m, needs two shots past that, and always one-shots the head. The 'tough' perk
+  // (+25 HP) survives a body shot on purpose.
+  { id: 'sniper',  name: 'تک‌تیرانداز',  auto: false, damage: 105, fireRate: 1.3,  mag: 5,  spread: 0.07,  pellets: 1, range: 220, color: 0x2f3a2c, reload: 2.6, draw: .75, falloff: [55, 160, .8], headshot: 2.5, scoped: true, scopedSpread: .0006, adsFov: 20, adsTime: .3, bolt: true },
 ];
 
 export function findEnemyFromObject(object) {
@@ -910,9 +914,8 @@ export class Weapon {
       const hit = impact.hit;
       const travel = impact.distance;
       if (hit) {
-        const [near, far, floor] = w.falloff || [12, 57, .5];
-        let dmg = w.damage * (this.damageMul || 1) * THREE.MathUtils.clamp(1 - (hit.distance - near) / Math.max(1, far - near) * (1 - floor), floor, 1);
-        if (hit.object.userData && hit.object.userData.part === 'head') dmg *= (w.headshot || 2);
+        // v1.9.5: one shared, testable damage model (src/combat/DamageModel.js).
+        const dmg = shotDamage(w, hit.distance, { part: hit.object.userData?.part === 'head' ? 'head' : 'body', mul: this.damageMul || 1 });
         const enemy = findEnemyFromObject(hit.object);
         if (enemy) {
           enemy.takeDamage(dmg, { part: hit.object.userData?.part || 'body', from: origin });

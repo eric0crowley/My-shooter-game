@@ -138,10 +138,14 @@ export function updateCharacterLod(root, cameraPosition, bias = 1) {
   // An empty result is not cached for good: bots start as placeholders and
   // get their rigged model later, so re-scan (cheaply, every 30th call).
   // A child-list signature (count + last child) catches model swaps at once.
-  const sig = root.children.length + ':' + (root.children[root.children.length - 1]?.id ?? 0);
-  if (meshes && root.__lodSig !== sig) meshes = null;
+  // v1.9.5: two numbers instead of a 'count:lastChildId' string per call per actor per frame.
+  const childCount = root.children.length;
+  const lastId = root.children[childCount - 1]?.id ?? 0;
+  const sigChanged = root.__lodSigCount !== childCount || root.__lodSigLast !== lastId;
+  if (meshes && sigChanged) meshes = null;
   if (meshes && !meshes.length && ((root.__lodRetry = (root.__lodRetry || 0) + 1) % 30 === 0)) meshes = null;
-  root.__lodSig = sig;
+  root.__lodSigCount = childCount;
+  root.__lodSigLast = lastId;
   if (!meshes) {
     meshes = [];
     root.traverse((o) => { if (o.isMesh) { const base = o.__lodBase || o.geometry; if (LOD_TABLE.has(base)) { o.__lodBase = base; meshes.push(o); } } });

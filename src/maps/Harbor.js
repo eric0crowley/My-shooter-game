@@ -21,7 +21,6 @@ const CONTAINER_IDS = ['shipping-container-a', 'shipping-container-b', 'shipping
 // per-instance tints (multiplied with the Kenney colormap) for a varied yard
 const CONTAINER_TINTS = [0xffffff, 0xffd2c4, 0xc8dcff, 0xd9f2cf, 0xfff0bf, 0xe6e6e6];
 
-const UP = new THREE.Vector3(0, 1, 0);
 
 function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
 

@@ -38,6 +38,7 @@ import { Weapon, firstVisibleEnemyHit, findEnemyFromObject } from './player/Weap
 import { EnemyManager } from './ai/EnemyManager.js';
 import { HUD } from './ui/HUD.js';
 import { radarAllies } from './ui/RadarActors.js';
+import { bindHoldButton as bindHoldButtonRaw } from './ui/HoldButton.js';
 import { LanTransport, DEFAULT_PORT } from './net/LanTransport.js';
 import { NetworkPlayers } from './net/NetworkPlayers.js';
 import { announcerLine, SoundEffects, surfaceFor } from './audio/SoundEffects.js';
@@ -79,7 +80,7 @@ import { useDetailedBotModels, getOperatorSkin, armTint } from './characters/Ope
 import { ScoreKeeper, CombatFeedView, loadBest } from './ui/CombatFeed.js';
 import { REGEN, lowHealthLevel } from './player/Vitals.js';
 import { CameraFeel, RECOIL_PROFILES } from './player/WeaponFeel.js';
-import { PERKS, PERK_KEYS, PERK_KEY_LABELS, rollPerks, perkModifiers } from './combat/Perks.js';
+import { PERK_KEYS, rollPerks, perkModifiers } from './combat/Perks.js';
 import { addMapProps } from './world/MapProps.js';
 import { batchStaticMeshes } from './render/StaticBatcher.js';
 import { addSkyline } from './render/Skyline.js';
@@ -100,7 +101,7 @@ import { initMenuV2, MODE_CARDS } from './ui/MenuV2.js';
 import { MatchStats, boardHtml } from './modes/MatchStats.js';
 import { SPAWN_SHIELD, armSpawnShield, shieldFraction } from './player/SpawnShield.js';
 import { WEAPON_LEVEL_KILLS, weaponLevel } from './progression/Gunsmith.js';
-import { StreakTracker, loadStreakPrefs, saveStreakPrefs, normalizeStreakPrefs, renderStreakMenu, getStreak, usesStreaks, usesSkillCard, skillPerks, airstrikePoints, getSkill } from './combat/Killstreaks.js';
+import { StreakTracker, loadStreakPrefs, saveStreakPrefs, normalizeStreakPrefs, renderStreakMenu, getStreak, usesStreaks, usesSkillCard, skillPerks, airstrikePoints } from './combat/Killstreaks.js';
 // C16: display tips while resources load; no forced reading time or blind timeout dismissal.
 const loadingScreen = document.getElementById('loading-screen');
 const loadingShownAt = performance.now();
@@ -277,7 +278,8 @@ Promise.resolve(world.ready).then(() => {
   bootDiagnostics.failure('world-fallback', error, { fallbackReady: true });
 });
 // v0.9 mobile: merge static same-material world meshes (draw calls).
-const staticBatch = debugFlags.has('nobatch') ? null : batchStaticMeshes(scene);
+// v1.9.5: the merged result was never read — only the merging had an effect.
+if (!debugFlags.has('nobatch')) batchStaticMeshes(scene);
 // v1.0.1 decals (stains, cracks, contact AO, labels, dry grass): 2–3 instanced draws.
 const decals = debugFlags.has('nodecals') ? null : (() => {
   const theme = { range: 'desert', harbor: 'harbor', yard: 'yard' }[currentMapId] || 'desert';
@@ -568,6 +570,8 @@ function aimSensitivityScale() { return zoomSensitivityScale() * THREE.MathUtils
 let crouchToggle = false;
 let stepDistance = 0;
 const shakeOffset = new THREE.Vector3();
+// v1.9.5: one scratch velocity instead of a fresh Vector3 every frame.
+const visualVelocity = new THREE.Vector3();
 const renderEye = new THREE.Vector3(), renderSafetyOffset = new THREE.Vector3(), renderSafeEnd = new THREE.Vector3();
 grenades.onBounce = (position) => soundEffects.grenadeBounce(position, camera.position);
 shells.onBounce = (position) => soundEffects.shellTink(position, camera.position, weapon.current?.id);
@@ -580,7 +584,7 @@ const snd = world.sites ? new SearchDestroyState(world.sites) : null;
 let sndHold = false, sndBeep = 0, sndActionOn = false;
 const sndFrozenInput = { forward: false, back: false, left: false, right: false, jump: false, moveX: 0, moveY: 0, aim: 0, sprint: false, crouch: false };
 const gunGame = new GunGameState(GUN_LADDER);
-let ggRespawn = 0, ggLoadoutDirty = false;
+let ggRespawn = 0;
 // v1.4 TDM / Domination (4 v 4 with allied bots, respawns)
 let teamState = null, teamLayout = null, teamRespawn = 0, teamFlagsFx = null;
 let ffaState = null, ffaLayout = null, ffaRespawn = 0;
@@ -1138,7 +1142,6 @@ function ggEquip() {
   const tier = gunGame.tier;
   weapon.setGunGameTier(tierLoadout(mainMenu.loadout, tier), tier.slot);
   syncTouchAimButton();
-  ggLoadoutDirty = true;
   updateHud();
 }
 function gunGameKill() {
@@ -1908,7 +1911,10 @@ function getLocalPlayerState() {
 }
 
 function getLanPlayersSnapshot() {
-  return [getLocalPlayerState(), ...remotePlayerStates.values()].slice(0, 5);
+  // v1.9.5: build the 5-slot roster without spreading the whole map into a throwaway array.
+  const out = [getLocalPlayerState()];
+  for (const state of remotePlayerStates.values()) { if (out.length >= 5) break; out.push(state); }
+  return out;
 }
 
 function getEnemyTargets() {
@@ -2308,38 +2314,17 @@ canvas.addEventListener('pointerup', releaseLook);
 canvas.addEventListener('pointercancel', releaseLook);
 canvas.addEventListener('lostpointercapture', releaseLook);
 
+// v1.9.5: the pointer plumbing lives in src/ui/HoldButton.js (tested on its own);
+// this wrapper injects the game state it cannot see.
 function bindHoldButton(button, onPress, onRelease, dragToLook = false) {
-  let pointerId = null;
-  let previous = null;
-  heldButtonResets.push(() => {
-    const id = pointerId;
-    pointerId = null;
-    previous = null;
-    if (id !== null && button.hasPointerCapture(id)) button.releasePointerCapture(id);
-    onRelease();
+  return bindHoldButtonRaw(button, {
+    onPress,
+    onRelease,
+    dragToLook,
+    isRunning: () => running,
+    onDrag: applyTouchLook,
+    resets: heldButtonResets,
   });
-  button.addEventListener('pointerdown', (event) => {
-    if (!running || pointerId !== null) return;
-    event.preventDefault();
-    pointerId = event.pointerId;
-    previous = { x: event.clientX, y: event.clientY };
-    button.setPointerCapture(event.pointerId);
-    onPress();
-  });
-  button.addEventListener('pointermove', (event) => {
-    if (!dragToLook || !running || event.pointerId !== pointerId || !previous) return;
-    applyTouchLook(event.clientX - previous.x, event.clientY - previous.y);
-    previous = { x: event.clientX, y: event.clientY };
-  });
-  const finish = (event) => {
-    if (event.pointerId !== pointerId) return;
-    pointerId = null;
-    previous = null;
-    onRelease();
-  };
-  button.addEventListener('pointerup', finish);
-  button.addEventListener('pointercancel', finish);
-  button.addEventListener('lostpointercapture', finish);
 }
 
 bindHoldButton(
@@ -2955,7 +2940,7 @@ function resetGame(mode = activeMode) {
   player.reset(world.playerSpawn, world.playerSpawnYaw || 0);
   // Ordinary arena modes start from the player's selected loadout. Gun Game
   // intentionally uses the ladder, equipped later after this reset.
-  if (activeMode !== 'gungame') { weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); ggLoadoutDirty = false; }
+  if (activeMode !== 'gungame') { weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); }
   weapon.reset();
   ggRespawn = 0;
   resetPerks();
@@ -3327,7 +3312,7 @@ function animateFrame(now) {
   // A static pause overlay needs one fresh world image, not continuous GPU work.
   if (!pauseFrameGate.tick(!running && !gameOver && pauseScreen.style.display !== 'none', window.innerWidth, window.innerHeight)) return;
   playerAim.beginFrame();
-  const visualVelocity = new THREE.Vector3(); let visualDt = 0;
+  visualVelocity.set(0, 0, 0); let visualDt = 0;
   if (running && !gameOver) stepSimulation(elapsed, dt => {
     if (!running || gameOver) return false;
     input.aim = weapon.aimBlend;
@@ -3439,7 +3424,8 @@ function animateFrame(now) {
   });
   if (lanRole && lanMatchStarted) {
     networkPlayers.cameraPosition = camera.position;
-    networkPlayers.update([...remotePlayerStates.values()], lanRole === 'host' ? 'host' : localLanId, elapsed);
+    // v1.9.5: the update loop is a for..of, so hand it the iterator instead of cloning the map per frame.
+    networkPlayers.update(remotePlayerStates.values(), lanRole === 'host' ? 'host' : localLanId, elapsed);
   }
   if (pendingKills.length) flushPendingKills();
   // C09: prepare the CURRENT pose, FPP hands and camera boom before drawing.

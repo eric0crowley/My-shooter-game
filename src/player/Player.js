@@ -1,7 +1,7 @@
 import { regenStep } from './Vitals.js';
 import { absorbSpawnHit, breakSpawnShield, createSpawnShield, shieldActive, stepSpawnShield } from './SpawnShield.js';
 import * as THREE from 'three';
-import { resolveCircleBoxes, clamp, floorHeightAt, spawnFloorAt, boxBlocks, STEP_UP, ceilingHeightAt } from '../core/collision.js';
+import { resolveCircleBoxes, clamp, floorHeightAt, spawnFloorAt, STEP_UP, ceilingHeightAt } from '../core/collision.js';
 
 /**
  * v1.6.2 mantle (CoD-style ledge climb): jump at a box while pushing forward and
