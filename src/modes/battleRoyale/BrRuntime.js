@@ -121,6 +121,7 @@ export class BrRuntime {
     const planned = planBrLootSpawns({
       spawns: layout.spawns,
       flags: layout.flags,
+      pois: world.brPois || [],
       nav: enemyMgr.navigation,
       bounds: world.bounds,
     });

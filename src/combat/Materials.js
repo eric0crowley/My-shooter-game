@@ -1,6 +1,7 @@
 import { persepolisSurfaceAt } from '../maps/PersepolisLayout.js';
 import { metroSurfaceAt } from '../maps/MetroLayout.js';
 import { levelAt as lenjLevelAt } from '../maps/LenjLayout.js';
+import { qayenSurfaceAt } from '../maps/QayenLayout.js';
 // v1.4 per-material bullet impacts. Pure: which surface a collider (or the
 // ground) is made of, and how a bullet hit on it looks and sounds.
 //
@@ -61,6 +62,7 @@ export function materialForGround(mapId = 'yard', x = 0, z = 0) {
   if (mapId === 'bazaar') return z > 22 ? 'dirt' : 'stone';
   if (mapId === 'shahrak') return Math.abs(z) < 7.4 ? 'concrete' : 'dirt';
   if (mapId === 'outpost') return 'dirt';
+  if (mapId === 'qayen') return qayenSurfaceAt(x, z) === 'gravel' ? 'dirt' : qayenSurfaceAt(x, z);
   return 'concrete';
 }
 

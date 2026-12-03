@@ -84,10 +84,12 @@ export function absorbBrArmor(inv, amount) {
  * - Scatters additional weapons, ammo packs, and armor across open map spots,
  *   biasing Tier 2-3 gear closer to central / flag coordinates.
  */
-export function planBrLootSpawns({ spawns = [], flags = [], nav = null, bounds = 48, random = Math.random } = {}) {
+export function planBrLootSpawns({ spawns = [], flags = [], pois = [], nav = null, bounds = 48, random = Math.random } = {}) {
   const rng = typeof random === 'function' ? random : Math.random;
   const pick = (arr) => arr[Math.floor(rng() * arr.length) % arr.length];
   const tier1Weapons = BR_LOOT_TABLE.filter(i => i.type === 'weapon' && i.tier === 1);
+  const tier2Weapons = BR_LOOT_TABLE.filter(i => i.type === 'weapon' && i.tier === 2);
+  const tier3Weapons = BR_LOOT_TABLE.filter(i => i.type === 'weapon' && i.tier === 3);
   const midWeapons = BR_LOOT_TABLE.filter(i => i.type === 'weapon' && i.tier >= 2);
   const ammoItems = BR_LOOT_TABLE.filter(i => i.type === 'ammo');
   const armorT1 = BR_LOOT_TABLE.filter(i => i.type === 'armor' && i.tier === 1);
@@ -97,6 +99,13 @@ export function planBrLootSpawns({ spawns = [], flags = [], nav = null, bounds =
   const farEnough = (x, z, minD = 3.5) => placed.every(p => Math.hypot(p.x - x, p.z - z) >= minD);
   const openPos = (x, z) => {
     if (!nav || typeof nav.nearestOpen !== 'function') return { x, z, y: 0 };
+    if (typeof nav.cell === 'function' && typeof nav.position === 'function') {
+      const pt = nav.nearestOpen(nav.cell({ x, z }), 0);
+      if (!pt) return null;
+      const w = nav.position(pt.x, pt.z);
+      const y = typeof nav.heightAt === 'function' ? nav.heightAt(pt.x, pt.z) : 0;
+      return { x: w.x, z: w.z, y };
+    }
     const pt = nav.nearestOpen(x, z, 6, 0);
     return pt ? { x: pt.x, z: pt.z, y: pt.y || 0 } : null;
   };
@@ -107,10 +116,33 @@ export function planBrLootSpawns({ spawns = [], flags = [], nav = null, bounds =
     const ang = (i * 2.1 + rng() * 0.8);
     const cand = openPos(s.x + Math.cos(ang) * 4.2, s.z + Math.sin(ang) * 4.2);
     if (!cand || !farEnough(cand.x, cand.z, 2.5)) continue;
-    placed.push({ ...cand, item: tier1Weapons[i % tier1Weapons.length] });
+    placed.push({ ...cand, item: tier1Weapons[i % tier1Weapons.length], poiTier: 'B' });
   }
 
-  // 2. High-value loot near central/landmark flag spots.
+  // 2. 3-tier POI loot clustering (S: high-tier, A: mid-tier, B: starter/ammo).
+  for (let i = 0; i < pois.length; i++) {
+    const poi = pois[i];
+    const tier = poi.tier === 'S' || poi.tier === 'A' ? poi.tier : 'B';
+    const count = tier === 'S' ? 3 : tier === 'A' ? 2 : 1;
+    const rad = Math.max(4, (poi.radius || 14) * 0.6);
+    for (let k = 0; k < count; k++) {
+      const ang = (k / count) * Math.PI * 2 + rng() * 1.4;
+      const dist = (0.25 + rng() * 0.7) * rad;
+      const cand = openPos(poi.x + Math.cos(ang) * dist, poi.z + Math.sin(ang) * dist);
+      if (!cand || !farEnough(cand.x, cand.z, 3)) continue;
+      let item;
+      if (tier === 'S') {
+        item = k === 0 ? pick(tier3Weapons) : k === 1 ? pick(armorHigh) : pick(tier2Weapons);
+      } else if (tier === 'A') {
+        item = k === 0 ? pick(midWeapons) : pick([...ammoItems, ...armorT1]);
+      } else {
+        item = pick([...tier1Weapons, ...ammoItems, ...armorT1]);
+      }
+      placed.push({ ...cand, item, poiTier: tier, poiId: poi.id || poi.name });
+    }
+  }
+
+  // 3. High-value loot near central/landmark flag spots.
   for (let i = 0; i < flags.length; i++) {
     const f = flags[i];
     const cand = openPos(f.x + (rng() - 0.5) * 3, f.z + (rng() - 0.5) * 3);
@@ -119,8 +151,10 @@ export function planBrLootSpawns({ spawns = [], flags = [], nav = null, bounds =
     placed.push({ ...cand, item });
   }
 
-  // 3. Roaming field loot across open ground.
-  const targetTotal = Math.max(18, Math.min(28, spawns.length * 2 + 12));
+  // 4. Roaming field loot across open ground.
+  const targetTotal = pois.length
+    ? Math.max(28, Math.min(48, spawns.length * 2 + pois.length * 2))
+    : Math.max(18, Math.min(28, spawns.length * 2 + 12));
   const half = Math.max(12, bounds - 4);
   for (let tries = 0; tries < 140 && placed.length < targetTotal; tries++) {
     const rx = (rng() * 2 - 1) * half;

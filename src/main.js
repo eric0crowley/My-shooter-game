@@ -298,6 +298,7 @@ if (debugFlags.has('decalatlas')) {
     const c = decalAtlas(m).image; c.style.cssText = `position:fixed;z-index:999;top:90px;left:${10 + i * 300}px;width:280px;height:280px;background:#f0f;`; document.body.appendChild(c);
   }
 }
+if (world.cameraFar && camera.far < world.cameraFar) { camera.far = world.cameraFar; camera.updateProjectionMatrix(); }
 if (world.atmosphere) {
   scene.background = new THREE.Color(world.atmosphere.background);
   scene.fog = new THREE.Fog(...world.atmosphere.fog);
@@ -3340,7 +3341,7 @@ function animateFrame(now) {
     visualVelocity.x += dxVisual; visualVelocity.z += dzVisual; visualDt += dt;
     const moveSpeed = dt > 0 ? Math.hypot(dxVisual, dzVisual) / dt : 0;
     skyline.update(dt);
-    world.update?.(dt);
+    world.update?.(dt, camera.position);
     {
       // v1.2 reactive camo: 3 stages by kill streak (mythic level 5/6 unlock stages 2/3)
       const fx = weapon.skinFx, stage = reactiveStage(scoreKeeper.streak || 0, fx?.stages || 1);
