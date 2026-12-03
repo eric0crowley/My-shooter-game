@@ -419,3 +419,77 @@ test('BR sync Player.onDeath storm race, Player.eyeNow() crouch/slide height gat
   mgr.br.pickupNearbyLoot(bot0);
   assert.equal(botPicked, 1, 'bot on same floor picks up ground loot');
 });
+
+test('BR equipPickedWeapon clamps shrinking magazine to target.mag, preserves total ammo, and guards Weapon reload on overfull mags', () => {
+  const cam = new THREE.PerspectiveCamera();
+  const scene = new THREE.Scene();
+  const weapon = new Weapon(cam, scene, () => [], []);
+  weapon.buildViewModel = () => {};
+  const br = new BrRuntime();
+  br.inventory = createBrInventory();
+  weapon.allowedSlots = br.allowedSlots;
+  weapon.ammoSupply = br.inventory.ammo;
+
+  // 1. Tester scenario: AK47 + valid extmag (cap 45) -> reload to 45/45 -> pick Tier-3 Carbine (cap 30)
+  weapon.setBuilds({ ak47: { ammo: 'extmag' } });
+  weapon.setLoadout({ rifle: { model: 'ak47' } }, { deferViewBuild: true });
+  for (const w of weapon.weapons) w.ammo = 0; // match start unarmed/empty
+  const ak = weapon.weapons.find(w => w.id === 'rifle');
+  assert.equal(ak.mag, 45);
+  const akLoot = brLootById('rifle-ak47');
+  const ammoPack = brLootById('ammo-rifle');
+  const carbineLoot = brLootById('rifle-carbine');
+
+  applyBrLoot(br.inventory, akLoot); // +30
+  applyBrLoot(br.inventory, ammoPack); // +30 -> 60 total
+  br.allowedSlots.add('rifle');
+  br.equipPickedWeapon(weapon, akLoot); // fills 45/15 (60 total)
+  assert.equal(weapon.current.ammo, 45);
+  assert.equal(br.inventory.ammo.rifle, 15);
+
+  applyBrLoot(br.inventory, carbineLoot); // +30 -> 45 in reserve (90 total)
+  br.equipPickedWeapon(weapon, carbineLoot); // Carbine cap is 30 -> must clamp to 30/60 (90 total)
+  assert.equal(weapon.current.mag, 30);
+  assert.equal(weapon.current.ammo, 30, 'mag must never exceed target.mag');
+  assert.equal(br.inventory.ammo.rifle, 60, 'excess 15 rounds returned to reserve');
+  assert.equal(weapon.current.ammo + br.inventory.ammo.rifle, 90, 'total ammo strictly conserved');
+
+  // 2. Shrink with half-full (20/45 + 5 reserve -> 25/30 + 0 reserve) & empty (0/45 + 12 -> 12/30 + 0)
+  weapon.setLoadout({ rifle: { model: 'ak47' } }, { deferViewBuild: true });
+  weapon.weapons.find(w => w.id === 'rifle').ammo = 20;
+  br.inventory.ammo.rifle = 5;
+  br.equipPickedWeapon(weapon, carbineLoot);
+  assert.equal(weapon.current.ammo, 25);
+  assert.equal(br.inventory.ammo.rifle, 0);
+
+  weapon.setLoadout({ rifle: { model: 'ak47' } }, { deferViewBuild: true });
+  weapon.weapons.find(w => w.id === 'rifle').ammo = 0;
+  br.inventory.ammo.rifle = 12;
+  br.equipPickedWeapon(weapon, carbineLoot);
+  assert.equal(weapon.current.ammo, 12);
+  assert.equal(br.inventory.ammo.rifle, 0);
+
+  // 3. Grow mag (30/30 Carbine + 20 reserve -> AK47 w/ extmag cap 45 -> 45/5, total 50)
+  weapon.setLoadout({ rifle: { model: 'carbine' } }, { deferViewBuild: true });
+  weapon.weapons.find(w => w.id === 'rifle').ammo = 30;
+  br.inventory.ammo.rifle = 20;
+  br.equipPickedWeapon(weapon, akLoot);
+  assert.equal(weapon.current.mag, 45);
+  assert.equal(weapon.current.ammo, 45);
+  assert.equal(br.inventory.ammo.rifle, 5);
+
+  // 4. Weapon.startReload & Weapon.update guard when magazine is artificially overfull
+  weapon.setLoadout({ rifle: { model: 'carbine' } }, { deferViewBuild: true });
+  const w = weapon.current;
+  w.ammo = 45; // > w.mag (30)
+  br.inventory.ammo.rifle = 10;
+  weapon.startReload();
+  assert.equal(w.reloading, false, 'startReload must reject overfull mag (ammo >= mag)');
+
+  w.reloading = true;
+  w.reloadRemaining = 0;
+  weapon.update(0.05, { grounded: true, speed: 0 });
+  assert.equal(w.reloading, false);
+  assert.equal(w.ammo, 45, 'update must clamp take >= 0 and never subtract ammo');
+  assert.equal(br.inventory.ammo.rifle, 10, 'update must never invent reserve ammo from negative take');
+});

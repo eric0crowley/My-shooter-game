@@ -492,7 +492,7 @@ export class Weapon {
   startReload() {
     if (this.unarmed) return;
     const w = this.current;
-    if (w.reloading || w.ammo === w.mag) return;
+    if (w.reloading || w.ammo >= w.mag) return;
     if (this.ammoSupply && (this.ammoSupply[w.id] || 0) <= 0) return;
     w.reloading = true;
     this.autoCadenceWeapon = null;
@@ -636,7 +636,7 @@ export class Weapon {
         if (item.reloadRemaining === 0) {
           if (this.ammoSupply) {
             const avail = Math.max(0, this.ammoSupply[item.id] || 0);
-            const take = Math.min(item.mag - item.ammo, avail);
+            const take = Math.max(0, Math.min(item.mag - item.ammo, avail));
             item.ammo += take;
             this.ammoSupply[item.id] = avail - take;
           } else {

@@ -199,7 +199,9 @@ export class BrRuntime {
     const idx = weapon.weapons.findIndex(w => w.id === item.slot);
     if (idx < 0) return;
     const target = weapon.weapons[idx];
-    target.ammo = prevMag;
+    const overflow = Math.max(0, prevMag - target.mag);
+    if (overflow > 0) this.inventory.ammo[item.slot] = (this.inventory.ammo[item.slot] || 0) + overflow;
+    target.ammo = Math.min(prevMag, target.mag);
     const need = Math.max(0, target.mag - target.ammo);
     const take = Math.min(need, this.inventory.ammo[item.slot] || 0);
     target.ammo += take;

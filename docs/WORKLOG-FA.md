@@ -1229,5 +1229,16 @@ npm run dev -- --host 0.0.0.0
 ### آزمون‌ها
 تست جامع `test/battleRoyaleCore.test.js` (با `Player` واقعی + `onDeath` هم‌زمان، ضربهٔ غیرکشنده و سپس شلیک کشنده، نشستن در ارتفاع ۲٫۳ متری و هم‌طبقه، و ربات ۱۰ متری `BrDirector`) ← مجموعه **۱۱۰۶**. `npm run lint` تمیز و `npm run build` موفق.
 
+## v1.9.16 — رفع سرریز ظرفیت خشاب هنگام تعویض مدل سلاح در BR (`TESTER_SEQ: 7`)
+
+یافتهٔ گزارش مستقل تستر (`TESTER_SEQ: 7`) در سناریوی کاهش ظرفیت خشاب (مثلاً AK-47 با `extmag` و ظرفیت ۴۵ به کارابین با ظرفیت ۳۰) برطرف شد:
+
+- **`src/modes/battleRoyale/BrRuntime.js` (`equipPickedWeapon`):** پیش از مقداردهی `target.ammo`، مازاد خشاب قبلی (`overflow = Math.max(0, prevMag - target.mag)`) به ذخیرهٔ مهمات (`this.inventory.ammo[item.slot]`) بازگردانده و خشاب با `Math.min(prevMag, target.mag)` محدود می‌شود تا هرگز خشاب از ظرفیت مدل جدید بزرگ‌تر نشود (`45/30`) و مجموع کل تیرها دقیقاً حفظ شود (`30/60`).
+- **`src/player/Weapon.js` (`startReload` و `update`):** شرط ریلود به `w.ammo >= w.mag` و مقدار برداشت به `Math.max(0, Math.min(item.mag - item.ammo, avail))` تغییر یافت تا در صورت خشاب پر/بیش‌ازحدپر ریلود آغاز نشود و `take` منفی رخ ندهد.
+
+### آزمون‌ها
+تست جامع `test/battleRoyaleCore.test.js` (سناریوهای کوچک‌شدن ظرفیت پر/نیمه‌پر/خالی، بزرگ‌شدن ظرفیت و محافظ `Weapon.startReload`/`update`) ← مجموعه **۱۱۰۷**. `npm run lint` تمیز و `npm run build` موفق.
+
+
 
 
