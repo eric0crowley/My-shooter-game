@@ -13,6 +13,7 @@ import { BOT_SLIDE, stepSlide, slideSpeedCurve } from './BotSlide.js';
 import { animationDue } from './BotLod.js';
 import { advanceMotion, chooseOffset, createMotion, shortestAngle } from './BotLocomotion.js';
 import { DIRECTOR_STATES, ZombieDirector } from './ZombieDirector.js';
+import { ZOMBIE_WANDER, ZOMBIE_MOB, chooseRearSpawn, hearingRangeFor, stepWanderState } from './ZombieHorde.js';
 import { GAIT_SWING, gaitAmplitude, gaitPhase } from '../characters/Gait.js';
 
 import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact } from './BotCombat.js';
@@ -287,6 +288,11 @@ export class Enemy {
     this.attackCooldown = 0.35 + Math.random() * 0.55;
     this.windup = 0;
     this.windupTime = stats.windup ?? .45;
+    this.alerted = this.kind === 'zombie' ? !stats.wanderer : true;
+    this.isRearMob = this.kind === 'zombie' && !!stats.rearMob;
+    this.wander = this.kind === 'zombie' && !this.alerted
+      ? { moving: false, timer: 1 + Math.random() * 2, angle: Math.random() * Math.PI * 2 }
+      : null;
     const role = stats.role || (this.kind === 'zombie' ? 'walker' : 'soldier');
     if (role !== this.role) {
       this.role = role;
@@ -319,6 +325,7 @@ export class Enemy {
   takeDamage(amount, info = null) {
     if (!this.alive || amount <= 0) return;
     this.lastHit = info;
+    if (this.kind === 'zombie' && !this.alerted) this.alert(true);
     // v1.8.16: any damage counts, whoever it came from. Bots use this to notice they are being shot
     // at (reaction, cover, slide); before this, a player's bullet never updated it.
     this.lastDamagedAt = Number.isFinite(this.manager?.elapsed) ? this.manager.elapsed : (this.lastDamagedAt ?? -9);
@@ -349,6 +356,14 @@ export class Enemy {
       this.deathRemaining = 0;
     }
     this.manager.onKill(this);
+  }
+
+  alert(cascade = true) {
+    if (!this.alive || this.kind !== 'zombie' || this.alerted) return false;
+    this.alerted = true;
+    this.wander = null;
+    if (cascade) this.manager?.alertNearbyWanderers?.(this.group.position, ZOMBIE_WANDER.rippleRadius);
+    return true;
   }
 
   hasLineOfSight(target, colliders) {
@@ -619,10 +634,31 @@ export class Enemy {
     }
     if (!targetPlayer) { if (this.kind === 'bot') loseBotContact(this, dt); return; }
 
+    this.attackCooldown -= dt;
+    if (this.kind === 'zombie' && !this.alerted) {
+      const seesPlayer = distance <= ZOMBIE_WANDER.sightRange && this.hasLineOfSight(target, colliders);
+      if (distance <= ZOMBIE_WANDER.proximityRange || seesPlayer) {
+        this.alert(true);
+      } else {
+        const w = stepWanderState(this.wander, dt);
+        if (w.moving) {
+          const ambleTarget = { x: from.x + Math.sin(w.angle) * 4, z: from.z + Math.cos(w.angle) * 4 };
+          const savedSpeed = this.speed;
+          this.speed = savedSpeed * ZOMBIE_WANDER.wanderSpeedScale;
+          this.moveToward(ambleTarget, dt, colliders, bounds, 4, true);
+          this.speed = savedSpeed;
+          this.group.rotation.y = w.angle;
+        } else {
+          this.group.rotation.y = w.angle;
+          this.botMoving = false;
+        }
+        return;
+      }
+    }
+
     const dx = target.x - from.x;
     const dz = target.z - from.z;
     this.group.rotation.y = Math.atan2(dx, dz);
-    this.attackCooldown -= dt;
     if (distance > this.detectRange) { if (this.kind === 'bot') loseBotContact(this, dt); return; }
 
     const canSeeTarget = this.hasLineOfSight(target, colliders);
@@ -741,6 +777,8 @@ export class EnemyManager {
     this.onZombieDodged = null;
     this.zombieDirector = new ZombieDirector();
     this.onDirectorStateChange = null;
+    this.onZombieMob = null;
+    this.stragglerIdleTimer = 0;
     this.lastZombieTargetPos = { x: 0, z: 0 };
     this.hasZombieTargetPos = false;
     this.snd = null; // v1.3 S&D director
@@ -989,6 +1027,7 @@ export class EnemyManager {
     this.waveIntermission = 0;
     this.spawnCooldown = 0;
     this.hasZombieTargetPos = false;
+    this.stragglerIdleTimer = 0;
     this.zombieDirector.reset();
 
     if (this.mode === 'snd') {
@@ -1027,14 +1066,27 @@ export class EnemyManager {
     this.waveQueue = plan.count;
     this.maxZombiesAlive = plan.maxAlive;
     this.spawnCooldown = 0.25;
+    this.stragglerIdleTimer = 0;
     this.zombieDirector.startWave(wave, { count: plan.count, maxAlive: plan.maxAlive });
   }
 
-  spawnZombie(player) {
+  spawnZombie(player, options = {}) {
     const alive = { stalker: 0, breaker: 0 };
     for (const enemy of this.enemies) if (enemy.alive && enemy.kind === 'zombie' && enemy.role in alive) alive[enemy.role]++;
     const plan = applyRole(zombieWavePlan(this.wave), chooseZombieRole(this.wave, alive));
-    const spawn = chooseFairSpawn(this.spawns, player);
+    const rearMob = !!options.rearMob;
+    const spawn = rearMob ? chooseRearSpawn(this.spawns, player) : chooseFairSpawn(this.spawns, player);
+    if (rearMob) {
+      plan.speed *= ZOMBIE_MOB.mobSpeedBoost;
+      plan.rearMob = true;
+    } else if (options.wanderer && spawn) {
+      const players = (Array.isArray(player) ? player : [player])
+        .filter((p) => p?.alive !== false && p?.camera?.position);
+      const minDist = players.length
+        ? Math.min(...players.map((p) => Math.hypot(spawn.x - p.camera.position.x, spawn.z - p.camera.position.z)))
+        : Infinity;
+      if (minDist > ZOMBIE_WANDER.proximityRange + 1.5) plan.wanderer = true;
+    }
     let zombie = this.enemies.find((enemy) => enemy.kind === 'zombie' && !enemy.alive && !enemy.group.visible);
     if (!zombie) {
       zombie = this.registerEnemy(new Enemy(this.scene, spawn, this, 'zombie', plan));
@@ -1042,6 +1094,7 @@ export class EnemyManager {
       zombie.spawnAt(spawn, plan);
     }
     this.waveQueue--;
+    return zombie;
   }
 
   onKill(enemy) {
@@ -1278,7 +1331,28 @@ export class EnemyManager {
   /** v1.8: a sound happened at `pos`; the active bot director decides who hears it. */
   hearAt(pos, type = 'shot', opts = {}) {
     const d = this.snd || this.team || this.ffa;
-    return d ? d.hear(pos, type, opts) : 0;
+    if (d) return d.hear(pos, type, opts);
+    if (this.mode !== 'zombie' || !pos) return 0;
+    const range = hearingRangeFor(type, opts);
+    if (!(range > 0)) return 0;
+    let woken = 0;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || enemy.kind !== 'zombie' || enemy.alerted) continue;
+      const ep = enemy.group.position;
+      if (Math.hypot(ep.x - pos.x, ep.z - pos.z) <= range && enemy.alert(false)) woken++;
+    }
+    return woken;
+  }
+
+  alertNearbyWanderers(origin, radius = ZOMBIE_WANDER.rippleRadius) {
+    if (!origin || !(radius > 0)) return 0;
+    let woken = 0;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || enemy.kind !== 'zombie' || enemy.alerted) continue;
+      const ep = enemy.group.position;
+      if (Math.hypot(ep.x - origin.x, ep.z - origin.z) <= radius && enemy.alert(false)) woken++;
+    }
+    return woken;
   }
 
   /** The live bot director (S&D, team modes), or null in training/zombie. */
@@ -1299,7 +1373,7 @@ export class EnemyManager {
     const contactRange = this.zombieDirector.cfg.contactRange;
     let engagedCount = 0;
     for (const enemy of this.enemies) {
-      if (!enemy.alive || enemy.kind !== 'zombie') continue;
+      if (!enemy.alive || enemy.kind !== 'zombie' || !enemy.alerted) continue;
       if (enemy.windup > 0) { engagedCount++; continue; }
       const ep = enemy.group.position;
       for (const candidate of candidates) {
@@ -1359,12 +1433,36 @@ export class EnemyManager {
         } else if (this.waveQueue === 0 && this.aliveCount === 0) {
           this.waveIntermission = 4;
           if (this.onWaveCleared) this.onWaveCleared(this.wave);
-        } else if (this.waveQueue > 0 && this.aliveCount < this.maxZombiesAlive && decision.allowSpawn) {
-          this.spawnCooldown -= dt;
-          if (this.spawnCooldown <= 0) {
-            this.spawnZombie(player);
-            this.zombieDirector.notifySpawn(this.waveQueue);
-            this.spawnCooldown = decision.spawnInterval;
+        } else {
+          if (this.waveQueue === 0 && this.aliveCount > 0 && this.aliveCount <= ZOMBIE_WANDER.stragglerAlertMaxAlive) {
+            let anyAlerted = false;
+            for (const enemy of this.enemies) if (enemy.alive && enemy.kind === 'zombie' && enemy.alerted) { anyAlerted = true; break; }
+            if (!anyAlerted) {
+              this.stragglerIdleTimer += dt;
+              if (this.stragglerIdleTimer >= ZOMBIE_WANDER.stragglerAlertSeconds) {
+                for (const enemy of this.enemies) if (enemy.alive && enemy.kind === 'zombie' && !enemy.alerted) enemy.alert(false);
+                this.stragglerIdleTimer = 0;
+              }
+            } else {
+              this.stragglerIdleTimer = 0;
+            }
+          } else {
+            this.stragglerIdleTimer = 0;
+          }
+          if (this.waveQueue > 0 && this.aliveCount < this.maxZombiesAlive && decision.allowSpawn) {
+            this.spawnCooldown -= dt;
+            if (this.spawnCooldown <= 0) {
+              const rearMob = decision.spawnKind === 'rear_mob';
+              const mobStarted = rearMob && this.zombieDirector.consumeMobStarted();
+              const mobCount = mobStarted ? this.zombieDirector.mobRemaining : 0;
+              const allowWander = !rearMob && decision.state === DIRECTOR_STATES.BUILD_UP
+                && this.zombieDirector.burstRemaining <= 0 && this.waveQueue > 2;
+              const wanderer = allowWander && Math.random() < ZOMBIE_WANDER.wanderFraction;
+              this.spawnZombie(player, { rearMob, wanderer });
+              this.zombieDirector.notifySpawn(this.waveQueue, decision.spawnKind);
+              if (mobStarted) this.onZombieMob?.(this.wave, mobCount);
+              this.spawnCooldown = decision.spawnInterval;
+            }
           }
         }
       }

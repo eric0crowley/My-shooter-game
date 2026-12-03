@@ -1640,7 +1640,7 @@ enemyMgr.onKillEvent = (enemy) => {
   if (remoteDamage) { combatFeed.teammateKill?.(enemy); return; }
   pendingKills.push(enemy);
 };
-// v1.1.2: telegraphed zombie swing gets the template's attack snarl.
+enemyMgr.onZombieMob = (wave) => { soundEffects.waveStart(wave); combatFeed.showBanner('هجوم از پشت!', 'مراقب پشت سرت باش', 'wave'); };
 enemyMgr.onZombieTelegraph = (enemy) => { if (enemy.group) soundEffects.zombieAttack(enemy.group.position, camera.position, camera); };
 enemyMgr.onWaveStart = (wave) => {
   soundEffects.waveStart(wave);

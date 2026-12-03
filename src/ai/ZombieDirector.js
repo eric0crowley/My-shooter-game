@@ -1,5 +1,6 @@
-// v1.9.10 — L4D-inspired adaptive intensity director and wave rhythm (roadmap 0.8).
-// Pure: no Three.js, no DOM, no clock. See docs/ZOMBIE-AI-FA.md.
+// v1.9.10–1.9.11 — L4D-inspired adaptive intensity director, wave rhythm (0.8),
+// and rear-mob ambush cadence (0.9). Pure: no Three.js, no DOM, no clock.
+import { ZOMBIE_MOB } from './ZombieHorde.js';
 
 export const DIRECTOR_STATES = Object.freeze({
   BUILD_UP: 'build_up',
@@ -58,6 +59,11 @@ export class ZombieDirector {
     this.relaxAnchorX = NaN;
     this.relaxAnchorZ = NaN;
     this.transitions = 0;
+    this.mobCooldown = 0;
+    this.mobRemaining = 0;
+    this.mobPendingBanner = false;
+    this.mobsTriggered = 0;
+    this.maxAlive = 6;
   }
 
   pickRange(min, max) {
@@ -77,7 +83,13 @@ export class ZombieDirector {
     this.intensity = Math.min(this.intensity, this.cfg.peakThreshold * 0.55);
     const queue = Math.max(0, Math.floor(Number(count) || 0));
     const cap = Math.max(1, Math.floor(Number(maxAlive) || 6));
+    this.maxAlive = cap;
     this.burstRemaining = Math.min(queue, Math.max(2, Math.min(4, Math.ceil(cap * 0.5))));
+    this.mobRemaining = 0;
+    this.mobPendingBanner = false;
+    const lo = this.wave <= 1 ? ZOMBIE_MOB.firstWaveMinInterval : ZOMBIE_MOB.minInterval;
+    const hi = this.wave <= 1 ? ZOMBIE_MOB.firstWaveMaxInterval : ZOMBIE_MOB.maxInterval;
+    this.mobCooldown = this.pickRange(lo, hi);
   }
 
   recordDamage(amount, healthAfter = null, maxHealth = 100) {
@@ -103,25 +115,39 @@ export class ZombieDirector {
     return delta;
   }
 
-  notifySpawn(waveQueueAfter = 0) {
-    if (this.burstRemaining > 0) this.burstRemaining--;
+  notifySpawn(waveQueueAfter = 0, spawnKind = 'normal') {
+    if (spawnKind === 'rear_mob' && this.mobRemaining > 0) {
+      this.mobRemaining--;
+    } else if (this.burstRemaining > 0) {
+      this.burstRemaining--;
+    }
     const remaining = Math.max(0, Math.floor(Number(waveQueueAfter) || 0));
     if (this.burstRemaining > remaining) this.burstRemaining = remaining;
+    if (this.mobRemaining > remaining) this.mobRemaining = remaining;
+  }
+
+  consumeMobStarted() {
+    if (!this.mobPendingBanner) return false;
+    this.mobPendingBanner = false;
+    return true;
   }
 
   spawnPolicy(waveQueue = 0) {
     if (this.state === DIRECTOR_STATES.PEAK_FADE || this.state === DIRECTOR_STATES.RELAX) {
-      return { state: this.state, intensity: this.intensity, allowSpawn: false, spawnInterval: this.cfg.baseInterval };
+      return { state: this.state, intensity: this.intensity, allowSpawn: false, spawnInterval: this.cfg.baseInterval, spawnKind: 'normal' };
     }
     if (this.state === DIRECTOR_STATES.SUSTAIN_PEAK) {
-      return { state: this.state, intensity: this.intensity, allowSpawn: true, spawnInterval: this.cfg.sustainInterval };
+      return { state: this.state, intensity: this.intensity, allowSpawn: true, spawnInterval: this.cfg.sustainInterval, spawnKind: 'normal' };
+    }
+    if (this.mobRemaining > 0 && waveQueue > 0) {
+      return { state: this.state, intensity: this.intensity, allowSpawn: true, spawnInterval: ZOMBIE_MOB.mobInterval, spawnKind: 'rear_mob' };
     }
     if (this.burstRemaining > 0 && waveQueue > 0) {
-      return { state: this.state, intensity: this.intensity, allowSpawn: true, spawnInterval: this.cfg.burstInterval };
+      return { state: this.state, intensity: this.intensity, allowSpawn: true, spawnInterval: this.cfg.burstInterval, spawnKind: 'normal' };
     }
     const tempo = Math.max(this.cfg.minInterval, this.cfg.baseInterval - (this.wave - 1) * this.cfg.waveStepInterval);
     const tensionSlow = this.intensity >= this.cfg.peakThreshold * 0.7 ? 1.15 : 1;
-    return { state: this.state, intensity: this.intensity, allowSpawn: true, spawnInterval: tempo * tensionSlow };
+    return { state: this.state, intensity: this.intensity, allowSpawn: true, spawnInterval: tempo * tensionSlow, spawnKind: 'normal' };
   }
 
   step({
@@ -159,13 +185,27 @@ export class ZombieDirector {
       if (this.intensity >= this.cfg.peakThreshold) {
         this.state = DIRECTOR_STATES.SUSTAIN_PEAK;
         this.stateTimer = this.pickRange(this.cfg.sustainMin, this.cfg.sustainMax);
+        this.mobRemaining = 0;
+        this.mobPendingBanner = false;
         this.transitions++;
+      } else if (this.burstRemaining <= 0 && this.mobRemaining <= 0) {
+        this.mobCooldown -= stepDt;
+        const queue = Math.max(0, Math.floor(Number(waveQueue) || 0));
+        if (this.mobCooldown <= 0 && queue >= 2 && aliveCount < this.maxAlive) {
+          const desired = Math.min(ZOMBIE_MOB.maxSize, ZOMBIE_MOB.minSize + Math.floor((this.wave - 1) / 2));
+          this.mobRemaining = Math.min(queue, desired);
+          this.mobPendingBanner = this.mobRemaining > 0;
+          this.mobsTriggered++;
+          this.mobCooldown = this.pickRange(ZOMBIE_MOB.minInterval, ZOMBIE_MOB.maxInterval);
+        }
       }
     } else if (this.state === DIRECTOR_STATES.SUSTAIN_PEAK) {
       this.stateTimer -= stepDt;
       if (this.stateTimer <= 0) {
         this.state = DIRECTOR_STATES.PEAK_FADE;
         this.stateTimer = 0;
+        this.mobRemaining = 0;
+        this.mobPendingBanner = false;
         this.transitions++;
       }
     } else if (this.state === DIRECTOR_STATES.PEAK_FADE) {
