@@ -2639,6 +2639,7 @@ body.touch-device .touch-action[aria-pressed="true"] { border-color: rgba(130,23
 }
 .br-map-body { display: grid; grid-template-columns: minmax(220px, 1fr) 230px; gap: 12px; align-items: start; }
 .br-map-canvas {
+  box-sizing: border-box;
   width: 100%; max-width: min(440px, 68vh); aspect-ratio: 1 / 1; justify-self: center;
   border-radius: 8px; border: 1px solid rgba(140, 220, 230, 0.28); cursor: crosshair; touch-action: none;
 }

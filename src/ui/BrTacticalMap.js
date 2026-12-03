@@ -39,6 +39,30 @@ export function mapPxToWorld(px, py, bounds = 120, size = 400, pad = 18) {
   };
 }
 
+/** Convert pointer client coordinates on a CSS-scaled/bordered canvas to world (x, z). */
+export function clientPointToMapWorld(clientX, clientY, rect, metrics = {}, bounds = 120, logicalSize = 440, pad = 18) {
+  const borderLeft = Number(metrics?.clientLeft) || 0;
+  const borderTop = Number(metrics?.clientTop) || 0;
+  const rawW = Number(rect?.width) || logicalSize;
+  const rawH = Number(rect?.height) || rawW;
+  const cw = (Number(metrics?.clientWidth) > 0 ? Number(metrics.clientWidth) : (rawW - borderLeft * 2)) || logicalSize;
+  const ch = (Number(metrics?.clientHeight) > 0 ? Number(metrics.clientHeight) : (rawH - borderTop * 2)) || cw;
+  const lx = ((clientX - ((Number(rect?.left) || 0) + borderLeft)) / Math.max(1, cw)) * logicalSize;
+  const ly = ((clientY - ((Number(rect?.top) || 0) + borderTop)) / Math.max(1, ch)) * logicalSize;
+  return mapPxToWorld(lx, ly, bounds, logicalSize, pad);
+}
+
+/** Format StormRing snapshot text cleanly across wait / shrink / closed states. */
+export function formatStormHeader(snap) {
+  if (!snap) return 'برای پین‌گذاری روی نقشه ضربه بزن · M بستن';
+  const phase = Math.max(1, Number(snap.phase) || 1);
+  if (snap.state === 'closed') return `حلقه ${phase} · منطقه بسته شد · کلیک برای پین`;
+  const shrinking = snap.state === 'shrink' || !!snap.shrinking;
+  const rawSec = snap.timeLeft ?? snap.timer ?? 0;
+  const sec = Number.isFinite(rawSec) ? Math.max(0, Math.ceil(rawSec)) : 0;
+  return `حلقه ${phase} · ${shrinking ? 'در حال کوچک شدن' : 'زمان امن'} (${sec}s) · کلیک برای پین`;
+}
+
 /** Format BR armor + equipped weapons + ammo reserves for the backpack inspector. */
 export function formatBrBackpack(inventory, weapon) {
   const armorVal = Math.max(0, Math.round(inventory?.armor?.value || 0));
@@ -57,7 +81,7 @@ export function formatBrBackpack(inventory, weapon) {
       label: SLOT_LABELS[slotId] || slotId,
       equipped: !!w && unlocked,
       active: activeId === slotId,
-      name: unlocked && w ? w.name : 'خالی',
+      name: unlocked && w ? (w.displayName || w.name) : 'خالی',
       ammo: unlocked && w ? w.ammo : 0,
       mag: unlocked && w ? w.mag : 0,
       reserve,
@@ -349,9 +373,7 @@ export class BrTacticalMap {
       e.stopPropagation();
       const rect = this.canvas.getBoundingClientRect();
       const bounds = this.context?.world?.bounds || 120;
-      const w = rect.width || 440;
-      const pt = mapPxToWorld(e.clientX - rect.left, e.clientY - rect.top, bounds, w, 18);
-      this.waypoint = pt;
+      this.waypoint = clientPointToMapWorld(e.clientX, e.clientY, rect, this.canvas, bounds, 440, 18);
       this.renderNow();
     });
     root.addEventListener('pointerdown', (e) => {
@@ -447,10 +469,7 @@ export class BrTacticalMap {
       this.headerZone.textContent = aliveCount ? `${z} · ${aliveCount}/${totalCount} زنده` : z;
     }
     if (this.headerPhase) {
-      const snap = state.storm;
-      this.headerPhase.textContent = snap
-        ? `حلقه ${snap.phase + 1} · ${snap.shrinking ? 'در حال کوچک شدن' : 'زمان امن'} (${Math.ceil(snap.timer)}s) · کلیک برای پین`
-        : 'برای پین‌گذاری روی نقشه ضربه بزن · M بستن';
+      this.headerPhase.textContent = formatStormHeader(state.storm);
     }
 
     if (this.side) {

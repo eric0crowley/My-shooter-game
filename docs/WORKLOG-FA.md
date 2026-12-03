@@ -1272,6 +1272,18 @@ npm run dev -- --host 0.0.0.0
 ### آزمون‌ها
 ۴ تست تازه در `test/brTacticalMap.test.js` (پروجکشن رفت‌وبرگشت و clamp، فرمت کوله‌پشتی و زره، فیلتر لوت و رسم POI/پین روی بیگ‌مپ و رادار، چرخهٔ حیات `BrRuntime`) + کل مجموعه تست‌ها، lint و build.
 
+## v1.9.19 — رفع ۴ باگ گزارش‌شدهٔ `TESTER_SEQ: 10` در بیگ‌مپ تاکتیکی، کوله‌پشتی و تراز زمین `island`
+
+بر اساس آزمون‌های مستقل تستر (`TESTER_SEQ: 10`) چهار مورد دقیق برطرف شد:
+
+- **`src/ui/BrTacticalMap.js` (`formatStormHeader`):** جایگزینی فیلدهای نادرست `snap.phase + 1` / `snap.shrinking` / `snap.timer` با فیلدهای واقعی `StormRing.snapshot()` (`phase`، `state === 'shrink' | 'wait' | 'closed'` و `timeLeft`) تا نمایشگر هدر هیچ‌گاه `NaNs` یا شماره حلقهٔ اشتباه ننویسد.
+- **`src/ui/BrTacticalMap.js` + `src/ui/style.css` (`clientPointToMapWorld`):** تبدیل مختصات کلیک/لمس روی بوم واکنش‌گرا (`220px` تا `440px` با `border: 1px` و `box-sizing: border-box` و `devicePixelRatio`) به فضای منطقی `440×440` پیش از معکوس‌کردن `pad = 18` تا پین مسیر در همهٔ عرض‌های صفحه دقیقاً روی نقطهٔ کلیک‌شده بیفتد.
+- **`src/ui/BrTacticalMap.js` (`formatBrBackpack`):** استفاده از `w.displayName || w.name` به‌جای `w.name` تا نام مدل واقعی سلاح تجهیزشده (مانند `کارابین OS-4`) دقیقاً هم‌خوان با `Weapon.name` در پنل کوله‌پشتی نمایش داده شود.
+- **`src/maps/Island.js` (`buildTerrainMesh`):** تنظیم شبکهٔ `300×300` (`segs = 60`، گام دقیق ۵ متر) و نگه‌داشتن تمام رئوس قابل بازی (`|x|, |z| <= 140`) روی ارتفاع `y = 0` (و شیب‌دارکردن حاشیه فقط در `edge > 143` بیرون دیوار ساحلی) تا هیچ درون‌یابی سه‌ضلعی در ساحل کنار اسکله (از جمله `(7, 110)`) از `spawnFloorAt = 0` منحرف نشود.
+
+### آزمون‌ها
+بازنویسی `test/brTacticalMap.test.js` (۵ تست با `StormRing` واقعی در وضعیت‌های `wait`/`shrink`/`closed`، `pointerdown` واکنش‌گرا در `220px` با `border` و `DPR=2`، و `BrRuntime.equipPickedWeapon` با `Weapon` واقعی) + افزودن تست Raycast واقعی Three.js روی مش `buildMap('island')` در `test/islandMap.test.js` (مجموعه **۱۱۱۶** تست)، `npm run lint` تمیز و `npm run build` موفق.
+
 
 
 

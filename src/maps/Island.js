@@ -152,7 +152,7 @@ float ivn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return 
 function buildTerrainMesh(root) {
   const H = ISLAND_HALF;
   const segs = 60;
-  const size = H * 2 + 12; // overlaps slightly with shoreline reef
+  const size = H * 2 + 20; // exact 5 m vertex grid: vertices inside [-140, 140] stay flat at y = 0
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
@@ -165,14 +165,13 @@ function buildTerrainMesh(root) {
     const edge = Math.max(Math.abs(x), Math.abs(z));
     const onTrail = Math.abs(x) <= 6 || Math.abs(z) <= 6 || (Math.abs(x) <= 48 && (Math.abs(z + 84) <= 5 || Math.abs(z - 84) <= 5));
     const onHighland = Math.abs(x) <= 32 && Math.abs(z) <= 26;
-    const onCoveWater = Math.abs(x) <= 6 && z >= 102 && z <= 126;
+    const onCoveWater = Math.abs(x) <= 5.5 && z >= 96 && z <= 126;
     const n = hash01(Math.round(x * 3) * 73 + Math.round(z * 3), 17) - 0.5;
 
     if (onCoveWater) {
-      pos.setY(i, -0.18);
       c.setRGB(0.10, 0.56, 0.64);
-    } else if (edge > 134) {
-      pos.setY(i, -0.15);
+    } else if (edge > 143) {
+      pos.setY(i, -0.35);
       c.setRGB(0.76, 0.72, 0.54);
     } else if (edge > 106) {
       c.setRGB(0.84 + n * 0.05, 0.78 + n * 0.05, 0.58 + n * 0.04);

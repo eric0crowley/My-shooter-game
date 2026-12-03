@@ -165,5 +165,18 @@ test('buildMap("island"): registered, fast build (<1.5s), LOD chunks toggle, wit
   const prev = mapPreview('island');
   assert.equal(prev.half, 140);
   assert.equal(prev.boxes.length, world.colliders.length);
+
+  // Real raycast across playable shoreline & cove perimeter matches spawnFloorAt (y = 0)
+  const islandGroup = scene.getObjectByName('island');
+  islandGroup.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster();
+  for (const [rx, rz] of [[7, 110], [-7, 110], [0, 100], [-20, 114], [0, 30], [120, 120], [130, 130]]) {
+    ray.set(new THREE.Vector3(rx, 20, rz), new THREE.Vector3(0, -1, 0));
+    const hits = ray.intersectObject(islandGroup, true);
+    assert.ok(hits.length > 0, `ray hit at (${rx},${rz})`);
+    const topY = hits[0].point.y;
+    const expected = spawnFloorAt(rx, rz, world.colliders);
+    assert.ok(Math.abs(topY - expected) <= 0.002, `mesh height ${topY} matches floor ${expected} at (${rx},${rz})`);
+  }
   console.log('# island', JSON.stringify({ buildMs: +buildMs.toFixed(1), visibleDraws, hiddenLod, visibleTris, stats: world.stats }));
 });

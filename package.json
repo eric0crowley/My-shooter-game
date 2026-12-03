@@ -1,7 +1,7 @@
 {
   "name": "rage-of-fight",
   "private": true,
-  "version": "1.9.18",
+  "version": "1.9.19",
   "type": "module",
   "description": "Original first-person shooter game built with Three.js",
   "scripts": {
