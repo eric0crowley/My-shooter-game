@@ -12,6 +12,7 @@ import { advanceStep } from '../audio/BotSteps.js';
 import { BOT_SLIDE, stepSlide, slideSpeedCurve } from './BotSlide.js';
 import { animationDue } from './BotLod.js';
 import { advanceMotion, chooseOffset, createMotion, shortestAngle } from './BotLocomotion.js';
+import { DIRECTOR_STATES, ZombieDirector } from './ZombieDirector.js';
 import { GAIT_SWING, gaitAmplitude, gaitPhase } from '../characters/Gait.js';
 
 import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact } from './BotCombat.js';
@@ -668,8 +669,10 @@ export class Enemy {
         const reach = Math.hypot(target.x - from.x, target.z - from.z);
         const feet = target.y - (targetPlayer.eyeNow?.() ?? 1.7);
         const level = Math.abs(feet - (this.floorY || 0)) < 1.3; // not through a balcony floor
-        if (reach <= this.attackRange + .35 && level && this.hasLineOfSight(target, colliders)) targetPlayer.damage(this.damage, from);
-        else this.manager.onZombieDodged?.(this);
+        if (reach <= this.attackRange + .35 && level && this.hasLineOfSight(target, colliders)) {
+          targetPlayer.damage(this.damage, from);
+          this.manager.zombieDirector?.recordDamage(this.damage, targetPlayer.health, targetPlayer.maxHealth);
+        } else this.manager.onZombieDodged?.(this);
       }
       return;
     }
@@ -736,6 +739,10 @@ export class EnemyManager {
     this.riggedLoading = null;
     this.onZombieTelegraph = null;
     this.onZombieDodged = null;
+    this.zombieDirector = new ZombieDirector();
+    this.onDirectorStateChange = null;
+    this.lastZombieTargetPos = { x: 0, z: 0 };
+    this.hasZombieTargetPos = false;
     this.snd = null; // v1.3 S&D director
     this.team = null; // v1.4 TDM / Domination director
     this.ffa = null; // v1.8 free-for-all director
@@ -981,6 +988,8 @@ export class EnemyManager {
     this.networkClient = false;
     this.waveIntermission = 0;
     this.spawnCooldown = 0;
+    this.hasZombieTargetPos = false;
+    this.zombieDirector.reset();
 
     if (this.mode === 'snd') {
       this.snd = new SndDirector(this, opts.state, opts.layout);
@@ -1018,6 +1027,7 @@ export class EnemyManager {
     this.waveQueue = plan.count;
     this.maxZombiesAlive = plan.maxAlive;
     this.spawnCooldown = 0.25;
+    this.zombieDirector.startWave(wave, { count: plan.count, maxAlive: plan.maxAlive });
   }
 
   spawnZombie(player) {
@@ -1062,6 +1072,13 @@ export class EnemyManager {
       enemy.respawnAt = this.elapsed + Math.max(1.5 + Math.random() * 1.5, (enemy.deathRemaining || 0) + .35);
     } else {
       enemy.respawnAt = null;
+      if (enemy.kind === 'zombie' && enemy.group?.position) {
+        const killerPos = enemy.lastHit?.from || (this.hasZombieTargetPos ? this.lastZombieTargetPos : null);
+        if (killerPos) {
+          const dist = Math.hypot(enemy.group.position.x - killerPos.x, enemy.group.position.z - killerPos.z);
+          this.zombieDirector.recordKill(dist);
+        }
+      }
     }
   }
 
@@ -1267,6 +1284,50 @@ export class EnemyManager {
   /** The live bot director (S&D, team modes), or null in training/zombie. */
   get director() { return this.snd || this.team || this.ffa || null; }
 
+  stepZombieDirector(dt, player) {
+    const candidates = Array.isArray(player) ? player : [player];
+    let primary = null;
+    let lowestRatio = Infinity;
+    for (const candidate of candidates) {
+      if (!candidate?.camera?.position || candidate.alive === false) continue;
+      const maxHp = Number.isFinite(candidate.maxHealth) && candidate.maxHealth > 0 ? candidate.maxHealth : 100;
+      const ratio = Number.isFinite(candidate.health) ? candidate.health / maxHp : 1;
+      if (!primary || ratio < lowestRatio) { primary = candidate; lowestRatio = ratio; }
+    }
+    const pos = primary?.camera?.position || null;
+    if (pos) { this.lastZombieTargetPos.x = pos.x; this.lastZombieTargetPos.z = pos.z; this.hasZombieTargetPos = true; }
+    const contactRange = this.zombieDirector.cfg.contactRange;
+    let engagedCount = 0;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || enemy.kind !== 'zombie') continue;
+      if (enemy.windup > 0) { engagedCount++; continue; }
+      const ep = enemy.group.position;
+      for (const candidate of candidates) {
+        const cp = candidate?.camera?.position;
+        if (!cp || candidate.alive === false) continue;
+        if (Math.hypot(ep.x - cp.x, ep.z - cp.z) <= contactRange) { engagedCount++; break; }
+      }
+    }
+    const prevState = this.zombieDirector.state;
+    const decision = this.zombieDirector.step({
+      dt,
+      engagedCount: this.waveIntermission > 0 ? 0 : engagedCount,
+      aliveCount: this.aliveCount,
+      waveQueue: this.waveQueue,
+      playerHealth: Number.isFinite(primary?.health) ? primary.health : null,
+      playerMaxHealth: Number.isFinite(primary?.maxHealth) ? primary.maxHealth : 100,
+      playerX: pos ? pos.x : NaN,
+      playerZ: pos ? pos.z : NaN,
+    });
+    if (prevState !== decision.state) {
+      if (prevState === DIRECTOR_STATES.RELAX && decision.state === DIRECTOR_STATES.BUILD_UP) {
+        this.spawnCooldown = Math.min(this.spawnCooldown, 0.15);
+      }
+      this.onDirectorStateChange?.(decision.state, prevState, decision.intensity);
+    }
+    return decision;
+  }
+
   update(dt, player) {
     this.elapsed += dt;
     if (this.networkClient) {
@@ -1291,18 +1352,20 @@ export class EnemyManager {
           }
         }
       } else if (this.mode === 'zombie') {
+        const decision = this.stepZombieDirector(dt, player);
         if (this.waveIntermission > 0) {
           this.waveIntermission = Math.max(0, this.waveIntermission - dt);
           if (this.waveIntermission === 0) this.beginWave(this.wave + 1);
-        } else if (this.waveQueue > 0 && this.aliveCount < this.maxZombiesAlive) {
-          this.spawnCooldown -= dt;
-          if (this.spawnCooldown <= 0) {
-            this.spawnZombie(player);
-            this.spawnCooldown = 0.82;
-          }
         } else if (this.waveQueue === 0 && this.aliveCount === 0) {
           this.waveIntermission = 4;
           if (this.onWaveCleared) this.onWaveCleared(this.wave);
+        } else if (this.waveQueue > 0 && this.aliveCount < this.maxZombiesAlive && decision.allowSpawn) {
+          this.spawnCooldown -= dt;
+          if (this.spawnCooldown <= 0) {
+            this.spawnZombie(player);
+            this.zombieDirector.notifySpawn(this.waveQueue);
+            this.spawnCooldown = decision.spawnInterval;
+          }
         }
       }
     }
