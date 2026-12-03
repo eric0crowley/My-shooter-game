@@ -97,6 +97,13 @@
       </div>
 
       <section id="bottom-left" class="hud-panel" aria-label="وضعیت سلامتی">
+        <div id="armor-row" class="armor-row" style="display: none">
+          <div class="meter-heading">
+            <span class="hud-eyebrow">زره</span>
+            <strong><span id="armor-value">۰</span><small> / ۱۰۰</small></strong>
+          </div>
+          <div id="armor-bar"><div id="armor-fill"></div></div>
+        </div>
         <div class="meter-heading">
           <span class="hud-eyebrow">سلامتی</span>
           <strong><span id="health-value">۱۰۰</span><small> / ۱۰۰</small></strong>
@@ -167,7 +174,7 @@
       <div class="menu-vignette" aria-hidden="true"></div>
 
       <header class="menu-topbar">
-        <span class="brand-version">v1.9.12-test63</span>
+        <span class="brand-version">v1.9.13-test64</span>
         <div class="menu-brand">
           <span class="brand-title"><img class="brand-logo" src="menu/logo-rof.webp" alt="خشم نبرد" /><span class="brand-text">RAGE OF <em>FIGHT</em></span></span>
           <img class="brand-emblem" src="menu/emblem.webp" alt="" aria-hidden="true" />
@@ -253,6 +260,14 @@
               <small>هفت ربات و خودت، همه دشمن هم. اولین نفر به ۳۰ حذف برنده است؛ همه دوباره برمی‌گردند.</small>
               <span class="mode-art" aria-hidden="true"></span>
               <span class="mode-action">شروع نبرد <b>←</b></span>
+            </button>
+            <button id="start-br-btn" class="mode-card br-card" type="button">
+              <span class="mode-icon" aria-hidden="true">◎</span>
+              <strong>بتل رویال</strong>
+              <em class="mode-tag">۸ نفر • حلقه و غارت • آخرین بازمانده</em>
+              <small>بدون سلاح فرود بیا، تفنگ و زره پیدا کن، از حلقهٔ طوفان فرار کن و آخرین بازمانده بمان.</small>
+              <span class="mode-art" aria-hidden="true"></span>
+              <span class="mode-action">شروع بقا <b>←</b></span>
             </button>
             <button id="start-hp-btn" class="mode-card hp-card" type="button">
               <span class="mode-icon" aria-hidden="true">⬢</span>

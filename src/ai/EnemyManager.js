@@ -29,6 +29,7 @@ import { restoreKillFx } from '../combat/KillFx.js';
 import { SndDirector } from './SndBots.js';
 import { TeamDirector } from './TeamBots.js';
 import { FfaDirector } from './FfaBots.js';
+import { BrDirector } from './BrBots.js';
 import { isTeamMode } from '../modes/TeamModes.js';
 
 // v1.9.3 — bot-bot separation. SLACK lets two bots stand a little inside the sum of their radii (a
@@ -317,6 +318,7 @@ export class Enemy {
     }
     this.respawnAt = null;
     this.climb = null;
+    this.armorFilter = null;
     this.animationTime = Math.random() * Math.PI * 2;
     this.path = [];
     this.pathTimer = 0;
@@ -341,11 +343,13 @@ export class Enemy {
   // info (optional): { part: 'head'|'body', from: Vector3 shooter position }
   takeDamage(amount, info = null) {
     if (!this.alive || amount <= 0) return;
+    if (this.armorFilter && !info?.bypassArmor) amount = this.armorFilter(amount, info);
+    if (amount <= 0) return;
     this.lastHit = info;
     if (this.kind === 'zombie' && !this.alerted) this.alert(true);
     // v1.8.16: any damage counts, whoever it came from. Bots use this to notice they are being shot
     // at (reaction, cover, slide); before this, a player's bullet never updated it.
-    this.lastDamagedAt = Number.isFinite(this.manager?.elapsed) ? this.manager.elapsed : (this.lastDamagedAt ?? -9);
+    if (!info?.storm) this.lastDamagedAt = Number.isFinite(this.manager?.elapsed) ? this.manager.elapsed : (this.lastDamagedAt ?? -9);
     this.health -= amount;
     // Flinch: being shot delays a bot's next shot.
     if (this.kind === 'bot') this.attackCooldown = Math.max(this.attackCooldown || 0, getBotDifficulty(this.manager.botDifficulty).flinch);
@@ -704,7 +708,7 @@ export class Enemy {
     this.animate(dt);
     this.botMoving = false;
     if (this.climb) { this.stepClimb(dt); return; }
-    const director = this.manager.snd || this.manager.team || this.manager.ffa; // v1.3 S&D / v1.4 team modes / v1.8 FFA
+    const director = this.manager.snd || this.manager.team || this.manager.ffa || this.manager.br; // v1.3 S&D / v1.4 team / v1.8 FFA / BR
     if (this.kind === 'bot' && director) { director.stepBot(this, dt, Array.isArray(player) ? player[0] : player, colliders, bounds); return; }
 
     const candidates = Array.isArray(player) ? player : [player];
@@ -876,6 +880,7 @@ export class EnemyManager {
     this.snd = null; // v1.3 S&D director
     this.team = null; // v1.4 TDM / Domination director
     this.ffa = null; // v1.8 free-for-all director
+    this.br = null; // Battle Royale director
     this.sndOpts = null;
     this.onSndEvent = null;
   }
@@ -1088,6 +1093,7 @@ export class EnemyManager {
     if (this.snd) { this.snd.dispose(this.scene); this.snd = null; }
     this.team = null;
     this.ffa = null;
+    this.br = null;
     for (const tracer of this.tracers) {
       this.scene.remove(tracer.line);
       tracer.line.geometry.dispose();
@@ -1100,8 +1106,8 @@ export class EnemyManager {
   start(mode = 'training', opts = null) {
     this.clearActors();
     this.loadRigged();
-    this.mode = mode === 'zombie' || mode === 'gungame' || ((mode === 'snd' || mode === 'ffa' || isTeamMode(mode)) && opts?.state) ? mode : 'training';
-    this.sndOpts = this.mode === 'snd' || this.mode === 'ffa' || isTeamMode(this.mode) ? opts : null;
+    this.mode = mode === 'zombie' || mode === 'gungame' || ((mode === 'snd' || mode === 'ffa' || mode === 'br' || isTeamMode(mode)) && opts?.state) ? mode : 'training';
+    this.sndOpts = this.mode === 'snd' || this.mode === 'ffa' || this.mode === 'br' || isTeamMode(this.mode) ? opts : null;
     this.lastAttacker = null;
     if (this.mode === 'zombie' && this.useRealZombies && !this.realZombieTemplate && !this.realZombieAssetsLoading && typeof document !== 'undefined') {
       this.realZombieAssetsLoading = this.loadRealZombie().finally(() => { this.realZombieAssetsLoading = null; });
@@ -1131,6 +1137,11 @@ export class EnemyManager {
     if (this.mode === 'ffa') {
       this.ffa = new FfaDirector(this, opts.state, opts.layout);
       this.ffa.createCombatants(Enemy, this.scene);
+      return;
+    }
+    if (this.mode === 'br') {
+      this.br = new BrDirector(this, opts.state, opts.layout);
+      this.br.createCombatants(Enemy, this.scene);
       return;
     }
     if (isTeamMode(this.mode)) {
@@ -1201,6 +1212,12 @@ export class EnemyManager {
     if (this.ffa) { // v1.8 free-for-all: the killer scores, the victim respawns elsewhere
       const killer = this.ffa.onBotDied(enemy);
       if (!enemy.lastHit?.by) { this.ffa.ffa.addKill('player', enemy.ffaId); this.score++; this.kills++; }
+      if (this.onKillEvent) this.onKillEvent(enemy, killer);
+      return;
+    }
+    if (this.br) {
+      const killer = this.br.onBotDied(enemy);
+      if (enemy.lastHit && !enemy.lastHit.by && !enemy.lastHit.storm) { this.score++; this.kills++; }
       if (this.onKillEvent) this.onKillEvent(enemy, killer);
       return;
     }
@@ -1431,7 +1448,7 @@ export class EnemyManager {
 
   /** v1.8: a sound happened at `pos`; the active bot director decides who hears it. */
   hearAt(pos, type = 'shot', opts = {}) {
-    const d = this.snd || this.team || this.ffa;
+    const d = this.snd || this.team || this.ffa || this.br;
     if (d) return d.hear(pos, type, opts);
     if (this.mode !== 'zombie' || !pos) return 0;
     const range = hearingRangeFor(type, opts);
@@ -1457,7 +1474,7 @@ export class EnemyManager {
   }
 
   /** The live bot director (S&D, team modes), or null in training/zombie. */
-  get director() { return this.snd || this.team || this.ffa || null; }
+  get director() { return this.snd || this.team || this.ffa || this.br || null; }
 
   stepZombieDirector(dt, player) {
     const candidates = Array.isArray(player) ? player : [player];
@@ -1519,6 +1536,8 @@ export class EnemyManager {
         this.team.update(dt, Array.isArray(player) ? player[0] : player);
       } else if (this.ffa) {
         this.ffa.update(dt, Array.isArray(player) ? player[0] : player);
+      } else if (this.br) {
+        this.br.update(dt, Array.isArray(player) ? player[0] : player);
       } else if (this.mode !== 'zombie') {
         for (const enemy of this.enemies) {
           if (!enemy.alive && enemy.respawnAt !== null && this.elapsed >= enemy.respawnAt) {

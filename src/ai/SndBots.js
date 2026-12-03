@@ -264,7 +264,7 @@ export class SndDirector {
   /** Do two bots fight on the same side? (Free-for-all has no teams: everyone is an enemy.) */
   sameTeam(a, b) {
     if (!a || !b) return false;
-    if (a.ffaId != null || b.ffaId != null) return false;
+    if (a.ffaId != null || b.ffaId != null || a.brId != null || b.brId != null) return false;
     return a.team != null && a.team === b.team;
   }
 

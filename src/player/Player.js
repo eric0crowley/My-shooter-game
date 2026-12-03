@@ -127,6 +127,7 @@ export class Player {
     this.alive = true;
     this.sinceDamage = 99;
     this.shieldEnded = false;
+    this.armorFilter = null;
     // a respawn drops any leftover protection; the game arms a fresh one where it places the player
     if (this.shield) breakSpawnShield(this.shield);
   }
@@ -145,10 +146,12 @@ export class Player {
 
   // source (optional) is the world position of the attacker or blast, used
   // for the directional damage indicator.
-  damage(amount, source = null) {
+  damage(amount, source = null, opts = null) {
     if (!this.alive || amount <= 0) return;
     // v1.9.4 spawn protection: a freshly spawned player is not a free kill
-    if (absorbSpawnHit(this.shield, amount)) return;
+    if (!opts?.bypassShield && absorbSpawnHit(this.shield, amount)) return;
+    if (this.armorFilter && !opts?.bypassArmor) amount = this.armorFilter(amount, source);
+    if (amount <= 0) return;
     const oldHealth = this.health;
     this.health = Math.max(0, this.health - amount);
     this.sinceDamage = 0;

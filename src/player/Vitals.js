@@ -5,6 +5,7 @@
 export const REGEN = Object.freeze({
   training: Object.freeze({ delay: 4.6, rate: 34, ramp: .55 }),
   zombie: Object.freeze({ delay: 5.5, rate: 20, ramp: .8 }),
+  br: Object.freeze({ delay: 6.0, rate: 18, ramp: .8 }),
 });
 
 export function regenStep(health, max, sinceDamage, dt, cfg = REGEN.training) {

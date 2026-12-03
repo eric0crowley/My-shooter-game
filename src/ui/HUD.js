@@ -29,6 +29,9 @@ export class HUD {
     this.healthFill = document.getElementById('health-fill');
     this.healthValue = document.getElementById('health-value');
     this.healthPanel = document.getElementById('bottom-left');
+    this.armorRow = document.getElementById('armor-row');
+    this.armorFill = document.getElementById('armor-fill');
+    this.armorValue = document.getElementById('armor-value');
     this.ammoEl = document.getElementById('ammo');
     this.weaponEl = document.getElementById('weapon-name');
     this.scoreEl = document.getElementById('score');
@@ -89,16 +92,25 @@ export class HUD {
     setText(this.healthValue, formatNumber(health));
     toggleClass(this.healthPanel, 'low-health', healthPercent <= 30);
 
+    const ammoRight = weapon.reserve !== null && weapon.reserve !== undefined ? weapon.reserve : weapon.maxAmmo;
     setHtml(this.ammoEl, weapon.reloading
       ? 'خشاب‌گذاری'
-      : `${formatNumber(weapon.ammo)} <small>/ ${formatNumber(weapon.maxAmmo)}</small>`);
+      : `${formatNumber(weapon.ammo)} <small>/ ${formatNumber(ammoRight)}</small>`);
     setText(this.weaponEl, weapon.name);
     setText(this.scoreEl, formatNumber(stats.kills));
 
-    const isZombie = stats.mode === 'zombie', isGG = stats.mode === 'gungame', isSnd = stats.mode === 'snd', isTeam = stats.mode === 'tdm' || stats.mode === 'dom' || stats.mode === 'hp', isFfa = stats.mode === 'ffa';
+    const isZombie = stats.mode === 'zombie', isGG = stats.mode === 'gungame', isSnd = stats.mode === 'snd', isTeam = stats.mode === 'tdm' || stats.mode === 'dom' || stats.mode === 'hp', isFfa = stats.mode === 'ffa', isBr = stats.mode === 'br';
     setText(this.modeEl, stats.online
       ? `${isZombie ? 'بقا' : 'تمرینی'} · شبکهٔ محلی`
-      : (isZombie ? 'بقا · آفلاین' : isGG ? 'گان‌گیم · آفلاین' : isSnd ? 'جست‌وجو و نابودی' : isFfa ? 'همه علیه همه · ۸ نفر' : isTeam ? (stats.mode === 'dom' ? 'تسلط · ۴ در ۴' : stats.mode === 'hp' ? 'هاردپوینت · ۴ در ۴' : 'نبرد تیمی · ۴ در ۴') : 'تمرینی · آفلاین'));
+      : (isZombie ? 'بقا · آفلاین' : isGG ? 'گان‌گیم · آفلاین' : isSnd ? 'جست‌وجو و نابودی' : isFfa ? 'همه علیه همه · ۸ نفر' : isBr ? 'بتل رویال · ۸ نفر' : isTeam ? (stats.mode === 'dom' ? 'تسلط · ۴ در ۴' : stats.mode === 'hp' ? 'هاردپوینت · ۴ در ۴' : 'نبرد تیمی · ۴ در ۴') : 'تمرینی · آفلاین'));
+    if (this.armorRow) {
+      setDisplay(this.armorRow, isBr ? 'grid' : 'none');
+      if (isBr) {
+        const armor = Math.max(0, Math.round(stats.br?.armor || 0));
+        setWidth(this.armorFill, Math.min(100, armor));
+        setText(this.armorValue, formatNumber(armor));
+      }
+    }
     // v1.8.1: always clear S&D-only state first. Skipping this for team modes left the
     // bomb-carrier chip ($ on) and S&D urgency classes behind when a match switched mode.
     // A team/FFA match reuses the S&D score panel: tell updateSnd to keep its hands off the
@@ -106,6 +118,7 @@ export class HUD {
     const teamPanel = isTeam || isFfa;
     this.updateSnd(isSnd ? stats.snd : null, { keepPanel: teamPanel });
     this.updateTeam(teamPanel ? (isTeam ? stats.team : stats.ffa) : null);
+    if (isBr) this.updateBr(stats.br);
     if (this.ggPanel) {
       setDisplay(this.ggPanel, isGG && stats.gg ? 'grid' : 'none');
       if (isGG && stats.gg) {
@@ -145,6 +158,28 @@ export class HUD {
     const pips = (alive, total) => Array.from({ length: total }, (_, i) => `<i class="${i < alive ? 'on' : ''}"></i>`).join('');
     this.sndAlive.children[0].innerHTML = pips(s.allyAlive, s.allyTotal);
     this.sndAlive.children[1].innerHTML = pips(s.enemyAlive, s.enemyTotal);
+  }
+
+  /** Battle Royale: alive count, player kills, storm phase/clock inside the top pill. */
+  updateBr(b) {
+    setDisplay(this.domFlags, 'none');
+    if (!b) return;
+    setDisplay(this.sndPanel, 'flex');
+    const s = b.storm || { phase: 1, state: 'wait', timeLeft: 0 };
+    const sec = Math.max(0, Math.ceil(s.timeLeft || 0));
+    const clock = `${formatNumber(Math.floor(sec / 60))}:${persianDigits.format(sec % 60).padStart(2, '۰')}`;
+    const hint = b.phase === 'prep'
+      ? `آماده‌باش ${formatNumber(Math.ceil(b.timer))}`
+      : `${s.state === 'shrink' ? 'کوچک‌شدن' : s.state === 'closed' ? 'طوفان کامل' : `حلقه ${formatNumber(s.phase)}`} · ${clock}`;
+    const key = ['br', b.alive, b.kills, hint, s.state].join('|');
+    if (key === this.teamKey) return;
+    this.teamKey = key; this.sndKey = '';
+    this.sndRound.textContent = `بتل رویال · زنده ${formatNumber(b.alive)}/${formatNumber(b.total)}`;
+    this.sndUs.textContent = formatNumber(b.alive);
+    this.sndThem.textContent = formatNumber(b.kills);
+    this.sndHint.textContent = hint;
+    this.sndPanel.classList.remove('planted');
+    this.sndPanel.classList.toggle('urgent', s.state === 'shrink' || s.state === 'closed');
   }
 
   /** v1.4 TDM / Domination: the S&D score panel (us · clock · them) plus flag chips. */

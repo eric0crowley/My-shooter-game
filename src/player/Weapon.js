@@ -130,10 +130,16 @@ export class Weapon {
   }
 
   get current() { return this.weapons[this.index]; }
-  get ammo() { return this.current.ammo; }
-  get maxAmmo() { return this.current.mag; }
+  get ammo() { return this.unarmed ? 0 : this.current.ammo; }
+  get maxAmmo() { return this.unarmed ? 0 : this.current.mag; }
+  get reserve() { return this.ammoSupply ? Math.max(0, this.ammoSupply[this.current.id] || 0) : null; }
   get reloading() { return this.current.reloading; }
-  get name() { return this.current.displayName || this.current.name; }
+  get name() { return this.unarmed ? 'بدون سلاح' : (this.current.displayName || this.current.name); }
+  setUnarmed(on) {
+    this.unarmed = !!on;
+    if (this.unarmed) this.setTrigger(false);
+    if (this.view) this.view.visible = !this.unarmed;
+  }
 
   /** The OS-4 has a calibrated, reusable gun-only third-person replica.
    * Other slots retain the existing generic rifle until individually fitted. */
@@ -433,7 +439,7 @@ export class Weapon {
   setTrigger(down) {
     // The game may prohibit attacks between render frames (death, pause, S&D).
     // Reject the edge itself: firing here is immediate, not deferred to update().
-    if (down && this.canFire && !this.canFire()) down = false;
+    if (down && (this.unarmed || (this.canFire && !this.canFire()))) down = false;
     const pressed = down && !this.triggerDown;
     this.triggerDown = down;
     if (!down) {
@@ -456,6 +462,7 @@ export class Weapon {
   switchTo(i) {
     if (i < 0 || i >= this.weapons.length || i === this.index) return;
     if (this.lockedSlot !== null && this.lockedSlot !== undefined && i !== this.lockedSlot) return; // v1.2 Gun Game
+    if (this.allowedSlots && !this.allowedSlots.has(this.weapons[i].id)) return; // Battle Royale: only picked-up weapons
 
     this.index = i;
     this.autoCadenceWeapon = null;
@@ -483,8 +490,10 @@ export class Weapon {
   }
 
   startReload() {
+    if (this.unarmed) return;
     const w = this.current;
     if (w.reloading || w.ammo === w.mag) return;
+    if (this.ammoSupply && (this.ammoSupply[w.id] || 0) <= 0) return;
     w.reloading = true;
     this.autoCadenceWeapon = null;
     w.reloadRemaining = w.reload;
@@ -519,6 +528,10 @@ export class Weapon {
     if (this.camera && this.baseFov) { this.camera.fov = this.baseFov; this.camera.updateProjectionMatrix(); }
     this.index = 0;
     this.lockedSlot = null;
+    this.allowedSlots = null;
+    this.ammoSupply = null;
+    this.unarmed = false;
+    if (this.view) this.view.visible = true;
     this.drawRemaining = this.current.draw || 0;
     this.buildViewModel();
   }
@@ -606,7 +619,7 @@ export class Weapon {
     // time here; bound firing catch-up separately without truncating reloads.
     if (!Number.isFinite(dt) || dt <= 0) return;
     // A held trigger must not outlive a transition into a blocked game state.
-    if (this.triggerDown && this.canFire && !this.canFire()) this.setTrigger(false);
+    if (this.triggerDown && (this.unarmed || (this.canFire && !this.canFire()))) this.setTrigger(false);
     const fireDt = Math.min(dt, .25);
     const w = this.current;
     // Carry overshoot only across uninterrupted automatic fire. Idle, reload,
@@ -621,7 +634,14 @@ export class Weapon {
       if (item.reloading) {
         item.reloadRemaining = Math.max(0, item.reloadRemaining - dt * (this.reloadSpeed || 1));
         if (item.reloadRemaining === 0) {
-          item.ammo = item.mag;
+          if (this.ammoSupply) {
+            const avail = Math.max(0, this.ammoSupply[item.id] || 0);
+            const take = Math.min(item.mag - item.ammo, avail);
+            item.ammo += take;
+            this.ammoSupply[item.id] = avail - take;
+          } else {
+            item.ammo = item.mag;
+          }
           item.reloading = false;
         }
       }

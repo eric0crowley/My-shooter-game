@@ -53,7 +53,7 @@ export class Radar {
     this.draw(typeof source === 'function' ? source() : source);
   }
 
-  draw({ position, yaw, enemies = [], pickups = [], barrels = [], allies = [], grenades = [], marks = [] }) {
+  draw({ position, yaw, enemies = [], pickups = [], barrels = [], allies = [], grenades = [], marks = [], storm = null }) {
     const ctx = this.ctx, canvas = this.canvas;
     const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     const size = canvas.clientWidth || 132;
@@ -80,6 +80,25 @@ export class Radar {
     for (const b of this.colliders) {
       if (b.barrel) continue;
       ctx.fillRect(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ);
+    }
+    if (storm) {
+      if (storm.nextRadius > 0.25) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 224, 112, 0.72)';
+        ctx.lineWidth = 1.4 / scale;
+        ctx.setLineDash([4 / scale, 4 / scale]);
+        ctx.beginPath();
+        ctx.arc(storm.nextCenter.x, storm.nextCenter.z, storm.nextRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (storm.radius > 0.25) {
+        ctx.strokeStyle = 'rgba(56, 216, 255, 0.95)';
+        ctx.lineWidth = 2 / scale;
+        ctx.beginPath();
+        ctx.arc(storm.center.x, storm.center.z, storm.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
     ctx.restore();
 
