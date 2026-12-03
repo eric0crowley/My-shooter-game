@@ -1,0 +1,11 @@
+Rage of Fight v1.9.13 (androidVersionCode 64)
+Commit: 7213b5ccbec95675e654ba6ed2b5c7a339f8d606
+Branch: arena/6768da06-my-shooter-game
+CI Run: https://github.com/eric0crowley/My-shooter-game/actions/runs/47164510839
+Release Tag: apk-1.9.13-r58
+Release URL: https://github.com/eric0crowley/My-shooter-game/releases/tag/apk-1.9.13-r58
+APK URL: https://github.com/eric0crowley/My-shooter-game/releases/download/apk-1.9.13-r58/app-debug.apk
+APK Size: 62,410,296 bytes (59.5 MiB)
+Tests: 1100/1100 passed | ESLint: 0 errors | Vite build: 680ms
+Scope: Battle Royale Core (Roadmap 1.1 Storm Ring, 1.2 Map Loot & Armor, 1.3 Last Survivor & Alive Counter)
+Source ZIP: My-shooter-game-v1.9.13-r64.zip (SHA-256: 54bc6c0ccf7a7fb1e631ea8e5344410b3eddc0dc726e24415a1342aa5af0e68f)

@@ -319,3 +319,103 @@ test('BR regression fixes (r58/TESTER_SEQ 4): real NavigationGrid loot, exact am
   assert.equal(br.state.actors.get('player').alive, false);
   assert.equal(br.state.stats('br-0').kills, 0);
 });
+
+test('BR sync Player.onDeath storm race, Player.eyeNow() crouch/slide height gate, and BrDirector bot vertical pickup gate', () => {
+  const storm = new StormRing();
+  storm.reset(40, () => 0.5);
+  storm.update(600); // closed: center damage = 22/s
+
+  // 1. Real Player with synchronous onDeath callback matching main.js wiring
+  const cam = new THREE.PerspectiveCamera();
+  const realPlayer = new Player(cam, [], new THREE.Vector3(0, 0, 0));
+  realPlayer.health = 1;
+  const br = new BrRuntime();
+  br.storm = storm;
+  br.state.reset([{ id: 'player', name: 'تو' }, { id: 'br-0', name: 'bot0' }]);
+  br.state.update(BR.prep + 0.1);
+  let diedActor = 'unset';
+  let botKillBanner = false;
+  const deps = {
+    camera: cam,
+    player: realPlayer,
+    weapon: { unarmed: true, setTrigger() {} },
+    enemyMgr: { kills: 0, lastAttacker: { brId: 'br-0', sndName: 'bot0' } },
+    combatFeed: { showBanner() {}, botKill() { botKillBanner = true; } },
+    soundEffects: { pickup() {}, tone() {}, matchStart() {}, death() {} },
+    endGame() {},
+    updateHud() {},
+    scoreKeeper: { died() {} },
+    clearInput() {},
+    matchStats: { playerDied(actor) { diedActor = actor; } },
+    statsActor: (by) => by,
+  };
+  realPlayer.onDeath = () => br.onPlayerDeath(deps);
+
+  // Lethal storm tick fires onDeath synchronously inside Player.damage()
+  br.update(1, deps);
+  assert.equal(realPlayer.alive, false);
+  assert.equal(diedActor, null, 'synchronous storm death must not attribute to stale lastAttacker');
+  assert.equal(botKillBanner, false);
+  assert.equal(br.state.stats('br-0').kills, 0);
+  assert.equal(br.lastDeathByStorm, false);
+
+  // 2. Non-lethal storm tick clears lastDeathByStorm so subsequent gunfire still credits bot0
+  realPlayer.reset(new THREE.Vector3(0, 0, 0), 0);
+  br.state.reset([{ id: 'player', name: 'تو' }, { id: 'br-0', name: 'bot0' }]);
+  br.state.update(BR.prep + 0.1);
+  diedActor = 'unset';
+  br.update(0.5, deps); // 11 dmg (non-lethal: 89 HP left)
+  assert.equal(realPlayer.alive, true);
+  assert.equal(br.lastDeathByStorm, false);
+  realPlayer.damage(200, new THREE.Vector3(5, 0, 0), { bypassShield: true }); // lethal gunfire
+  assert.equal(realPlayer.alive, false);
+  assert.equal(diedActor?.brId, 'br-0');
+  assert.equal(br.state.stats('br-0').kills, 1);
+
+  // 3. Crouched/sliding player at 2.3m above ground loot (eye = crouchHeight 1.12 -> cam.y = 3.42) must NOT pick up y=0 loot
+  realPlayer.reset(new THREE.Vector3(0, 0, 0), 0);
+  br.clear();
+  br.storm = new StormRing();
+  br.storm.reset(40, () => 0.5);
+  br.state.reset([{ id: 'player', name: 'تو' }, { id: 'br-0', name: 'bot0' }]);
+  br.state.update(BR.prep + 0.1);
+  realPlayer.crouchBlend = 1;
+  cam.position.set(0, 2.3 + realPlayer.eyeNow(), 0);
+  const armor = BR_LOOT_TABLE.find(i => i.id === 'armor-light');
+  br.loot = [{ x: 0, y: 0, z: 0, item: armor, active: true }];
+  br.update(0.05, deps);
+  assert.equal(br.loot[0].active, true, 'crouched player 2.3m above cannot pick up ground loot');
+
+  // Same-floor crouched pickup (feet at y=0, cam.y = eyeNow()) succeeds
+  cam.position.set(0, realPlayer.eyeNow(), 0);
+  br.update(0.05, deps);
+  assert.equal(br.loot[0].active, false, 'crouched player on same floor picks up ground loot');
+
+  // 4. BrDirector bot at y=10 cannot pick up loot at y=0, while same-floor bot picks it up
+  const scene = new THREE.Scene();
+  let botPicked = 0;
+  const botSpawns = [new THREE.Vector3(-18, 0, -18), new THREE.Vector3(18, 0, -18), new THREE.Vector3(-18, 0, 18), new THREE.Vector3(18, 0, 18)];
+  const botLoot = [{ x: -18, y: 0, z: -18, item: BR_LOOT_TABLE[0], active: true }];
+  const mgr = new EnemyManager(scene, botSpawns, [], 40);
+  const botState = new BrMatchState();
+  mgr.start('br', {
+    state: botState,
+    layout: {
+      spawns: botSpawns.map(p => ({ x: p.x, z: p.z })),
+      flags: [{ x: 0, z: 0 }],
+      centre: { x: 0, z: 0 },
+      storm: br.storm,
+      loot: botLoot,
+      onLootPicked: (e) => { e.active = false; botPicked++; },
+    },
+  });
+  botState.reset([{ id: 'player', name: 'تو' }, ...mgr.enemies.map(e => ({ id: e.brId, name: e.sndName }))]);
+  botState.update(BR.prep + 0.1);
+  const bot0 = mgr.enemies[0];
+  bot0.group.position.set(-18, 10, -18);
+  mgr.br.pickupNearbyLoot(bot0);
+  assert.equal(botPicked, 0, 'bot 10m above cannot pick up ground loot');
+  bot0.group.position.set(-18, 0, -18);
+  mgr.br.pickupNearbyLoot(bot0);
+  assert.equal(botPicked, 1, 'bot on same floor picks up ground loot');
+});

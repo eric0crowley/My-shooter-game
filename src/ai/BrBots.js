@@ -164,7 +164,7 @@ export class BrDirector extends SndDirector {
     const p = bot.group.position;
     for (const entry of this.loot) {
       if (!entry.active) continue;
-      if (Math.hypot(entry.x - p.x, entry.z - p.z) > 1.75) continue;
+      if (Math.hypot(entry.x - p.x, entry.z - p.z) > 1.75 || Math.abs((entry.y || 0) - p.y) > 1.8) continue;
       const res = applyBrLoot(bot.brInventory, entry.item);
       if (!res.applied) continue;
       if (entry.item.type === 'weapon') {

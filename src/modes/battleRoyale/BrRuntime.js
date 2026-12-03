@@ -47,6 +47,7 @@ export class BrRuntime {
   }
 
   clear() {
+    this.lastDeathByStorm = false;
     if (this.stormMesh) this.stormMesh.visible = false;
     if (this.lootGroup) {
       while (this.lootGroup.children.length) {
@@ -228,7 +229,8 @@ export class BrRuntime {
 
     if (player.alive !== false) {
       const px = camera.position.x, pz = camera.position.z;
-      const py = Number.isFinite(player.feetY) ? player.feetY : (camera.position.y - 1.65);
+      const eye = typeof player.eyeNow === 'function' ? player.eyeNow() : (player.eyeHeight || 1.7);
+      const py = Number.isFinite(player.feetY) ? player.feetY : (camera.position.y - eye);
       for (const entry of this.loot) {
         if (!entry.active) continue;
         if (Math.hypot(entry.x - px, entry.z - pz) > 1.85 || Math.abs((entry.y || 0) - py) > 1.8) continue;
@@ -276,8 +278,9 @@ export class BrRuntime {
       const dmg = this.storm.damageAt(px, pz, dt);
       if (dmg > 0) {
         const wasAlive = player.alive !== false && player.health > 0;
+        if (wasAlive) this.lastDeathByStorm = true;
         player.damage(dmg, null, { bypassArmor: true, bypassShield: true });
-        if (wasAlive && (player.alive === false || player.health <= 0)) this.lastDeathByStorm = true;
+        if (player.alive !== false && player.health > 0) this.lastDeathByStorm = false;
         if (this.state.elapsed - this.stormBannerAt > 4.5 && player.alive) {
           this.stormBannerAt = this.state.elapsed;
           combatFeed.showBanner('درون طوفان!', 'به داخل حلقهٔ آبی بدو', 'wave');
