@@ -2,6 +2,7 @@ import { persepolisSurfaceAt } from '../maps/PersepolisLayout.js';
 import { metroSurfaceAt } from '../maps/MetroLayout.js';
 import { levelAt as lenjLevelAt } from '../maps/LenjLayout.js';
 import { qayenSurfaceAt } from '../maps/QayenLayout.js';
+import { islandSurfaceAt } from '../maps/IslandLayout.js';
 // v1.4 per-material bullet impacts. Pure: which surface a collider (or the
 // ground) is made of, and how a bullet hit on it looks and sounds.
 //
@@ -27,7 +28,7 @@ const TAG_MATERIAL = {
   fence: 'metal', car: 'metal', bus: 'metal', shop: 'concrete', tree: 'wood', lamp: 'metal',
   dumpster: 'metal', pallet: 'wood',
   // generic
-  container: 'metal', sandbag: 'dirt', wood: 'wood', metal: 'metal', glass: 'glass',
+  container: 'metal', sandbag: 'dirt', wood: 'wood', pier: 'wood', metal: 'metal', glass: 'glass',
 };
 
 /** Material of an axis-aligned collider {minX..maxZ, maxY, minY?, tag?}. */
@@ -63,6 +64,10 @@ export function materialForGround(mapId = 'yard', x = 0, z = 0) {
   if (mapId === 'shahrak') return Math.abs(z) < 7.4 ? 'concrete' : 'dirt';
   if (mapId === 'outpost') return 'dirt';
   if (mapId === 'qayen') return qayenSurfaceAt(x, z) === 'gravel' ? 'dirt' : qayenSurfaceAt(x, z);
+  if (mapId === 'island') {
+    const s = islandSurfaceAt(x, z);
+    return (s === 'gravel' || s === 'sand' || s === 'grass') ? 'dirt' : s;
+  }
   return 'concrete';
 }
 

@@ -19,6 +19,8 @@ import { outpostColliders, OUTPOST_HALF, outpostSurfaceAt, SITES as OUTPOST_SITE
 import { bazaarColliders, BAZAAR_HALF, bazaarSurfaceAt, SITES as BAZAAR_SITES } from './BazaarLayout.js';
 import { buildQayen } from './Qayen.js';
 import { qayenColliders, QAYEN_HALF, qayenSurfaceAt } from './QayenLayout.js';
+import { buildIsland } from './Island.js';
+import { islandColliders, ISLAND_HALF, islandSurfaceAt } from './IslandLayout.js';
 
 // v0.8 map registry. The map is chosen before the scene is built (menu choice
 // is stored and the page reloads), so every system keeps its static colliders.
@@ -35,6 +37,7 @@ export const MAPS = [
   { id: 'lenj', art: 'menu/map-lenj.webp', name: 'اسکلهٔ لنج', en: 'LENJ DOCK', desc: 'لنج‌سازی کنار خلیج فارس: لنج نیمه‌کاره وسط کارگاه با عرشهٔ قابل‌صعود، روستای بادگیردار در غرب (B کنار آب‌انبار)، بازار ماهی روی اسکله در شرق (A).', size: '60×60 m', snd: true, levels: 2 },
   { id: 'outpost', art: 'menu/map-outpost.webp', name: 'پاسگاه کویر', en: 'DESERT OUTPOST', desc: 'محوطهٔ متروکه وسط کویر: فروشگاه قدیمی وسط، کلبه‌های دوطبقه و آشیانه‌های زنگ‌زده در گوشه‌ها، دیوار بتنی و سیم‌خاردار؛ سایت A در حیاط شمال‌شرقی، B در حیاط غربی.', size: '60×60 m', snd: true },
   { id: 'qayen', art: 'menu/map-qayen.webp', name: 'شهر قاین', en: 'QAYEN CITY', desc: 'شهر تاریخی قاین (۲۴۰×۲۴۰): مسجد جامع در میانه، ارگ و قلعه در شمال، محلهٔ خشتی در غرب، بازار و جادهٔ سنتو در شرق و قنات در جنوب؛ ۵ محله و ۳ رده لوت بتل رویال.', size: '240×240 m', br: true },
+  { id: 'island', art: 'menu/map-island.webp', name: 'جزیرهٔ جهان‌باز', en: 'OPEN ISLAND', desc: 'جزیرهٔ ساحلی و جنگلی (۲۸۰×۲۸۰): قلهٔ مخابراتی میانه، پایگاه رادار و آشیانه در شمال، اسکلهٔ چوبی در جنوب، روستای نخلستان در غرب و ویرانه‌های شرق؛ ۵ منطقه و ۳ رده لوت بتل رویال.', size: '280×280 m', br: true },
 ];
 export const DEFAULT_MAP = 'range';
 export const TRAINING_MAP = 'yard';
@@ -86,6 +89,7 @@ function buildMapRaw(id, scene, options) {
   if (id === 'lenj') return buildLenj(scene, { ...options, pbr });
   if (id === 'outpost') return buildOutpost(scene, { ...options, pbr });
   if (id === 'qayen') return buildQayen(scene, { ...options, pbr });
+  if (id === 'island') return buildIsland(scene, { ...options, pbr });
   const world = buildWorld(scene);
   return { id: 'yard', mapProps: true, skyline: {}, ...world };
 }
@@ -101,6 +105,7 @@ export function mapPreview(id) {
   if (id === 'lenj') return { half: LENJ_HALF, boxes: lenjColliders(), sand: true, water: true, sites: LENJ_SITES };
   if (id === 'outpost') return { half: OUTPOST_HALF, boxes: outpostColliders(), sand: true, sites: OUTPOST_SITES };
   if (id === 'qayen') return { half: QAYEN_HALF, boxes: qayenColliders(), sand: true, street: true };
+  if (id === 'island') return { half: ISLAND_HALF, boxes: islandColliders(), sand: true, water: true };
   const half = 30;
   const boxes = [
     { minX: -30.5, maxX: 30.5, minZ: -30.5, maxZ: -29.5, maxY: 6 }, { minX: -30.5, maxX: 30.5, minZ: 29.5, maxZ: 30.5, maxY: 6 },
@@ -119,5 +124,6 @@ export function surfaceAt(mapId, x = 0, z = 0) {
   if (mapId === 'lenj') return lenjSurfaceAt(x, z);
   if (mapId === 'outpost') return outpostSurfaceAt(x, z);
   if (mapId === 'qayen') return qayenSurfaceAt(x, z);
+  if (mapId === 'island') return islandSurfaceAt(x, z);
   return null;
 }

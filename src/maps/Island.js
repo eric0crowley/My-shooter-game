@@ -1,0 +1,465 @@
+import * as THREE from 'three';
+import { createPickups } from '../world/World.js';
+import { FLAT_PBR } from '../render/PBR.js';
+import { BoxBatch, finishPlate, tint } from './BoxBatch.js';
+import {
+  ISLAND_HALF,
+  ISLAND_POIS,
+  FLAG_SPOTS,
+  islandLayout,
+  islandColliders,
+  islandZoneAt,
+} from './IslandLayout.js';
+
+// Roadmap 1.4b: "Open Island" (جزیرهٔ جهان‌باز) 280×280 m Battle Royale & tactical map.
+// Inspired by prototype `07 open-world`, rebuilt with instant (<30 ms) procedural
+// terrain, 3×3 hi/lo LOD building chunks, instanced palm/pine forests, animated
+// radar & ocean shimmer, and exact AABB colliders + stepped reachable terraces.
+
+function hash01(i, salt = 0) {
+  let n = Math.imul(i | 0, 374761393) + Math.imul(salt | 0, 668265263) | 0;
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+class IslandGeomBuilder {
+  constructor() {
+    this.pos = [];
+    this.nrm = [];
+    this.w = [];
+    this.i = [];
+  }
+  quad(a, b, c, d, n, wa, wb, wc, wd, info) {
+    for (const [p, uv] of [[a, wa], [b, wb], [c, wc], [a, wa], [c, wc], [d, wd]]) {
+      this.pos.push(p[0], p[1], p[2]);
+      this.nrm.push(n[0], n[1], n[2]);
+      this.w.push(uv[0], uv[1], uv[2]);
+      this.i.push(info[0], info[1], info[2]);
+    }
+  }
+  box(x, y, z, sx, sy, sz, kind, info) {
+    const hx = sx / 2, hz = sz / 2;
+    this.quad([x - hx, y, z + hz], [x + hx, y, z + hz], [x + hx, y + sy, z + hz], [x - hx, y + sy, z + hz], [0, 0, 1], [0, 0, kind], [sx, 0, kind], [sx, sy, kind], [0, sy, kind], info);
+    this.quad([x + hx, y, z - hz], [x - hx, y, z - hz], [x - hx, y + sy, z - hz], [x + hx, y + sy, z - hz], [0, 0, -1], [0, 0, kind], [sx, 0, kind], [sx, sy, kind], [0, sy, kind], info);
+    this.quad([x + hx, y, z + hz], [x + hx, y, z - hz], [x + hx, y + sy, z - hz], [x + hx, y + sy, z + hz], [1, 0, 0], [0, 0, kind], [sz, 0, kind], [sz, sy, kind], [0, sy, kind], info);
+    this.quad([x - hx, y, z - hz], [x - hx, y, z + hz], [x - hx, y + sy, z + hz], [x - hx, y + sy, z - hz], [-1, 0, 0], [0, 0, kind], [sz, 0, kind], [sz, sy, kind], [0, sy, kind], info);
+    this.quad([x - hx, y + sy, z + hz], [x + hx, y + sy, z + hz], [x + hx, y + sy, z - hz], [x - hx, y + sy, z - hz], [0, 1, 0], [0, 0, kind], [1, 0, kind], [1, 1, kind], [0, 1, kind], info);
+  }
+  build() {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
+    geo.setAttribute('aW', new THREE.Float32BufferAttribute(this.w, 3));
+    geo.setAttribute('aI', new THREE.Float32BufferAttribute(this.i, 3));
+    geo.computeBoundingSphere();
+    return geo;
+  }
+}
+
+function addBuildingToBuilder(builder, b, index, lowLod) {
+  const y0 = b.baseY || 0;
+  const h = Math.max(2.6, b.h - y0);
+  const top = y0 + h + (b.landmark ? 0 : 0.35);
+  const info = [(index * 1.73) % 1000, b.fam ?? 0, h];
+  const hx = b.w / 2, hz = b.d / 2;
+  const x0 = b.x - hx, x1 = b.x + hx, z0 = b.z - hz, z1 = b.z + hz;
+  const sides = [
+    [[x0, y0, z1], [x1, y0, z1], [x1, top, z1], [x0, top, z1], [0, 0, 1], b.w],
+    [[x1, y0, z0], [x0, y0, z0], [x0, top, z0], [x1, top, z0], [0, 0, -1], b.w],
+    [[x1, y0, z1], [x1, y0, z0], [x1, top, z0], [x1, top, z1], [1, 0, 0], b.d],
+    [[x0, y0, z0], [x0, y0, z1], [x0, top, z1], [x0, top, z0], [-1, 0, 0], b.d],
+  ];
+  for (const [p0, p1, p2, p3, n, span] of sides) {
+    builder.quad(p0, p1, p2, p3, n, [0, 0, 0], [span, 0, 0], [span, h, 0], [0, h, 0], info);
+  }
+  // Roof slab
+  builder.quad([x0, top, z1], [x1, top, z1], [x1, top, z0], [x0, top, z0], [0, 1, 0], [x0, z1, 1], [x1, z1, 1], [x1, z0, 1], [x0, z0, 1], info);
+
+  if (lowLod || b.landmark || b.w < 4 || b.d < 4) return;
+  // Rooftop AC unit / solar panel / skylight detail
+  const r = hash01(index, 11);
+  if (r < 0.7) {
+    builder.box(
+      b.x + (hash01(index, 3) - 0.5) * Math.min(2.4, b.w * 0.32),
+      top,
+      b.z + (hash01(index, 5) - 0.5) * Math.min(2.4, b.d * 0.32),
+      1.2, 0.75, 1.2, 3, info,
+    );
+  }
+}
+
+function createIslandBuildingMaterial() {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0.06 });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aW; attribute vec3 aI; varying vec3 vW; varying vec3 vI; varying vec3 vWP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = aW; vI = aI; vWP = (modelMatrix * vec4(position, 1.)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vW; varying vec3 vI; varying vec3 vWP;
+float ih1(float n){ return fract(sin(n*127.1)*43758.5453); }
+float ih2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
+float ivn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(ih2(i), ih2(i + vec2(1,0)), f.x), mix(ih2(i + vec2(0,1)), ih2(i + vec2(1,1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float kind = vW.z, seed = vI.x, fam = vI.y; vec2 uv = vW.xy;
+  vec3 c0 = vec3(.69, .67, .62); // weathered concrete
+  vec3 c1 = vec3(.58, .40, .25); // coastal timber cabin
+  vec3 c2 = vec3(.44, .50, .54); // corrugated hangar steel
+  vec3 c3 = vec3(.72, .67, .55); // limestone ruins
+  vec3 c4 = vec3(.22, .42, .56); // maritime steel container
+  vec3 base = fam < .5 ? c0 : fam < 1.5 ? c1 : fam < 2.5 ? c2 : fam < 3.5 ? c3 : c4;
+  base *= .88 + .24*ih1(seed*5.7);
+  vec3 col = base;
+  if (kind < .5) {
+    if (fam > .5 && fam < 1.5) {
+      // horizontal timber planks
+      float plank = smoothstep(.04, .12, fract(uv.y * 3.8));
+      col *= .84 + .16 * plank;
+    } else if ((fam > 1.5 && fam < 2.5) || fam > 3.5) {
+      // corrugated metal ribs
+      col *= .86 + .14 * sin(uv.x * 16.0);
+    } else if (fam > 2.5 && fam < 3.5) {
+      // limestone ashlar courses
+      float row = floor(uv.y / .55);
+      vec2 f = vec2(fract(uv.x / 1.1 + .5 * mod(row, 2.)), fract(uv.y / .55));
+      float seam = step(f.y, .08) + step(f.x, .04);
+      col = mix(col, vec3(.48, .44, .36), clamp(seam, 0., 1.) * .4);
+    }
+    // subtle window slits on cabins/concrete
+    if (fam < 1.5 && uv.y > 1.0 && uv.y < vI.z - .6) {
+      vec2 wuv = vec2(fract(uv.x / 2.6), fract((uv.y - 1.0) / 2.4));
+      if (wuv.x > .28 && wuv.x < .72 && wuv.y > .22 && wuv.y < .68) {
+        col = mix(col, vec3(.14, .22, .26), .75);
+      }
+    }
+    // coastal damp / moss near ground
+    float damp = 1.0 - smoothstep(0., 1.1, uv.y);
+    col = mix(col, vec3(.25, .32, .20), damp * .28);
+  } else if (kind > 2.5) {
+    col = vec3(.34, .37, .40);
+  } else {
+    // roof patina
+    col = base * .78;
+  }
+  col *= .88 + .24 * ivn(vWP.xz * .22);
+  diffuseColor.rgb = col;
+}`);
+  };
+  return mat;
+}
+
+function buildTerrainMesh(root) {
+  const H = ISLAND_HALF;
+  const segs = 60;
+  const size = H * 2 + 12; // overlaps slightly with shoreline reef
+  const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+  geo.rotateX(-Math.PI / 2);
+
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const edge = Math.max(Math.abs(x), Math.abs(z));
+    const onTrail = Math.abs(x) <= 6 || Math.abs(z) <= 6 || (Math.abs(x) <= 48 && (Math.abs(z + 84) <= 5 || Math.abs(z - 84) <= 5));
+    const onHighland = Math.abs(x) <= 32 && Math.abs(z) <= 26;
+    const onCoveWater = Math.abs(x) <= 20 && z >= 106;
+    const n = hash01(Math.round(x * 3) * 73 + Math.round(z * 3), 17) - 0.5;
+
+    if (onCoveWater) {
+      pos.setY(i, -0.22);
+      c.setRGB(0.10, 0.56, 0.64);
+    } else if (edge > 132) {
+      pos.setY(i, -0.15);
+      c.setRGB(0.76, 0.72, 0.54);
+    } else if (edge > 106) {
+      c.setRGB(0.84 + n * 0.05, 0.78 + n * 0.05, 0.58 + n * 0.04);
+    } else if (onTrail) {
+      c.setRGB(0.64 + n * 0.05, 0.56 + n * 0.04, 0.41 + n * 0.03);
+    } else if (onHighland) {
+      c.setRGB(0.45 + n * 0.06, 0.49 + n * 0.06, 0.36 + n * 0.04);
+    } else {
+      const grassMix = hash01(Math.round(x) * 31 + Math.round(z), 5);
+      c.setRGB(0.20 + grassMix * 0.11, 0.48 + grassMix * 0.13, 0.19 + grassMix * 0.06);
+    }
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = true;
+  mesh.matrixAutoUpdate = false;
+  root.add(mesh);
+}
+
+function buildOceanAndArchipelago(root) {
+  // Large ocean disc around the island (sits at y = -0.32 m, visible inside the southern cove too)
+  const oceanGeo = new THREE.RingGeometry(0.1, 560, 48, 3);
+  oceanGeo.rotateX(-Math.PI / 2);
+  const pos = oceanGeo.attributes.position;
+  const cols = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const r = Math.hypot(pos.getX(i), pos.getZ(i));
+    const t = Math.min(1, Math.max(0, (r - 125) / 260));
+    cols[i * 3] = 0.06 + (1 - t) * 0.08;
+    cols[i * 3 + 1] = 0.30 + (1 - t) * 0.34;
+    cols[i * 3 + 2] = 0.48 + (1 - t) * 0.24;
+  }
+  oceanGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const oceanMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.28,
+    metalness: 0.14,
+  });
+  const ocean = new THREE.Mesh(oceanGeo, oceanMat);
+  ocean.position.y = -0.32;
+  ocean.matrixAutoUpdate = false;
+  ocean.updateMatrix();
+  root.add(ocean);
+
+  // Distant archipelago silhouettes (1 draw call)
+  const archPos = [], archNrm = [];
+  const islands = [
+    [-260, -240, 74, 28],
+    [290, -210, 82, 34],
+    [280, 260, 68, 25],
+    [-290, 230, 86, 30],
+    [0, -340, 96, 38],
+  ];
+  for (const [ix, iz, rad, h] of islands) {
+    const segs = 10;
+    for (let s = 0; s < segs; s++) {
+      const a0 = (s / segs) * Math.PI * 2;
+      const a1 = ((s + 1) / segs) * Math.PI * 2;
+      const x0 = ix + Math.cos(a0) * rad, z0 = iz + Math.sin(a0) * rad;
+      const x1 = ix + Math.cos(a1) * rad, z1 = iz + Math.sin(a1) * rad;
+      archPos.push(ix, h, iz, x0, -0.5, z0, x1, -0.5, z1);
+      const nx = Math.cos((a0 + a1) * 0.5) * 0.7;
+      const nz = Math.sin((a0 + a1) * 0.5) * 0.7;
+      archNrm.push(nx, 0.7, nz, nx, 0.7, nz, nx, 0.7, nz);
+    }
+  }
+  const archGeo = new THREE.BufferGeometry();
+  archGeo.setAttribute('position', new THREE.Float32BufferAttribute(archPos, 3));
+  archGeo.setAttribute('normal', new THREE.Float32BufferAttribute(archNrm, 3));
+  const archMat = new THREE.MeshStandardMaterial({ color: 0x45695b, roughness: 0.96, metalness: 0 });
+  const arch = new THREE.Mesh(archGeo, archMat);
+  arch.matrixAutoUpdate = false;
+  root.add(arch);
+
+  return oceanMat;
+}
+
+export function buildIsland(scene, options = {}) {
+  const pbr = options.pbr || FLAT_PBR;
+  const layout = islandLayout();
+  const colliders = islandColliders(layout);
+  const root = new THREE.Group();
+  root.name = 'island';
+  scene.add(root);
+
+  const H = ISLAND_HALF;
+  const concrete = pbr.material('concrete');
+  const plaster = pbr.material('plaster');
+  const planks = pbr.material('planks', { metres: 1.25 });
+  const M = {
+    rock: tint(concrete, 0x6f7268),
+    stone: tint(plaster, 0xb7aa8e),
+    wood: tint(planks, 0x8b613c),
+    pier: tint(planks, 0x7c5736),
+    concrete: tint(concrete, 0x9ea09b),
+    jersey: tint(concrete, 0xb2aea4),
+    sandbag: tint(plaster, 0x9c8b65),
+    crate: tint(planks, 0x966e40),
+    barrel: tint(concrete, 0x8f3428),
+    metal: tint(concrete, 0x5c666e),
+    helipad: new THREE.MeshStandardMaterial({ color: 0xd9c94a, roughness: 0.78 }),
+    trunk: new THREE.MeshStandardMaterial({ color: 0x664930, roughness: 0.92 }),
+    foliage: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 }),
+    beacon: new THREE.MeshStandardMaterial({ color: 0xff3b2f, emissive: 0xff2211, emissiveIntensity: 1.4 }),
+  };
+
+  buildTerrainMesh(root);
+  const oceanMat = buildOceanAndArchipelago(root);
+
+  const batch = new BoxBatch();
+
+  // Coastal reef sea-wall boulders along the ±140 perimeter (matches collider wall)
+  const wallT = 1.4, wallH = 3.6;
+  batch.add(M.rock, 0, wallH / 2, -H, H * 2 + wallT, wallH, wallT);
+  batch.add(M.rock, 0, wallH / 2, H, H * 2 + wallT, wallH, wallT);
+  batch.add(M.rock, -H, wallH / 2, 0, wallT, wallH, H * 2);
+  batch.add(M.rock, H, wallH / 2, 0, wallT, wallH, H * 2);
+
+  // Walkable stepped platforms (terrace, pier, eastern ruins)
+  for (const p of layout.platforms) {
+    const w = p.maxX - p.minX, d = p.maxZ - p.minZ, h = p.maxY - p.minY;
+    const mat = p.kind === 'pier' ? M.pier : p.kind === 'ruin' ? M.stone : M.rock;
+    batch.add(mat, (p.minX + p.maxX) / 2, p.minY + h / 2, (p.minZ + p.maxZ) / 2, w, h, d);
+  }
+  // Pier support pilings down into cove water
+  for (const pz of [98, 108, 118, 125]) {
+    batch.add(M.wood, -4.8, -0.3, pz, 0.36, 1.1, 0.36);
+    batch.add(M.wood, 4.8, -0.3, pz, 0.36, 1.1, 0.36);
+  }
+
+  // Helipad concrete apron & H markings in the Northern Radar Base
+  const apron = finishPlate(0.015, 0.015);
+  batch.add(M.concrete, 0, apron.centerY, -94, 16, 0.015, 16);
+  const mark = finishPlate(0.03, 0.01);
+  batch.add(M.helipad, -2.5, mark.centerY, -94, 0.8, 0.01, 6.2);
+  batch.add(M.helipad, 2.5, mark.centerY, -94, 0.8, 0.01, 6.2);
+  batch.add(M.helipad, 0, mark.centerY, -94, 5.0, 0.01, 0.8);
+
+  // ---------- Chunked Building Meshes (3×3 LOD chunks, 93.3×93.3 m) ----------
+  const bldMat = createIslandBuildingMaterial();
+  const chunkSpan = (H * 2) / 3;
+  const chunksMap = new Map();
+  const chunkFor = (x, z) => {
+    const cx = Math.min(2, Math.max(0, Math.floor((x + H) / chunkSpan)));
+    const cz = Math.min(2, Math.max(0, Math.floor((z + H) / chunkSpan)));
+    const key = `${cx},${cz}`;
+    if (!chunksMap.has(key)) {
+      chunksMap.set(key, {
+        cx: -H + (cx + 0.5) * chunkSpan,
+        cz: -H + (cz + 0.5) * chunkSpan,
+        hi: new IslandGeomBuilder(),
+        lo: new IslandGeomBuilder(),
+      });
+    }
+    return chunksMap.get(key);
+  };
+
+  layout.buildings.forEach((b, idx) => {
+    const ch = chunkFor(b.x, b.z);
+    addBuildingToBuilder(ch.hi, b, idx, false);
+    addBuildingToBuilder(ch.lo, b, idx, true);
+  });
+
+  const chunks = [];
+  let buildingTris = 0;
+  for (const ch of chunksMap.values()) {
+    if (!ch.hi.pos.length) continue;
+    const hiMesh = new THREE.Mesh(ch.hi.build(), bldMat);
+    const loMesh = new THREE.Mesh(ch.lo.build(), bldMat);
+    hiMesh.castShadow = hiMesh.receiveShadow = false;
+    loMesh.castShadow = loMesh.receiveShadow = false;
+    hiMesh.matrixAutoUpdate = loMesh.matrixAutoUpdate = false;
+    loMesh.visible = false;
+    root.add(hiMesh, loMesh);
+    buildingTris += ch.hi.pos.length / 9;
+    chunks.push({ cx: ch.cx, cz: ch.cz, hi: hiMesh, lo: loMesh });
+  }
+
+  // ---------- Landmarks: Radio Tower Mast & Rotating Radar Dish ----------
+  batch.add(M.metal, -31, 16.4, -12, 1.4, 0.8, 1.4);
+  batch.add(M.beacon, -31, 17.1, -12, 0.55, 0.55, 0.55);
+
+  const radarPivot = new THREE.Group();
+  radarPivot.position.set(16, 11.4, -94);
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8, 0, Math.PI, 0, Math.PI * 0.55), M.metal);
+  dish.rotation.x = Math.PI * 0.35;
+  radarPivot.add(dish);
+  root.add(radarPivot);
+
+  // ---------- Tactical Covers (exact match to IslandLayout colliders) ----------
+  for (const c of layout.covers) {
+    const mat = c.kind === 'jersey' ? M.jersey
+      : c.kind === 'sandbag' ? M.sandbag
+        : c.kind === 'barrel' ? M.barrel
+          : c.kind === 'rock' ? M.rock
+            : M.crate;
+    batch.add(mat, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+  }
+  batch.build(root, { castShadow: false, receiveShadow: true });
+
+  // ---------- Instanced Palm & Pine Forest (3 InstancedMesh draws) ----------
+  const pines = layout.trees.filter((t) => t[3] === 0);
+  const palms = layout.trees.filter((t) => t[3] === 1);
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.28, 3.8, 6).translate(0, 1.9, 0), M.trunk, layout.trees.length);
+  const pineCans = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 3.8, 7), M.foliage, Math.max(1, pines.length));
+  const palmCans = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.85, 0), M.foliage, Math.max(1, palms.length));
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+
+  let pineIdx = 0, palmIdx = 0;
+  layout.trees.forEach(([tx, tz, sc, kind], idx) => {
+    const k = sc || 1;
+    dummy.position.set(tx, 0, tz);
+    dummy.rotation.set(0, hash01(idx, 2) * Math.PI * 2, kind === 1 ? 0.08 : 0);
+    dummy.scale.set(k, k, k);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(idx, dummy.matrix);
+
+    const v = hash01(idx, 7);
+    if (kind === 0) {
+      dummy.position.set(tx, 4.4 * k, tz);
+      dummy.scale.set(k, k * 1.15, k);
+      dummy.updateMatrix();
+      pineCans.setMatrixAt(pineIdx, dummy.matrix);
+      col.setRGB(0.11 + v * 0.06, 0.36 + v * 0.11, 0.16 + v * 0.05);
+      pineCans.setColorAt(pineIdx, col);
+      pineIdx++;
+    } else {
+      dummy.position.set(tx, 3.9 * k, tz);
+      dummy.scale.set(k * 1.35, k * 0.58, k * 1.35);
+      dummy.updateMatrix();
+      palmCans.setMatrixAt(palmIdx, dummy.matrix);
+      col.setRGB(0.20 + v * 0.08, 0.49 + v * 0.12, 0.15 + v * 0.06);
+      palmCans.setColorAt(palmIdx, col);
+      palmIdx++;
+    }
+  });
+  trunks.matrixAutoUpdate = pineCans.matrixAutoUpdate = palmCans.matrixAutoUpdate = false;
+  root.add(trunks, pineCans);
+  if (palms.length) root.add(palmCans);
+
+  const pickups = createPickups(scene, layout.pickups);
+
+  let clock = 0;
+  const update = (dt, pos = null) => {
+    clock += dt || 0;
+    radarPivot.rotation.y = clock * 0.7;
+    oceanMat.roughness = 0.25 + Math.sin(clock * 1.4) * 0.04;
+    const px = pos?.x || 0, pz = pos?.z || 0;
+    for (const ch of chunks) {
+      const dist = Math.hypot(px - ch.cx, pz - ch.cz) - 66;
+      const near = dist < 115;
+      ch.hi.visible = near;
+      ch.lo.visible = !near;
+    }
+  };
+
+  return {
+    id: 'island',
+    bounds: H,
+    cameraFar: 680,
+    colliders,
+    pickups,
+    playerSpawn: layout.playerSpawn,
+    attackerSpawns: layout.attackerSpawns,
+    defenderSpawns: layout.defenderSpawns,
+    enemySpawns: layout.enemySpawns,
+    flagSpots: FLAG_SPOTS,
+    brPois: ISLAND_POIS,
+    zoneAt: islandZoneAt,
+    mapProps: false,
+    skyline: false,
+    grading: 'island',
+    sky: { zenith: 0x2665a8, horizon: 0xaedcf2, sun: 0xfff0c8 },
+    atmosphere: { background: 0x9bd2ec, fog: [0xaedcf2, 140, 440] },
+    stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length },
+    ready: Promise.resolve(),
+    update,
+  };
+}

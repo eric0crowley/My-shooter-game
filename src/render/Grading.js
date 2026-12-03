@@ -26,6 +26,7 @@ export const GRADES = {
   // v1.6.1 desert outpost: harsh noon sun — bright, slightly bleached, warm dust in the shadows
   outpost: { exposure: 1.08, lift: [.025, .016, .006], gain: [1.04, 1.0, .93], gamma: 1.0, saturation: 1.02, contrast: 1.08, vignette: .18 },
   qayen: { exposure: 1.09, lift: [.02, .014, .004], gain: [1.04, 1.0, .94], gamma: .98, saturation: 1.06, contrast: 1.06, vignette: .15 },
+  island: { exposure: 1.08, lift: [.004, .014, .012], gain: [1.02, 1.03, .98], gamma: .98, saturation: 1.12, contrast: 1.05, vignette: .14 },
   lenj: { exposure: 1.1, lift: [.02, .012, .004], gain: [1.05, 1.0, .92], gamma: .98, saturation: 1.08, contrast: 1.06, vignette: .16 },
   yard: { exposure: 1.06, lift: [.008, .006, .0], gain: [1.02, 1.0, .97], gamma: 1, saturation: 1.04, contrast: 1.03, vignette: .12 },
 };
