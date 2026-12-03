@@ -7,6 +7,7 @@ import { BR_LOOT_TABLE, absorbBrArmor, applyBrLoot, createBrInventory, planBrLoo
 import { BR, BrMatchState } from './BrMatch.js';
 import { pickFfaSpawn } from '../FreeForAll.js';
 import { spawnFloorAt } from '../../core/collision.js';
+import { BrTacticalMap } from '../../ui/BrTacticalMap.js';
 
 export class BrRuntime {
   constructor() {
@@ -21,9 +22,26 @@ export class BrRuntime {
     this.lootClock = 0;
     this.stormBannerAt = -9;
     this.lastDeathByStorm = false;
+    this.bigMap = new BrTacticalMap();
+  }
+
+  isMapOpen() {
+    return !!this.bigMap?.open;
+  }
+
+  toggleMap(opts = {}) {
+    this.bigMap.toggle({ onClose: opts.requestLock });
+  }
+
+  syncNonBr(ctx) {
+    this.clear();
+    this.bigMap.ensureDom();
+    if (ctx?.onMapClose) this.bigMap.onClose = ctx.onMapClose;
+    this.bigMap.setContext(ctx);
   }
 
   ensureVisuals(scene) {
+    this.bigMap.ensureDom();
     if (!scene) return;
     if (!this.stormMesh) {
       const geo = new THREE.CylinderGeometry(1, 1, 56, 48, 1, true);
@@ -56,6 +74,7 @@ export class BrRuntime {
       }
     }
     this.loot = [];
+    this.bigMap?.clear();
     if (typeof document !== 'undefined') document.body.classList.remove('br-in-storm');
   }
 
@@ -109,7 +128,8 @@ export class BrRuntime {
     return entry;
   }
 
-  start({ world, scene, enemyMgr, player, weapon, grenades, combatFeed, soundEffects, teamSpawns, pickFlagSpots, armPlayerShield, scheduleMatchEffect }) {
+  start(opts) {
+    const { world, scene, enemyMgr, player, weapon, grenades, combatFeed, soundEffects, teamSpawns, pickFlagSpots, armPlayerShield, scheduleMatchEffect } = opts;
     this.clear();
     this.ensureVisuals(scene);
     // BR never uses arena health/ammo/grenade crates (LootRules.js).
@@ -167,6 +187,18 @@ export class BrRuntime {
     scheduleMatchEffect(() => {
       combatFeed.showBanner('بتل رویال · ۸ نفر', 'سلاح و زره بردار و در دایره بمان', 'wave');
     }, 400);
+    this.bigMap.onClose = opts?.onMapClose || this.bigMap.onClose;
+    this.bigMap.setContext({
+      world,
+      camera: player.camera,
+      storm: this.storm,
+      loot: this.loot,
+      inventory: this.inventory,
+      weapon,
+      aliveCount: this.state.aliveCount,
+      totalCount: this.state.totalCount,
+      mode: 'br',
+    });
     void soundEffects;
   }
 
@@ -298,6 +330,18 @@ export class BrRuntime {
       return;
     }
     if (this.state.phase === 'live') updateHud();
+    this.bigMap.setContext({
+      world: this.bigMap.context?.world,
+      camera,
+      storm: this.storm,
+      loot: this.loot,
+      inventory: this.inventory,
+      weapon,
+      aliveCount: this.state.aliveCount,
+      totalCount: this.state.totalCount,
+      mode: 'br',
+    });
+    this.bigMap.update(dt);
   }
 
   onPlayerDeath({ soundEffects, scoreKeeper, clearInput, weapon, enemyMgr, matchStats, statsActor, combatFeed, endGame }) {
@@ -323,6 +367,7 @@ export class BrRuntime {
   radarExtra() {
     return {
       storm: this.storm.snapshot(),
+      waypoint: this.bigMap?.waypoint || null,
       lootPickups: this.loot.filter(p => p.active).map(p => ({
         position: { x: p.x, z: p.z },
         color: `#${(p.item.color || 0x5cc9ff).toString(16).padStart(6, '0')}`,

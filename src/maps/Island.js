@@ -165,13 +165,13 @@ function buildTerrainMesh(root) {
     const edge = Math.max(Math.abs(x), Math.abs(z));
     const onTrail = Math.abs(x) <= 6 || Math.abs(z) <= 6 || (Math.abs(x) <= 48 && (Math.abs(z + 84) <= 5 || Math.abs(z - 84) <= 5));
     const onHighland = Math.abs(x) <= 32 && Math.abs(z) <= 26;
-    const onCoveWater = Math.abs(x) <= 20 && z >= 106;
+    const onCoveWater = Math.abs(x) <= 6 && z >= 102 && z <= 126;
     const n = hash01(Math.round(x * 3) * 73 + Math.round(z * 3), 17) - 0.5;
 
     if (onCoveWater) {
-      pos.setY(i, -0.22);
+      pos.setY(i, -0.18);
       c.setRGB(0.10, 0.56, 0.64);
-    } else if (edge > 132) {
+    } else if (edge > 134) {
       pos.setY(i, -0.15);
       c.setRGB(0.76, 0.72, 0.54);
     } else if (edge > 106) {

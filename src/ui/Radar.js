@@ -53,7 +53,7 @@ export class Radar {
     this.draw(typeof source === 'function' ? source() : source);
   }
 
-  draw({ position, yaw, enemies = [], pickups = [], barrels = [], allies = [], grenades = [], marks = [], storm = null }) {
+  draw({ position, yaw, enemies = [], pickups = [], barrels = [], allies = [], grenades = [], marks = [], storm = null, waypoint = null }) {
     const ctx = this.ctx, canvas = this.canvas;
     const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     const size = canvas.clientWidth || 132;
@@ -124,6 +124,24 @@ export class Radar {
       ctx.fillStyle = m.color || '#ffb347'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(m.label || '', r + q.x, r + q.y + .5);
       ctx.globalAlpha = 1;
+    }
+    if (waypoint && Number.isFinite(waypoint.x) && Number.isFinite(waypoint.z)) {
+      const q = worldToRadar(waypoint.x - position.x, waypoint.z - position.z, yaw, this.range, r - 6);
+      const px = r + q.x, py = r + q.y;
+      ctx.save();
+      ctx.globalAlpha = q.inside ? 1 : 0.85;
+      ctx.fillStyle = '#ffcc47';
+      ctx.strokeStyle = '#1b1404';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(px, py - 5.5);
+      ctx.lineTo(px + 5, py);
+      ctx.lineTo(px, py + 5.5);
+      ctx.lineTo(px - 5, py);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     // North tick on the rim.

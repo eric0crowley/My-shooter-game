@@ -2613,3 +2613,59 @@ body.touch-device .touch-action[aria-pressed="true"] { border-color: rgba(130,23
 .progress-status { margin: 0; min-height: 16px; font-size: 11px; color: #9fb3bf; }
 .progress-status[data-kind="ok"] { color: #7fd6a2; }
 .progress-status[data-kind="error"] { color: #ff9a9a; }
+
+/* 1.7: Interactive Tactical Big-Map + BR Backpack/Armor Overlay */
+#radar { cursor: pointer; }
+.br-tactical-map {
+  position: fixed; inset: 0; z-index: 90;
+  display: flex; align-items: center; justify-content: center; padding: 14px;
+  background: rgba(6, 12, 16, 0.78); backdrop-filter: blur(6px);
+  direction: rtl;
+}
+.br-tactical-map[hidden] { display: none; }
+.br-map-shell {
+  width: min(760px, 96vw); max-height: 92vh;
+  display: grid; gap: 10px; padding: 12px;
+  background: rgba(14, 23, 28, 0.96); border: 1px solid rgba(110, 210, 220, 0.3);
+  border-radius: 10px; color: #eef5f7; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+.br-map-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.br-map-title { display: grid; gap: 2px; }
+.br-map-title strong { font-size: 15px; color: #9be7ff; }
+.br-map-title small { font-size: 11px; color: #a7bcc4; }
+.br-map-close {
+  width: 36px; height: 36px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 20px; line-height: 1; cursor: pointer;
+}
+.br-map-body { display: grid; grid-template-columns: minmax(220px, 1fr) 230px; gap: 12px; align-items: start; }
+.br-map-canvas {
+  width: 100%; max-width: min(440px, 68vh); aspect-ratio: 1 / 1; justify-self: center;
+  border-radius: 8px; border: 1px solid rgba(140, 220, 230, 0.28); cursor: crosshair; touch-action: none;
+}
+.br-bag-panel { display: grid; gap: 8px; }
+.br-bag-card {
+  display: grid; gap: 5px; padding: 8px 10px; border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); font-size: 12px;
+}
+.br-bag-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.br-bag-bar { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.br-bag-bar i { display: block; height: 100%; background: linear-gradient(90deg, #3ac8ff, #7ef0c4); }
+.br-bag-slots { display: grid; gap: 6px; }
+.br-bag-slot {
+  display: grid; gap: 2px; text-align: right; padding: 7px 10px; border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(22, 34, 40, 0.72); color: #eef5f7; cursor: pointer;
+}
+.br-bag-slot span { font-size: 10px; color: #8fb4c2; }
+.br-bag-slot strong { font-size: 13px; }
+.br-bag-slot small { font-size: 11px; color: #b9d1db; }
+.br-bag-slot.active { border-color: #ffcc47; background: rgba(255, 204, 71, 0.14); }
+.br-bag-slot.empty { opacity: 0.55; cursor: default; }
+.br-wp-clear {
+  margin-top: 2px; padding: 5px 8px; border-radius: 5px; border: 1px solid rgba(255, 204, 71, 0.45);
+  background: rgba(255, 204, 71, 0.14); color: #ffd970; font-size: 11px; cursor: pointer;
+}
+@media (max-width: 680px), (max-height: 480px) {
+  .br-map-shell { max-height: 95vh; padding: 8px; gap: 6px; }
+  .br-map-body { grid-template-columns: minmax(180px, 1fr) 190px; gap: 8px; }
+  .br-map-canvas { max-width: min(320px, 72vh); }
+}

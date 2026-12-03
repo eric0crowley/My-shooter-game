@@ -2210,6 +2210,7 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'KeyV' && !event.repeat) weapon.inspect();
   if (event.code === 'KeyT' && !event.repeat) setViewMode(viewMode.mode === 'tpp' ? 'fpp' : 'tpp');
   if (event.code === 'KeyB' && !event.repeat) toggleEmotePanel();
+  if (event.code === 'KeyM' && !event.repeat) { brRuntime.toggleMap({ requestLock: () => !isTouchDevice && requestGamePointerLock() }); return; }
   if (event.code === 'KeyC' || event.code === 'ControlLeft') { input.crouch = true; if (event.code === 'ControlLeft') event.preventDefault(); }
   if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') sprintHeld = true;
 });
@@ -2421,11 +2422,7 @@ function updateMobileAim(dt, frozen) {
   } else if (autoFiring) { autoFiring = false; autoFire.reset(); if (!fireHeld) weapon.setTrigger(false); }
 }
 syncGyroListener();
-bindHoldButton(
-  document.getElementById('touch-jump'),
-  () => { input.jump = true; },
-  () => { input.jump = false; }
-);
+bindHoldButton(document.getElementById('touch-jump'), () => { input.jump = true; }, () => { input.jump = false; });
 // The weapon owns ADS state; UI attributes only reflect it. Tier promotion,
 // respawn and other input paths can change aiming without a touch-button tap.
 function syncTouchAimButton() {
@@ -2658,7 +2655,7 @@ function startGame(mode = 'training', { requestPointer = true } = {}) {
 controls.addEventListener('lock', enterGame);
 controls.addEventListener('unlock', () => {
   clearInput();
-  if (!gameOver) {
+  if (!gameOver && !brRuntime.isMapOpen()) {
     running = false;
     document.body.classList.remove('playing');
     pauseScreen.style.display = 'flex';
@@ -2939,7 +2936,7 @@ function resetGame(mode = activeMode) {
   document.body.classList.toggle('ffa-mode', activeMode === 'ffa');
   document.body.classList.toggle('br-mode', activeMode === 'br');
   document.body.classList.remove('gg-dead', 'br-in-storm');
-  if (activeMode !== 'br' && typeof brRuntime !== 'undefined') brRuntime.clear();
+  if (activeMode !== 'br' && typeof brRuntime !== 'undefined') brRuntime.syncNonBr({ world, camera, weapon, mode: activeMode, onMapClose: () => !isTouchDevice && requestGamePointerLock() });
   teamRespawn = 0;
   bootDiagnostics.mark('reset-player-weapon');
   player.reset(world.playerSpawn, world.playerSpawnYaw || 0);
@@ -2959,7 +2956,7 @@ function resetGame(mode = activeMode) {
   if (activeMode === 'ffa') { ensureFfaLayout(); ffaState ??= new FfaState(); }
   bootDiagnostics.mark('reset-enemies');
   if (activeMode === 'br') {
-    brRuntime.start({ world, scene, enemyMgr, player, weapon, grenades, combatFeed, soundEffects, teamSpawns, pickFlagSpots, armPlayerShield, scheduleMatchEffect });
+    brRuntime.start({ world, scene, enemyMgr, player, weapon, grenades, combatFeed, soundEffects, teamSpawns, pickFlagSpots, armPlayerShield, scheduleMatchEffect, onMapClose: () => !isTouchDevice && requestGamePointerLock() });
   } else {
     enemyMgr.start(activeMode, activeMode === 'snd' ? sndStartOptions() : isTeamMode(activeMode) ? teamStartOptions() : activeMode === 'ffa' ? ffaStartOptions() : null);
     if (activeMode === 'ffa' && ffaState) {
@@ -3395,7 +3392,7 @@ function animateFrame(now) {
       enemies: enemyMgr.enemies.filter(e => e.alive && e.team !== 'ally' && ((activeMode !== 'snd' && !isTeamMode(activeMode)) || enemyMgr.elapsed < uavUntil || enemyMgr.elapsed - (e.lastShotAt ?? -9) < 1.6)).map(e => e.group.position),
       marks: activeMode === 'snd' ? sndRadarMarks() : isTeamMode(activeMode) && (teamState?.mode === 'dom' || teamState?.mode === 'hp') ? teamRadarMarks() : [],
       pickups: activeMode === 'br' ? brRuntime.radarExtra().lootPickups : world.pickups.filter(p => p.active && p.type !== 'health').map(p => ({ position: p.mesh.position, color: '#ffc85c' })),
-      storm: activeMode === 'br' ? brRuntime.storm.snapshot() : null,
+      storm: activeMode === 'br' ? brRuntime.storm.snapshot() : null, waypoint: brRuntime.bigMap?.waypoint || null,
       barrels: barrels.barrels.filter(b => b.alive).map(b => b.position),
       allies: radarAllies(remotePlayerStates.values(), enemyMgr.enemies, activeMode === 'snd' || isTeamMode(activeMode)),
       grenades: grenades.live.map(g => g.pos),
