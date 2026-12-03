@@ -11,6 +11,7 @@ import { clamp, resolveCircleBoxes, floorHeightAt, spawnFloorAt, BOT_STEP_UP } f
 import { advanceStep } from '../audio/BotSteps.js';
 import { BOT_SLIDE, stepSlide, slideSpeedCurve } from './BotSlide.js';
 import { animationDue } from './BotLod.js';
+import { advanceMotion, chooseOffset, createMotion, shortestAngle } from './BotLocomotion.js';
 import { GAIT_SWING, gaitAmplitude, gaitPhase } from '../characters/Gait.js';
 
 import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact } from './BotCombat.js';
@@ -307,6 +308,7 @@ export class Enemy {
     this.floorY = this.manager?.colliders ? spawnFloorAt(pos.x, pos.z, this.manager.colliders) : 0;
     this.group.position.set(pos.x, this.floorY, pos.z);
     this.animationLastPos = { x: pos.x, z: pos.z }; this.actualMoveSpeed = 0;
+    this.motion = createMotion(); // v1.9.9: a fresh body starts from rest, facing the spawn
     this.group.rotation.set(0, 0, 0);
     this.group.visible = true;
     this.alive = true;
@@ -359,26 +361,75 @@ export class Enemy {
 
   moveToward(target, dt, colliders, bounds, distance, isWaypoint = false) {
     const from = this.group.position;
-    if (distance <= (isWaypoint ? 0.2 : this.attackRange * 0.8)) return;
+    // v1.9.9: the body carries momentum. `motion` holds what it is actually doing (speed and
+    // heading); the seven probes below only answer "which way is free", and the answer is held for
+    // a moment instead of being re-decided at 60 Hz.
+    const motion = this.motion || (this.motion = createMotion());
+    const canMove = Number.isFinite(dt) && dt > 0;
+    const stopAt = isWaypoint ? 0.2 : this.attackRange * 0.8;
+    if (!canMove || distance <= stopAt) {
+      // come to a stop instead of freezing mid-stride at full speed
+      const braked = advanceMotion(motion, { desiredAngle: motion.heading, targetSpeed: 0, dt });
+      motion.speed = braked.speed;
+      this.botMoving = false;
+      return;
+    }
     const baseAngle = Math.atan2(target.x - from.x, target.z - from.z);
     const offsets = [0, 0.55, -0.55, 1.05, -1.05, 1.6, -1.6];
     const speed = this.speed * this.speedScale;
-    let best = { x: from.x, z: from.z, distance };
+    // probe with the speed the body could carry, not the speed it wants, so the chosen side is the
+    // one that is free for a body that is still accelerating
+    const probeStep = Math.max(motion.speed || 0, 0.35) * dt;
+    let best = { offset: 0, x: from.x, z: from.z, distance };
 
     for (const offset of offsets) {
       const angle = baseAngle + offset;
-      let x = from.x + Math.sin(angle) * speed * dt;
-      let z = from.z + Math.cos(angle) * speed * dt;
+      let x = from.x + Math.sin(angle) * probeStep;
+      let z = from.z + Math.cos(angle) * probeStep;
       [x, z] = resolveCircleBoxes(x, z, this.radius, colliders, this.floorY || 0, BOT_STEP_UP);
       x = clamp(x, -bounds + this.radius, bounds - this.radius);
       z = clamp(z, -bounds + this.radius, bounds - this.radius);
       const nextDistance = Math.hypot(target.x - x, target.z - z);
-      if (nextDistance < best.distance - 0.0001) best = { x, z, distance: nextDistance };
+      if (nextDistance < best.distance - 0.0001) best = { offset, x, z, distance: nextDistance };
     }
 
-    this.botMoving = Math.hypot(best.x - from.x, best.z - from.z) > 0.0001;
-    from.x = best.x;
-    from.z = best.z;
+    const wanted = chooseOffset(motion, best.offset, dt);
+    motion.offset = wanted.offset;
+    motion.hold = wanted.hold;
+
+    // the heading eases toward the chosen direction at the rate a body of this speed can turn
+    const step = advanceMotion(motion, {
+      desiredAngle: baseAngle + motion.offset,
+      targetSpeed: speed,
+      dt,
+    });
+    let x = from.x + step.dx;
+    let z = from.z + step.dz;
+    [x, z] = resolveCircleBoxes(x, z, this.radius, colliders, this.floorY || 0, BOT_STEP_UP);
+    x = clamp(x, -bounds + this.radius, bounds - this.radius);
+    z = clamp(z, -bounds + this.radius, bounds - this.radius);
+
+    // how much of the step survived the walls: a body pressed into a crate must not keep striding
+    const asked = Math.hypot(step.dx, step.dz);
+    const got = Math.hypot(x - from.x, z - from.z);
+    const blocked = asked > 1e-4 && got < asked * 0.5;
+    motion.blocked = blocked ? Math.min(0.35, (motion.blocked || 0) + dt) : 0;
+    motion.heading = step.heading;
+    if (blocked) {
+      // nothing moved: stand the body up and let the heading keep turning toward the free side, so
+      // the next frames walk out of the corner instead of grinding into it (legs stay still, too)
+      motion.speed = 0;
+      this.botMoving = false;
+      return;
+    }
+    motion.speed = step.speed;
+    // when the probe and the heading disagree, the body is scraping a corner: let the next frame
+    // re-probe instead of holding a side that is not working
+    if (Math.abs(shortestAngle(step.heading, baseAngle + motion.offset)) > 0.5) motion.hold = 0;
+
+    this.botMoving = got > 0.0001;
+    from.x = x;
+    from.z = z;
     if (this.botMoving && (this.manager?.multiLevel || this.manager?.climbable)) { // v1.5: climb onto / drop off platforms and stairs
       const nf = floorHeightAt(from.x, from.z, this.floorY || 0, colliders, BOT_STEP_UP);
       // v1.7: stepping off a container roof drops with a short fall instead of a teleport

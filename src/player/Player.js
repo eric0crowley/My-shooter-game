@@ -1,4 +1,5 @@
 import { regenStep } from './Vitals.js';
+import { limitSprintTurn, sprintBlend, SPRINT_MOMENTUM } from './Momentum.js';
 import { absorbSpawnHit, breakSpawnShield, createSpawnShield, shieldActive, stepSpawnShield } from './SpawnShield.js';
 import * as THREE from 'three';
 import { resolveCircleBoxes, clamp, floorHeightAt, spawnFloorAt, STEP_UP, ceilingHeightAt } from '../core/collision.js';
@@ -294,6 +295,10 @@ export class Player {
       this.onJump?.();
     }
 
+    // v1.9.9: remember where the body was heading before this frame's input, so the sprint turn can
+    // be limited against it (a walk is untouched — see Momentum.js for why).
+    const turnFromX = this.vel.x, turnFromZ = this.vel.z;
+
     // Ground friction gives the player a quick stop without flattening air movement.
     const speed = Math.hypot(this.vel.x, this.vel.z);
     if (this.onGround && speed > 0) {
@@ -314,6 +319,20 @@ export class Player {
         this.vel.x += amount * wish.x;
         this.vel.z += amount * wish.z;
       }
+    }
+
+    // v1.9.9: sprinting has a turning circle. Applied on the ground only — in the air the whole
+    // point of air control is the little adjustments you make on the way up and down.
+    if (this.onGround) {
+      // the strength comes from the *wish* speed, not the current speed: a diagonal walk also
+      // overshoots walk speed for a frame, and that should never feel like a car
+      const heading = limitSprintTurn(turnFromX, turnFromZ, this.vel.x, this.vel.z, dt,
+        { ...SPRINT_MOMENTUM, strength: sprintBlend(wishSpeed) });
+      this.vel.x = heading.x;
+      this.vel.z = heading.z;
+      this.sprintCarve = heading.limited ? heading.blend : 0;
+    } else {
+      this.sprintCarve = 0;
     }
 
     // Resolve horizontal collisions so the player slides along arena cover.

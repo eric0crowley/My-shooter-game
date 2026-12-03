@@ -197,19 +197,48 @@ test('v1.9.3 walking: the legs pump at the distance the bot really walked', () =
 });
 
 test('v1.9.3 walking: a bot that cannot move does not run in place', () => {
-  // a solid box right in front of the bot, between it and the player
+  // v1.9.9: a single wall no longer leaves the bot grinding into it — momentum plus the held
+  // avoidance side walks it around the obstacle (that is the point of this version, and the next
+  // test owns it). This one keeps the original invariant with a bot that truly has nowhere to go:
+  // four walls in a 1.4 m cell.
+  const cell = [
+    { minX: -1.6, maxX: 1.6, minZ: 0.8, maxZ: 1.2, minY: 0, maxY: 3 },
+    { minX: -1.6, maxX: 1.6, minZ: -1.2, maxZ: -0.8, minY: 0, maxY: 3 },
+    { minX: 0.8, maxX: 1.2, minZ: -1.6, maxZ: 1.6, minY: 0, maxY: 3 },
+    { minX: -1.2, maxX: -0.8, minZ: -1.6, maxZ: 1.6, minY: 0, maxY: 3 },
+  ];
+  const manager = makeManager(cell, 30);
+  const bot = addBot(manager, 0, 0);
+  const player = stubPlayer(0, 8);
+  for (let i = 0; i < 120; i++) manager.update(1 / 60, player); // walk into the box and settle
+  const phase = bot.gaitPhase || 0;
+  const leg = bot.botLegL.rotation.x;
+  for (let i = 0; i < 30; i++) manager.update(1 / 60, player);
+  assert.ok(Math.abs(bot.group.position.x) < 0.8 && Math.abs(bot.group.position.z) < 0.8, 'the bot is inside its cell');
+  assert.ok(bot.actualMoveSpeed < 0.3, `a blocked bot measured ${bot.actualMoveSpeed.toFixed(2)} m/s`);
+  assert.ok(Math.abs((bot.gaitPhase || 0) - phase) < 1e-6, 'the legs froze with the body');
+  assert.equal(leg.toFixed(6), bot.botLegL.rotation.x.toFixed(6));
+});
+
+test('v1.9.9 walking: a wall in the way is walked around instead of ground into', () => {
+  // the v1.9.3 behaviour: probe the seven directions, take the best, and if the best is "into the
+  // wall" the bot stood there pressed against it. With momentum the body commits to a side, and the
+  // held side is what carries it past the edge.
   const wall = { minX: -3, maxX: 3, minZ: 1.2, maxZ: 1.8, minY: 0, maxY: 3 };
   const manager = makeManager([wall], 30);
   const bot = addBot(manager, 0, 0);
   const player = stubPlayer(0, 8);
-  for (let i = 0; i < 90; i++) manager.update(1 / 60, player); // walk up to the wall and get stuck
-  const phase = bot.gaitPhase || 0;
-  const leg = bot.botLegL.rotation.x;
-  for (let i = 0; i < 30; i++) manager.update(1 / 60, player);
-  assert.ok(bot.group.position.z < 1.2, 'the bot must stop in front of the wall, not inside it');
-  assert.ok(bot.actualMoveSpeed < 0.3, `a blocked bot measured ${bot.actualMoveSpeed.toFixed(2)} m/s`);
-  assert.ok(Math.abs((bot.gaitPhase || 0) - phase) < 1e-6, 'the legs froze with the body');
-  assert.equal(leg.toFixed(6), bot.botLegL.rotation.x.toFixed(6));
+  let inside = 0;
+  for (let i = 0; i < 300; i++) {
+    manager.update(1 / 60, player);
+    const { x, z } = bot.group.position;
+    if (x > wall.minX && x < wall.maxX && z > wall.minZ && z < wall.maxZ) inside++;
+  }
+  const distance = Math.hypot(bot.group.position.x, bot.group.position.z - 8);
+  assert.equal(inside, 0, 'the bot never stood inside the wall');
+  assert.ok(Math.abs(bot.group.position.x) > 3.1 || bot.group.position.z > 1.8,
+    `the bot is still stuck in front of the wall at ${bot.group.position.x.toFixed(2)},${bot.group.position.z.toFixed(2)}`);
+  assert.ok(distance < 12, `the bot did not reach a firing position (${distance.toFixed(1)} m away)`);
 });
 
 test('v1.9.3 walking: the body turns instead of snapping, and gameplay aiming does not wait', () => {
