@@ -137,7 +137,7 @@ export class StormRing {
 
   damageAt(x, z, dt) {
     if (!Number.isFinite(dt) || dt <= 0) return 0;
-    return this.outsideDistance(x, z) > 0 ? this.damagePerSec * dt : 0;
+    return !this.contains(x, z) ? this.damagePerSec * dt : 0;
   }
 
   snapshot() {

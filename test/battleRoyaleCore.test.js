@@ -7,6 +7,8 @@ import { StormRing, STORM_PHASES } from '../src/modes/battleRoyale/StormRing.js'
 import { BR_LOOT_TABLE, absorbBrArmor, applyBrLoot, brLootById, createBrInventory, planBrLootSpawns } from '../src/modes/battleRoyale/BrLoot.js';
 import { validateBrLoot } from '../src/modes/battleRoyale/LootRules.js';
 import { BR, BrMatchState } from '../src/modes/battleRoyale/BrMatch.js';
+import { BrRuntime } from '../src/modes/battleRoyale/BrRuntime.js';
+import { NavigationGrid } from '../src/ai/Navigation.js';
 import { EnemyManager } from '../src/ai/EnemyManager.js';
 import { Player } from '../src/player/Player.js';
 import { Weapon } from '../src/player/Weapon.js';
@@ -233,4 +235,87 @@ test('Battle Royale Core is wired into menu, HTML, HUD, Radar, EnemyManager, and
   assert.match(main, /brRuntime\.start\(/);
   assert.match(main, /brRuntime\.update\(/);
   assert.match(main, /brRuntime\.onPlayerDeath\(/);
+  assert.match(main, /weapon\.view\.visible\s*=\s*!scoped\s*&&\s*!weapon\.unarmed/);
+});
+
+test('BR regression fixes (r58/TESTER_SEQ 4): real NavigationGrid loot, exact ammo load, vertical Y gate, storm attribution, closed center', () => {
+  // 1. planBrLootSpawns works with a real NavigationGrid and puts starter weapons near spawns
+  const nav = new NavigationGrid([], 40);
+  const spawns = [{ x: -20, z: -20 }, { x: 20, z: -20 }, { x: -20, z: 20 }, { x: 20, z: 20 }];
+  let seed = 42;
+  const rng = () => { seed = (Math.imul(1664525, seed) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
+  const planned = planBrLootSpawns({ spawns, flags: [{ x: 0, z: 0 }], nav, bounds: 40, random: rng });
+  assert.ok(planned.length >= 18, `real NavigationGrid generated ${planned.length} loot entries`);
+  for (const s of spawns) {
+    assert.ok(planned.some(p => p.item.type === 'weapon' && p.item.tier === 1 && Math.hypot(p.x - s.x, p.z - s.z) < 6));
+  }
+
+  // 2. Closed storm center deals full damage consistently with contains(center) === false
+  const storm = new StormRing();
+  storm.reset(40, () => 0.5);
+  storm.update(600);
+  assert.equal(storm.state, 'closed');
+  assert.equal(storm.contains(storm.centerX, storm.centerZ), false);
+  assert.equal(storm.damageAt(storm.centerX, storm.centerZ, 1), 22);
+
+  // 3. BrRuntime: exact ammo budget on Makarov pickup (9 mag + 3 reserve = 12), vertical Y gate, and storm death attribution
+  const br = new BrRuntime();
+  br.allowedSlots = new Set();
+  br.inventory = createBrInventory();
+  const makarov = BR_LOOT_TABLE.find(i => i.id === 'pistol-makarov');
+  const weapons = [
+    { id: 'rifle', mag: 30, ammo: 0 },
+    { id: 'shotgun', mag: 8, ammo: 0 },
+    { id: 'pistol', mag: 9, ammo: 0 },
+    { id: 'sniper', mag: 5, ammo: 0 },
+  ];
+  const mockWeapon = {
+    unarmed: true,
+    index: 0,
+    weapons,
+    loadout: { rifle: {}, shotgun: {}, pistol: {}, sniper: {} },
+    setLoadout(l) { this.loadout = l; this.weapons.forEach(w => { w.ammo = w.mag; }); },
+    setUnarmed(v) { this.unarmed = v; },
+    switchTo(i) { this.index = i; },
+    buildViewModel() {},
+    setTrigger() {},
+  };
+  // Put loot at y=0 and player 10 m above (y=11.7 -> feet ~10): must NOT pick up
+  br.loot = [{ x: 0, y: 0, z: 0, item: makarov, active: true }];
+  br.state.reset([{ id: 'player', name: 'تو' }, { id: 'br-0', name: 'bot0' }]);
+  br.state.update(BR.prep + 0.1);
+  const playerStub = { alive: true, health: 100, damage(d) { this.health -= d; if (this.health <= 0) this.alive = false; } };
+  const dummyDeps = {
+    camera: { position: new THREE.Vector3(0, 11.7, 0) },
+    player: playerStub,
+    weapon: mockWeapon,
+    enemyMgr: { kills: 0, lastAttacker: { brId: 'br-0', sndName: 'bot0' } },
+    combatFeed: { showBanner() {}, botKill() { throw new Error('storm death must not credit botKill'); } },
+    soundEffects: { pickup() {}, tone() {}, matchStart() {}, death() {} },
+    endGame() {},
+    updateHud() {},
+    scoreKeeper: { died() {} },
+    clearInput() {},
+    matchStats: { playerDied(actor) { assert.equal(actor, null); } },
+    statsActor: (by) => by,
+  };
+  br.update(0.05, dummyDeps);
+  assert.equal(br.loot[0].active, true, 'player 10m above cannot pick up ground loot');
+
+  // Drop player to ground y=1.7 -> picks up Makarov: 9 in mag + 3 reserve = 12 total (not 21)
+  dummyDeps.camera.position.set(0, 1.7, 0);
+  br.update(0.05, dummyDeps);
+  assert.equal(br.loot[0].active, false);
+  assert.equal(mockWeapon.unarmed, false);
+  assert.equal(weapons[2].ammo, 9);
+  assert.equal(br.inventory.ammo.pistol, 3);
+
+  // Storm kills player even with stale lastAttacker = bot0 -> attributed to storm (null), not bot0
+  br.storm = storm;
+  br.update(10, dummyDeps);
+  assert.equal(playerStub.alive, false);
+  assert.equal(br.lastDeathByStorm, true);
+  br.onPlayerDeath(dummyDeps);
+  assert.equal(br.state.actors.get('player').alive, false);
+  assert.equal(br.state.stats('br-0').kills, 0);
 });

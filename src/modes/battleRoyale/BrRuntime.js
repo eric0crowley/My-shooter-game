@@ -20,6 +20,7 @@ export class BrRuntime {
     this.lootGroup = null;
     this.lootClock = 0;
     this.stormBannerAt = -9;
+    this.lastDeathByStorm = false;
   }
 
   ensureVisuals(scene) {
@@ -131,6 +132,7 @@ export class BrRuntime {
     this.allowedSlots.clear();
     this.lootClock = 0;
     this.stormBannerAt = -9;
+    this.lastDeathByStorm = false;
 
     enemyMgr.start('br', {
       state: this.state,
@@ -185,6 +187,8 @@ export class BrRuntime {
 
   equipPickedWeapon(weapon, item) {
     const savedAmmo = weapon.weapons.map(w => w.ammo);
+    const prevIdx = weapon.weapons.findIndex(w => w.id === item.slot);
+    const prevMag = prevIdx >= 0 ? savedAmmo[prevIdx] : 0;
     const loadout = JSON.parse(JSON.stringify(weapon.loadout || {}));
     loadout[item.slot] = { ...(loadout[item.slot] || {}), model: item.model };
     weapon.setLoadout(loadout, { deferViewBuild: true });
@@ -194,6 +198,7 @@ export class BrRuntime {
     const idx = weapon.weapons.findIndex(w => w.id === item.slot);
     if (idx < 0) return;
     const target = weapon.weapons[idx];
+    target.ammo = prevMag;
     const need = Math.max(0, target.mag - target.ammo);
     const take = Math.min(need, this.inventory.ammo[item.slot] || 0);
     target.ammo += take;
@@ -223,9 +228,10 @@ export class BrRuntime {
 
     if (player.alive !== false) {
       const px = camera.position.x, pz = camera.position.z;
+      const py = Number.isFinite(player.feetY) ? player.feetY : (camera.position.y - 1.65);
       for (const entry of this.loot) {
         if (!entry.active) continue;
-        if (Math.hypot(entry.x - px, entry.z - pz) > 1.85) continue;
+        if (Math.hypot(entry.x - px, entry.z - pz) > 1.85 || Math.abs((entry.y || 0) - py) > 1.8) continue;
         const wasUnarmed = !!weapon.unarmed;
         const res = applyBrLoot(this.inventory, entry.item);
         if (!res.applied) continue;
@@ -269,7 +275,9 @@ export class BrRuntime {
       if (typeof document !== 'undefined') document.body.classList.toggle('br-in-storm', inStorm);
       const dmg = this.storm.damageAt(px, pz, dt);
       if (dmg > 0) {
+        const wasAlive = player.alive !== false && player.health > 0;
         player.damage(dmg, null, { bypassArmor: true, bypassShield: true });
+        if (wasAlive && (player.alive === false || player.health <= 0)) this.lastDeathByStorm = true;
         if (this.state.elapsed - this.stormBannerAt > 4.5 && player.alive) {
           this.stormBannerAt = this.state.elapsed;
           combatFeed.showBanner('درون طوفان!', 'به داخل حلقهٔ آبی بدو', 'wave');
@@ -292,10 +300,13 @@ export class BrRuntime {
     scoreKeeper.died();
     clearInput();
     weapon.setTrigger(false);
-    const by = enemyMgr.lastAttacker;
+    const stormDeath = this.lastDeathByStorm;
+    this.lastDeathByStorm = false;
+    const by = stormDeath ? null : enemyMgr.lastAttacker;
     matchStats.playerDied(statsActor(by));
     const killerId = by?.brId || null;
     if (by?.sndName) combatFeed.botKill(by.sndName, 'تو', { killerAlly: false });
+    else if (stormDeath) combatFeed.showBanner('طوفان!', 'در طوفان حذف شدی', 'wave');
     const ev = this.state.eliminate('player', killerId);
     endGame({ br: { place: ev?.place || this.state.aliveCount + 1, total: BR.size, won: false, kills: enemyMgr.kills } });
   }

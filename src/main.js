@@ -3466,7 +3466,7 @@ function animateFrame(now) {
       document.body.classList.toggle('scoped', scoped);
       scopeOverlay?.classList.toggle('on', scoped);
     }
-    weapon.view.visible = !scoped && !viewMode.thirdPerson && !((activeMode === 'snd' || isTeamMode(activeMode)) && player.alive === false);
+    weapon.view.visible = !scoped && !weapon.unarmed && !viewMode.thirdPerson && !((activeMode === 'snd' || isTeamMode(activeMode)) && player.alive === false);
     document.body.classList.toggle('tpp', viewMode.thirdPerson);
     if (scoped && scopeBreath) {
       scopeBreath.style.setProperty('--b', (weapon.breath ?? 1).toFixed(3));

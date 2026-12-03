@@ -1207,12 +1207,13 @@ npm run dev -- --host 0.0.0.0
 - **`src/maps/Qayen.js`**:
   - شیدر رویه‌ای نمای ساختمان‌های خراسان جنوبی (`onBeforeCompile` با آجر چینی، کاهگل، پنجره‌های دوجداره، ازاره و کولر آبی/منبع آب روی پشت‌بام بدون لرزش پیکسلی) در **۹ تکهٔ شبکه‌ای (`80×80` m)** با جابه‌جایی خودکار `hi`/`lo` LOD بر اساس فاصلهٔ دوربین (`world.update(dt, camera.position)`).
   - جوش‌خوردن کل آسفالت و خط‌کشی خیابان در **۲ مش یکپارچه**، گنبد فیروزه‌ای و کاشی‌کاری مسجد جامع، کنگرهٔ ارگ، حلقهٔ کوهستان پیرامون و درختان با `InstancedMesh` — با ثبت **۲۲ draw call فعال** و **۵٬۸۶۰ مثلث دیدنی** روی صحنه.
-- **`src/modes/battleRoyale/BrLoot.js` + `BrRuntime.js` + `src/main.js` + رجیستری نقشه**:
-  - اتصال `world.brPois` به `planBrLootSpawns` برای تولید لوت رده‌دار (تک‌تیرانداز/زره رده ۳ در نقاط `S`، سلاح متوسط در `A` و لوت پایه در `B`)، همراه با اصلاح مهم در `BrLoot.js` برای خواندن صحیح مختصات `NavigationGrid.nearestOpen`.
+- **`src/modes/battleRoyale/BrLoot.js` + `BrRuntime.js` + `StormRing.js` + `src/main.js` + رجیستری نقشه**:
+  - اتصال `world.brPois` به `planBrLootSpawns` برای تولید لوت رده‌دار (تک‌تیرانداز/زره رده ۳ در نقاط `S`، سلاح متوسط در `A` و لوت پایه در `B`).
+  - **رفع ۶ باگ گزارش‌شده در بتل رویال (`TESTER_SEQ: 4`)**: اصلاح تبدیل مختصات `NavigationGrid.nearestOpen` در `BrLoot.js`؛ محاسبهٔ دقیق مهمات برداشتن سلاح (`9` خشاب + `3` ذخیره = `12` ماکاروف در `equipPickedWeapon` به‌جای `21`)؛ فیلتر اختلاف ارتفاع `|y| <= 1.8m` در برداشتن لوت زمین؛ تفکیک مرگ طوفان از `lastAttacker` بات؛ قفل کردن `weapon.view.visible = !weapon.unarmed && ...` در `src/main.js`؛ و هم‌خوانی `StormRing.damageAt` با `contains(center) === false` هنگام بسته‌شدن کامل حلقه.
   - افزودن `qayen` در `src/maps/index.js`، `Ambience.js`، `Grading.js`، `Materials.js` و افزایش خودکار `camera.far` در `src/main.js` (**۳٬۵۶۵ خط**، زیر سقف `۳٬۵۶۶`).
 
 ### آزمون‌ها
-۴ تست تازه (`test/qayenMap.test.js`: اتصال کامل شبکه `240×240`، شبیه‌سازی دسترسی تمام سطوح زیر ۸ ثانیه، لوت ۳رده‌ای POI، ردهٔ LOD و بودجهٔ مثلث/draw call) ← مجموعه **۱۱۰۴**. `npm run lint` تمیز و `npm run build` موفق.
+۴ تست تازه در `test/qayenMap.test.js` + ۱ تست جامع ۶ باگ بتل رویال در `test/battleRoyaleCore.test.js` ← مجموعه **۱۱۰۵**. `npm run lint` تمیز و `npm run build` موفق.
 
 ### اندازه‌گیری‌نشده
 نرخ فریم و پایداری گرمایی شهر `۲۴۰×۲۴۰` با شیدر ساختمان روی گوشی واقعی اندروید هنوز اندازه‌گیری نشده است.
