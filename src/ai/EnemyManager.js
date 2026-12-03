@@ -7,7 +7,7 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { RealZombie } from '../characters/RealZombie.js';
 import { AnimatedZombie } from '../characters/AnimatedZombie.js';
 import { Operator } from '../characters/Operator.js';
-import { clamp, resolveCircleBoxes, floorHeightAt, spawnFloorAt, BOT_STEP_UP } from '../core/collision.js';
+import { clamp, resolveCircleBoxes, floorHeightAt, spawnFloorAt, BOT_STEP_UP, STEP_UP, HEADROOM, segmentIntersectsBox } from '../core/collision.js';
 import { advanceStep } from '../audio/BotSteps.js';
 import { BOT_SLIDE, stepSlide, slideSpeedCurve } from './BotSlide.js';
 import { animationDue } from './BotLod.js';
@@ -81,6 +81,23 @@ export function chooseFairSpawn(spawns, targets, random = Math.random) {
 function disposeMaterial(material) {
   if (Array.isArray(material)) material.forEach((part) => part.dispose());
   else material?.dispose();
+}
+
+const _walkBox = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
+
+function canWalkDirect(from, target, fromFloor, targetFeet, colliders, radius = 0.35, ignore = null, ignoreSrc = null) {
+  if (targetFeet !== null && Math.abs(targetFeet - fromFloor) > 0.6) return false;
+  const x0 = from.x, z0 = from.z, x1 = target.x, z1 = target.z;
+  for (let i = 0; i < colliders.length; i++) {
+    const b = colliders[i];
+    if (b === ignore || b === ignoreSrc) continue;
+    if (b.floor && !b.climb && b.maxY <= fromFloor + BOT_STEP_UP) continue;
+    if ((b.minY || 0) >= fromFloor + HEADROOM || (b.maxY ?? Infinity) <= fromFloor + STEP_UP) continue;
+    _walkBox.minX = b.minX - radius; _walkBox.maxX = b.maxX + radius;
+    _walkBox.minZ = b.minZ - radius; _walkBox.maxZ = b.maxZ + radius;
+    if (segmentIntersectsBox(x0, z0, x1, z1, _walkBox)) return false;
+  }
+  return true;
 }
 
 export class Enemy {
@@ -399,6 +416,7 @@ export class Enemy {
     let best = { offset: 0, x: from.x, z: from.z, distance };
 
     for (const offset of offsets) {
+      if (motion.wallSide && offset !== 0 && Math.sign(offset) !== motion.wallSide) continue;
       const angle = baseAngle + offset;
       let x = from.x + Math.sin(angle) * probeStep;
       let z = from.z + Math.cos(angle) * probeStep;
@@ -409,9 +427,54 @@ export class Enemy {
       if (nextDistance < best.distance - 0.0001) best = { offset, x, z, distance: nextDistance };
     }
 
+    if (motion.stallX !== undefined && Math.hypot(from.x - motion.stallX, from.z - motion.stallZ) > 1.5) {
+      motion.wallStalls = 0;
+    }
+    const bestStep = Math.hypot(best.x - from.x, best.z - from.z);
+    const clearForward = best.distance < distance - 0.0001 && bestStep >= probeStep * 0.75;
+    let usedSlide = false;
+    if (clearForward && best.offset === 0) {
+      motion.wallSide = 0;
+    } else if (clearForward && Math.abs(best.offset) >= 1.0) {
+      if (!motion.wallSide) motion.wallSide = Math.sign(best.offset);
+    } else if (!clearForward && ((motion.blocked || 0) >= 0.06 || motion.wallSide) && (motion.wallStalls || 0) < 2) {
+      const pref = motion.wallSide || 1;
+      const lat = [1.35 * pref, 1.75 * pref, -1.35 * pref, -1.75 * pref];
+      let slideBest = null;
+      for (const offset of lat) {
+        if (slideBest && motion.wallSide && Math.sign(offset) !== motion.wallSide) break;
+        const angle = baseAngle + offset;
+        let x = from.x + Math.sin(angle) * probeStep;
+        let z = from.z + Math.cos(angle) * probeStep;
+        [x, z] = resolveCircleBoxes(x, z, this.radius, colliders, this.floorY || 0, BOT_STEP_UP);
+        x = clamp(x, -bounds + this.radius, bounds - this.radius);
+        z = clamp(z, -bounds + this.radius, bounds - this.radius);
+        const stepGot = Math.hypot(x - from.x, z - from.z);
+        if (stepGot < probeStep * 0.6) continue;
+        const nextDistance = Math.hypot(target.x - x, target.z - z);
+        if (!slideBest || stepGot > slideBest.stepGot + 0.0005 ||
+            (Math.abs(stepGot - slideBest.stepGot) <= 0.0005 && nextDistance < slideBest.distance)) {
+          slideBest = { offset, x, z, distance: nextDistance, stepGot };
+        }
+      }
+      if (slideBest) {
+        const nextSide = Math.sign(slideBest.offset);
+        if (!motion.wallSide || nextSide !== motion.wallSide) {
+          motion.wallStalls = (motion.wallStalls || 0) + 1;
+          if (motion.wallStalls === 1) { motion.stallX = from.x; motion.stallZ = from.z; }
+        }
+        if ((motion.wallStalls || 0) < 2) {
+          best = slideBest;
+          motion.wallSide = nextSide;
+          motion.hold = 0;
+          usedSlide = true;
+        }
+      }
+    }
+
     const wanted = chooseOffset(motion, best.offset, dt);
     motion.offset = wanted.offset;
-    motion.hold = wanted.hold;
+    motion.hold = usedSlide ? 0 : wanted.hold;
 
     // the heading eases toward the chosen direction at the rate a body of this speed can turn
     const step = advanceMotion(motion, {
@@ -454,21 +517,40 @@ export class Enemy {
     }
   }
 
-  // v1.7: bots and zombies follow the player onto containers / crates (the same
-  // ledges the player can mantle). Returns true while it handles movement.
   climbToward(target, feet, dt, colliders, bounds) {
-    const s = this.manager.climbSurfaceAt(target.x, target.z, feet);
+    const from = this.group.position, floorY = this.floorY || 0;
+    let s = this.manager.climbSurfaceAt(target.x, target.z, feet, false);
+    if (!s && floorY < feet - BOT_STEP_UP) {
+      const fs = this.manager.climbSurfaceAt(target.x, target.z, feet, true);
+      if (fs) {
+        const nav = this.manager.navigation;
+        const end = this.path && this.path.length ? this.path[this.path.length - 1] : null;
+        const endH = nav && end ? nav.heightAt(nav.cell(end).x, nav.cell(end).z) : floorY;
+        const noStairGoal = !nav || !end || Math.abs(endH - feet) > 0.6;
+        if (noStairGoal) s = fs;
+      }
+    }
     if (!s) return false;
-    const from = this.group.position, h = s.maxY - (this.floorY || 0);
+    const h = s.maxY - floorY;
     if (h > 3.15 || h < .3) return false;
     const ex = clamp(from.x, s.minX, s.maxX), ez = clamp(from.z, s.minZ, s.maxZ);
     const d = Math.hypot(from.x - ex, from.z - ez);
     if (d > 3.5) return false; // normal navigation brings it next to the box first
-    if (d > this.radius + .35) { this.moveToward({ x: ex, z: ez }, dt, colliders, bounds, d, true); return true; }
+    if (!canWalkDirect(from, { x: ex, z: ez }, floorY, null, colliders, 0.25, s, s.src)) return false;
     const nx = (ex - from.x) / (d || 1), nz = (ez - from.z) / (d || 1);
-    const x1 = clamp(ex + nx * (this.radius + .3), s.minX + .25, s.maxX - .25);
-    const z1 = clamp(ez + nz * (this.radius + .3), s.minZ + .25, s.maxZ - .25);
-    this.climb = { up: true, t: 0, dur: (this.kind === 'zombie' ? .95 : .75) + h * .1, x0: from.x, z0: from.z, y0: from.y, x1, z1, y1: s.maxY };
+    const padX = Math.min(0.25, (s.maxX - s.minX) * 0.35);
+    const padZ = Math.min(0.25, (s.maxZ - s.minZ) * 0.35);
+    const x1 = clamp(ex + nx * (this.radius + .3), s.minX + padX, s.maxX - padX);
+    const z1 = clamp(ez + nz * (this.radius + .3), s.minZ + padZ, s.maxZ - padZ);
+    for (let i = 0; i < colliders.length; i++) {
+      const b = colliders[i];
+      if (b === s || b === s.src) continue;
+      if ((b.minY || 0) >= s.maxY + HEADROOM || (b.maxY ?? Infinity) <= s.maxY + 0.05) continue;
+      if (x1 + 0.35 > b.minX && x1 - 0.35 < b.maxX && z1 + 0.35 > b.minZ && z1 - 0.35 < b.maxZ) return false;
+    }
+    if (d > this.radius + .35) { this.moveToward({ x: ex, z: ez }, dt, colliders, bounds, d, true); return true; }
+    const dur = h <= BOT_STEP_UP ? 0.32 + h * 0.14 : (this.kind === 'zombie' ? .95 : .75) + h * .1;
+    this.climb = { up: true, t: 0, dur, x0: from.x, z0: from.z, y0: from.y, x1, z1, y1: s.maxY };
     this.group.rotation.y = Math.atan2(x1 - from.x, z1 - from.z);
     return true;
   }
@@ -486,20 +568,30 @@ export class Enemy {
     if (k >= 1) { this.floorY = c.y1; p.y = c.y1; this.climb = null; this.path = []; this.pathTimer = 0; }
   }
 
-  navigateToward(target, dt, colliders, bounds, distance, canSeeTarget) {
+  navigateToward(target, dt, colliders, bounds, distance, canSeeTarget, targetFeet = null) {
     const from = this.group.position;
-    if (canSeeTarget || !this.manager.navigation) {
+    const direct = targetFeet !== null
+      ? canWalkDirect(from, target, this.floorY || 0, targetFeet, colliders)
+      : canSeeTarget;
+    if (direct || !this.manager.navigation) {
       this.path = [];
       this.pathTimer = 0;
       this.moveToward(target, dt, colliders, bounds, distance);
       return;
     }
+    if ((this.motion?.blocked || 0) >= 0.25) this.pathTimer = 0;
     this.pathTimer -= dt;
     if (this.pathTimer <= 0) {
-      this.path = this.manager.navigation.findPath(from, target);
+      const climbSurf = targetFeet !== null ? this.manager.climbSurfaceAt?.(target.x, target.z, targetFeet, false) : null;
+      const navGoalY = climbSurf ? (climbSurf.minY || 0) : targetFeet;
+      this.path = this.manager.navigation.findPath(from, target, navGoalY);
       this.pathTimer = 0.9 + Math.random() * 0.3;
     }
     while (this.path.length && Math.hypot(this.path[0].x - from.x, this.path[0].z - from.z) < 0.45) this.path.shift();
+    if (this.path.length === 1 && (targetFeet === null || Math.abs(targetFeet - (this.floorY || 0)) <= 0.6)) {
+      const w = this.path[0];
+      if (Math.hypot(target.x - w.x, target.z - w.z) >= distance - 0.3) this.path.shift();
+    }
     const waypoint = this.path[0] || target;
     const waypointDistance = Math.hypot(waypoint.x - from.x, waypoint.z - from.z);
     // Waypoints need closer approach than an attack target.
@@ -677,8 +769,8 @@ export class Enemy {
       if (this.reactionLeft > 0) this.reactionLeft = Math.max(0, this.reactionLeft - dt);
       if (distance > this.shootRange || !canSeeTarget) {
         const feet = target.y - (targetPlayer.eyeNow?.() ?? 1.7);
-        if (!(this.manager.climbable && !canSeeTarget && feet - (this.floorY || 0) > 1 && this.climbToward(target, feet, dt, colliders, bounds)))
-          this.navigateToward(target, dt, colliders, bounds, distance, canSeeTarget);
+        if (!(this.manager.climbable && !canSeeTarget && feet - (this.floorY || 0) > STEP_UP - 0.1 && this.climbToward(target, feet, dt, colliders, bounds)))
+          this.navigateToward(target, dt, colliders, bounds, distance, canSeeTarget, feet);
         if (this.climb) return;
       }
       const shotDistance = Math.hypot(target.x - from.x, target.z - from.z);
@@ -714,8 +806,8 @@ export class Enemy {
     }
     {
       const feet = target.y - (targetPlayer.eyeNow?.() ?? 1.7);
-      if (!(this.manager.climbable && feet - (this.floorY || 0) > 1 && this.climbToward(target, feet, dt, colliders, bounds)))
-        this.navigateToward(target, dt, colliders, bounds, distance, canSeeTarget);
+      if (!(this.manager.climbable && feet - (this.floorY || 0) > STEP_UP - 0.1 && this.climbToward(target, feet, dt, colliders, bounds)))
+        this.navigateToward(target, dt, colliders, bounds, distance, canSeeTarget, feet);
       if (this.climb) return;
     }
     const updatedDistance = Math.hypot(target.x - from.x, target.z - from.z);
@@ -1250,15 +1342,24 @@ export class EnemyManager {
   refreshClimb() {
     const cols = this.colliders;
     this.climbLen = cols.length;
-    this.climbSurfaces = standSurfaces(cols, this.bounds).filter(c => c.climb && c.maxY > BOT_STEP_UP); // waist-high cover stays cover
-    this.climbable = this.climbSurfaces.length > 0;
-    const swap = new Map(this.climbSurfaces.map(c => [c.src, c]));
-    this.moveColliders = this.climbable ? cols.map(b => swap.get(b) || b) : null;
+    const all = standSurfaces(cols, this.bounds);
+    this.climbSurfaces = all.filter(c => c.climb && c.maxY > BOT_STEP_UP); // kept for v1.7 API/test contract
+    this.allClimbSurfaces = all.filter(c => c.climb);
+    this.floorClimbSurfaces = all.filter(c => c.floor && !c.over && c.maxY > BOT_STEP_UP && c.maxY <= 3.15);
+    this.climbable = this.allClimbSurfaces.length > 0 || this.floorClimbSurfaces.length > 0;
+    const swap = new Map(this.allClimbSurfaces.map(c => [c.src, c]));
+    this.moveColliders = this.allClimbSurfaces.length > 0 ? cols.map(b => swap.get(b) || b) : null;
   }
 
-  climbSurfaceAt(x, z, feet) {
-    for (const c of this.climbSurfaces || []) {
+  climbSurfaceAt(x, z, feet, allowFloorFallback = false) {
+    const list = this.allClimbSurfaces || this.climbSurfaces || [];
+    for (const c of list) {
       if (Math.abs(c.maxY - feet) < .4 && x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) return c;
+    }
+    if (allowFloorFallback) {
+      for (const c of this.floorClimbSurfaces || []) {
+        if (Math.abs(c.maxY - feet) < .4 && x >= c.minX && x <= c.maxX && z >= c.minZ && z <= c.maxZ) return c;
+      }
     }
     return null;
   }

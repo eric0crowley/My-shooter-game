@@ -28,7 +28,7 @@ export const HULL = {
 };
 // scaffold stairs: x range + direction (+1 = steps run south from the hull, −1 = north)
 export const STAIRS = [{ minX: -6, maxX: -4, dir: 1 }, { minX: 4, maxX: 6, dir: -1 }];
-export const CABIN = { minX: -8, maxX: -6.2, minZ: -1.4, maxZ: 1.4, h: 2.1 };
+export const CABIN = { minX: -8, maxX: -6.2, minZ: -0.8, maxZ: 0.8, h: 2.1 };
 export const MARKET = { minX: 14.4, maxX: 27.6, minZ: -17.6, maxZ: -6.4, roofY: 4.2 };
 // S&D: A under the fish-market roof (quay), B in the village square (both nearer the defenders)
 export const SITES = {

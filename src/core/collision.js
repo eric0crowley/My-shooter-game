@@ -19,7 +19,7 @@ export const HEADROOM = 2.3; // boxes starting this far above the feet are overh
 export function boxBlocks(b, feet = 0, step = STEP_UP, height = HEADROOM) {
   if ((b.minY || 0) >= feet + height - 1e-8) return false;
   const top = b.maxY ?? Infinity; // colliders without a height (runtime props) block at every level
-  if (b.floor) return top > feet + step;
+  if (b.floor) return top > feet + (b.climb ? STEP_UP : step);
   return top > feet + 0.05;
 }
 
