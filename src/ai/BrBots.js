@@ -193,7 +193,9 @@ export class BrDirector extends SndDirector {
       downedList.push({ id: other.brId, bot: other, pos: other.group.position });
     }
     if (bot.team === 'ally' && this.br?.actors?.get('player')?.downed && player?.camera?.position) {
-      downedList.push({ id: 'player', bot: null, pos: player.camera.position });
+      const eye = typeof player.eyeNow === 'function' ? player.eyeNow() : (player.eyeHeight || 1.7);
+      const py = Number.isFinite(player.feetY) ? player.feetY : (player.camera.position.y - eye);
+      downedList.push({ id: 'player', bot: null, pos: { x: player.camera.position.x, y: py, z: player.camera.position.z } });
     }
     if (!downedList.length) return null;
 
@@ -291,9 +293,14 @@ export class BrDirector extends SndDirector {
   }
 
   stepBot(bot, dt, player, colliders, bounds) {
-    if (this.br?.phase === 'prep' || this.br?.phase === 'over') { bot.botMoving = false; return; }
+    if (this.br?.phase === 'prep' || this.br?.phase === 'over') {
+      bot.botMoving = false;
+      this.br?.cancelReviveBy?.(bot.brId);
+      return;
+    }
     if (bot.brDowned) {
       bot.botMoving = false;
+      this.br?.cancelReviveBy?.(bot.brId);
       const mates = this.bots.filter(b => b !== bot && b.alive && !b.brDowned && b.team === bot.team);
       const anchor = (this.squad && bot.team === 'ally' && player?.camera?.position && !this.br?.actors?.get('player')?.downed)
         ? player.camera.position
@@ -310,9 +317,11 @@ export class BrDirector extends SndDirector {
 
     const rev = this.reviveGoalFor(bot, player);
     if (rev) {
+      this.br?.cancelReviveBy?.(bot.brId, rev.reviveId);
       const from = bot.group.position;
       const d = Math.hypot(rev.x - from.x, rev.z - from.z);
-      if (d <= BR_SQUAD.reviveDist) {
+      const dy = Math.abs((rev.revivePos?.y ?? from.y) - from.y);
+      if (d <= BR_SQUAD.reviveDist && dy <= BR_SQUAD.reviveHeight) {
         bot.botMoving = false;
         bot.group.rotation.y = Math.atan2(rev.x - from.x, rev.z - from.z);
         const res = this.br.reviveTick(rev.reviveId, bot.brId, dt, true);
@@ -328,6 +337,9 @@ export class BrDirector extends SndDirector {
         }
         return;
       }
+      this.br?.cancelReviveBy?.(bot.brId);
+    } else {
+      this.br?.cancelReviveBy?.(bot.brId);
     }
 
     super.stepBot(bot, dt, player, colliders, bounds);

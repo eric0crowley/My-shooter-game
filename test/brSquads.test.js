@@ -271,3 +271,130 @@ test('1.5 BrRuntime handles player downed/revive, hold-E ally revive, HUD squad 
   assert.doesNotThrow(() => drawTacticalMap(ctx, 440, mapState));
   assert.ok(calls.some(a => a[2] === 5.2), 'downed ally rendered with larger amber highlight');
 });
+
+test('1.5 regression (TESTER_SEQ 12): out-of-range, downed reviver, multi-rescuer isolation, and vertical height gate', () => {
+  const cam = new THREE.PerspectiveCamera();
+  const player = new Player(cam, [], new THREE.Vector3(0, 1.7, 0));
+  const br = new BrRuntime();
+  br.squad = true;
+  br.storm.reset(45, () => 0.5);
+  br.state.reset(makeSquadActors(), { squad: true });
+  br.state.update(BR.prep + 0.1);
+
+  const mockWeapon = { unarmed: false, setTrigger() {}, setUnarmed(v) { this.unarmed = v; } };
+  const ally0 = {
+    alive: true, team: 'ally', brId: 'ally0', sndName: 'کاوه',
+    brDowned: true, health: BR_SQUAD.downedHp, speed: 1.35, brBaseSpeed: 3.4,
+    group: { position: new THREE.Vector3(1.0, 0, 0) },
+  };
+  const ally1 = {
+    alive: true, team: 'ally', brId: 'ally1', sndName: 'آرش',
+    brDowned: true, health: BR_SQUAD.downedHp, speed: 1.35, brBaseSpeed: 3.4,
+    group: { position: new THREE.Vector3(20, 0, 20) },
+  };
+  const classes = new Set();
+  const actionEl = {
+    classList: { add: (...xs) => xs.forEach(x => classes.add(x)), remove: (...xs) => xs.forEach(x => classes.delete(x)) },
+    style: { setProperty() {} },
+  };
+  const deps = {
+    camera: cam, player, weapon: mockWeapon,
+    enemyMgr: { kills: 0, enemies: [ally0, ally1], lastAttacker: { brId: 'bot3', sndName: 'شبح' }, br: { syncDownedVisual() {} } },
+    combatFeed: { showBanner() {}, botKill() {} },
+    soundEffects: { pickup() {}, tone() {}, matchStart() {}, death() {} },
+    endGame() {}, updateHud() {}, scoreKeeper: { died() {} }, clearInput() {},
+    matchStats: { playerDied() {} }, statsActor: (a) => a,
+    reviveActionEl: actionEl, reviveActionLabel: { textContent: '' },
+  };
+
+  // Down both ally0 and ally1; ally2 starts reviving ally1 while player starts reviving ally0.
+  br.state.down('ally0', 'bot3');
+  br.state.down('ally1', 'bot4');
+  br.state.reviveTick('ally1', 'ally2', 1.2, true);
+  assert.equal(br.state.actors.get('ally1').revivedBy, 'ally2');
+
+  // 1. Player revives ally0 for 1.0s, then walks 10m away with reviveHold=false -> must cancel ally0 only & resume bleedout.
+  br.update(1.0, { ...deps, reviveHold: true });
+  assert.equal(br.state.actors.get('ally0').revivedBy, 'player');
+  assert.ok(br.state.actors.get('ally0').reviveProgress > 0.3);
+
+  cam.position.set(10, 1.7, 0);
+  br.update(0.1, { ...deps, reviveHold: false });
+  assert.equal(br.state.actors.get('ally0').revivedBy, null);
+  assert.equal(br.state.actors.get('ally0').reviveProgress, 0);
+  assert.equal(classes.has('on'), false);
+  assert.equal(br.state.actors.get('ally1').revivedBy, 'ally2', 'other rescuer ownership must stay intact');
+
+  // Bleedout resumes and eliminates ally0 after 18s (while ally1 stays paused under ally2).
+  for (let i = 0; i < 20; i++) br.update(1.0, { ...deps, reviveHold: false });
+  assert.equal(br.state.actors.get('ally0').alive, false);
+  assert.equal(br.state.actors.get('ally1').alive, true);
+
+  // 2. Knocking down the reviver immediately cancels their active revive and resumes target bleedout.
+  const bot5 = br.state.actors.get('bot5');
+  assert.equal(bot5.alive, true);
+  ally0.alive = false;
+  br.state.reviveTick('ally1', 'ally2', 0.1, false); // release ally2 so player can own ally1
+  cam.position.set(20.5, 1.7, 20);
+  br.update(1.0, { ...deps, reviveHold: true });
+  assert.equal(br.state.actors.get('ally1').revivedBy, 'player');
+  br.onPlayerDeath(deps); // player gets downed
+  assert.equal(br.playerDowned, true);
+  assert.equal(br.state.actors.get('ally1').revivedBy, null);
+  assert.equal(br.state.actors.get('ally1').reviveProgress, 0);
+
+  // 3. Vertical height gate: 1m horizontal + 10m vertical must NOT allow player-to-bot or bot-to-player revive.
+  br.state.reviveTick('player', 'ally2', BR_SQUAD.reviveTime + 0.1, true);
+  br.handlePlayerRevived(player, mockWeapon, deps.combatFeed, deps.soundEffects, { sndName: 'سروش' });
+  const highBot = {
+    alive: true, team: 'ally', brId: 'ally2', sndName: 'سروش',
+    brDowned: true, health: BR_SQUAD.downedHp, speed: 1.35, brBaseSpeed: 3.4,
+    group: { position: new THREE.Vector3(21, 10, 20) },
+  };
+  br.state.down('ally2', 'bot4');
+  const heightDeps = { ...deps, enemyMgr: { ...deps.enemyMgr, enemies: [highBot] } };
+  cam.position.set(20, 1.7, 20); // 1m horizontally, 10m vertically below highBot
+  br.update(1.0, { ...heightDeps, reviveHold: true });
+  assert.equal(br.state.actors.get('ally2').revivedBy, null, '10m vertical gap must block player revive');
+  assert.equal(classes.has('on'), false);
+
+  // Bot-to-player vertical check in BrDirector.
+  const scene = new THREE.Scene();
+  const mgr = new EnemyManager(scene, [new THREE.Vector3(0, 0, 0), new THREE.Vector3(20, 0, 20)], [], 45);
+  const dirState = new BrMatchState();
+  mgr.start('br', {
+    state: dirState,
+    layout: {
+      squad: true,
+      spawns: [{ x: 0, z: 0 }, { x: 20, z: 20 }],
+      allySpawns: [new THREE.Vector3(0, 0, 0)],
+      enemySpawns: [new THREE.Vector3(20, 0, 20)],
+      storm: br.storm,
+      loot: [],
+    },
+  });
+  dirState.reset([
+    { id: 'player', name: 'تو', team: 'alpha' },
+    ...mgr.enemies.map(e => ({ id: e.brId, name: e.sndName, team: e.team === 'ally' ? 'alpha' : 'bravo' })),
+  ], { squad: true });
+  dirState.update(BR.prep + 0.1);
+  dirState.down('player', 'bot3');
+  const dCam = new THREE.PerspectiveCamera();
+  const dPlayer = new Player(dCam, [], new THREE.Vector3(0, 1.7, 0));
+  dPlayer.downed = true;
+  dPlayer.crouchBlend = 1;
+  dCam.position.set(0, 10 + dPlayer.eyeNow(), 0); // player 10m up, ally bot at y=0
+  const rescueBot = mgr.enemies.find(e => e.team === 'ally');
+  for (const e of mgr.enemies) {
+    if (e.team === 'ally' && e !== rescueBot) e.group.position.set(-30, 0, -30);
+  }
+  rescueBot.group.position.set(0.5, 0, 0);
+  mgr.br.stepBot(rescueBot, 1.0, dPlayer, [], 45);
+  assert.equal(dirState.actors.get('player').revivedBy, null, '10m vertical gap must block bot-to-player revive');
+
+  // Same-floor crouched/downed player (y=0) IS revivable by same-floor bot.
+  rescueBot.group.position.set(0.5, 0, 0);
+  dCam.position.set(0, dPlayer.eyeNow(), 0);
+  mgr.br.stepBot(rescueBot, 1.0, dPlayer, [], 45);
+  assert.equal(dirState.actors.get('player').revivedBy, rescueBot.brId);
+});

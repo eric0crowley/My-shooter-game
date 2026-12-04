@@ -349,12 +349,16 @@ export class BrRuntime {
     if (this.squad && this.state.phase === 'live' && !this.playerDowned && player.alive !== false) {
       let target = null, bestD = BR_SQUAD.reviveDist;
       const px = camera.position.x, pz = camera.position.z;
+      const eye = typeof player.eyeNow === 'function' ? player.eyeNow() : (player.eyeHeight || 1.7);
+      const py = Number.isFinite(player.feetY) ? player.feetY : (camera.position.y - eye);
       for (const e of enemyMgr.enemies || []) {
         if (!e.alive || e.team !== 'ally' || !e.brDowned) continue;
+        if (Math.abs((e.group.position.y || 0) - py) > BR_SQUAD.reviveHeight) continue;
         const d = Math.hypot(e.group.position.x - px, e.group.position.z - pz);
         if (d <= bestD) { bestD = d; target = e; }
       }
       if (target) {
+        this.state.cancelReviveBy('player', target.brId);
         if (reviveActionEl) {
           reviveActionEl.classList.add('on', 'defuse');
           if (reviveActionLabel) reviveActionLabel.textContent = 'احیا';
@@ -373,13 +377,19 @@ export class BrRuntime {
           combatFeed.showBanner('هم‌تیمی احیا شد!', target.sndName, 'clear');
           soundEffects.pickup();
         }
-      } else if (reviveActionEl) {
+      } else {
+        this.state.cancelReviveBy('player');
+        if (reviveActionEl) {
+          reviveActionEl.classList.remove('on', 'defuse');
+          reviveActionEl.style.setProperty('--p', '0');
+        }
+      }
+    } else {
+      this.state.cancelReviveBy('player');
+      if (reviveActionEl) {
         reviveActionEl.classList.remove('on', 'defuse');
         reviveActionEl.style.setProperty('--p', '0');
       }
-    } else if (reviveActionEl) {
-      reviveActionEl.classList.remove('on', 'defuse');
-      reviveActionEl.style.setProperty('--p', '0');
     }
 
     const stormEv = this.storm.update(dt);

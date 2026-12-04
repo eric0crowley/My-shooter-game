@@ -12,6 +12,7 @@ export const BR_SQUAD = Object.freeze({
   bleedout: 18,
   reviveTime: 3.0,
   reviveDist: 2.6,
+  reviveHeight: 1.8,
   reviveHp: 45,
   downedHp: 100,
 });
@@ -99,6 +100,7 @@ export class BrMatchState {
     victim.bleedLeft = BR_SQUAD.bleedout;
     victim.reviveProgress = 0;
     victim.revivedBy = null;
+    this.cancelReviveBy(victimId);
     const killer = killerId && killerId !== victimId ? this.actors.get(killerId) || null : null;
     return {
       type: 'downed',
@@ -125,6 +127,12 @@ export class BrMatchState {
       }
       return { state: 'idle', progress: 0, target };
     }
+    if (target.revivedBy && target.revivedBy !== reviverId) {
+      const owner = this.actors.get(target.revivedBy);
+      if (owner && owner.alive && !owner.downed) {
+        return { state: 'reviving', progress: target.reviveProgress, target, reviver: owner };
+      }
+    }
     target.revivedBy = reviverId;
     target.reviveProgress = Math.min(1, target.reviveProgress + dt / BR_SQUAD.reviveTime);
     if (target.reviveProgress >= 1) {
@@ -143,6 +151,16 @@ export class BrMatchState {
     if (!target) return;
     target.reviveProgress = 0;
     target.revivedBy = null;
+  }
+
+  cancelReviveBy(reviverId, exceptTargetId = null) {
+    if (!reviverId) return;
+    for (const a of this.actors.values()) {
+      if (a.revivedBy === reviverId && a.id !== exceptTargetId) {
+        a.reviveProgress = 0;
+        a.revivedBy = null;
+      }
+    }
   }
 
   update(dt) {
