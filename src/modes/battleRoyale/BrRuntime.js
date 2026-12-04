@@ -1,19 +1,34 @@
 // Battle Royale Core runtime bridge: owns the 3D storm cylinder, ground loot
-// pickups, player BR inventory/armor/weapon equipping, storm damage ticks,
-// and match termination — keeping src/main.js minimal and under its line cap.
+// pickups, player BR inventory/armor/weapon equipping, 4-player squad
+// downed/revive flow, storm damage ticks, and match termination.
 import * as THREE from 'three';
 import { StormRing } from './StormRing.js';
 import { BR_LOOT_TABLE, absorbBrArmor, applyBrLoot, createBrInventory, planBrLootSpawns } from './BrLoot.js';
-import { BR, BrMatchState } from './BrMatch.js';
+import { BR, BR_SQUAD, BrMatchState } from './BrMatch.js';
 import { pickFfaSpawn } from '../FreeForAll.js';
 import { spawnFloorAt } from '../../core/collision.js';
 import { BrTacticalMap } from '../../ui/BrTacticalMap.js';
+
+function clusterSpawns(anchor, offsets, nav, bounds = 48) {
+  const lim = Math.max(8, bounds - 3);
+  return offsets.map((off) => {
+    const rx = Math.max(-lim, Math.min(lim, anchor.x + off.x));
+    const rz = Math.max(-lim, Math.min(lim, anchor.z + off.z));
+    if (nav && typeof nav.nearestOpen === 'function' && typeof nav.cell === 'function' && typeof nav.position === 'function') {
+      const pt = nav.nearestOpen(nav.cell({ x: rx, z: rz }), 0);
+      if (pt) return nav.position(pt.x, pt.z);
+    }
+    return { x: rx, z: rz };
+  });
+}
 
 export class BrRuntime {
   constructor() {
     this.storm = new StormRing();
     this.state = new BrMatchState();
     this.layout = null;
+    this.squad = true;
+    this.playerDowned = false;
     this.inventory = createBrInventory();
     this.allowedSlots = new Set();
     this.loot = [];
@@ -66,6 +81,7 @@ export class BrRuntime {
 
   clear() {
     this.lastDeathByStorm = false;
+    this.playerDowned = false;
     if (this.stormMesh) this.stormMesh.visible = false;
     if (this.lootGroup) {
       while (this.lootGroup.children.length) {
@@ -75,7 +91,14 @@ export class BrRuntime {
     }
     this.loot = [];
     this.bigMap?.clear();
-    if (typeof document !== 'undefined') document.body.classList.remove('br-in-storm');
+    if (typeof document !== 'undefined') {
+      document.body.classList.remove('br-in-storm');
+      const act = document.getElementById('snd-action');
+      if (act && document.body.classList.contains('br-mode')) {
+        act.classList.remove('on', 'defuse');
+        act.style.setProperty('--p', '0');
+      }
+    }
   }
 
   buildLayout(world, enemyMgr, teamSpawns, pickFlagSpots) {
@@ -132,6 +155,8 @@ export class BrRuntime {
     const { world, scene, enemyMgr, player, weapon, grenades, combatFeed, soundEffects, teamSpawns, pickFlagSpots, armPlayerShield, scheduleMatchEffect } = opts;
     this.clear();
     this.ensureVisuals(scene);
+    this.squad = opts.squad !== false;
+    this.playerDowned = false;
     // BR never uses arena health/ammo/grenade crates (LootRules.js).
     for (const p of world.pickups || []) {
       p.active = false;
@@ -155,25 +180,47 @@ export class BrRuntime {
     this.stormBannerAt = -9;
     this.lastDeathByStorm = false;
 
+    const allyAnchor = layout.spawns[0] || { x: -16, z: -16 };
+    let enemyAnchor = layout.spawns[1] || { x: -allyAnchor.x, z: -allyAnchor.z };
+    let maxD = -1;
+    for (const s of layout.spawns) {
+      const d = Math.hypot(s.x - allyAnchor.x, s.z - allyAnchor.z);
+      if (d > maxD) { maxD = d; enemyAnchor = s; }
+    }
+    const nav = enemyMgr.navigation;
+    const allySpawns = clusterSpawns(allyAnchor, [{ x: -3.5, z: 3.5 }, { x: 3.5, z: 3.5 }, { x: 0, z: -4 }], nav, world.bounds);
+    const enemySpawns = clusterSpawns(enemyAnchor, [{ x: -3.5, z: 3.5 }, { x: 3.5, z: 3.5 }, { x: -3.5, z: -3.5 }, { x: 3.5, z: -3.5 }], nav, world.bounds);
+
     enemyMgr.start('br', {
       state: this.state,
       layout: {
         ...layout,
+        squad: this.squad,
+        allySpawns,
+        enemySpawns,
         storm: this.storm,
         loot: this.loot,
         onLootPicked: (entry) => this.consumeLoot(entry),
         onBotEliminated: (bot, killerId, ev) => this.handleBotEliminated(bot, killerId, ev, world.colliders, combatFeed),
+        onPlayerRevived: (byBot) => this.handlePlayerRevived(player, weapon, combatFeed, soundEffects, byBot),
       },
     });
     this.state.reset([
-      { id: 'player', name: 'تو' },
-      ...enemyMgr.enemies.filter(e => e.brId).map(e => ({ id: e.brId, name: e.sndName })),
-    ]);
+      { id: 'player', name: 'تو', team: 'alpha' },
+      ...enemyMgr.enemies.filter(e => e.brId).map(e => ({
+        id: e.brId,
+        name: e.sndName,
+        team: e.team === 'ally' ? 'alpha' : 'bravo',
+      })),
+    ], { squad: this.squad });
 
-    const threats = enemyMgr.enemies.filter(e => e.alive).map(e => e.group.position);
-    const pSpot = pickFfaSpawn(layout.spawns, threats, { fallback: { x: 0, z: 0 } });
+    const threats = enemyMgr.enemies.filter(e => e.alive && e.team !== 'ally').map(e => e.group.position);
+    const pSpot = this.squad
+      ? allyAnchor
+      : pickFfaSpawn(layout.spawns, threats, { fallback: { x: 0, z: 0 } });
     player.reset(new THREE.Vector3(pSpot.x, world.playerSpawn.y, pSpot.z), 0);
     player.health = player.maxHealth;
+    player.downed = false;
     player.armorFilter = (amount) => absorbBrArmor(this.inventory, amount).hpDamage;
     armPlayerShield();
 
@@ -185,7 +232,11 @@ export class BrRuntime {
     this.syncStormMesh();
 
     scheduleMatchEffect(() => {
-      combatFeed.showBanner('بتل رویال · ۸ نفر', 'سلاح و زره بردار و در دایره بمان', 'wave');
+      combatFeed.showBanner(
+        this.squad ? 'بتل رویال · جوخه ۴ نفره' : 'بتل رویال · ۸ نفر',
+        this.squad ? 'با هم‌تیمی‌ها غارت کن و زنده بمان' : 'سلاح و زره بردار و در دایره بمان',
+        'wave',
+      );
     }, 400);
     this.bigMap.onClose = opts?.onMapClose || this.bigMap.onClose;
     this.bigMap.setContext({
@@ -193,6 +244,7 @@ export class BrRuntime {
       camera: player.camera,
       storm: this.storm,
       loot: this.loot,
+      allies: enemyMgr.enemies.filter(e => e.alive && e.team === 'ally').map(e => ({ x: e.group.position.x, z: e.group.position.z, downed: !!e.brDowned, name: e.sndName })),
       inventory: this.inventory,
       weapon,
       aliveCount: this.state.aliveCount,
@@ -202,6 +254,17 @@ export class BrRuntime {
     void soundEffects;
   }
 
+  handlePlayerRevived(player, weapon, combatFeed, soundEffects, byBot = null) {
+    this.playerDowned = false;
+    player.downed = false;
+    player.alive = true;
+    player.health = BR_SQUAD.reviveHp;
+    player.crouchBlend = 0;
+    if (this.allowedSlots.size > 0) weapon.setUnarmed(false);
+    combatFeed.showBanner('احیا شدی!', byBot?.sndName ? `${byBot.sndName} نجاتت داد` : 'بازگشت به نبرد', 'clear');
+    soundEffects?.pickup?.();
+  }
+
   consumeLoot(entry) {
     entry.active = false;
     if (entry.mesh) entry.mesh.visible = false;
@@ -209,7 +272,6 @@ export class BrRuntime {
 
   handleBotEliminated(bot, killerId, ev, colliders, combatFeed) {
     if (!ev) return;
-    // Drop a useful piece of gear where the bot fell.
     const dropPool = BR_LOOT_TABLE.filter(i => i.tier >= 2 || i.type === 'armor');
     const item = dropPool[bot.slot % dropPool.length];
     if (item) this.spawnLootEntry({ x: bot.group.position.x, z: bot.group.position.z, item }, colliders);
@@ -253,7 +315,7 @@ export class BrRuntime {
     this.stormMesh.scale.set(snap.radius, 1, snap.radius);
   }
 
-  update(dt, { camera, player, weapon, enemyMgr, combatFeed, soundEffects, endGame, updateHud }) {
+  update(dt, { camera, player, weapon, enemyMgr, combatFeed, soundEffects, endGame, updateHud, reviveHold = false, reviveActionEl = null, reviveActionLabel = null }) {
     this.lootClock += dt;
     for (const entry of this.loot) {
       if (!entry.active || !entry.box) continue;
@@ -261,7 +323,7 @@ export class BrRuntime {
       entry.box.position.y = 0.42 + Math.sin(this.lootClock * 3 + entry.x) * 0.08;
     }
 
-    if (player.alive !== false) {
+    if (player.alive !== false && !this.playerDowned) {
       const px = camera.position.x, pz = camera.position.z;
       const eye = typeof player.eyeNow === 'function' ? player.eyeNow() : (player.eyeHeight || 1.7);
       const py = Number.isFinite(player.feetY) ? player.feetY : (camera.position.y - eye);
@@ -283,6 +345,43 @@ export class BrRuntime {
       }
     }
 
+    // Player revives nearby downed squadmate via Hold E / Touch Action button.
+    if (this.squad && this.state.phase === 'live' && !this.playerDowned && player.alive !== false) {
+      let target = null, bestD = BR_SQUAD.reviveDist;
+      const px = camera.position.x, pz = camera.position.z;
+      for (const e of enemyMgr.enemies || []) {
+        if (!e.alive || e.team !== 'ally' || !e.brDowned) continue;
+        const d = Math.hypot(e.group.position.x - px, e.group.position.z - pz);
+        if (d <= bestD) { bestD = d; target = e; }
+      }
+      if (target) {
+        if (reviveActionEl) {
+          reviveActionEl.classList.add('on', 'defuse');
+          if (reviveActionLabel) reviveActionLabel.textContent = 'احیا';
+        }
+        const r = this.state.reviveTick(target.brId, 'player', dt, !!reviveHold);
+        if (reviveActionEl) reviveActionEl.style.setProperty('--p', String(r.progress || 0));
+        if (r.state === 'revived') {
+          target.brDowned = false;
+          target.health = BR_SQUAD.reviveHp;
+          target.speed = target.brBaseSpeed || target.speed;
+          enemyMgr.br?.syncDownedVisual?.(target);
+          if (reviveActionEl) {
+            reviveActionEl.classList.remove('on', 'defuse');
+            reviveActionEl.style.setProperty('--p', '0');
+          }
+          combatFeed.showBanner('هم‌تیمی احیا شد!', target.sndName, 'clear');
+          soundEffects.pickup();
+        }
+      } else if (reviveActionEl) {
+        reviveActionEl.classList.remove('on', 'defuse');
+        reviveActionEl.style.setProperty('--p', '0');
+      }
+    } else if (reviveActionEl) {
+      reviveActionEl.classList.remove('on', 'defuse');
+      reviveActionEl.style.setProperty('--p', '0');
+    }
+
     const stormEv = this.storm.update(dt);
     this.syncStormMesh();
     if (stormEv.phaseChanged) {
@@ -296,12 +395,29 @@ export class BrRuntime {
 
     for (const ev of this.state.update(dt)) {
       if (ev.type === 'live') {
-        combatFeed.showBanner('برو!', 'بتل رویال شروع شد', 'clear');
+        combatFeed.showBanner('برو!', this.squad ? 'جوخهٔ بتل رویال شروع شد' : 'بتل رویال شروع شد', 'clear');
         soundEffects.matchStart();
       } else if (ev.type === 'over') {
-        const won = ev.winner === 'player';
-        endGame({ br: { place: won ? 1 : this.state.stats('player').place, total: BR.size, won, kills: enemyMgr.kills } });
+        const won = this.state.wonBy('player');
+        if (!won && this.playerDowned) {
+          this.playerDowned = false;
+          player.downed = false;
+          player.alive = false;
+        }
+        endGame({ br: { place: won ? 1 : this.state.stats('player').place, total: this.squad ? 2 : BR.size, squad: this.squad, won, kills: enemyMgr.kills } });
         return;
+      }
+    }
+
+    const meActor = this.state.actors.get('player');
+    if (this.playerDowned) {
+      if (!meActor || !meActor.alive) {
+        this.playerDowned = false;
+        player.downed = false;
+        player.alive = false;
+      } else {
+        player.health = Math.max(1, Math.round((meActor.bleedLeft / BR_SQUAD.bleedout) * 100));
+        if (!weapon.unarmed) weapon.setUnarmed(true);
       }
     }
 
@@ -311,10 +427,14 @@ export class BrRuntime {
       if (typeof document !== 'undefined') document.body.classList.toggle('br-in-storm', inStorm);
       const dmg = this.storm.damageAt(px, pz, dt);
       if (dmg > 0) {
-        const wasAlive = player.alive !== false && player.health > 0;
-        if (wasAlive) this.lastDeathByStorm = true;
-        player.damage(dmg, null, { bypassArmor: true, bypassShield: true });
-        if (player.alive !== false && player.health > 0) this.lastDeathByStorm = false;
+        if (this.playerDowned && meActor) {
+          meActor.bleedLeft = Math.max(0, meActor.bleedLeft - dmg * 0.25);
+        } else {
+          const wasAlive = player.alive !== false && player.health > 0;
+          if (wasAlive) this.lastDeathByStorm = true;
+          player.damage(dmg, null, { bypassArmor: true, bypassShield: true });
+          if (player.alive !== false && player.health > 0) this.lastDeathByStorm = false;
+        }
         if (this.state.elapsed - this.stormBannerAt > 4.5 && player.alive) {
           this.stormBannerAt = this.state.elapsed;
           combatFeed.showBanner('درون طوفان!', 'به داخل حلقهٔ آبی بدو', 'wave');
@@ -325,8 +445,10 @@ export class BrRuntime {
     }
 
     if (this.state.over) {
-      const won = this.state.winner === 'player';
-      endGame({ br: { place: won ? 1 : this.state.stats('player').place, total: BR.size, won, kills: enemyMgr.kills } });
+      const won = this.state.wonBy('player');
+      this.playerDowned = false;
+      player.downed = false;
+      endGame({ br: { place: won ? 1 : this.state.stats('player').place, total: this.squad ? 2 : BR.size, squad: this.squad, won, kills: enemyMgr.kills } });
       return;
     }
     if (this.state.phase === 'live') updateHud();
@@ -335,6 +457,7 @@ export class BrRuntime {
       camera,
       storm: this.storm,
       loot: this.loot,
+      allies: (enemyMgr.enemies || []).filter(e => e.alive && e.team === 'ally').map(e => ({ x: e.group.position.x, z: e.group.position.z, downed: !!e.brDowned, name: e.sndName })),
       inventory: this.inventory,
       weapon,
       aliveCount: this.state.aliveCount,
@@ -344,20 +467,42 @@ export class BrRuntime {
     this.bigMap.update(dt);
   }
 
-  onPlayerDeath({ soundEffects, scoreKeeper, clearInput, weapon, enemyMgr, matchStats, statsActor, combatFeed, endGame }) {
+  onPlayerDeath({ player, soundEffects, scoreKeeper, clearInput, weapon, enemyMgr, matchStats, statsActor, combatFeed, endGame }) {
+    const stormDeath = this.lastDeathByStorm;
+    this.lastDeathByStorm = false;
+    const by = stormDeath ? null : enemyMgr.lastAttacker;
+    const killerId = by?.brId || null;
+
+    if (this.squad && !this.playerDowned && !this.state.over) {
+      const ev = this.state.down('player', killerId);
+      if (ev?.type === 'downed') {
+        this.playerDowned = true;
+        if (player) {
+          player.alive = true;
+          player.downed = true;
+          player.health = 100;
+          player.crouchBlend = 1;
+        }
+        clearInput();
+        weapon.setTrigger(false);
+        weapon.setUnarmed(true);
+        soundEffects.tone(240, .2, 'sawtooth', .05, 160);
+        combatFeed.showBanner('زمین خوردی!', 'هم‌تیمی در حال آمدن برای احیاست', 'wave');
+        return;
+      }
+    }
+
+    this.playerDowned = false;
+    if (player) player.downed = false;
     soundEffects.death();
     scoreKeeper.died();
     clearInput();
     weapon.setTrigger(false);
-    const stormDeath = this.lastDeathByStorm;
-    this.lastDeathByStorm = false;
-    const by = stormDeath ? null : enemyMgr.lastAttacker;
     matchStats.playerDied(statsActor(by));
-    const killerId = by?.brId || null;
     if (by?.sndName) combatFeed.botKill(by.sndName, 'تو', { killerAlly: false });
     else if (stormDeath) combatFeed.showBanner('طوفان!', 'در طوفان حذف شدی', 'wave');
     const ev = this.state.eliminate('player', killerId);
-    endGame({ br: { place: ev?.place || this.state.aliveCount + 1, total: BR.size, won: false, kills: enemyMgr.kills } });
+    endGame({ br: { place: ev?.place || (this.squad ? 2 : this.state.aliveCount + 1), total: this.squad ? 2 : BR.size, squad: this.squad, won: false, kills: enemyMgr.kills } });
   }
 
   hudStats() {

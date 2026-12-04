@@ -100,6 +100,7 @@ export class Player {
     this.health = 100;
     this.maxHealth = 100;
     this.alive = true;
+    this.downed = false;
     this.onDeath = null;
     this.onDamage = null;
     // v1.9.4 spawn protection: armed by the game at every respawn (never by reset() itself, so a
@@ -125,6 +126,7 @@ export class Player {
     this.jumpBuffer = 0; this.prevJumpHeld = false; this.coyote = 0;
     this.health = this.maxHealth;
     this.alive = true;
+    this.downed = false;
     this.sinceDamage = 99;
     this.shieldEnded = false;
     this.armorFilter = null;
@@ -141,7 +143,7 @@ export class Player {
   // CoD-style regeneration (see Vitals.js); called once per simulation step.
   regen(dt, cfg) {
     this.sinceDamage = (this.sinceDamage ?? 99) + dt;
-    if (this.alive) this.health = regenStep(this.health, this.maxHealth, this.sinceDamage, dt, cfg);
+    if (this.alive && !this.downed) this.health = regenStep(this.health, this.maxHealth, this.sinceDamage, dt, cfg);
   }
 
   // source (optional) is the world position of the attacker or blast, used
@@ -259,9 +261,9 @@ export class Player {
 
     let wishSpeed = 0;
     if (wish.lengthSq() > 1e-6) {
-      const crouching = (this.crouchBlend || 0) > .5;
-      const sprint = input.sprint && iz > 0 && !crouching ? this.sprintMultiplier : 1;
-      wishSpeed = this.groundSpeed * sprint * (1 - (1 - (this.crouchSpeed ?? 1)) * (this.crouchBlend || 0)) * Math.min(1, wish.length()) * (1 - .2 * clamp(input.aim || 0, 0, 1));
+      const crouching = this.downed || (this.crouchBlend || 0) > .5;
+      const sprint = !this.downed && input.sprint && iz > 0 && !crouching ? this.sprintMultiplier : 1;
+      wishSpeed = this.groundSpeed * sprint * (1 - (1 - (this.crouchSpeed ?? 1)) * (this.crouchBlend || 0)) * (this.downed ? 0.45 : 1) * Math.min(1, wish.length()) * (1 - .2 * clamp(input.aim || 0, 0, 1));
       wish.normalize();
     }
 
@@ -270,7 +272,7 @@ export class Player {
     const crouchPressed = !!input.crouch && !this.prevCrouch;
     this.prevCrouch = !!input.crouch;
     const horiz = Math.hypot(this.vel.x, this.vel.z);
-    if (crouchPressed && input.sprint && this.onGround && this.slideTime <= 0 && this.slideCooldown <= 0 && horiz > this.groundSpeed * .8) {
+    if (!this.downed && crouchPressed && input.sprint && this.onGround && this.slideTime <= 0 && this.slideCooldown <= 0 && horiz > this.groundSpeed * .8) {
       const s = Math.max(horiz * 1.2, this.slideSpeed) / horiz;
       this.vel.x *= s; this.vel.z *= s;
       this.slideTime = this.slideDuration;
@@ -284,7 +286,7 @@ export class Player {
 
     // Vertical motion: gravity and a grounded jump.
     // v1.9.6: latch the press, spend it on landing (see jumpBufferTime in the constructor).
-    const jumpHeld = !!input.jump;
+    const jumpHeld = !this.downed && !!input.jump;
     if (jumpHeld && !this.prevJumpHeld) this.jumpBuffer = this.jumpBufferTime;
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     this.prevJumpHeld = jumpHeld;
@@ -352,7 +354,7 @@ export class Player {
     // ending a slide cannot grow the head into a roof (C05).
     const previousCrouch = this.crouchBlend || 0, previousSlide = this.slideBlend || 0;
     const previousEye = this.eyeNow();
-    this.crouchBlend = previousCrouch + ((input.crouch || this.slideTime > 0 ? 1 : 0) - previousCrouch) * (1 - Math.exp(-14 * dt));
+    this.crouchBlend = previousCrouch + (((input.crouch || this.slideTime > 0 || this.downed) ? 1 : 0) - previousCrouch) * (1 - Math.exp(-14 * dt));
     this.slideBlend = previousSlide + ((this.slideTime > 0 ? 1 : 0) - previousSlide) * (1 - Math.exp(-12 * dt));
     let ceiling = ceilingHeightAt(nx, nz, this.radius, feet, this.colliders);
     this.standBlocked = this.eyeNow() > previousEye && feet + this.eyeNow() + PLAYER_HEAD_CLEARANCE > ceiling;

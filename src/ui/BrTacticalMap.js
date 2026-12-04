@@ -270,10 +270,15 @@ export function drawTacticalMap(ctx, size, state, pad = 18) {
   // Allies
   for (const a of allies) {
     const p = worldToMapPx(a.x, a.z, bounds, size, pad);
-    ctx.fillStyle = '#6fd4ff';
+    ctx.fillStyle = a.downed ? '#ffae38' : '#6fd4ff';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 4.2, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, a.downed ? 5.2 : 4.2, 0, Math.PI * 2);
     ctx.fill();
+    if (a.downed) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
   }
 
   // Player heading + arrow

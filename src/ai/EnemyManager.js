@@ -358,6 +358,7 @@ export class Enemy {
   }
 
   die() {
+    if (this.manager?.br?.handleBotLethal?.(this)) return;
     if (this.slide) { this.slide.active = false; this.slide.t = 0; }
     const root = this.slideRoot();
     // v1.9.3: drop the smoothed-turn offset so the corpse is not left twisted
@@ -655,6 +656,11 @@ export class Enemy {
    * and it never touches the group transform (that would move the world position and the shots).
    */
   poseSlide(dt) {
+    if (this.brDowned) {
+      const root = this.slideRoot();
+      if (root) { root.rotation.x = 0.72; root.position.y = -0.58; }
+      return;
+    }
     const pose = stepSlide(this.slide, dt);
     this.slide = pose.state;
     const root = this.slideRoot();

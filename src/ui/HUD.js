@@ -102,7 +102,7 @@ export class HUD {
     const isZombie = stats.mode === 'zombie', isGG = stats.mode === 'gungame', isSnd = stats.mode === 'snd', isTeam = stats.mode === 'tdm' || stats.mode === 'dom' || stats.mode === 'hp', isFfa = stats.mode === 'ffa', isBr = stats.mode === 'br';
     setText(this.modeEl, stats.online
       ? `${isZombie ? 'بقا' : 'تمرینی'} · شبکهٔ محلی`
-      : (isZombie ? 'بقا · آفلاین' : isGG ? 'گان‌گیم · آفلاین' : isSnd ? 'جست‌وجو و نابودی' : isFfa ? 'همه علیه همه · ۸ نفر' : isBr ? 'بتل رویال · ۸ نفر' : isTeam ? (stats.mode === 'dom' ? 'تسلط · ۴ در ۴' : stats.mode === 'hp' ? 'هاردپوینت · ۴ در ۴' : 'نبرد تیمی · ۴ در ۴') : 'تمرینی · آفلاین'));
+      : (isZombie ? 'بقا · آفلاین' : isGG ? 'گان‌گیم · آفلاین' : isSnd ? 'جست‌وجو و نابودی' : isFfa ? 'همه علیه همه · ۸ نفر' : isBr ? (stats.br?.squad ? 'بتل رویال · جوخه ۴ نفره' : 'بتل رویال · ۸ نفر') : isTeam ? (stats.mode === 'dom' ? 'تسلط · ۴ در ۴' : stats.mode === 'hp' ? 'هاردپوینت · ۴ در ۴' : 'نبرد تیمی · ۴ در ۴') : 'تمرینی · آفلاین'));
     if (this.armorRow) {
       setDisplay(this.armorRow, isBr ? 'grid' : 'none');
       if (isBr) {
@@ -160,26 +160,36 @@ export class HUD {
     this.sndAlive.children[1].innerHTML = pips(s.enemyAlive, s.enemyTotal);
   }
 
-  /** Battle Royale: alive count, player kills, storm phase/clock inside the top pill. */
+  /** Battle Royale: alive/squad count, kills/enemy squad, storm or bleedout clock inside the top pill. */
   updateBr(b) {
     setDisplay(this.domFlags, 'none');
     if (!b) return;
     setDisplay(this.sndPanel, 'flex');
+    setDisplay(this.sndAlive, b.squad ? 'flex' : 'none');
     const s = b.storm || { phase: 1, state: 'wait', timeLeft: 0 };
     const sec = Math.max(0, Math.ceil(s.timeLeft || 0));
     const clock = `${formatNumber(Math.floor(sec / 60))}:${persianDigits.format(sec % 60).padStart(2, '۰')}`;
-    const hint = b.phase === 'prep'
-      ? `آماده‌باش ${formatNumber(Math.ceil(b.timer))}`
-      : `${s.state === 'shrink' ? 'کوچک‌شدن' : s.state === 'closed' ? 'طوفان کامل' : `حلقه ${formatNumber(s.phase)}`} · ${clock}`;
-    const key = ['br', b.alive, b.kills, hint, s.state].join('|');
+    const hint = b.downed
+      ? `زمین‌خورده! احیا: ${formatNumber(Math.max(0, Math.ceil(b.bleedLeft || 0)))}ث`
+      : b.phase === 'prep'
+        ? `آماده‌باش ${formatNumber(Math.ceil(b.timer))}`
+        : `${s.state === 'shrink' ? 'کوچک‌شدن' : s.state === 'closed' ? 'طوفان کامل' : `حلقه ${formatNumber(s.phase)}`} · ${clock}`;
+    const key = ['br', b.squad ? 1 : 0, b.alive, b.teamAlive, b.enemyAlive, b.kills, hint, s.state, b.downed ? 1 : 0].join('|');
     if (key === this.teamKey) return;
     this.teamKey = key; this.sndKey = '';
-    this.sndRound.textContent = `بتل رویال · زنده ${formatNumber(b.alive)}/${formatNumber(b.total)}`;
-    this.sndUs.textContent = formatNumber(b.alive);
-    this.sndThem.textContent = formatNumber(b.kills);
+    this.sndRound.textContent = b.squad
+      ? `جوخه ۴ نفره · زنده ${formatNumber(b.alive)}/${formatNumber(b.total)}`
+      : `بتل رویال · زنده ${formatNumber(b.alive)}/${formatNumber(b.total)}`;
+    this.sndUs.textContent = formatNumber(b.squad ? (b.teamAlive ?? 0) : b.alive);
+    this.sndThem.textContent = formatNumber(b.squad ? (b.enemyAlive ?? 0) : b.kills);
     this.sndHint.textContent = hint;
     this.sndPanel.classList.remove('planted');
-    this.sndPanel.classList.toggle('urgent', s.state === 'shrink' || s.state === 'closed');
+    this.sndPanel.classList.toggle('urgent', !!b.downed || s.state === 'shrink' || s.state === 'closed');
+    if (b.squad && this.sndAlive?.children?.length >= 2) {
+      const pips = (alive, total) => Array.from({ length: total }, (_, i) => `<i class="${i < alive ? 'on' : ''}"></i>`).join('');
+      this.sndAlive.children[0].innerHTML = pips(b.teamAlive ?? 0, b.squadTotal || 4);
+      this.sndAlive.children[1].innerHTML = pips(b.enemyAlive ?? 0, Math.max(1, (b.total || 8) - (b.squadTotal || 4)));
+    }
   }
 
   /** v1.4 TDM / Domination: the S&D score panel (us · clock · them) plus flag chips. */

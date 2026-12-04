@@ -18,7 +18,7 @@ const VIEW_COS = Math.cos(THREE.MathUtils.degToRad(75)); // 150° vision cone
 const NEAR_SENSE = 9; // a bot always notices someone this close (footsteps)
 const RETARGET = .15;
 
-function markerTexture(color) {
+export function markerTexture(color) {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'); if (!g) return null;

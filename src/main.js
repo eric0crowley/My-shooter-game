@@ -1679,7 +1679,7 @@ player.onDeath = () => { if (activeMode === 'gungame' && !gameOver) gunGameDeath
 { const base = player.onDeath; player.onDeath = () => { if (activeMode === 'snd' && !gameOver) sndPlayerDied(); else base(); }; } // v1.3 S&D: spectate until the round ends
 { const base = player.onDeath; player.onDeath = () => { if (isTeamMode(activeMode) && !gameOver) teamPlayerDied(); else base(); }; } // v1.4 team modes: respawn
 { const base = player.onDeath; player.onDeath = () => { if (activeMode === 'ffa' && !gameOver) ffaPlayerDied(); else base(); }; } // v1.8 free-for-all: respawn
-{ const base = player.onDeath; player.onDeath = () => { if (activeMode === 'br' && !gameOver) brRuntime.onPlayerDeath({ soundEffects, scoreKeeper, clearInput, weapon, enemyMgr, matchStats, statsActor, combatFeed, endGame }); else base(); }; }
+{ const base = player.onDeath; player.onDeath = () => { if (activeMode === 'br' && !gameOver) brRuntime.onPlayerDeath({ player, soundEffects, scoreKeeper, clearInput, weapon, enemyMgr, matchStats, statsActor, combatFeed, endGame }); else base(); }; }
 player.onLand = (speed) => { soundEffects.land(speed, groundSurface()); weapon.land(speed); cameraFeel.land(speed); };
 
 // ---------- State and input ----------
@@ -2701,7 +2701,7 @@ if (sndActionEl) {
   sndActionEl.addEventListener('pointerdown', down);
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) sndActionEl.addEventListener(ev, up);
 }
-addEventListener('keydown', (e) => { if (e.code === 'KeyE' && activeMode === 'snd' && running) sndHold = true; });
+addEventListener('keydown', (e) => { if (e.code === 'KeyE' && (activeMode === 'snd' || activeMode === 'br') && running) sndHold = true; });
 addEventListener('keyup', (e) => { if (e.code === 'KeyE') sndHold = false; });
 function sndRadarMarks() {
   const out = [];
@@ -2956,7 +2956,7 @@ function resetGame(mode = activeMode) {
   if (activeMode === 'ffa') { ensureFfaLayout(); ffaState ??= new FfaState(); }
   bootDiagnostics.mark('reset-enemies');
   if (activeMode === 'br') {
-    brRuntime.start({ world, scene, enemyMgr, player, weapon, grenades, combatFeed, soundEffects, teamSpawns, pickFlagSpots, armPlayerShield, scheduleMatchEffect, onMapClose: () => !isTouchDevice && requestGamePointerLock() });
+    brRuntime.start({ world, scene, enemyMgr, player, weapon, grenades, combatFeed, soundEffects, teamSpawns, pickFlagSpots, armPlayerShield, scheduleMatchEffect, squad: document.getElementById('br-squad')?.checked !== false, onMapClose: () => !isTouchDevice && requestGamePointerLock() });
   } else {
     enemyMgr.start(activeMode, activeMode === 'snd' ? sndStartOptions() : isTeamMode(activeMode) ? teamStartOptions() : activeMode === 'ffa' ? ffaStartOptions() : null);
     if (activeMode === 'ffa' && ffaState) {
@@ -3375,7 +3375,7 @@ function animateFrame(now) {
     if (activeMode === 'snd') { updateSnd(dt); if (!running || gameOver) return false; }
     if (isTeamMode(activeMode)) { updateTeam(dt); if (!running || gameOver) return false; }
     if (activeMode === 'ffa') { updateFfa(dt); if (!running || gameOver) return false; }
-    if (activeMode === 'br') { brRuntime.update(dt, { camera, player, weapon, enemyMgr, combatFeed, soundEffects, endGame, updateHud }); if (!running || gameOver) return false; }
+    if (activeMode === 'br') { brRuntime.update(dt, { camera, player, weapon, enemyMgr, combatFeed, soundEffects, endGame, updateHud, reviveHold: sndHold, reviveActionEl: sndActionEl, reviveActionLabel: sndActionLabel }); if (!running || gameOver) return false; }
     updateStrikes();
     player.regen(dt, regenConfig());
     updatePerkPicker(dt);
@@ -3394,7 +3394,7 @@ function animateFrame(now) {
       pickups: activeMode === 'br' ? brRuntime.radarExtra().lootPickups : world.pickups.filter(p => p.active && p.type !== 'health').map(p => ({ position: p.mesh.position, color: '#ffc85c' })),
       storm: activeMode === 'br' ? brRuntime.storm.snapshot() : null, waypoint: brRuntime.bigMap?.waypoint || null,
       barrels: barrels.barrels.filter(b => b.alive).map(b => b.position),
-      allies: radarAllies(remotePlayerStates.values(), enemyMgr.enemies, activeMode === 'snd' || isTeamMode(activeMode)),
+      allies: radarAllies(remotePlayerStates.values(), enemyMgr.enemies, activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br'),
       grenades: grenades.live.map(g => g.pos),
     }));
     if (lanRole && lanMatchStarted) {

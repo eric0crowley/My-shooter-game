@@ -1,13 +1,18 @@
-// Battle Royale Core (1.1–1.3): bot director for 7 solo survival bots.
-// Bots loot weapons & armor, move inward ahead of the shrinking storm ring,
-// fight every living opponent (bots and player alike), and never respawn.
+// Battle Royale Core (1.1–1.5): bot director for solo (7 bots) and 4-player
+// Squads (3 allied squadmates with follow/revive AI + 4 enemy squadmates).
 import * as THREE from 'three';
-import { SndDirector } from './SndBots.js';
+import { SndDirector, markerTexture } from './SndBots.js';
 import { laneFor, laneGoal } from './BotTactics.js';
-import { BR } from '../modes/battleRoyale/BrMatch.js';
+import { BR, BR_SQUAD } from '../modes/battleRoyale/BrMatch.js';
 import { absorbBrArmor, applyBrLoot, createBrInventory } from '../modes/battleRoyale/BrLoot.js';
 
 export const BR_NAMES = ['شبح', 'عقاب', 'شاهین', 'گرگ', 'پلنگ', 'رعد', 'سایه'];
+export const BR_ALLY_NAMES = ['کاوه', 'آرش', 'سروش'];
+const SQUAD_OFFSETS = [
+  { x: -4.2, z: 3.8 },
+  { x: 4.2, z: 3.8 },
+  { x: 0, z: -4.6 },
+];
 
 class NoObjective {
   constructor() {
@@ -30,34 +35,73 @@ export class BrDirector extends SndDirector {
   /**
    * @param manager EnemyManager
    * @param state   BrMatchState
-   * @param layout  { spawns, flags, centre, storm, loot, onLootPicked }
+   * @param layout  { spawns, allySpawns, enemySpawns, flags, centre, storm, loot, squad, onLootPicked, onBotEliminated, onPlayerRevived }
    */
   constructor(manager, state, layout = {}) {
     super(manager, new NoObjective(), layout);
     this.br = state;
+    this.squad = !!layout.squad;
     this.storm = layout.storm || null;
     this.loot = layout.loot || [];
     this.onLootPicked = layout.onLootPicked || null;
     this.onBotEliminated = layout.onBotEliminated || null;
+    this.onPlayerRevived = layout.onPlayerRevived || null;
     this.spawns = layout.spawns || [];
+    this.allySpawns = layout.allySpawns?.length ? layout.allySpawns : this.spawns;
+    this.enemySpawns = layout.enemySpawns?.length ? layout.enemySpawns : this.spawns;
     this.points = layout.flags?.length ? layout.flags : (layout.centre ? [layout.centre] : []);
     this.centre = layout.centre || { x: 0, z: 0 };
     this.investigateHeard = true;
     this.callout = null;
+    this.downedMarker = null;
   }
 
   createCombatants(EnemyClass, scene) {
     const count = BR.size - 1;
+    const allyCount = this.squad ? BR_SQUAD.teamSize - 1 : 0;
     for (let i = 0; i < count; i++) {
+      const isAlly = this.squad && i < allyCount;
       const bot = this.m.registerEnemy(new EnemyClass(scene, new THREE.Vector3(0, 0, 0), this.m, 'bot'));
       bot.slot = i;
-      bot.team = `solo${i}`;
-      bot.brId = `bot${i}`;
-      bot.sndName = BR_NAMES[i % BR_NAMES.length];
-      bot.group.userData.team = null;
+      bot.team = this.squad ? (isAlly ? 'ally' : 'enemy') : `solo${i}`;
+      bot.brId = isAlly ? `ally${i}` : `bot${i}`;
+      bot.sndName = isAlly
+        ? BR_ALLY_NAMES[i % BR_ALLY_NAMES.length]
+        : BR_NAMES[(this.squad ? i - allyCount : i) % BR_NAMES.length];
+      bot.group.userData.team = this.squad ? bot.team : null;
       bot.group.userData.br = true;
+      if (isAlly) this.addMarker(bot);
     }
-    this.bots.forEach((b, i) => this.place(b, this.spawns[i % Math.max(1, this.spawns.length)] || this.centre));
+    let aIdx = 0, eIdx = 0;
+    for (const b of this.bots) {
+      if (this.squad && b.team === 'ally') {
+        this.place(b, this.allySpawns[aIdx++ % Math.max(1, this.allySpawns.length)] || this.centre);
+      } else if (this.squad) {
+        this.place(b, this.enemySpawns[eIdx++ % Math.max(1, this.enemySpawns.length)] || this.centre);
+      } else {
+        this.place(b, this.spawns[b.slot % Math.max(1, this.spawns.length)] || this.centre);
+      }
+    }
+  }
+
+  addMarker(bot) {
+    super.addMarker(bot);
+    if (!this.downedMarker) {
+      const map = markerTexture('#ffae38');
+      this.downedMarker = map ? new THREE.SpriteMaterial({ map, depthTest: false, transparent: true }) : null;
+    }
+  }
+
+  syncDownedVisual(bot) {
+    if (!bot) return;
+    if (bot.marker && this.allyMarker) {
+      bot.marker.material = (bot.brDowned && this.downedMarker) ? this.downedMarker : this.allyMarker;
+      bot.marker.position.y = bot.brDowned ? 1.55 : 2.25;
+    }
+    if (!bot.brDowned) {
+      const root = bot.slideRoot?.();
+      if (root) { root.rotation.x = 0; root.position.y = 0; }
+    }
   }
 
   place(bot, spot, random = Math.random) {
@@ -78,28 +122,57 @@ export class BrDirector extends SndDirector {
     bot.goalHeld = 0;
     bot.brInventory = createBrInventory();
     bot.brHasWeapon = false;
+    bot.brDowned = false;
     bot.brBaseDamage = bot.damage;
+    bot.brBaseSpeed = bot.speed;
     bot.armorFilter = (amount) => absorbBrArmor(bot.brInventory, amount).hpDamage;
+    this.syncDownedVisual(bot);
+  }
+
+  handleBotLethal(bot) {
+    if (!this.squad || !bot || bot.brDowned) return false;
+    const actor = this.br?.actors?.get(bot.brId);
+    if (!actor || !actor.alive) return false;
+    const hit = bot.lastHit;
+    const killerId = hit?.storm ? null : (hit?.by ? (hit.by.brId || (hit.by === 'player' ? 'player' : null)) : (hit ? 'player' : null));
+    const ev = this.br.down(bot.brId, killerId);
+    if (!ev || ev.type !== 'downed') return false;
+    bot.brDowned = true;
+    bot.health = BR_SQUAD.downedHp;
+    bot.sndTarget = null;
+    bot.speed = Math.min(bot.brBaseSpeed || 3.4, 1.35);
+    this.syncDownedVisual(bot);
+    return true;
   }
 
   opponentsOf(bot, player) {
-    const out = [];
+    const standing = [];
+    const downed = [];
     for (const other of this.bots) {
       if (other === bot || !other.alive) continue;
-      out.push({ bot: other, pos: other.group.position, isPlayer: false });
+      if (this.squad && other.team === bot.team) continue;
+      const entry = { bot: other, pos: other.group.position, isPlayer: false };
+      if (other.brDowned) downed.push(entry);
+      else standing.push(entry);
     }
-    if (player && player.alive !== false && player.camera) out.push({ isPlayer: true, player, pos: player.camera.position });
-    return out;
+    const playerAllowed = player && player.alive !== false && player.camera && !(this.squad && bot.team === 'ally');
+    if (playerAllowed) {
+      const pDowned = !!(this.squad && this.br?.actors?.get('player')?.downed);
+      const entry = { isPlayer: true, player, pos: player.camera.position };
+      if (pDowned) downed.push(entry);
+      else standing.push(entry);
+    }
+    return standing.length ? standing : downed;
   }
 
   canSense(bot, opp, colliders) {
-    if (!bot.brHasWeapon) return false;
+    if (!bot.brHasWeapon || bot.brDowned) return false;
     return super.canSense(bot, opp, colliders);
   }
 
-  nearestLoot(bot, { weaponOnly = false } = {}) {
-    const p = bot.group.position;
-    let best = null, bestD = Infinity;
+  nearestLoot(bot, { weaponOnly = false, anchor = null, maxDist = Infinity } = {}) {
+    const p = anchor || bot.group.position;
+    let best = null, bestD = maxDist;
     for (const entry of this.loot) {
       if (!entry.active) continue;
       if (weaponOnly && entry.item.type !== 'weapon') continue;
@@ -111,9 +184,55 @@ export class BrDirector extends SndDirector {
     return best;
   }
 
-  goalFor(bot) {
+  reviveGoalFor(bot, player) {
+    if (!this.squad || bot.brDowned) return null;
     const from = bot.group.position;
-    // 1. Storm priority: run back inside the safe ring before looting or fighting.
+    const downedList = [];
+    for (const other of this.bots) {
+      if (other === bot || !other.alive || !other.brDowned || other.team !== bot.team) continue;
+      downedList.push({ id: other.brId, bot: other, pos: other.group.position });
+    }
+    if (bot.team === 'ally' && this.br?.actors?.get('player')?.downed && player?.camera?.position) {
+      downedList.push({ id: 'player', bot: null, pos: player.camera.position });
+    }
+    if (!downedList.length) return null;
+
+    let best = null, bestD = Infinity;
+    for (const d of downedList) {
+      const dist = Math.hypot(d.pos.x - from.x, d.pos.z - from.z);
+      if (dist < bestD) { bestD = dist; best = d; }
+    }
+    if (!best) return null;
+    // Only the closest standing bot teammate should peel off to revive, while others cover.
+    const standing = this.bots.filter(b => b.alive && !b.brDowned && b.team === bot.team);
+    let rescuer = bot;
+    let rescuerD = bestD;
+    for (const s of standing) {
+      const sd = Math.hypot(best.pos.x - s.group.position.x, best.pos.z - s.group.position.z);
+      if (sd + 0.05 < rescuerD || (Math.abs(sd - rescuerD) <= 0.05 && s.slot < rescuer.slot)) {
+        rescuer = s;
+        rescuerD = sd;
+      }
+    }
+    if (rescuer !== bot) return null;
+    return {
+      x: best.pos.x,
+      z: best.pos.z,
+      hold: false,
+      action: 'revive',
+      reviveId: best.id,
+      reviveBot: best.bot,
+      revivePos: best.pos,
+    };
+  }
+
+  goalFor(bot, player) {
+    const from = bot.group.position;
+    // 1. Revive downed squadmate (highest priority when safe/designated rescuer).
+    const rev = this.reviveGoalFor(bot, player);
+    if (rev) return rev;
+
+    // 2. Storm priority: run back inside the safe ring before looting or fighting.
     if (this.storm) {
       const snap = this.storm.snapshot();
       const targetCenter = snap.state === 'shrink' ? snap.nextCenter : snap.center;
@@ -131,13 +250,29 @@ export class BrDirector extends SndDirector {
       }
     }
 
-    // 2. Unarmed bots prioritize grabbing the closest available weapon pickup.
+    // 3. Unarmed bots prioritize grabbing the closest available weapon pickup.
     if (!bot.brHasWeapon) {
       const wLoot = this.nearestLoot(bot, { weaponOnly: true });
       if (wLoot) return { x: wLoot.x, z: wLoot.z, hold: false, action: 'loot' };
     }
 
-    // 3. Roam toward nearby loot or safe-zone landmarks.
+    // 4. Allied Squad Follow AI: keep formation near the player so the squad fights together.
+    if (this.squad && bot.team === 'ally' && player?.camera?.position && player.alive !== false && !this.br?.actors?.get('player')?.downed) {
+      const p = player.camera.position;
+      const off = SQUAD_OFFSETS[bot.slot % SQUAD_OFFSETS.length];
+      const fx = p.x + off.x, fz = p.z + off.z;
+      const distToPlayer = Math.hypot(p.x - from.x, p.z - from.z);
+      if (distToPlayer > 12.5) {
+        return { x: fx, z: fz, hold: false, action: 'follow' };
+      }
+      const nearLoot = this.nearestLoot(bot, { anchor: p, maxDist: 15 });
+      if (nearLoot && Math.hypot(nearLoot.x - from.x, nearLoot.z - from.z) > 1.8) {
+        return { x: nearLoot.x, z: nearLoot.z, hold: false };
+      }
+      return { x: fx, z: fz, hold: true };
+    }
+
+    // 5. Roam toward nearby loot or safe-zone landmarks.
     if (!bot.goal || (bot.goalAge || 0) > 8 || (bot.goalHeld || 0) > 3) {
       const loot = Math.random() < 0.45 ? this.nearestLoot(bot) : null;
       if (loot) {
@@ -155,12 +290,56 @@ export class BrDirector extends SndDirector {
     return bot.goal;
   }
 
+  stepBot(bot, dt, player, colliders, bounds) {
+    if (this.br?.phase === 'prep' || this.br?.phase === 'over') { bot.botMoving = false; return; }
+    if (bot.brDowned) {
+      bot.botMoving = false;
+      const mates = this.bots.filter(b => b !== bot && b.alive && !b.brDowned && b.team === bot.team);
+      const anchor = (this.squad && bot.team === 'ally' && player?.camera?.position && !this.br?.actors?.get('player')?.downed)
+        ? player.camera.position
+        : mates[0]?.group?.position;
+      if (anchor) {
+        const d = Math.hypot(anchor.x - bot.group.position.x, anchor.z - bot.group.position.z);
+        if (d > 2.2) {
+          bot.navigateToward({ x: anchor.x, z: anchor.z }, dt, colliders, bounds, d, false);
+          bot.botMoving = true;
+        }
+      }
+      return;
+    }
+
+    const rev = this.reviveGoalFor(bot, player);
+    if (rev) {
+      const from = bot.group.position;
+      const d = Math.hypot(rev.x - from.x, rev.z - from.z);
+      if (d <= BR_SQUAD.reviveDist) {
+        bot.botMoving = false;
+        bot.group.rotation.y = Math.atan2(rev.x - from.x, rev.z - from.z);
+        const res = this.br.reviveTick(rev.reviveId, bot.brId, dt, true);
+        if (res.state === 'revived') {
+          if (rev.reviveId === 'player') {
+            this.onPlayerRevived?.(bot);
+          } else if (rev.reviveBot) {
+            rev.reviveBot.brDowned = false;
+            rev.reviveBot.health = BR_SQUAD.reviveHp;
+            rev.reviveBot.speed = rev.reviveBot.brBaseSpeed || rev.reviveBot.speed;
+            this.syncDownedVisual(rev.reviveBot);
+          }
+        }
+        return;
+      }
+    }
+
+    super.stepBot(bot, dt, player, colliders, bounds);
+  }
+
   watchPoint(bot) {
     const opp = this.opponentsOf(bot, null)[0];
     return opp ? { x: opp.pos.x, z: opp.pos.z } : (this.storm ? this.storm.snapshot().center : this.centre);
   }
 
   pickupNearbyLoot(bot) {
+    if (bot.brDowned) return;
     const p = bot.group.position;
     for (const entry of this.loot) {
       if (!entry.active) continue;
@@ -179,9 +358,19 @@ export class BrDirector extends SndDirector {
 
   onBotDied(bot) {
     bot.respawnAt = null;
+    bot.brDowned = false;
+    this.syncDownedVisual(bot);
     const hit = bot.lastHit;
     const killerId = hit?.storm ? null : (hit?.by ? (hit.by.brId || (hit.by === 'player' ? 'player' : null)) : (hit ? 'player' : null));
     const ev = this.br.eliminate(bot.brId, killerId);
+    if (this.squad) {
+      for (const b of this.bots) {
+        if (b !== bot && b.alive && this.br.actors.get(b.brId)?.alive === false) {
+          b.brDowned = false;
+          b.die();
+        }
+      }
+    }
     this.onBotEliminated?.(bot, killerId, ev);
     return killerId;
   }
@@ -192,6 +381,11 @@ export class BrDirector extends SndDirector {
     if (this.br.phase !== 'live') return;
     for (const b of this.bots) {
       if (!b.alive) continue;
+      if (this.br.actors.get(b.brId)?.alive === false) {
+        b.brDowned = false;
+        b.die();
+        continue;
+      }
       this.pickupNearbyLoot(b);
       if (this.storm) {
         const dmg = this.storm.damageAt(b.group.position.x, b.group.position.z, dt);
@@ -200,7 +394,6 @@ export class BrDirector extends SndDirector {
     }
   }
 
-  addMarker() {}
   ensureBombMesh() {}
   syncBombMesh() {}
   dispose() {}
