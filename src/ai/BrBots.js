@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { SndDirector, markerTexture } from './SndBots.js';
 import { laneFor, laneGoal } from './BotTactics.js';
-import { BR, BR_SQUAD } from '../modes/battleRoyale/BrMatch.js';
+import { BR, BR_SQUAD, canReviveLineOfSight } from '../modes/battleRoyale/BrMatch.js';
 import { absorbBrArmor, applyBrLoot, createBrInventory } from '../modes/battleRoyale/BrLoot.js';
 
 export const BR_NAMES = ['شبح', 'عقاب', 'شاهین', 'گرگ', 'پلنگ', 'رعد', 'سایه'];
@@ -184,32 +184,77 @@ export class BrDirector extends SndDirector {
     return best;
   }
 
-  reviveTravelCost(bot, targetPos) {
+  reviveTravelCost(bot, targetPos, colliders = this.m?.colliders, targetId = null) {
     const from = bot.group.position;
-    const horiz = Math.hypot(targetPos.x - from.x, targetPos.z - from.z);
     const ty = targetPos.y ?? from.y;
-    const dy = Math.abs(ty - from.y);
-    if (dy <= BR_SQUAD.reviveHeight) return horiz + dy * 0.5;
     const nav = bot.manager?.navigation;
-    if (nav && typeof nav.findPath === 'function') {
-      const path = nav.findPath(from, targetPos, ty);
-      if (!path || !path.length) return 1000 + horiz + dy * 4;
-      const last = path[path.length - 1];
-      if (Math.hypot(last.x - targetPos.x, last.z - targetPos.z) > BR_SQUAD.reviveDist + 1.5) {
-        return 1000 + horiz + dy * 4;
+    const elapsed = this.m?.elapsed;
+    const cacheKey = targetId ? `${bot.brId || bot.slot}:${targetId}` : null;
+    if (cacheKey && Number.isFinite(elapsed)) {
+      const cached = this._reviveCostCache?.get(cacheKey);
+      if (cached && elapsed > cached.at && (elapsed - cached.at) < 0.2
+        && cached.nav === nav && cached.colliders === colliders
+        && Math.abs(from.x - cached.fx) < 0.3 && Math.abs(from.z - cached.fz) < 0.3 && Math.abs(from.y - cached.fy) < 0.2
+        && Math.abs(targetPos.x - cached.tx) < 0.3 && Math.abs(targetPos.z - cached.tz) < 0.3 && Math.abs(ty - cached.ty) < 0.2) {
+        return cached.cost;
       }
-      let len = 0, px = from.x, pz = from.z;
-      for (const wp of path) {
-        len += Math.hypot(wp.x - px, wp.z - pz);
-        px = wp.x; pz = wp.z;
-      }
-      len += Math.hypot(targetPos.x - px, targetPos.z - pz);
-      return len + dy * 1.5;
     }
-    return horiz + 12 + dy * 3;
+
+    const horiz = Math.hypot(targetPos.x - from.x, targetPos.z - from.z);
+    const dy = Math.abs(ty - from.y);
+    const targetFeet = { x: targetPos.x, y: ty, z: targetPos.z };
+    const hasLOS = canReviveLineOfSight(from, targetFeet, colliders);
+    let cost;
+    if (horiz <= BR_SQUAD.reviveDist && dy <= BR_SQUAD.reviveHeight && hasLOS) {
+      cost = horiz + dy * 0.5;
+    } else if (nav && typeof nav.findPath === 'function') {
+      const path = nav.findPath(from, targetPos, ty);
+      if (path && path.length) {
+        const last = path[path.length - 1];
+        const endDist = Math.hypot(last.x - targetPos.x, last.z - targetPos.z);
+        const endLOS = endDist <= 0.25 || canReviveLineOfSight({ x: last.x, y: ty, z: last.z }, targetFeet, colliders);
+        if (endDist <= BR_SQUAD.reviveDist + 1.5 && endLOS) {
+          let len = 0, px = from.x, pz = from.z;
+          for (const wp of path) {
+            len += Math.hypot(wp.x - px, wp.z - pz);
+            px = wp.x; pz = wp.z;
+          }
+          len += Math.hypot(targetPos.x - px, targetPos.z - pz);
+          cost = len + dy * 1.5;
+        } else {
+          cost = 1000 + horiz + dy * 4;
+        }
+      } else {
+        const sameCell = typeof nav.cell === 'function'
+          ? (() => {
+              const c0 = nav.cell(from, from.y);
+              const c1 = nav.cell(targetPos, ty);
+              return c0 && c1 && c0.x === c1.x && c0.z === c1.z;
+            })()
+          : false;
+        cost = (sameCell && dy <= BR_SQUAD.reviveHeight && hasLOS)
+          ? (horiz + dy * 0.5)
+          : (1000 + horiz + dy * 4);
+      }
+    } else if (dy <= BR_SQUAD.reviveHeight && hasLOS) {
+      cost = horiz + dy * 0.5;
+    } else {
+      cost = horiz + (hasLOS ? 12 : 40) + dy * 3;
+    }
+
+    if (cacheKey && Number.isFinite(elapsed)) {
+      if (!this._reviveCostCache) this._reviveCostCache = new Map();
+      this._reviveCostCache.set(cacheKey, {
+        at: elapsed, nav, colliders,
+        fx: from.x, fy: from.y, fz: from.z,
+        tx: targetPos.x, ty, tz: targetPos.z,
+        cost,
+      });
+    }
+    return cost;
   }
 
-  reviveGoalFor(bot, player) {
+  reviveGoalFor(bot, player, colliders = this.m?.colliders) {
     if (!this.squad || bot.brDowned) return null;
     const downedList = [];
     for (const other of this.bots) {
@@ -225,19 +270,22 @@ export class BrDirector extends SndDirector {
 
     let best = null, bestCost = Infinity;
     for (const d of downedList) {
-      const cost = this.reviveTravelCost(bot, d.pos);
+      const cost = this.reviveTravelCost(bot, d.pos, colliders, d.id);
       if (cost < bestCost) { bestCost = cost; best = d; }
     }
-    if (!best) return null;
+    if (!best || bestCost >= 1000) return null;
     // Only the most eligible standing bot teammate (preferring same-floor / reachable rescuers)
     // peels off to revive, while others keep fighting or covering.
     const activeOwnerId = this.br?.actors?.get(best.id)?.revivedBy || null;
+    const targetFeet = { x: best.pos.x, y: best.pos.y ?? bot.group.position.y, z: best.pos.z };
     const costFor = (candidate, rawCost) => {
       if (activeOwnerId && candidate.brId === activeOwnerId) {
         const p = candidate.group.position;
         const hd = Math.hypot(best.pos.x - p.x, best.pos.z - p.z);
         const hdy = Math.abs((best.pos.y ?? p.y) - p.y);
-        if (hd <= BR_SQUAD.reviveDist && hdy <= BR_SQUAD.reviveHeight) return rawCost - 2.0;
+        if (hd <= BR_SQUAD.reviveDist && hdy <= BR_SQUAD.reviveHeight && canReviveLineOfSight(p, targetFeet, colliders)) {
+          return rawCost - 2.0;
+        }
       }
       return rawCost;
     };
@@ -245,7 +293,7 @@ export class BrDirector extends SndDirector {
     let rescuer = bot;
     let rescuerCost = costFor(bot, bestCost);
     for (const s of standing) {
-      const sc = costFor(s, this.reviveTravelCost(s, best.pos));
+      const sc = costFor(s, this.reviveTravelCost(s, best.pos, colliders, best.id));
       if (sc + 0.05 < rescuerCost || (Math.abs(sc - rescuerCost) <= 0.05 && s.slot < rescuer.slot)) {
         rescuer = s;
         rescuerCost = sc;
@@ -350,13 +398,16 @@ export class BrDirector extends SndDirector {
       return;
     }
 
-    const rev = this.reviveGoalFor(bot, player);
+    const cols = colliders ?? this.m?.colliders;
+    const rev = this.reviveGoalFor(bot, player, cols);
     if (rev) {
       this.br?.cancelReviveBy?.(bot.brId, rev.reviveId);
       const from = bot.group.position;
       const d = Math.hypot(rev.x - from.x, rev.z - from.z);
-      const dy = Math.abs((rev.revivePos?.y ?? from.y) - from.y);
-      if (d <= BR_SQUAD.reviveDist && dy <= BR_SQUAD.reviveHeight) {
+      const ty = rev.revivePos?.y ?? from.y;
+      const dy = Math.abs(ty - from.y);
+      const hasLOS = canReviveLineOfSight(from, { x: rev.x, y: ty, z: rev.z }, cols);
+      if (d <= BR_SQUAD.reviveDist && dy <= BR_SQUAD.reviveHeight && hasLOS) {
         bot.botMoving = false;
         bot.group.rotation.y = Math.atan2(rev.x - from.x, rev.z - from.z);
         const res = this.br.reviveTick(rev.reviveId, bot.brId, dt, true);
@@ -373,8 +424,8 @@ export class BrDirector extends SndDirector {
         return;
       }
       this.br?.cancelReviveBy?.(bot.brId);
-      if (dy > BR_SQUAD.reviveHeight && this.m?.navigation && (!bot.sndTarget || d < 1.2)) {
-        bot.navigateToward({ x: rev.x, z: rev.z }, dt, colliders, bounds, d, false, rev.revivePos?.y ?? from.y);
+      if ((dy > BR_SQUAD.reviveHeight || !hasLOS) && this.m?.navigation && (!bot.sndTarget || d < 1.2)) {
+        bot.navigateToward({ x: rev.x, z: rev.z }, dt, colliders, bounds, d, false, ty);
         return;
       }
     } else {

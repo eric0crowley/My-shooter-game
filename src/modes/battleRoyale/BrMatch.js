@@ -1,6 +1,7 @@
 // Battle Royale Core (1.3–1.5): solo & 4-player squad match state, alive
 // counter, downed/bleedout & revive timers, squad wipes, and placement.
 // Pure state — no Three.js or DOM.
+import { segmentBoxEntry } from '../../core/collision.js';
 
 export const BR = Object.freeze({
   size: 8,
@@ -16,6 +17,24 @@ export const BR_SQUAD = Object.freeze({
   reviveHp: 45,
   downedHp: 100,
 });
+
+/** Explicit wall/obstacle line-of-sight gate for revives: solid walls and cover
+ *  between reviver chest height and downed ally torso block through-wall revives. */
+export function canReviveLineOfSight(fromFeet, targetFeet, colliders) {
+  if (!Array.isArray(colliders) || !colliders.length || !fromFeet || !targetFeet) return true;
+  const fromY = fromFeet.y || 0;
+  const targetY = targetFeet.y || 0;
+  const a = { x: fromFeet.x, y: fromY + 1.0, z: fromFeet.z };
+  const b = { x: targetFeet.x, y: targetY + 0.65, z: targetFeet.z };
+  const floorCap = Math.max(fromY, targetY) + 0.05;
+  for (let i = 0; i < colliders.length; i++) {
+    const box = colliders[i];
+    if (!box) continue;
+    if (box.floor && (box.maxY ?? 0) <= floorCap) continue;
+    if (segmentBoxEntry(a, b, box) !== null) return false;
+  }
+  return true;
+}
 
 export class BrMatchState {
   constructor() {

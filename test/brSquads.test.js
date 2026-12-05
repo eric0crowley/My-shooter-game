@@ -488,3 +488,139 @@ test('1.5 regression (TESTER_SEQ 13): same-floor rescuer priority, stair fallbac
   for (let i = 0; i < 32; i++) mgr.br.stepBot(botA, 0.1, farPlayer, [], 45);
   assert.equal(target.brDowned, false);
 });
+
+test('1.5 regression (TESTER_SEQ 14): same-floor wall separation, through-wall revive block, and detour pathing', () => {
+  const sealedWall = { minX: -0.15, maxX: 0.15, minY: 0, maxY: 3, minZ: -45, maxZ: 45 };
+  const scene = new THREE.Scene();
+  const mgr = new EnemyManager(scene, [new THREE.Vector3(-10, 0, 0), new THREE.Vector3(30, 0, 30)], [sealedWall], 45);
+  const state = new BrMatchState();
+  mgr.start('br', {
+    state,
+    layout: {
+      squad: true,
+      spawns: [{ x: -10, z: 0 }, { x: 30, z: 30 }],
+      allySpawns: [new THREE.Vector3(-4, 0, 0)],
+      enemySpawns: [new THREE.Vector3(30, 0, 30)],
+      loot: [],
+    },
+  });
+  state.reset([
+    { id: 'player', name: 'تو', team: 'alpha' },
+    ...mgr.enemies.map(e => ({ id: e.brId, name: e.sndName, team: e.team === 'ally' ? 'alpha' : 'bravo' })),
+  ], { squad: true });
+  state.update(BR.prep + 0.1);
+
+  const allies = mgr.enemies.filter(e => e.team === 'ally');
+  const foes = mgr.enemies.filter(e => e.team === 'enemy');
+  const [target, botA, botB] = allies;
+  const farCam = new THREE.PerspectiveCamera();
+  const farPlayer = new Player(farCam, [], new THREE.Vector3(50, 1.7, 50));
+
+  // 1. Sealed 3m wall between Bot A (1,0,0) and downed target (-1,0,0), while Bot B (-4,0,0) has open path.
+  target.group.position.set(-1, 0, 0);
+  botA.group.position.set(1, 0, 0);
+  botB.group.position.set(-4, 0, 0);
+  target.takeDamage(200, { by: foes[0] });
+  assert.equal(target.brDowned, true);
+
+  assert.equal(mgr.br.reviveGoalFor(botA, farPlayer), null, 'unreachable bot behind wall must not beat open bot');
+  assert.equal(mgr.br.reviveGoalFor(botB, farPlayer)?.reviveId, target.brId, 'open-path Bot B must be selected');
+
+  // Stepping Bot A directly across the sealed wall must NEVER start or finish a through-wall revive.
+  for (let i = 0; i < 35; i++) mgr.br.stepBot(botA, 0.1, farPlayer, [sealedWall], 45);
+  assert.equal(state.actors.get(target.brId).revivedBy, null);
+  assert.equal(target.brDowned, true);
+
+  // Stepping Bot B walks to target and completes the revive.
+  for (let i = 0; i < 60; i++) mgr.br.stepBot(botB, 0.1, farPlayer, [sealedWall], 45);
+  assert.equal(target.brDowned, false);
+  assert.equal(target.health, BR_SQUAD.reviveHp);
+
+  // 2. If only Bot A remains standing behind the sealed wall, Bot A still cannot revive through the wall and bleedout proceeds.
+  target.takeDamage(200, { by: foes[0] });
+  botB.group.position.set(-40, 0, -40);
+  botB.takeDamage(200, { by: foes[0] });
+  assert.equal(mgr.br.reviveGoalFor(botA, farPlayer), null);
+  const bleedBefore = state.actors.get(target.brId).bleedLeft;
+  for (let i = 0; i < 10; i++) {
+    mgr.br.stepBot(botA, 0.2, farPlayer, [sealedWall], 45);
+    state.update(0.2);
+  }
+  assert.equal(state.actors.get(target.brId).revivedBy, null);
+  assert.ok(state.actors.get(target.brId).bleedLeft < bleedBefore);
+
+  // 3. Partial wall with doorway (z: -4..4): Bot A (1,0,0) must NOT channel through the wall; it must route around it.
+  const partialWall = { minX: -0.15, maxX: 0.15, minY: 0, maxY: 3, minZ: -4, maxZ: 4 };
+  const pScene = new THREE.Scene();
+  const pMgr = new EnemyManager(pScene, [new THREE.Vector3(-10, 0, 0), new THREE.Vector3(30, 0, 30)], [partialWall], 45);
+  const pState = new BrMatchState();
+  pMgr.start('br', {
+    state: pState,
+    layout: {
+      squad: true,
+      spawns: [{ x: -10, z: 0 }, { x: 30, z: 30 }],
+      allySpawns: [new THREE.Vector3(-4, 0, 0)],
+      enemySpawns: [new THREE.Vector3(30, 0, 30)],
+      loot: [],
+    },
+  });
+  pState.reset([
+    { id: 'player', name: 'تو', team: 'alpha' },
+    ...pMgr.enemies.map(e => ({ id: e.brId, name: e.sndName, team: e.team === 'ally' ? 'alpha' : 'bravo' })),
+  ], { squad: true });
+  pState.update(BR.prep + 0.1);
+  const pAllies = pMgr.enemies.filter(e => e.team === 'ally');
+  const pFoes = pMgr.enemies.filter(e => e.team === 'enemy');
+  const [pTarget, pBotA, pBotB] = pAllies;
+  pTarget.group.position.set(-1, 0, 0);
+  pBotA.group.position.set(1, 0, 0);
+  pBotB.group.position.set(-40, 0, -40);
+  pBotB.takeDamage(200, { by: pFoes[0] });
+  pTarget.takeDamage(200, { by: pFoes[0] });
+  assert.equal(pMgr.br.reviveGoalFor(pBotA, farPlayer)?.reviveId, pTarget.brId);
+  pMgr.br.stepBot(pBotA, 0.2, farPlayer, [partialWall], 45);
+  assert.equal(pState.actors.get(pTarget.brId).revivedBy, null, 'must not channel through partial wall');
+  assert.ok(Math.abs(pBotA.group.position.z) > 0.05, 'bot must detour along z toward doorway');
+
+  // 4. Player-to-bot through-wall revive block in BrRuntime.update.
+  const cam = new THREE.PerspectiveCamera();
+  const player = new Player(cam, [sealedWall], new THREE.Vector3(1, 1.7, 0));
+  const br = new BrRuntime();
+  br.squad = true;
+  br.storm.reset(45, () => 0.5);
+  br.state.reset(makeSquadActors(), { squad: true });
+  br.state.update(BR.prep + 0.1);
+  const downedAlly = {
+    alive: true, team: 'ally', brId: 'ally0', sndName: 'کاوه',
+    brDowned: true, health: BR_SQUAD.downedHp, speed: 1.35, brBaseSpeed: 3.4,
+    group: { position: new THREE.Vector3(-1, 0, 0) },
+  };
+  br.state.down('ally0', 'bot3');
+  const classes = new Set();
+  const actionEl = {
+    classList: { add: (...xs) => xs.forEach(x => classes.add(x)), remove: (...xs) => xs.forEach(x => classes.delete(x)) },
+    style: { setProperty() {} },
+  };
+  const rDeps = {
+    camera: cam,
+    player,
+    weapon: { unarmed: false, setTrigger() {}, setUnarmed() {} },
+    enemyMgr: { kills: 0, colliders: [sealedWall], enemies: [downedAlly], br: { syncDownedVisual() {} } },
+    combatFeed: { showBanner() {}, botKill() {} },
+    soundEffects: { pickup() {}, tone() {}, matchStart() {}, death() {} },
+    endGame() {}, updateHud() {},
+    reviveHold: true,
+    reviveActionEl: actionEl,
+    reviveActionLabel: { textContent: '' },
+  };
+  br.update(1.0, rDeps);
+  assert.equal(br.state.actors.get('ally0').revivedBy, null, 'player must not revive through wall');
+  assert.equal(classes.has('on'), false, 'revive prompt must stay hidden behind wall');
+
+  // Moving player around to open side enables normal revive.
+  cam.position.set(-2.0, 1.7, 0);
+  for (let i = 0; i < 16; i++) br.update(0.2, rDeps);
+  assert.equal(downedAlly.brDowned, false);
+  assert.equal(br.state.actors.get('ally0').revives, 0);
+  assert.equal(br.state.actors.get('player').revives, 1);
+});

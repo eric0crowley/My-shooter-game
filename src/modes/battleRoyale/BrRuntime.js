@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { StormRing } from './StormRing.js';
 import { BR_LOOT_TABLE, absorbBrArmor, applyBrLoot, createBrInventory, planBrLootSpawns } from './BrLoot.js';
-import { BR, BR_SQUAD, BrMatchState } from './BrMatch.js';
+import { BR, BR_SQUAD, BrMatchState, canReviveLineOfSight } from './BrMatch.js';
 import { pickFfaSpawn } from '../FreeForAll.js';
 import { spawnFloorAt } from '../../core/collision.js';
 import { BrTacticalMap } from '../../ui/BrTacticalMap.js';
@@ -351,11 +351,16 @@ export class BrRuntime {
       const px = camera.position.x, pz = camera.position.z;
       const eye = typeof player.eyeNow === 'function' ? player.eyeNow() : (player.eyeHeight || 1.7);
       const py = Number.isFinite(player.feetY) ? player.feetY : (camera.position.y - eye);
+      const pFeet = { x: px, y: py, z: pz };
+      const colliders = enemyMgr.colliders;
       for (const e of enemyMgr.enemies || []) {
         if (!e.alive || e.team !== 'ally' || !e.brDowned) continue;
         if (Math.abs((e.group.position.y || 0) - py) > BR_SQUAD.reviveHeight) continue;
         const d = Math.hypot(e.group.position.x - px, e.group.position.z - pz);
-        if (d <= bestD) { bestD = d; target = e; }
+        if (d <= bestD && canReviveLineOfSight(pFeet, e.group.position, colliders)) {
+          bestD = d;
+          target = e;
+        }
       }
       if (target) {
         this.state.cancelReviveBy('player', target.brId);
