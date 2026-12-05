@@ -184,9 +184,33 @@ export class BrDirector extends SndDirector {
     return best;
   }
 
+  reviveTravelCost(bot, targetPos) {
+    const from = bot.group.position;
+    const horiz = Math.hypot(targetPos.x - from.x, targetPos.z - from.z);
+    const ty = targetPos.y ?? from.y;
+    const dy = Math.abs(ty - from.y);
+    if (dy <= BR_SQUAD.reviveHeight) return horiz + dy * 0.5;
+    const nav = bot.manager?.navigation;
+    if (nav && typeof nav.findPath === 'function') {
+      const path = nav.findPath(from, targetPos, ty);
+      if (!path || !path.length) return 1000 + horiz + dy * 4;
+      const last = path[path.length - 1];
+      if (Math.hypot(last.x - targetPos.x, last.z - targetPos.z) > BR_SQUAD.reviveDist + 1.5) {
+        return 1000 + horiz + dy * 4;
+      }
+      let len = 0, px = from.x, pz = from.z;
+      for (const wp of path) {
+        len += Math.hypot(wp.x - px, wp.z - pz);
+        px = wp.x; pz = wp.z;
+      }
+      len += Math.hypot(targetPos.x - px, targetPos.z - pz);
+      return len + dy * 1.5;
+    }
+    return horiz + 12 + dy * 3;
+  }
+
   reviveGoalFor(bot, player) {
     if (!this.squad || bot.brDowned) return null;
-    const from = bot.group.position;
     const downedList = [];
     for (const other of this.bots) {
       if (other === bot || !other.alive || !other.brDowned || other.team !== bot.team) continue;
@@ -199,21 +223,32 @@ export class BrDirector extends SndDirector {
     }
     if (!downedList.length) return null;
 
-    let best = null, bestD = Infinity;
+    let best = null, bestCost = Infinity;
     for (const d of downedList) {
-      const dist = Math.hypot(d.pos.x - from.x, d.pos.z - from.z);
-      if (dist < bestD) { bestD = dist; best = d; }
+      const cost = this.reviveTravelCost(bot, d.pos);
+      if (cost < bestCost) { bestCost = cost; best = d; }
     }
     if (!best) return null;
-    // Only the closest standing bot teammate should peel off to revive, while others cover.
+    // Only the most eligible standing bot teammate (preferring same-floor / reachable rescuers)
+    // peels off to revive, while others keep fighting or covering.
+    const activeOwnerId = this.br?.actors?.get(best.id)?.revivedBy || null;
+    const costFor = (candidate, rawCost) => {
+      if (activeOwnerId && candidate.brId === activeOwnerId) {
+        const p = candidate.group.position;
+        const hd = Math.hypot(best.pos.x - p.x, best.pos.z - p.z);
+        const hdy = Math.abs((best.pos.y ?? p.y) - p.y);
+        if (hd <= BR_SQUAD.reviveDist && hdy <= BR_SQUAD.reviveHeight) return rawCost - 2.0;
+      }
+      return rawCost;
+    };
     const standing = this.bots.filter(b => b.alive && !b.brDowned && b.team === bot.team);
     let rescuer = bot;
-    let rescuerD = bestD;
+    let rescuerCost = costFor(bot, bestCost);
     for (const s of standing) {
-      const sd = Math.hypot(best.pos.x - s.group.position.x, best.pos.z - s.group.position.z);
-      if (sd + 0.05 < rescuerD || (Math.abs(sd - rescuerD) <= 0.05 && s.slot < rescuer.slot)) {
+      const sc = costFor(s, this.reviveTravelCost(s, best.pos));
+      if (sc + 0.05 < rescuerCost || (Math.abs(sc - rescuerCost) <= 0.05 && s.slot < rescuer.slot)) {
         rescuer = s;
-        rescuerD = sd;
+        rescuerCost = sc;
       }
     }
     if (rescuer !== bot) return null;
@@ -338,6 +373,10 @@ export class BrDirector extends SndDirector {
         return;
       }
       this.br?.cancelReviveBy?.(bot.brId);
+      if (dy > BR_SQUAD.reviveHeight && this.m?.navigation && (!bot.sndTarget || d < 1.2)) {
+        bot.navigateToward({ x: rev.x, z: rev.z }, dt, colliders, bounds, d, false, rev.revivePos?.y ?? from.y);
+        return;
+      }
     } else {
       this.br?.cancelReviveBy?.(bot.brId);
     }

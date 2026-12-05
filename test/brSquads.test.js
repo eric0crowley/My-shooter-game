@@ -398,3 +398,93 @@ test('1.5 regression (TESTER_SEQ 12): out-of-range, downed reviver, multi-rescue
   mgr.br.stepBot(rescueBot, 1.0, dPlayer, [], 45);
   assert.equal(dirState.actors.get('player').revivedBy, rescueBot.brId);
 });
+
+test('1.5 regression (TESTER_SEQ 13): same-floor rescuer priority, stair fallback, rescuer switch, and bleedout', () => {
+  const scene = new THREE.Scene();
+  const mgr = new EnemyManager(scene, [new THREE.Vector3(0, 0, 0), new THREE.Vector3(30, 0, 30)], [], 45);
+  const state = new BrMatchState();
+  mgr.start('br', {
+    state,
+    layout: {
+      squad: true,
+      spawns: [{ x: 0, z: 0 }, { x: 30, z: 30 }],
+      allySpawns: [new THREE.Vector3(0, 0, 0)],
+      enemySpawns: [new THREE.Vector3(30, 0, 30)],
+      loot: [],
+    },
+  });
+  state.reset([
+    { id: 'player', name: 'تو', team: 'alpha' },
+    ...mgr.enemies.map(e => ({ id: e.brId, name: e.sndName, team: e.team === 'ally' ? 'alpha' : 'bravo' })),
+  ], { squad: true });
+  state.update(BR.prep + 0.1);
+
+  const allies = mgr.enemies.filter(e => e.team === 'ally');
+  const foes = mgr.enemies.filter(e => e.team === 'bravo');
+  const [target, botA, botB] = allies;
+  const farCam = new THREE.PerspectiveCamera();
+  const farPlayer = new Player(farCam, [], new THREE.Vector3(50, 1.7, 50));
+
+  // Target at (0,0,0), Bot A on upper floor (0.5,10,0), Bot B on same floor (1,0,0).
+  target.group.position.set(0, 0, 0);
+  botA.group.position.set(0.5, 10, 0);
+  botB.group.position.set(1, 0, 0);
+  target.takeDamage(200, { by: foes[0] });
+  assert.equal(target.brDowned, true);
+
+  // 1. Same-floor Bot B must be selected over horizontally-closer upper-floor Bot A.
+  assert.equal(mgr.br.reviveGoalFor(botA, farPlayer), null, 'upper-floor bot must defer to same-floor rescuer');
+  const goalB = mgr.br.reviveGoalFor(botB, farPlayer);
+  assert.ok(goalB && goalB.reviveId === target.brId, 'same-floor Bot B must be chosen');
+
+  // Stepping Bot B revives target in ~3.1s while Bot A stays idle on upper floor.
+  for (let i = 0; i < 32; i++) {
+    mgr.br.stepBot(botA, 0.1, farPlayer, [], 45);
+    mgr.br.stepBot(botB, 0.1, farPlayer, [], 45);
+  }
+  assert.equal(target.brDowned, false);
+  assert.equal(target.health, BR_SQUAD.reviveHp);
+
+  // 2. With navigation stairs/isolation: unreachable upper-floor Bot A vs 15m ground-floor Bot B -> Bot B wins.
+  target.takeDamage(200, { by: foes[0] });
+  assert.equal(target.brDowned, true);
+  botA.group.position.set(0.5, 10, 0);
+  botB.group.position.set(15, 0, 0);
+  let stairOpen = false;
+  mgr.navigation = {
+    findPath(from) {
+      if (from.y > 5) {
+        return stairOpen ? [{ x: 6, z: 0 }, { x: 0, z: 0 }] : [];
+      }
+      return [{ x: 0, z: 0 }];
+    },
+  };
+  assert.equal(mgr.br.reviveGoalFor(botA, farPlayer), null);
+  assert.equal(mgr.br.reviveGoalFor(botB, farPlayer)?.reviveId, target.brId);
+
+  // Even when stairs open (path ~12m + vertical cost), same-floor closer Bot B still beats upper-floor Bot A.
+  stairOpen = true;
+  botB.group.position.set(2, 0, 0);
+  assert.equal(mgr.br.reviveGoalFor(botA, farPlayer), null);
+  assert.equal(mgr.br.reviveGoalFor(botB, farPlayer)?.reviveId, target.brId);
+
+  // 3. Dynamic rescuer switch + bleedout: when same-floor Bot B gets downed, upper-floor Bot A takes over!
+  botB.takeDamage(200, { by: foes[0] });
+  assert.equal(botB.brDowned, true);
+  const switchGoal = mgr.br.reviveGoalFor(botA, farPlayer);
+  assert.ok(switchGoal && switchGoal.action === 'revive', 'upper-floor Bot A becomes rescuer when no same-floor teammate stands');
+
+  // While Bot A is still at y=10 (dy > 1.8), target continues bleeding out rather than freezing bleedLeft.
+  const bleedBefore = state.actors.get(target.brId).bleedLeft;
+  mgr.br.stepBot(botA, 0.5, farPlayer, [], 45);
+  state.update(0.5);
+  assert.equal(state.actors.get(target.brId).revivedBy, null);
+  assert.ok(state.actors.get(target.brId).bleedLeft < bleedBefore, 'bleedout must continue while rescuer descends');
+
+  // Once Bot A descends stairs onto same floor (0.5, 0, 0), it pauses bleedout and revives target.
+  mgr.navigation = null;
+  botA.group.position.set(0.5, 0, 0);
+  botA.floorY = 0;
+  for (let i = 0; i < 32; i++) mgr.br.stepBot(botA, 0.1, farPlayer, [], 45);
+  assert.equal(target.brDowned, false);
+});
