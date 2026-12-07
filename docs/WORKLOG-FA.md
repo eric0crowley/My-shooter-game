@@ -1370,6 +1370,21 @@ npm run dev -- --host 0.0.0.0
 ### آزمون‌ها
 افزودن ۲ تست رگرسیون `TESTER_SEQ: 16` در `test/brDrop.test.js` (فرود بازیکن و ربات روی بام آشیانهٔ واقعی جزیره، راه‌رفتن و خروج از بام به `y = 0`، برخورد افقی با دیوار در چتر، سقف `over`، و گام زمانی بزرگ `dt = 1.5s`)؛ مجموعه **۱۱۳۰/۱۱۳۰** تست موفق، `npm run lint` تمیز و `npm run build` موفق.
 
+## v1.9.26 — ریزگام‌سازی افقی چترباز در `BrDrop` (`TESTER_SEQ: 17`) و تکمیل تست ماژول‌های بی‌تست (`۰٫۲`)
+
+- **`src/modes/battleRoyale/BrDrop.js` (`stepPlayer`, `stepBots`):**
+  - ریزگام‌سازی (`maxStep = 0.025s`) هنگام سقوط آزاد و چتربازی تا حتی در فراخوانی مستقیم با گام زمانی درشت (`dt = 0.6s`)، حرکت افقی بازیکن و ربات نتواند از دیوار نازک عبور کند (پاسخ به محدودیت گام درشت مشاهده‌شده در `TESTER_SEQ: 17`).
+- **`src/dev/OperatorReview.js`:**
+  - استخراج و صدور `REVIEW_CLIPS`، `REVIEW_VIEWS`، `gunVisibleFor` و `countActorTriangles` به‌همراه گارد اجرای DOM در `bootOperatorReview()` تا ابزار بازبینی در مرورگر بدون تغییر کار کند و منطق خالص آن در تست واحد قابل‌آزمایش باشد.
+- **تکمیل ردیف `۰٫۲` نقشهٔ راه (تست برای ۱۰ ماژول بی‌تست):**
+  - `test/botCombat.test.js` (`BotCombat.js`)
+  - `test/renderAndMaps.test.js` (`BlobShadows.js`, `ModelProps.js`, `DomFlags.js`, `ZombieLook.js`)
+  - `test/operatorAndReview.test.js` (`OperatorView.js`, `OperatorReview.js`)
+  - `test/menusAndLan.test.js` (`LanTransport.js`, `CrateMenu.js`, `GunsmithMenu.js`)
+
+### آزمون‌ها
+۱۳ تست جدید در ۴ فایل و ۱ سناریوی جدید دیوار نازک با گام درشت `0.6s` در `test/brDrop.test.js`؛ مجموعه **۱۱۴۳/۱۱۴۳** تست موفق، `npm run lint` تمیز و `npm run build` موفق.
+
 
 
 

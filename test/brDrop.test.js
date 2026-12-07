@@ -429,5 +429,25 @@ test('BrDrop blocks horizontal glide through walls, respects over decks, and pre
     drop.stepPlayer(0.1, {}, { player, camera, colliders, bounds: 140 });
   }
   assert.equal(player.floorY, 0);
+
+  // 4. Coarse dt (0.6s) cannot tunnel player or bot horizontally through a thin 0.1m wall
+  const thinWall = [{ minX: -0.05, maxX: 0.05, minZ: -10, maxZ: 10, minY: 0, maxY: 6 }];
+  const bot = makeMockBot('e_wall', 'enemy', -4, -1);
+  drop.start({ bounds: 140, pois: [], spawns: [], squad: false, bots: [bot], player, random: () => 0.5 });
+  drop.playerPhase = 'parachute';
+  camera.position.set(-4, 8, -1);
+  camera.rotation.set(0, -Math.PI / 2, 0); // facing +X
+  camera.updateMatrixWorld();
+  drop.stepPlayer(0.6, { forward: true }, { player, camera, colliders: thinWall, bounds: 140 });
+  assert.ok(camera.position.x <= -0.54, `coarse dt player stayed on -X side of thin wall: x=${camera.position.x}`);
+
+  const bDrop = drop.botDrops.get(bot);
+  bDrop.phase = 'parachute';
+  bDrop.pos = { x: -4, y: 6.3, z: -1 };
+  bDrop.target = { x: 8, z: -1 };
+  bot.group.position.set(-4, 6.3, -1);
+  bot.group.visible = true;
+  drop.stepBots(0.6, { colliders: thinWall, bounds: 140 });
+  assert.ok(bot.group.position.x <= -0.49, `coarse dt bot stayed on -X side of thin wall: x=${bot.group.position.x}`);
 });
 
