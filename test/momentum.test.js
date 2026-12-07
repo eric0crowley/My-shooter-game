@@ -254,3 +254,27 @@ test('v1.9.9 bots: the motion state is per-bot and survives a respawn cleanly', 
   assert.ok(Number.isNaN(bot.motion.heading), 'and from an unwritten heading');
   assert.ok(Math.abs(Math.abs(wrapAngle(Math.PI * 3)) - Math.PI) < 1e-9, 'angle helper stays on the ±π branch');
 });
+
+test('roadmap 2.3: diagonal ground speed is capped at target walk/sprint speed while slides keep burst momentum', () => {
+  const idle = { forward: false, back: false, left: false, right: false, jump: false, crouch: false };
+  const measureDiag = (sprint) => {
+    const cam = new THREE.PerspectiveCamera(70, 1, .1, 200);
+    const p = new Player(cam, [], new THREE.Vector3(0, 0, 0));
+    p.reset(new THREE.Vector3(0, 0, 0), 0);
+    let peak = 0;
+    for (let i = 0; i < 180; i++) {
+      p.update(STEP, { ...idle, moveY: 1, moveX: 1, sprint }, 500);
+      peak = Math.max(peak, Math.hypot(p.vel.x, p.vel.z));
+    }
+    return { steady: Math.hypot(p.vel.x, p.vel.z), peak, player: p };
+  };
+  const walk = measureDiag(false);
+  const sprint = measureDiag(true);
+  assert.ok(walk.peak <= 6.21 && walk.steady > 6.1, `diagonal walk stayed capped (${walk.peak.toFixed(2)} m/s)`);
+  assert.ok(sprint.peak <= 9.31 && sprint.steady > 9.1, `diagonal sprint stayed capped (${sprint.peak.toFixed(2)} m/s)`);
+
+  // Slide burst (13.5 m/s) and slide-jump preserve momentum without snapping down to 9.3
+  const { player: sp } = measureDiag(true);
+  sp.update(STEP, { ...idle, moveY: 1, sprint: true, crouch: true }, 500);
+  assert.ok(sp.sliding && Math.hypot(sp.vel.x, sp.vel.z) >= 13, 'slide burst remains >= 13 m/s');
+});

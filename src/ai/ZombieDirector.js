@@ -132,15 +132,34 @@ export class ZombieDirector {
     return true;
   }
 
+  triggerImmediateMob(waveQueue = 0, requested = ZOMBIE_MOB.minSize) {
+    const queue = Math.max(0, Math.floor(Number(waveQueue) || 0));
+    if (queue <= 0) return 0;
+    if (this.state === DIRECTOR_STATES.RELAX || this.state === DIRECTOR_STATES.PEAK_FADE) {
+      this.state = DIRECTOR_STATES.BUILD_UP;
+      this.stateTimer = 0;
+      this.transitions++;
+    }
+    const desired = Math.max(2, Math.min(ZOMBIE_MOB.maxSize, Math.floor(Number(requested) || ZOMBIE_MOB.minSize)));
+    const next = Math.min(queue, desired);
+    if (next > this.mobRemaining) this.mobRemaining = next;
+    if (this.mobRemaining > 0) {
+      this.mobPendingBanner = true;
+      this.mobsTriggered++;
+      this.mobCooldown = this.pickRange(ZOMBIE_MOB.minInterval, ZOMBIE_MOB.maxInterval);
+    }
+    return this.mobRemaining;
+  }
+
   spawnPolicy(waveQueue = 0) {
     if (this.state === DIRECTOR_STATES.PEAK_FADE || this.state === DIRECTOR_STATES.RELAX) {
       return { state: this.state, intensity: this.intensity, allowSpawn: false, spawnInterval: this.cfg.baseInterval, spawnKind: 'normal' };
     }
-    if (this.state === DIRECTOR_STATES.SUSTAIN_PEAK) {
-      return { state: this.state, intensity: this.intensity, allowSpawn: true, spawnInterval: this.cfg.sustainInterval, spawnKind: 'normal' };
-    }
     if (this.mobRemaining > 0 && waveQueue > 0) {
       return { state: this.state, intensity: this.intensity, allowSpawn: true, spawnInterval: ZOMBIE_MOB.mobInterval, spawnKind: 'rear_mob' };
+    }
+    if (this.state === DIRECTOR_STATES.SUSTAIN_PEAK) {
+      return { state: this.state, intensity: this.intensity, allowSpawn: true, spawnInterval: this.cfg.sustainInterval, spawnKind: 'normal' };
     }
     if (this.burstRemaining > 0 && waveQueue > 0) {
       return { state: this.state, intensity: this.intensity, allowSpawn: true, spawnInterval: this.cfg.burstInterval, spawnKind: 'normal' };

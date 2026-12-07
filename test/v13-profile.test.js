@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { levelFromXp, xpForLevel, matchXp, normalizeProfile, recordMatch, loadProfile, saveProfile, FRAMES, MAX_LEVEL, PROFILE_KEY } from '../src/progression/PlayerCard.js';
+import { levelFromXp, xpForLevel, legacyXpForLevel, migrateLegacyXp, XP_CURVE_VERSION, matchXp, normalizeProfile, recordMatch, loadProfile, saveProfile, FRAMES, MAX_LEVEL, PROFILE_KEY } from '../src/progression/PlayerCard.js';
 import { TIPS, TIPS_EN, pickTip } from '../src/ui/LoadingTips.js';
 import { translatePage, EN } from '../src/core/I18n.js';
 import { readFileSync } from 'node:fs';
@@ -16,6 +16,29 @@ test('player card: level curve, XP per match, level-gated frames', () => {
   assert.equal(normalizeProfile({ frame: 'gold' }).frame, 'none');
   const rich = { frame: 'gold', stats: { xp: 99999 } }; assert.equal(normalizeProfile(rich).frame, 'gold');
   assert.ok(FRAMES.every((f, i) => !i || f.level > FRAMES[i - 1].level));
+});
+
+test('roadmap 0.3: slower new curve and grandfather migration preserve existing player levels', () => {
+  // Old curve reached level 5 at 2,200 XP (two ~1,150 XP won matches). New curve takes ~6.
+  assert.equal(levelFromXp(2 * 1150).level < 5, true, '2 won matches no longer rush to level 5');
+  assert.ok(levelFromXp(6 * 1150).level >= 5, '6 won matches still reach level 5');
+
+  // Legacy saves without `curve` migrate to the exact same level & progress on curve v2.
+  const oldLv5Xp = legacyXpForLevel(1) + legacyXpForLevel(2) + legacyXpForLevel(3) + legacyXpForLevel(4);
+  assert.equal(oldLv5Xp, 2200);
+  const migratedLv5 = normalizeProfile({ stats: { xp: oldLv5Xp }, frame: 'bronze' });
+  assert.equal(migratedLv5.curve, XP_CURVE_VERSION);
+  assert.equal(levelFromXp(migratedLv5.stats.xp).level, 5);
+  assert.equal(migratedLv5.frame, 'bronze');
+
+  // Mid-level progress also carries across without dropping a level, and is idempotent.
+  const midLegacy = normalizeProfile({ stats: { xp: 2200 + 400 } });
+  const midInfo = levelFromXp(midLegacy.stats.xp);
+  assert.equal(midInfo.level, 5);
+  assert.ok(midInfo.progress > 0.45 && midInfo.progress < 0.55);
+  const twice = normalizeProfile(midLegacy);
+  assert.equal(twice.stats.xp, midLegacy.stats.xp, 'migration never runs twice');
+  assert.equal(migrateLegacyXp(0), 0);
 });
 
 test('player card: names are sanitised, matches accumulate, storage is safe', () => {

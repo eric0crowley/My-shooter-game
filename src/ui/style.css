@@ -2670,3 +2670,46 @@ body.touch-device .touch-action[aria-pressed="true"] { border-color: rgba(130,23
   .br-map-body { grid-template-columns: minmax(180px, 1fr) 190px; gap: 8px; }
   .br-map-canvas { max-width: min(320px, 72vh); }
 }
+
+/* ---------- Roadmap 0.5 accessibility: HUD text scale, high contrast, reduce motion ---------- */
+#hud { --hud-scale: 1; }
+#top-bar, #vital-panel, #ammo-panel, #kill-feed, #objective-hud, #br-alive-pill, #wave-banner {
+  font-size: calc(100% * var(--hud-scale, 1));
+}
+#top-bar .score-block strong { font-size: calc(21px * var(--hud-scale, 1)); }
+#ammo-panel .ammo-current, #ammo-panel strong { font-size: calc(24px * var(--hud-scale, 1)); }
+#vital-panel strong, #health-value { font-size: calc(20px * var(--hud-scale, 1)); }
+.feed-row { font-size: calc(12.5px * var(--hud-scale, 1)); }
+
+body[data-high-contrast="true"] .hud-panel,
+body[data-high-contrast="true"] .feed-row,
+body[data-high-contrast="true"] #br-alive-pill,
+body[data-high-contrast="true"] #objective-hud {
+  background: rgba(6, 8, 12, 0.92);
+  border-color: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.9), 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+body[data-high-contrast="true"] #crosshair {
+  filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 2px #000);
+}
+body[data-high-contrast="true"] #crosshair::before,
+body[data-high-contrast="true"] #crosshair::after,
+body[data-high-contrast="true"] #crosshair span::before,
+body[data-high-contrast="true"] #crosshair span::after {
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.95);
+}
+body[data-high-contrast="true"] #hitmarker {
+  filter: drop-shadow(0 0 3px #000) drop-shadow(0 0 2px #000);
+}
+body[data-high-contrast="true"] #damage-direction {
+  filter: saturate(1.35) drop-shadow(0 0 4px rgba(0, 0, 0, 0.9));
+}
+
+body[data-reduce-motion="true"] .feed-row,
+body[data-reduce-motion="true"] #hitmarker,
+body[data-reduce-motion="true"] #damage-vignette,
+body[data-reduce-motion="true"] #wave-banner {
+  animation: none !important;
+  transition-duration: 0.05s !important;
+}
+

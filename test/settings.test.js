@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { loadSettings, saveSettings, normalizeSettings } from '../src/core/Settings.js';
 
 test('input preferences clamp unsafe values and tolerate corrupt or blocked storage',()=>{
-  assert.deepEqual(normalizeSettings({lookSensitivity:9,reduceMotion:true}),{lookSensitivity:1.8,reduceMotion:true,showStats:false,showRadar:true,highGraphics:false,graphics:'auto',fpsCap:60,dynamicResolution:true,cameraMode:'fpp',botDifficulty:'normal',music:true,announcer:true,gore:'full',fov:75,adsSensitivity:1,colorblind:'off',lang:'fa',aimAssist:true,fireMode:'manual',gyro:'off',gyroSensitivity:1,touchScale:1});
+  assert.deepEqual(normalizeSettings({lookSensitivity:9,reduceMotion:true}),{lookSensitivity:1.8,reduceMotion:true,showStats:false,showRadar:true,highGraphics:false,graphics:'auto',fpsCap:60,dynamicResolution:true,cameraMode:'fpp',botDifficulty:'normal',music:true,announcer:true,gore:'full',fov:75,adsSensitivity:1,colorblind:'off',lang:'fa',aimAssist:true,fireMode:'manual',gyro:'off',gyroSensitivity:1,touchScale:1,hudScale:1,highContrast:false});
   assert.equal(normalizeSettings({lookSensitivity:.1}).lookSensitivity,.5);
-  assert.deepEqual(loadSettings({getItem(){return '{broken'}}),{lookSensitivity:1,reduceMotion:false,showStats:false,showRadar:true,highGraphics:false,graphics:'auto',fpsCap:60,dynamicResolution:true,cameraMode:'fpp',botDifficulty:'normal',music:true,announcer:true,gore:'full',fov:75,adsSensitivity:1,colorblind:'off',lang:'fa',aimAssist:true,fireMode:'manual',gyro:'off',gyroSensitivity:1,touchScale:1});
+  assert.deepEqual(loadSettings({getItem(){return '{broken'}}),{lookSensitivity:1,reduceMotion:false,showStats:false,showRadar:true,highGraphics:false,graphics:'auto',fpsCap:60,dynamicResolution:true,cameraMode:'fpp',botDifficulty:'normal',music:true,announcer:true,gore:'full',fov:75,adsSensitivity:1,colorblind:'off',lang:'fa',aimAssist:true,fireMode:'manual',gyro:'off',gyroSensitivity:1,touchScale:1,hudScale:1,highContrast:false});
   assert.equal(saveSettings({setItem(){throw Error('blocked')}},{}),false);
 });
 test('input preferences persist without relying on network',()=>{
   const map=new Map();const store={setItem:(k,v)=>map.set(k,v),getItem:k=>map.get(k)};
   assert.equal(saveSettings(store,{lookSensitivity:1.25,reduceMotion:true}),true);
-  assert.deepEqual(loadSettings(store),{lookSensitivity:1.25,reduceMotion:true,showStats:false,showRadar:true,highGraphics:false,graphics:'auto',fpsCap:60,dynamicResolution:true,cameraMode:'fpp',botDifficulty:'normal',music:true,announcer:true,gore:'full',fov:75,adsSensitivity:1,colorblind:'off',lang:'fa',aimAssist:true,fireMode:'manual',gyro:'off',gyroSensitivity:1,touchScale:1});
+  assert.deepEqual(loadSettings(store),{lookSensitivity:1.25,reduceMotion:true,showStats:false,showRadar:true,highGraphics:false,graphics:'auto',fpsCap:60,dynamicResolution:true,cameraMode:'fpp',botDifficulty:'normal',music:true,announcer:true,gore:'full',fov:75,adsSensitivity:1,colorblind:'off',lang:'fa',aimAssist:true,fireMode:'manual',gyro:'off',gyroSensitivity:1,touchScale:1,hudScale:1,highContrast:false});
 });
 test('radar defaults on and can be switched off',()=>{
   assert.equal(normalizeSettings({}).showRadar,true);

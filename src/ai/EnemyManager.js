@@ -203,7 +203,13 @@ export class Enemy {
       const rightEye = leftEye.clone();
       leftEye.position.set(-0.105, 1.73, 0.248);
       rightEye.position.set(0.105, 1.73, 0.248);
-      this.fallbackVisual.add(leftArm, rightArm, leftEye, rightEye);
+      const callerMat = new THREE.MeshBasicMaterial({ color: 0x8dff5a });
+      const callerGlow = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), callerMat);
+      callerGlow.position.set(0, 1.38, -0.18);
+      callerGlow.userData.part = 'body';
+      callerGlow.visible = this.role === 'caller';
+      this.callerGlow = callerGlow;
+      this.fallbackVisual.add(leftArm, rightArm, leftEye, rightEye, callerGlow);
       this.leftArm = leftArm;
       this.rightArm = rightArm;
     }
@@ -306,12 +312,14 @@ export class Enemy {
     this.attackCooldown = 0.35 + Math.random() * 0.55;
     this.windup = 0;
     this.windupTime = stats.windup ?? .45;
+    this.callerFlee = 0;
     this.alerted = this.kind === 'zombie' ? !stats.wanderer : true;
     this.isRearMob = this.kind === 'zombie' && !!stats.rearMob;
     this.wander = this.kind === 'zombie' && !this.alerted
       ? { moving: false, timer: 1 + Math.random() * 2, angle: Math.random() * Math.PI * 2 }
       : null;
     const role = stats.role || (this.kind === 'zombie' ? 'walker' : 'soldier');
+    if (this.callerGlow) this.callerGlow.visible = role === 'caller';
     if (role !== this.role) {
       this.role = role;
       if (this.animatedZombie?.role && this.animatedZombie.role !== role && this.manager.riggedLibrary) this.setRigged(this.manager.riggedLibrary, true);
@@ -803,19 +811,35 @@ export class Enemy {
       return;
     }
 
-    // Telegraphed melee: the swing starts, the zombie commits in place, and the
-    // hit lands only if the player is still within reach when the wind-up ends.
+    // Telegraphed melee (or Caller horde-scream): commits in place during windup,
+    // then lands melee damage or — for a Caller — wakes nearby zombies, calls a rear mob, and flees.
     if (this.windup > 0) {
       this.windup = Math.max(0, this.windup - dt);
       if (this.windup === 0) {
         const reach = Math.hypot(target.x - from.x, target.z - from.z);
         const feet = target.y - (targetPlayer.eyeNow?.() ?? 1.7);
         const level = Math.abs(feet - (this.floorY || 0)) < 1.3; // not through a balcony floor
-        if (reach <= this.attackRange + .35 && level && this.hasLineOfSight(target, colliders)) {
+        if (this.role === 'caller') {
+          if (reach <= this.attackRange + 1.1 && targetPlayer.alive !== false && this.hasLineOfSight(target, colliders)) {
+            this.manager.triggerCallerHorde?.(this);
+            this.callerFlee = 5.0;
+          } else this.manager.onZombieDodged?.(this);
+        } else if (reach <= this.attackRange + .35 && level && this.hasLineOfSight(target, colliders)) {
           targetPlayer.damage(this.damage, from);
           this.manager.zombieDirector?.recordDamage(this.damage, targetPlayer.health, targetPlayer.maxHealth);
         } else this.manager.onZombieDodged?.(this);
       }
+      return;
+    }
+    if (this.role === 'caller' && this.callerFlee > 0) {
+      this.callerFlee = Math.max(0, this.callerFlee - dt);
+      const fleeLen = Math.max(0.01, distance);
+      const fleeTarget = {
+        x: clamp(from.x - (dx / fleeLen) * 10, -bounds + this.radius, bounds - this.radius),
+        z: clamp(from.z - (dz / fleeLen) * 10, -bounds + this.radius, bounds - this.radius),
+      };
+      this.moveToward(fleeTarget, dt, colliders, bounds, 10, false);
+      this.group.rotation.y = Math.atan2(-dx, -dz);
       return;
     }
     {
@@ -1184,7 +1208,7 @@ export class EnemyManager {
   }
 
   spawnZombie(player, options = {}) {
-    const alive = { stalker: 0, breaker: 0 };
+    const alive = { stalker: 0, breaker: 0, caller: 0 };
     for (const enemy of this.enemies) if (enemy.alive && enemy.kind === 'zombie' && enemy.role in alive) alive[enemy.role]++;
     const plan = applyRole(zombieWavePlan(this.wave), chooseZombieRole(this.wave, alive));
     const rearMob = !!options.rearMob;
@@ -1298,7 +1322,7 @@ export class EnemyManager {
       if (!Number.isInteger(id) || id < 1 || ![x, y, z].every(Number.isFinite)) continue;
       const kind = remote.kind === 'zombie' ? 'zombie' : 'bot';
       const maxHealth = Math.max(1, Number(remote.maxHealth) || 100);
-      const role = kind === 'zombie' && ['walker', 'stalker', 'breaker'].includes(remote.role) ? remote.role : (kind === 'zombie' ? 'walker' : 'soldier');
+      const role = kind === 'zombie' && ['walker', 'stalker', 'breaker', 'caller'].includes(remote.role) ? remote.role : (kind === 'zombie' ? 'walker' : 'soldier');
       let enemy = this.enemies.find((candidate) => candidate.netId === id);
       if (!enemy) {
         enemy = new Enemy(this.scene, new THREE.Vector3(x, y, z), this, kind, {
@@ -1481,6 +1505,16 @@ export class EnemyManager {
       if (Math.hypot(ep.x - origin.x, ep.z - origin.z) <= radius && enemy.alert(false)) woken++;
     }
     return woken;
+  }
+
+  /** Roadmap 0.11: Caller scream wakes nearby wanderers and summons an immediate rear mob. */
+  triggerCallerHorde(callerEnemy) {
+    if (!callerEnemy?.group?.position) return { woken: 0, mobCount: 0 };
+    const woken = this.alertNearbyWanderers(callerEnemy.group.position, 18);
+    const mobCount = this.zombieDirector.triggerImmediateMob(this.waveQueue, 3);
+    if (mobCount > 0) this.spawnCooldown = Math.min(this.spawnCooldown, 0.05);
+    this.onCallerTriggered?.(callerEnemy, mobCount, woken);
+    return { woken, mobCount };
   }
 
   /** The live bot director (S&D, team modes), or null in training/zombie. */

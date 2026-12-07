@@ -1385,6 +1385,23 @@ npm run dev -- --host 0.0.0.0
 ### آزمون‌ها
 ۱۳ تست جدید در ۴ فایل و ۱ سناریوی جدید دیوار نازک با گام درشت `0.6s` در `test/brDrop.test.js`؛ مجموعه **۱۱۴۳/۱۱۴۳** تست موفق، `npm run lint` تمیز و `npm run build` موفق.
 
+## v1.9.27 — بسته‌بندی چهار ردیف نقشهٔ راه (`۰٫۳`، `۰٫۵`، `۰٫۱۱`، `۲٫۳`) و ثبت وضعیت `۲٫۶`
+
+- **`۰٫۳` منحنی سطح و مهاجرت بدون افت سطح (`src/progression/PlayerCard.js`):**
+  - جایگزینی منحنی پیش‌فرض `300 + 100n` با `750 + 300n + 20n²` (`XP_CURVE_VERSION = 2`) تا رسیدن به سطح ۵ به‌جای ۲ مسابقهٔ برده حدود ۶ مسابقه طول بکشد.
+  - افزودن `migrateLegacyXp` در `normalizeProfile`: پروفایل‌های قدیمی (بدون `curve: 2`) دقیقاً به همان سطح و نسبت پیشرفت روی منحنی تازه نگاشت می‌شوند تا هیچ بازیکنی افت سطح نبیند (و مهاجرت idempotent است).
+- **`۰٫۵` دسترس‌پذیری پایه (`src/core/Accessibility.js`, `Settings.js`, `I18n.js`, `style.css`, `index.html`, `src/main.js`):**
+  - افزودن لغزندهٔ اندازهٔ متن HUD (`hudScale`، ۸۵٪ تا ۱۳۵٪ با متغیر `--hud-scale`)، گزینهٔ کنتراست بالای نشانگرها و کادرهای HUD (`highContrast` / `body[data-high-contrast="true"]`) و گسترش پوشش `body[data-reduce-motion="true"]` روی انیمیشن‌های HUD.
+- **`۰٫۱۱` اولین زامبی ویژه — هجوم‌آور (`caller` در `RiggedCharacters.js`, `ZombieDirector.js`, `EnemyManager.js`, `src/main.js`):**
+  - افزودن نقش `caller` از موج ۲ به بعد (حداکثر ۱ زنده، سرعت `1.32×`، جان `0.65×`، آسیب مستقیم `0`، کپسول سبز مشخص روی مدل پایه): اگر پیش از پایان تلگراف `0.4s` کشته نشود، سرگردان‌های تا ۱۸ متری را بیدار می‌کند، با `ZombieDirector.triggerImmediateMob` یک هجوم فوری از پشت صدا می‌زند، بنر/صدای هشدار می‌دهد و ۵ ثانیه دور می‌شود.
+- **`۲٫۳` سقف سرعت زمینی (`src/player/Player.js`):**
+  - محدودسازی سرعت افقی زمینی در حالت غیرِ اسلاید به `max(wishSpeed, postFrictionSpeed)` تا حرکت مورب از `9.3 m/s` (دویدن) یا `6.2 m/s` (راه‌رفتن) جلو نزند، در حالی که جهش اسلاید (`13.5 m/s`) و کنترل هوا دست‌نخورده بماند.
+- **`۲٫۶` حالت‌های تسلط و هاردپوینت:** پیاده‌سازی قبلی (`TeamModes.js`, `TeamBots.js`, `DomFlags.js`, منو و I18n) بازبینی و در `ROADMAP-FA.md` علامت‌گذاری شد.
+
+### آزمون‌ها
+افزودن تست‌های جدید در `test/v13-profile.test.js` (`0.3`)، `test/momentum.test.js` (`2.3`)، `test/zombieCaller.test.js` (`0.11`)، `test/settings.test.js` و `test/accessibility.test.js` (`0.5`)؛ مجموعه **۱۱۵۱/۱۱۵۱** تست موفق، `npm run lint` تمیز و `npm run build` موفق. `src/main.js` روی **۳٬۵۶۵** خط (در سقف `3566`) ماند.
+
+
 
 
 

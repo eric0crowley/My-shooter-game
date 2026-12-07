@@ -36,6 +36,13 @@ export const ZOMBIE_ROLES = {
     moveRate: .72, scale: 1.2, tint: 0xd7b7a6,
     health: 2.6, speed: .68, damage: 2.1, attackRate: 1.6, windup: .9, reach: 1.95,
   },
+  // Roadmap 0.11 (docs/ZOMBIE-AI-FA.md): Caller (هجوم‌آور) — zero melee damage; rushes
+  // inside call range, telegraphs a brief scream, summons a rear mob & wakes wanderers, then flees.
+  caller: {
+    idle: 'Zombie_Idle_Loop', move: 'Sprint_Loop', attack: 'Zombie_Scratch', hit: 'Hit_Head', death: 'Death01',
+    moveRate: .95, scale: .94, tint: 0x9ce07a,
+    health: .65, speed: 1.32, damage: 0, attackRate: 8, windup: .4, reach: 3.5,
+  },
 };
 
 export const SOLDIER_CLIPS = {
@@ -43,12 +50,13 @@ export const SOLDIER_CLIPS = {
   reload: 'Pistol_Reload', hit: 'Hit_Chest', hitHead: 'Hit_Head', death: 'Death01',
 };
 
-// Deterministic role mix: no Breakers before wave 3, no Stalkers before wave 2,
-// and at most 1 Breaker / 3 Stalkers alive so encounters stay readable.
-export function chooseZombieRole(wave, alive = { stalker: 0, breaker: 0 }, random = Math.random) {
+// Deterministic role mix: no Breakers before wave 3, no Stalkers/Callers before wave 2,
+// and at most 1 Breaker / 1 Caller / 3 Stalkers alive so encounters stay readable.
+export function chooseZombieRole(wave, alive = { stalker: 0, breaker: 0, caller: 0 }, random = Math.random) {
   const level = Math.max(1, Math.floor(wave || 1));
   const r = random();
   if (level >= 3 && (alive.breaker || 0) < 1 && r < Math.min(.16, .05 + level * .015)) return 'breaker';
+  if (level >= 2 && (alive.caller || 0) < 1 && r >= .45 && r < .45 + Math.min(.16, .06 + level * .02)) return 'caller';
   if (level >= 2 && (alive.stalker || 0) < 3 && r > 1 - Math.min(.35, .12 + level * .03)) return 'stalker';
   return 'walker';
 }

@@ -41,6 +41,9 @@ export function normalizeSettings(data = {}) {
     gyroSensitivity: clampNum(data.gyroSensitivity, .2, 3, 1, .05),
     // v1.9: one slider for the size of every on-screen touch button (0.7 = small, 1.5 = big thumbs)
     touchScale: clampNum(data.touchScale, .7, 1.5, 1, .05),
+    // Roadmap 0.5: basic accessibility (HUD text scale + high-contrast markers)
+    hudScale: clampNum(data.hudScale, .85, 1.35, 1, .05),
+    highContrast: data.highContrast === true,
   };
 }
 export function loadSettings(storage) {

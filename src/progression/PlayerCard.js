@@ -21,17 +21,36 @@ export const FRAMES = [
   { id: 'mythic', name: 'اسطوره‌ای', level: 25, color: '#ff3b4a' },
 ];
 export const MAX_LEVEL = 50;
+export const XP_CURVE_VERSION = 2;
 const faNum = new Intl.NumberFormat('fa-IR', { useGrouping: true, maximumFractionDigits: 0 });
 
-/** XP needed to go from level n to n+1 (grows slowly: 400, 500, 600 …). */
-export const xpForLevel = (n) => 300 + 100 * n;
-/** { level, into, need, progress } for a total XP amount. */
-export function levelFromXp(xp) {
+/** Legacy v1.3 curve kept only so existing saves migrate without losing levels. */
+export const legacyXpForLevel = (n) => 300 + 100 * n;
+/** XP needed to go from level n to n+1 (v1.9.27 rebalance: ~6 won matches to Lv 5). */
+export const xpForLevel = (n) => 750 + 300 * n + 20 * n * n;
+
+function levelProgress(xp, curveFn) {
   let level = 1, rest = Math.max(0, Math.floor(Number(xp) || 0));
-  while (level < MAX_LEVEL && rest >= xpForLevel(level)) { rest -= xpForLevel(level); level++; }
-  const need = level >= MAX_LEVEL ? 0 : xpForLevel(level);
+  while (level < MAX_LEVEL && rest >= curveFn(level)) { rest -= curveFn(level); level++; }
+  const need = level >= MAX_LEVEL ? 0 : curveFn(level);
   return { level, into: rest, need, progress: need ? rest / need : 1 };
 }
+function totalXpAtLevel(targetLevel, curveFn) {
+  let total = 0;
+  for (let lv = 1; lv < targetLevel; lv++) total += curveFn(lv);
+  return total;
+}
+/** Grandfather legacy v1 XP onto the new curve so existing players never drop a level. */
+export function migrateLegacyXp(legacyXp) {
+  const clean = Math.max(0, Math.floor(Number(legacyXp) || 0));
+  if (clean === 0) return 0;
+  const old = levelProgress(clean, legacyXpForLevel);
+  const base = totalXpAtLevel(old.level, xpForLevel);
+  if (old.level >= MAX_LEVEL) return base;
+  return base + Math.round(old.progress * xpForLevel(old.level));
+}
+/** { level, into, need, progress } for a total XP amount. */
+export function levelFromXp(xp) { return levelProgress(xp, xpForLevel); }
 /** XP for one match: score plus bonuses for kills, headshots and a win. */
 export function matchXp({ score = 0, kills = 0, headshots = 0, won = false, bonus = 0 } = {}) {
   return Math.max(0, Math.round(score * .5 + kills * 20 + headshots * 10 + (won ? 150 : 0) + 25 + (Number(bonus) || 0))); // bonus: v1.4 daily challenges
@@ -41,12 +60,13 @@ const STAT_KEYS = ['matches', 'kills', 'headshots', 'wins', 'bestScore', 'xp'];
 export function normalizeProfile(d = {}) {
   const stats = {};
   for (const k of STAT_KEYS) { const v = Math.floor(Number(d.stats?.[k])); stats[k] = Number.isFinite(v) && v > 0 ? v : 0; }
+  if (d.curve !== XP_CURVE_VERSION && stats.xp > 0) stats.xp = migrateLegacyXp(stats.xp);
   const name = String(d.name ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14) || 'اپراتور';
   const avatar = AVATARS.some(a => a.id === d.avatar) ? d.avatar : 'star';
   const { level } = levelFromXp(stats.xp);
   const fr = FRAMES.find(f => f.id === d.frame);
   const frame = fr && fr.level <= level ? fr.id : 'none';
-  return { name, avatar, frame, stats };
+  return { name, avatar, frame, stats, curve: XP_CURVE_VERSION };
 }
 /** Adds one finished match; returns { profile, gained, levelUp }. */
 export function recordMatch(profile, match) {

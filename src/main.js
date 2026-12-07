@@ -58,6 +58,7 @@ import { LoadingReadiness } from './core/LoadingReadiness.js';
 import { BootDiagnostics, loadingStatusText } from './core/BootDiagnostics.js';
 import { PointerLockRequest } from './core/PointerLockRequest.js';
 import { loadSettings, saveSettings as saveSettingsRaw, PALETTES } from './core/Settings.js';
+import { applyAccessibility, bindAccessibilityControls } from './core/Accessibility.js';
 import { withoutDevOverrides } from './core/DevOverrides.js';
 // dev URL flags (?lang, ?colorblind) change preferences for this page only: saving writes the stored value back
 const devOverrides = {};
@@ -801,6 +802,7 @@ function applyPalette() {
   const st = document.documentElement.style;
   st.setProperty('--enemy', pal.enemy); st.setProperty('--ally', pal.ally); st.setProperty('--kill', pal.kill);
   document.body.dataset.colorblind = preferences.colorblind;
+  applyAccessibility(preferences, document);
   if (radar) { radar.enemyColor = pal.enemy; radar.allyColor = pal.ally; }
 }
 adsSlider?.addEventListener('input', () => {
@@ -837,7 +839,9 @@ function displayPreferences() {
   const detected = document.getElementById('graphics-detected');
   if (detected) detected.textContent = '· ' + ({ low: 'کم', medium: 'متوسط', high: 'زیاد' })[graphicsTier];
   document.body.classList.toggle('radar-off', !preferences.showRadar);
+  syncAccessibility();
 }
+const syncAccessibility = bindAccessibilityControls({ preferences, storage: preferenceStorage, saveSettings, doc: document, numberFa });
 touchScaleSlider?.addEventListener('input', () => {
   preferences.touchScale = Number(touchScaleSlider.value) / 100;
   saveSettings(preferenceStorage, preferences);
@@ -919,9 +923,7 @@ lookSlider.addEventListener('input', () => {
   preferences.lookSensitivity = Math.max(.5, Math.min(1.8, Number(lookSlider.value) / 100));
   displayPreferences(); saveSettings(preferenceStorage, preferences);
 });
-reduceMotion.addEventListener('change', () => {
-  preferences.reduceMotion = reduceMotion.checked; saveSettings(preferenceStorage, preferences);
-});
+reduceMotion.addEventListener('change', () => { preferences.reduceMotion = reduceMotion.checked; saveSettings(preferenceStorage, preferences); applyAccessibility(preferences, document); });
 showRadar.addEventListener('change', () => {
   preferences.showRadar = showRadar.checked; saveSettings(preferenceStorage, preferences);
   displayPreferences();
@@ -1638,6 +1640,7 @@ enemyMgr.onKillEvent = (enemy) => {
   pendingKills.push(enemy);
 };
 enemyMgr.onZombieMob = (wave) => { soundEffects.waveStart(wave); combatFeed.showBanner('هجوم از پشت!', 'مراقب پشت سرت باش', 'wave'); };
+enemyMgr.onCallerTriggered = () => { soundEffects.waveStart(enemyMgr.wave); combatFeed.showBanner('فریاد هجوم‌آور!', 'گلهٔ زامبی‌ها تحریک شدند', 'wave'); };
 enemyMgr.onZombieTelegraph = (enemy) => { if (enemy.group) soundEffects.zombieAttack(enemy.group.position, camera.position, camera); };
 enemyMgr.onWaveStart = (wave) => {
   soundEffects.waveStart(wave);

@@ -319,12 +319,25 @@ export class Player {
     // Accelerate toward the chosen direction while preserving some air control.
     const accel = this.onGround ? this.groundAccel : this.airAccel;
     if (wishSpeed > 0) {
+      const groundCap = this.onGround && this.slideTime <= 0
+        ? Math.max(wishSpeed, Math.hypot(this.vel.x, this.vel.z))
+        : Infinity;
       const current = this.vel.x * wish.x + this.vel.z * wish.z;
       const add = wishSpeed - current;
       if (add > 0) {
         const amount = Math.min(accel * dt * wishSpeed, add);
         this.vel.x += amount * wish.x;
         this.vel.z += amount * wish.z;
+      }
+      // Roadmap 2.3: Quake-style perpendicular acceleration on diagonal input overshoots
+      // wishSpeed (+17% to 10.85 m/s); cap grounded non-sliding horizontal speed cleanly.
+      if (Number.isFinite(groundCap)) {
+        const nextSpeed = Math.hypot(this.vel.x, this.vel.z);
+        if (nextSpeed > groundCap) {
+          const clampScale = groundCap / nextSpeed;
+          this.vel.x *= clampScale;
+          this.vel.z *= clampScale;
+        }
       }
     }
 

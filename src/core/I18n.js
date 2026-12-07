@@ -36,6 +36,7 @@ export const EN = [
   ['label[for="fire-mode"] > span', 'Fire mode'], ['#fire-mode option[value="manual"]', 'Advanced — fire button'], ['#fire-mode option[value="auto"]', 'Simple — auto fire on enemies'],
   ['label[for="gyro-mode"] > span', 'Gyroscope'], ['#gyro-mode option[value="off"]', 'Off'], ['#gyro-mode option[value="ads"]', 'Only while aiming'], ['#gyro-mode option[value="always"]', 'Always'],
   ['label[for="gyro-sensitivity"] > span', 'Gyro sensitivity '],
+  ['label[for="hud-scale"] > span', 'HUD text scale '],
   ['#lan-host-btn', 'Host a game'], ['#lan-join-btn', 'Join a host'],
   ['#pause-screen .panel-kicker', 'Paused'], ['#pause-screen h2', 'Game paused'], ['#pause-copy', 'Press resume to continue.'],
   ['#resume-btn', 'Resume'], ['#pause-menu-btn', 'Back to menu'],
@@ -44,7 +45,8 @@ export const EN = [
 ];
 // checkbox labels: the text after the <input>
 export const EN_CHECKS = {
-  'reduce-motion': 'Reduce weapon view motion', 'show-stats': 'Show FPS', 'music-toggle': 'Menu & game-over music',
+  'reduce-motion': 'Reduce weapon view motion', 'high-contrast': 'High-contrast markers & HUD',
+  'show-stats': 'Show FPS', 'music-toggle': 'Menu & game-over music',
   'announcer-toggle': 'Announcer (double kill, headshot…)', 'show-radar': 'Radar', 'aim-assist': 'Aim assist (touch)',
   'dynamic-resolution': 'Dynamic resolution (drops a little in heavy scenes to hold FPS)',
 };
