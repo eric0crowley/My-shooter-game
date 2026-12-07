@@ -12,6 +12,8 @@ import {
 } from '../src/modes/battleRoyale/BrDrop.js';
 import { BrRuntime } from '../src/modes/battleRoyale/BrRuntime.js';
 import { BrDirector } from '../src/ai/BrBots.js';
+import { Enemy } from '../src/ai/EnemyManager.js';
+import { islandColliders } from '../src/maps/IslandLayout.js';
 import { Player } from '../src/player/Player.js';
 import { drawTacticalMap, buildTacticalMapState } from '../src/ui/BrTacticalMap.js';
 
@@ -108,7 +110,7 @@ test('BrDrop transitions player aboard -> freefall -> parachute -> landed cleanl
   const drop = new BrDrop();
   const camera = new THREE.PerspectiveCamera();
   const colliders = [{ minX: -12, maxX: 12, minZ: -12, maxZ: 12, minY: 0, maxY: 4 }];
-  const player = new Player(camera, new THREE.Vector3(0, 0, 0), colliders);
+  const player = new Player(camera, colliders, new THREE.Vector3(0, 0, 0));
   let landedCalls = 0;
 
   drop.start({
@@ -166,7 +168,7 @@ test('BrDrop transitions player aboard -> freefall -> parachute -> landed cleanl
 test('BrDrop auto-deploys parachute near ground and auto-ejects at end of flight corridor', () => {
   const drop = new BrDrop();
   const camera = new THREE.PerspectiveCamera();
-  const player = new Player(camera, new THREE.Vector3(0, 0, 0), []);
+  const player = new Player(camera, [], new THREE.Vector3(0, 0, 0));
 
   drop.start({ bounds: 140, pois: [], spawns: [], squad: false, bots: [], player, random: () => 0.3 });
 
@@ -227,7 +229,7 @@ test('BrRuntime integrates air-drop into hudStats, radarState, bigMap, and groun
   const br = new BrRuntime();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
-  const player = new Player(camera, new THREE.Vector3(0, 0, 0), []);
+  const player = new Player(camera, [], new THREE.Vector3(0, 0, 0));
   const bots = [makeMockBot('a1', 'ally'), makeMockBot('e1', 'enemy')];
   const weapon = { weapons: [{ id: 'rifle', ammo: 30 }], unarmed: false, setUnarmed(v) { this.unarmed = v; }, setTrigger() {} };
   const grenades = { count: 1 };
@@ -306,3 +308,126 @@ test('BrRuntime integrates air-drop into hudStats, radarState, bigMap, and groun
   assert.equal(shieldArmed, 1);
   assert.equal(player.airborneUpdate, null);
 });
+
+test('TESTER_SEQ 16: player and bot land ON TOP of real Island hangar roof, never inside AABB, and exit cleanly', () => {
+  const colliders = islandColliders();
+  const drop = new BrDrop();
+  const camera = new THREE.PerspectiveCamera();
+  const player = new Player(camera, colliders, new THREE.Vector3(0, 0, 0));
+  const bot = makeMockBot('e1', 'enemy', -14, -92);
+  let landed = 0;
+
+  drop.start({
+    bounds: 140,
+    pois: [{ name: 'آشیانه', x: -14, z: -92, tier: 'S' }],
+    spawns: [{ x: -14, z: -92 }],
+    squad: false,
+    bots: [bot],
+    player,
+    random: () => 0.5,
+  });
+
+  // Force simulated parachute directly above Island Hangar (x=-22..-6, z=-98..-86, y=0..6.2)
+  drop.playerPhase = 'parachute';
+  camera.position.set(-14, 12, -92);
+  camera.rotation.set(0, Math.PI, 0); // facing +Z (toward z=-86 edge)
+  camera.updateMatrixWorld();
+  const botPlan = drop.botDrops.get(bot);
+  botPlan.phase = 'parachute';
+  botPlan.pos = { x: -14, y: 12, z: -92 };
+  botPlan.target = { x: -14, z: -92 };
+  bot.brDropPhase = 'parachute';
+  bot.group.position.set(-14, 12, -92);
+  bot.group.visible = true;
+
+  for (let i = 0; i < 60 && (drop.playerPhase !== 'landed' || bot.brAirborne); i++) {
+    drop.stepPlayer(0.1, {}, { player, camera, colliders, bounds: 140, onLanded: () => { landed++; } });
+    drop.stepBots(0.1, { colliders, bounds: 140 });
+  }
+
+  assert.equal(drop.playerPhase, 'landed');
+  assert.equal(landed, 1);
+  assert.ok(Math.abs(player.floorY - 6.2) < 0.05, `player floorY=${player.floorY}`);
+  assert.ok(Math.abs((camera.position.y - player.eyeHeight) - 6.2) < 0.05);
+
+  assert.equal(bot.brAirborne, false);
+  assert.ok(Math.abs(bot.floorY - 6.2) < 0.05, `bot floorY=${bot.floorY}`);
+  assert.ok(Math.abs(bot.group.position.y - 6.2) < 0.05);
+
+  // Player walks on top of hangar roof without falling through, then walks off edge onto y=0
+  for (let i = 0; i < 12; i++) player.update(0.05, { forward: true }, 140);
+  assert.ok(Math.abs(player.floorY - 6.2) < 0.05, 'stays supported while on roof');
+  for (let i = 0; i < 60; i++) player.update(0.05, { forward: true }, 140);
+  assert.equal(player.floorY, 0, 'drops cleanly off roof edge to y=0');
+  assert.ok(camera.position.z > -86, 'exited hangar footprint onto open ground');
+
+  // Real Enemy bot standing on hangar roof exits via BrDirector + EnemyManager to y=0
+  const scene = new THREE.Scene();
+  const mgr = { enemies: [], colliders, multiLevel: false, climbable: false, navigation: null, teamScore: () => {}, playerKills: 0 };
+  const realBot = new Enemy(scene, new THREE.Vector3(-14, 6.2, -92), mgr, 'bot');
+  realBot.floorY = 6.2;
+  realBot.team = 'enemy';
+  realBot.brId = 'e_real';
+  realBot.brAirborne = false;
+  realBot.brDowned = false;
+  mgr.enemies.push(realBot);
+  const dir = new BrDirector(mgr, { phase: 'live', cancelReviveBy() {} }, { squad: false });
+  for (let i = 0; i < 120; i++) {
+    if (realBot.climb) realBot.stepClimb(0.05);
+    else dir.stepBot(realBot, 0.05, player, colliders, 140);
+    if (realBot.floorY === 0 && !realBot.climb && realBot.group.position.y === 0) break;
+  }
+  assert.equal(realBot.floorY, 0);
+  assert.equal(realBot.group.position.y, 0);
+  assert.ok(
+    realBot.group.position.x < -22 || realBot.group.position.x > -6
+    || realBot.group.position.z < -98 || realBot.group.position.z > -86,
+    'real bot walked off hangar roof to open ground',
+  );
+});
+
+test('BrDrop blocks horizontal glide through walls, respects over decks, and prevents large-dt roof tunneling', () => {
+  const drop = new BrDrop();
+  const camera = new THREE.PerspectiveCamera();
+  const colliders = [
+    { minX: -22, maxX: -6, minZ: -98, maxZ: -86, minY: 0, maxY: 6.2 },
+    { minX: 10, maxX: 20, minZ: 10, maxZ: 20, minY: 3.4, maxY: 4.0, floor: true, over: true },
+  ];
+  const player = new Player(camera, colliders, new THREE.Vector3(0, 0, 0));
+
+  // 1. Horizontal glide into hangar wall below roof height cannot enter AABB
+  drop.start({ bounds: 140, pois: [], spawns: [], squad: false, bots: [], player, random: () => 0.5 });
+  drop.playerPhase = 'parachute';
+  camera.position.set(-23.0, 4.0, -92); // feet=2.3 < 6.2
+  camera.rotation.set(0, -Math.PI / 2, 0); // facing +X toward hangar wall at x=-22
+  camera.updateMatrixWorld();
+  for (let i = 0; i < 8; i++) {
+    drop.stepPlayer(0.05, { forward: true }, { player, camera, colliders, bounds: 140 });
+  }
+  assert.ok(camera.position.x <= -22.49, `pushed out of wall: x=${camera.position.x}`);
+
+  // 2. Large dt above hangar still lands ON TOP of roof at 6.2, never tunnels to y=0
+  drop.playerPhase = 'parachute';
+  camera.position.set(-14, 12, -92);
+  drop.stepPlayer(1.5, {}, { player, camera, colliders, bounds: 140 });
+  assert.equal(drop.playerPhase, 'landed');
+  assert.ok(Math.abs(player.floorY - 6.2) < 0.05);
+
+  // 3. Over bridge deck: above lands on 4.0, below passes underneath to 0
+  drop.start({ bounds: 140, pois: [], spawns: [], squad: false, bots: [], player, random: () => 0.5 });
+  drop.playerPhase = 'parachute';
+  camera.position.set(15, 7.0, 15); // feet=5.3 > 4.0
+  for (let i = 0; i < 20 && drop.playerPhase !== 'landed'; i++) {
+    drop.stepPlayer(0.1, {}, { player, camera, colliders, bounds: 140 });
+  }
+  assert.equal(player.floorY, 4.0);
+
+  drop.start({ bounds: 140, pois: [], spawns: [], squad: false, bots: [], player, random: () => 0.5 });
+  drop.playerPhase = 'parachute';
+  camera.position.set(15, 3.0, 15); // feet=1.3 < 3.4 (underneath over-deck)
+  for (let i = 0; i < 15 && drop.playerPhase !== 'landed'; i++) {
+    drop.stepPlayer(0.1, {}, { player, camera, colliders, bounds: 140 });
+  }
+  assert.equal(player.floorY, 0);
+});
+

@@ -1,7 +1,7 @@
 // Roadmap 1.6: Battle Royale Transport Plane, Drop Selection, and Parachute Descent.
 // Pure flight/descent simulation plus lightweight procedural 3D plane & canopy meshes.
 import * as THREE from 'three';
-import { clamp, spawnFloorAt } from '../../core/collision.js';
+import { clamp, landingSurfaceAt, resolveCircleBoxes } from '../../core/collision.js';
 
 export const BR_DROP = Object.freeze({
   minAlt: 38,
@@ -430,22 +430,38 @@ export class BrDrop {
     }
 
     const lim = Math.max(4, (bounds || this.path.bounds) - 2);
-    const nx = clamp(cam.position.x + wx * horizSpeed * dt, -lim, lim);
-    const nz = clamp(cam.position.z + wz * horizSpeed * dt, -lim, lim);
-    const sink = isChute ? BR_DROP.glideSink : BR_DROP.freefallSink;
     const eye = typeof player?.eyeNow === 'function' ? player.eyeNow() : (player?.eyeHeight || 1.7);
-    const groundY = spawnFloorAt(nx, nz, colliders);
+    const prevFeetY = cam.position.y - eye;
+    const radius = player?.radius || 0.5;
+    const sink = isChute ? BR_DROP.glideSink : BR_DROP.freefallSink;
     const ny = cam.position.y - sink * dt;
-    const feetY = ny - eye;
+    const rawFeetY = ny - eye;
+
+    let nx = clamp(cam.position.x + wx * horizSpeed * dt, -lim, lim);
+    let nz = clamp(cam.position.z + wz * horizSpeed * dt, -lim, lim);
+    let groundY = landingSurfaceAt(nx, nz, prevFeetY, colliders);
+
+    if (rawFeetY > groundY + BR_DROP.landTolerance) {
+      [nx, nz] = resolveCircleBoxes(nx, nz, radius, colliders, Math.max(0, rawFeetY), 0.1, eye + 0.25);
+      nx = clamp(nx, -lim, lim);
+      nz = clamp(nz, -lim, lim);
+      groundY = landingSurfaceAt(nx, nz, prevFeetY, colliders);
+    }
 
     if (this.playerPhase === 'freefall' && (
-      feetY - groundY <= BR_DROP.autoChuteHeight
+      rawFeetY - groundY <= BR_DROP.autoChuteHeight
       || (jumpPressed && this.playerAirTime >= BR_DROP.minChuteDelay)
     )) {
       this.openParachute({ soundEffects, combatFeed });
     }
 
-    if (feetY <= groundY + BR_DROP.landTolerance) {
+    if (rawFeetY <= groundY + BR_DROP.landTolerance) {
+      if (groundY === 0) {
+        [nx, nz] = resolveCircleBoxes(nx, nz, radius, colliders, 0, 0.1, eye + 0.25);
+        nx = clamp(nx, -lim, lim);
+        nz = clamp(nz, -lim, lim);
+        groundY = landingSurfaceAt(nx, nz, prevFeetY, colliders);
+      }
       this.playerPhase = 'landed';
       cam.position.set(nx, groundY + eye, nz);
       if (player) {
@@ -519,15 +535,30 @@ export class BrDrop {
       const isChute = drop.phase === 'parachute';
       const maxH = isChute ? BR_DROP.glideHoriz : BR_DROP.freefallHoriz;
       const stepH = dist > 0.2 ? Math.min(dist, maxH * dt) : 0;
+      const prevFeetY = drop.pos.y;
+      const radius = bot.radius || 0.45;
+      const sink = isChute ? BR_DROP.glideSink : BR_DROP.freefallSink;
+      const rawFeetY = prevFeetY - sink * dt;
+
+      let nx = drop.pos.x;
+      let nz = drop.pos.z;
       if (stepH > 0) {
-        drop.pos.x = clamp(drop.pos.x + (dx / dist) * stepH, -lim, lim);
-        drop.pos.z = clamp(drop.pos.z + (dz / dist) * stepH, -lim, lim);
+        nx = clamp(nx + (dx / dist) * stepH, -lim, lim);
+        nz = clamp(nz + (dz / dist) * stepH, -lim, lim);
         bot.group.rotation.y = Math.atan2(dx, dz);
       }
 
-      const sink = isChute ? BR_DROP.glideSink : BR_DROP.freefallSink;
-      drop.pos.y -= sink * dt;
-      const groundY = spawnFloorAt(drop.pos.x, drop.pos.z, colliders);
+      let groundY = landingSurfaceAt(nx, nz, prevFeetY, colliders);
+      if (rawFeetY > groundY + BR_DROP.landTolerance) {
+        [nx, nz] = resolveCircleBoxes(nx, nz, radius, colliders, Math.max(0, rawFeetY), 0.1, 2.0);
+        nx = clamp(nx, -lim, lim);
+        nz = clamp(nz, -lim, lim);
+        groundY = landingSurfaceAt(nx, nz, prevFeetY, colliders);
+      }
+
+      drop.pos.x = nx;
+      drop.pos.z = nz;
+      drop.pos.y = rawFeetY;
 
       if (drop.phase === 'freefall' && drop.pos.y - groundY <= BR_DROP.autoChuteHeight) {
         drop.phase = 'parachute';
@@ -536,13 +567,21 @@ export class BrDrop {
       }
 
       if (drop.pos.y <= groundY + BR_DROP.landTolerance) {
+        if (groundY === 0) {
+          [nx, nz] = resolveCircleBoxes(nx, nz, radius, colliders, 0, 0.1, 2.0);
+          nx = clamp(nx, -lim, lim);
+          nz = clamp(nz, -lim, lim);
+          groundY = landingSurfaceAt(nx, nz, prevFeetY, colliders);
+        }
+        drop.pos.x = nx;
+        drop.pos.z = nz;
         drop.pos.y = groundY;
         drop.phase = 'landed';
         bot.brDropPhase = 'landed';
         bot.brAirborne = false;
         bot.floorY = groundY;
         bot.goal = null;
-        bot.group.position.set(drop.pos.x, groundY, drop.pos.z);
+        bot.group.position.set(nx, groundY, nz);
         bot.group.visible = true;
         if (bot.brChute) bot.brChute.visible = false;
         continue;
@@ -595,8 +634,9 @@ export class BrDrop {
     const plane = planePositionAt(this.path, this.progress);
     let altitudeLeft = 0;
     if (camera?.position && this.playerPhase !== 'landed') {
-      const g = spawnFloorAt(camera.position.x, camera.position.z, colliders);
-      altitudeLeft = Math.max(0, Math.round(camera.position.y - 1.7 - g));
+      const feetY = camera.position.y - 1.7;
+      const g = landingSurfaceAt(camera.position.x, camera.position.z, feetY, colliders);
+      altitudeLeft = Math.max(0, Math.round(feetY - g));
     }
     return {
       active: this.active,

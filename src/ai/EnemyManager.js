@@ -7,7 +7,7 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { RealZombie } from '../characters/RealZombie.js';
 import { AnimatedZombie } from '../characters/AnimatedZombie.js';
 import { Operator } from '../characters/Operator.js';
-import { clamp, resolveCircleBoxes, floorHeightAt, spawnFloorAt, BOT_STEP_UP, STEP_UP, HEADROOM, segmentIntersectsBox } from '../core/collision.js';
+import { clamp, resolveCircleBoxes, floorHeightAt, spawnFloorAt, landingSurfaceAt, BOT_STEP_UP, STEP_UP, HEADROOM, segmentIntersectsBox } from '../core/collision.js';
 import { advanceStep } from '../audio/BotSteps.js';
 import { BOT_SLIDE, stepSlide, slideSpeedCurve } from './BotSlide.js';
 import { animationDue } from './BotLod.js';
@@ -514,10 +514,14 @@ export class Enemy {
     this.botMoving = got > 0.0001;
     from.x = x;
     from.z = z;
-    if (this.botMoving && (this.manager?.multiLevel || this.manager?.climbable)) { // v1.5: climb onto / drop off platforms and stairs
-      const nf = floorHeightAt(from.x, from.z, this.floorY || 0, colliders, BOT_STEP_UP);
-      // v1.7: stepping off a container roof drops with a short fall instead of a teleport
-      if (nf < (this.floorY || 0) - .6) this.climb = { up: false, t: 0, dur: Math.min(.5, .22 + ((this.floorY || 0) - nf) * .09), x0: from.x, z0: from.z, y0: from.y, x1: from.x, z1: from.z, y1: nf };
+    if (this.botMoving && (this.manager?.multiLevel || this.manager?.climbable || (this.floorY || 0) > 0)) { // v1.5+: climb onto / drop off platforms, stairs, and parachute roofs
+      const fy = this.floorY || 0;
+      const nf = Math.max(
+        floorHeightAt(from.x, from.z, fy, colliders, BOT_STEP_UP),
+        landingSurfaceAt(from.x, from.z, fy, colliders),
+      );
+      // v1.7: stepping off a container/building roof drops with a short fall instead of a teleport
+      if (nf < fy - .6) this.climb = { up: false, t: 0, dur: Math.min(.55, .22 + (fy - nf) * .09), x0: from.x, z0: from.z, y0: from.y, x1: from.x, z1: from.z, y1: nf };
       else { this.floorY = nf; from.y = nf; }
     }
   }

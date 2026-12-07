@@ -30,6 +30,28 @@ export function spawnFloorAt(x, z, boxes = []) {
   return h;
 }
 
+/**
+ * Highest solid surface under (x, z) reachable from above at `feetY`:
+ * - walkable `floor` surfaces (`over` bridge decks included only when `feetY` is above them)
+ * - solid buildings/obstacles wide enough to stand on (`minWidth >= minRoofSpan`, non-barrel)
+ *   when descending from above (`feetY >= b.maxY - 0.6` and `(b.minY || 0) <= feetY + 0.05`).
+ */
+export function landingSurfaceAt(x, z, feetY = Infinity, boxes = [], minRoofSpan = 1.0) {
+  let h = 0;
+  for (const b of boxes) {
+    if (!Number.isFinite(b.maxY) || b.maxY <= h) continue;
+    if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+    if (b.floor) {
+      if (!b.over || feetY >= b.maxY - 0.6) h = b.maxY;
+      continue;
+    }
+    if (b.barrel) continue;
+    if (Math.min(b.maxX - b.minX, b.maxZ - b.minZ) < minRoofSpan) continue;
+    if ((b.minY || 0) <= feetY + 0.05 && feetY >= b.maxY - 0.6) h = b.maxY;
+  }
+  return h;
+}
+
 /** Height of the walkable surface under (x, z) for an actor whose feet are at `feet`. */
 export function floorHeightAt(x, z, feet = 0, boxes = [], step = STEP_UP) {
   let h = 0;

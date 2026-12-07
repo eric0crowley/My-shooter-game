@@ -2,7 +2,7 @@ import { regenStep } from './Vitals.js';
 import { limitSprintTurn, sprintBlend, SPRINT_MOMENTUM } from './Momentum.js';
 import { absorbSpawnHit, breakSpawnShield, createSpawnShield, shieldActive, stepSpawnShield } from './SpawnShield.js';
 import * as THREE from 'three';
-import { resolveCircleBoxes, clamp, floorHeightAt, spawnFloorAt, STEP_UP, ceilingHeightAt } from '../core/collision.js';
+import { resolveCircleBoxes, clamp, floorHeightAt, spawnFloorAt, landingSurfaceAt, STEP_UP, ceilingHeightAt } from '../core/collision.js';
 
 /**
  * v1.6.2 mantle (CoD-style ledge climb): jump at a box while pushing forward and
@@ -362,12 +362,20 @@ export class Player {
     this.standBlocked = this.eyeNow() > previousEye && feet + this.eyeNow() + PLAYER_HEAD_CLEARANCE > ceiling;
     if (this.standBlocked) { this.crouchBlend = previousCrouch; this.slideBlend = previousSlide; }
     const eye = this.eyeNow();
-    // Floor under the player: ground or a reachable walkable obstacle top.
-    let ground = floorHeightAt(nx, nz, Math.max(0, feet), this.surfaces(bounds));
+    // Floor under the player: ground, reachable walkable obstacle top, or a solid roof landed on from above.
+    const surf = this.surfaces(bounds);
+    const feetCheck = Math.max(0, feet);
+    let ground = Math.max(
+      floorHeightAt(nx, nz, feetCheck, surf),
+      landingSurfaceAt(nx, nz, feetCheck, this.colliders),
+    );
     // A step is not traversable if it would lift the head into its roof.
     if (ground > feet && ground + eye + PLAYER_HEAD_CLEARANCE > ceiling) {
       nx = this.camera.position.x; nz = this.camera.position.z;
-      ground = floorHeightAt(nx, nz, Math.max(0, feet), this.surfaces(bounds));
+      ground = Math.max(
+        floorHeightAt(nx, nz, feetCheck, surf),
+        landingSurfaceAt(nx, nz, feetCheck, this.colliders),
+      );
       ceiling = ceilingHeightAt(nx, nz, this.radius, feet, this.colliders);
     }
     this.floorY = ground;

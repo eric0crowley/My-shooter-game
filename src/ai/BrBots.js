@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { SndDirector, markerTexture } from './SndBots.js';
 import { laneFor, laneGoal } from './BotTactics.js';
 import { BR, BR_SQUAD, canReviveLineOfSight } from '../modes/battleRoyale/BrMatch.js';
+import { clamp, floorHeightAt } from '../core/collision.js';
 import { absorbBrArmor, applyBrLoot, createBrInventory } from '../modes/battleRoyale/BrLoot.js';
 
 export const BR_NAMES = ['شبح', 'عقاب', 'شاهین', 'گرگ', 'پلنگ', 'رعد', 'سایه'];
@@ -407,6 +408,34 @@ export class BrDirector extends SndDirector {
     }
 
     const cols = colliders ?? this.m?.colliders;
+    const fy = bot.floorY ?? bot.group.position.y ?? 0;
+    const walkableFloor = floorHeightAt(bot.group.position.x, bot.group.position.z, fy, cols || [], 1.25);
+    if (!bot.brDowned && fy > walkableFloor + 0.5) {
+      const px = bot.group.position.x, pz = bot.group.position.z;
+      const lim = Math.max(4, (bounds || 120) - 1.5);
+      let bestEdge = null, bestScore = Infinity;
+      for (const b of cols || []) {
+        if (b.floor || b.barrel || !Number.isFinite(b.maxY)) continue;
+        if (px < b.minX || px > b.maxX || pz < b.minZ || pz > b.maxZ) continue;
+        if (Math.abs(b.maxY - fy) > 0.6) continue;
+        const cands = [
+          { x: clamp(b.minX - 1.2, -lim, lim), z: clamp(pz, -lim, lim) },
+          { x: clamp(b.maxX + 1.2, -lim, lim), z: clamp(pz, -lim, lim) },
+          { x: clamp(px, -lim, lim), z: clamp(b.minZ - 1.2, -lim, lim) },
+          { x: clamp(px, -lim, lim), z: clamp(b.maxZ + 1.2, -lim, lim) },
+        ];
+        for (const c of cands) {
+          const blocked = (cols || []).some(o => o !== b && !o.floor && !o.barrel && (o.maxY ?? Infinity) > 0.5 && c.x >= o.minX - 0.5 && c.x <= o.maxX + 0.5 && c.z >= o.minZ - 0.5 && c.z <= o.maxZ + 0.5);
+          const score = Math.hypot(c.x - px, c.z - pz) + (blocked ? 200 : 0);
+          if (score < bestScore) { bestScore = score; bestEdge = c; }
+        }
+      }
+      if (bestEdge) {
+        bot.moveToward(bestEdge, dt, cols, bounds);
+        return;
+      }
+    }
+
     const rev = this.reviveGoalFor(bot, player, cols);
     if (rev) {
       this.br?.cancelReviveBy?.(bot.brId, rev.reviveId);
