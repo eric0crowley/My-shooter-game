@@ -59,6 +59,7 @@ import { BootDiagnostics, loadingStatusText } from './core/BootDiagnostics.js';
 import { PointerLockRequest } from './core/PointerLockRequest.js';
 import { loadSettings, saveSettings as saveSettingsRaw, PALETTES } from './core/Settings.js';
 import { applyAccessibility, bindAccessibilityControls } from './core/Accessibility.js';
+import { applyMatchMutators, bindMutatorControls, stepInfiniteAmmo } from './modes/Mutators.js';
 import { withoutDevOverrides } from './core/DevOverrides.js';
 // dev URL flags (?lang, ?colorblind) change preferences for this page only: saving writes the stored value back
 const devOverrides = {};
@@ -840,14 +841,11 @@ function displayPreferences() {
   if (detected) detected.textContent = '· ' + ({ low: 'کم', medium: 'متوسط', high: 'زیاد' })[graphicsTier];
   document.body.classList.toggle('radar-off', !preferences.showRadar);
   syncAccessibility();
+  syncMutators?.();
 }
 const syncAccessibility = bindAccessibilityControls({ preferences, storage: preferenceStorage, saveSettings, doc: document, numberFa });
-touchScaleSlider?.addEventListener('input', () => {
-  preferences.touchScale = Number(touchScaleSlider.value) / 100;
-  saveSettings(preferenceStorage, preferences);
-  displayPreferences();
-  applyHudLayout();
-});
+const syncMutators = bindMutatorControls({ preferences, storage: preferenceStorage, saveSettings, doc: document });
+touchScaleSlider?.addEventListener('input', () => { preferences.touchScale = Number(touchScaleSlider.value) / 100; saveSettings(preferenceStorage, preferences); displayPreferences(); applyHudLayout(); });
 /**
  * v1.9: one button for a player who does not want to know what "dynamic resolution" means. It picks
  * the safe side of every performance setting at once and says what it did, in plain words.
@@ -2987,6 +2985,7 @@ function resetGame(mode = activeMode) {
   combatFeed.clear();
   lowHealthEl?.style.setProperty('--low', '0');
   enemyMgr.botDifficulty = preferences.botDifficulty;
+  if (typeof applyMatchMutators === 'function') applyMatchMutators({ player, enemyMgr, mutators: lanRole ? null : preferences.mutators });
   updateHud();
   updateStreakButton();
   gameOver = false;
@@ -3351,6 +3350,7 @@ function animateFrame(now) {
     }
     weapon.setKillCount(scoreKeeper.kills || 0); // legendary wrist counter (redraws only on change)
     weapon.update(dt, { speed: Math.min(13, moveSpeed), grounded: player.onGround || player.mantling, reduceMotion: preferences.reduceMotion, sprinting: (input.sprint && !player.sliding) || player.mantling, crouching: player.crouchBlend > .5, holdBreath: sprintHeld || touchHoldBreath });
+    stepInfiniteAmmo(weapon, grenades, lanRole ? null : preferences.mutators);
     { const c = (player.crouchBlend || 0) > .5; if (c !== wasCrouched) { wasCrouched = c; soundEffects.crouch(); } }
     {
       // Strafe roll follows the real sideways velocity, not the key press.

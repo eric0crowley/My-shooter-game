@@ -1401,9 +1401,17 @@ npm run dev -- --host 0.0.0.0
 ### آزمون‌ها
 افزودن تست‌های جدید در `test/v13-profile.test.js` (`0.3`)، `test/momentum.test.js` (`2.3`)، `test/zombieCaller.test.js` (`0.11`)، `test/settings.test.js` و `test/accessibility.test.js` (`0.5`)؛ مجموعه **۱۱۵۱/۱۱۵۱** تست موفق، `npm run lint` تمیز و `npm run build` موفق. `src/main.js` روی **۳٬۵۶۵** خط (در سقف `3566`) ماند.
 
+## v1.9.28 — نرمال‌سازی بلندی صدا (`۲٫۷`)، AAS زامبی (`۰٫۱۲`)، تغییرگرهای نبرد (`۲٫۴`) و هماهنگی ربات‌ها (`۲٫۵`)
 
+- **`۲٫۷` نرمال‌سازی بلندی صدا (`src/audio/AudioLoudness.js`, `src/audio/SoundEffects.js`):**
+  - اندازه‌گیری RMS فعال (با نادیده‌گرفتن انتهای ساکت صداها) و پیک واقعی هر `AudioBuffer` هنگام دیکود شدن (`targetRms: 0.16`, `maxPeak: 0.89` ≈ `-1 dBFS`, محدودهٔ گین `0.35×` تا `2.4×`) و اعمال خودکار در `sfx()` و `playRecoveredSample()`.
+  - افزودن `DynamicsCompressorNode` روی باس اصلی `SoundEffects` (`threshold: -14`, `ratio: 4`, `knee: 10`) برای جلوگیری از کلیپ شدن در تیرباران و انفجارهای هم‌زمان.
+- **`۰٫۱۲` AAS زامبی برای نقشه‌های بزرگ (`src/ai/ZombieAas.js`, `src/ai/EnemyManager.js`):**
+  - در نقشه‌های بزرگ (`bounds >= 80` مانند قاین و جزیره)، فضا به ناحیه‌های ۳۲ متری تقسیم می‌شود: سرگردان‌های بیدارنشدهٔ دورتر از `68 m` حذف و به بودجهٔ انتقال برمی‌گردند، و (جز در فاز `relax`) در ناحیه‌های فعالِ بیرون مخروط دید و خط دید بازیکن دوباره ظاهر می‌شوند.
+- **`۲٫۴` تغییرگرهای نبرد (`src/modes/Mutators.js`, `Settings.js`, `Player.js`, `EnemyManager.js`, `index.html`, `I18n.js`, `main.js`):**
+  - افزودن ۴ تغییرگر اختیاری در بخش تنظیمات با ذخیرهٔ محلی (در حالت LAN غیرفعال): **جاذبهٔ کم** (`gravity = 10.5`, `jumpSpeed = 10.4`)، **تک‌تیر مرگبار** (`oneShot`)، **فقط هدشات** (`headshotOnly`، با مستثنی بودن انفجار) و **خشاب بی‌نهایت** (`infiniteAmmo`) بدون تغییر در `Weapon.js`.
+- **`۲٫۵` هماهنگی و پوشش جوخهٔ ربات‌ها (`src/ai/BotCoordination.js`, `src/ai/SndBots.js`):**
+  - اشتراک‌گذاری تماس دشمن (`shareSquadContact` در شعاع ۲۲ متر با مهلت ۴٫۵ ثانیه) برای پشتیبان‌گیری هم‌تیمی‌های آزاد، و تقسیم درگیری چندرباته بین سنگرگیر/پشتیبان (با `pickCover`) و جناح‌زننده (`±۵۴°`).
 
-
-
-
-
+### آزمون‌ها
+افزودن ۹ تست تازه در `test/audioLoudness.test.js`، `test/zombieAas.test.js`، `test/mutators.test.js` و `test/botCoordination.test.js`؛ مجموعه **۱۱۶۰/۱۱۶۰** تست موفق، `npm run lint` تمیز و `npm run build` موفق. `src/main.js` همچنان روی **۳٬۵۶۵** خط (در سقف `3566`) ماند و ۶ فایل محافظت‌شده دست‌نخورده ماندند.

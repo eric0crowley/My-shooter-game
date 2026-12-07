@@ -1,3 +1,5 @@
+import { normalizeMutators } from '../modes/Mutators.js';
+
 export const SETTINGS_KEY = 'rage-of-fight-controls-v1';
 function clampNum(v, min, max, def, step) {
   const n = Number(v);
@@ -44,6 +46,8 @@ export function normalizeSettings(data = {}) {
     // Roadmap 0.5: basic accessibility (HUD text scale + high-contrast markers)
     hudScale: clampNum(data.hudScale, .85, 1.35, 1, .05),
     highContrast: data.highContrast === true,
+    // Roadmap 2.4: custom match mutators
+    mutators: normalizeMutators(data.mutators),
   };
 }
 export function loadSettings(storage) {

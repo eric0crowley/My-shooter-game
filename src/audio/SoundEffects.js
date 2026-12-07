@@ -3,6 +3,7 @@ import { assetUrl } from '../core/AssetUrl.js';
 import { SampleLoadQueue } from './SampleLoadQueue.js';
 import { spatialize, occludedBy } from './Spatial.js';
 import { gunfireMix } from './Gunfire.js';
+import { AudioLoudnessTable } from './AudioLoudness.js';
 
 const ZOMBIE_SAMPLES = Object.freeze({
   'zombie:0': 'third-party/zombie-sfx/01.mp3',
@@ -134,6 +135,7 @@ export class SoundEffects {
     // one-shots is well past what is audible; past that the oldest non-priority voice is cut.
     this.voices = new Map();
     this.maxVoices = 24;
+    this.loudness = new AudioLoudnessTable();
     this.musicEnabled = true;
     this.musicVolume = .32;
     this.musicEl = null; this.musicKind = null; this.musicFade = null;
@@ -146,7 +148,19 @@ export class SoundEffects {
       this.context = new AudioContextClass();
       this.master = this.context.createGain();
       this.master.gain.value = 0.32;
-      this.master.connect(this.context.destination);
+      // Roadmap 2.7: safety compressor/limiter keeps stacked explosions & gunfire from clipping phone speakers.
+      if (typeof this.context.createDynamicsCompressor === 'function') {
+        this.compressor = this.context.createDynamicsCompressor();
+        this.compressor.threshold.value = -10;
+        this.compressor.knee.value = 12;
+        this.compressor.ratio.value = 6;
+        this.compressor.attack.value = 0.003;
+        this.compressor.release.value = 0.16;
+        this.master.connect(this.compressor);
+        this.compressor.connect(this.context.destination);
+      } else {
+        this.master.connect(this.context.destination);
+      }
       // v1.4 room reverb send: a generated impulse response; louder indoors (setIndoor)
       try {
         const ctx = this.context, len = Math.floor(ctx.sampleRate * 1.5), ir = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -175,6 +189,7 @@ export class SoundEffects {
         const encoded = await response.arrayBuffer();
         const decoded = await this.context.decodeAudioData(encoded);
         this.samples.set(id, decoded);
+        this.loudness.register(id, decoded);
       } catch (error) {
         // Synthesized fallbacks below keep audio working if an asset is unavailable.
         console.warn(`Could not load recovered audio sample ${id}.`, error);
@@ -187,7 +202,9 @@ export class SoundEffects {
       try {
         const response = await fetch(assetUrl(`${SFX_DIR}${name}.ogg`));
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        this.samples.set(`sfx:${name}`, await this.context.decodeAudioData(await response.arrayBuffer()));
+        const decoded = await this.context.decodeAudioData(await response.arrayBuffer());
+        this.samples.set(`sfx:${name}`, decoded);
+        this.loudness.register(`sfx:${name}`, decoded);
       } catch (error) {
         console.warn(`Could not load CC0 sample ${name}.`, error);
       }
@@ -200,7 +217,9 @@ export class SoundEffects {
       try {
         const response = await fetch(assetUrl(`${LICENSED_DIR}${name}.ogg`));
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        this.samples.set(`sfx:${hz(name)}`, await this.context.decodeAudioData(await response.arrayBuffer()));
+        const decoded = await this.context.decodeAudioData(await response.arrayBuffer());
+        this.samples.set(`sfx:${hz(name)}`, decoded);
+        this.loudness.register(`sfx:${hz(name)}`, decoded);
       } catch { /* optional pack: CC0/synth fallbacks cover it */ }
     })));
   }
@@ -211,7 +230,9 @@ export class SoundEffects {
       try {
         const response = await fetch(assetUrl(`${TEMPLATE_DIR}${name}.ogg`));
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        this.samples.set(`sfx:${tp(name)}`, await this.context.decodeAudioData(await response.arrayBuffer()));
+        const decoded = await this.context.decodeAudioData(await response.arrayBuffer());
+        this.samples.set(`sfx:${tp(name)}`, decoded);
+        this.loudness.register(`sfx:${tp(name)}`, decoded);
       } catch { /* optional pack */ }
     })));
   }
@@ -378,7 +399,7 @@ export class SoundEffects {
     const gain = this.context.createGain();
     source.buffer = buffer;
     source.playbackRate.value = rate * (1 - jitter + Math.random() * jitter * 2);
-    gain.gain.value = volume * k;
+    gain.gain.value = volume * k * this.loudness.gainFor(`sfx:${name}`);
     source.connect(gain);
     let out = gain;
     const chain = [gain];
@@ -471,7 +492,7 @@ export class SoundEffects {
     const gain = this.context.createGain();
     source.buffer = buffer;
     source.playbackRate.value = 0.96 + Math.random() * 0.08;
-    gain.gain.setValueAtTime(volume, this.context.currentTime);
+    gain.gain.setValueAtTime(volume * this.loudness.gainFor(id), this.context.currentTime);
     source.connect(gain);
     gain.connect(this.master);
     this.release(source, gain);

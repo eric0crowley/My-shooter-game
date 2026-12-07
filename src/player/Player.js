@@ -131,6 +131,9 @@ export class Player {
     this.shieldEnded = false;
     this.armorFilter = null;
     this.airborneUpdate = null;
+    this.gravity = 22.0;
+    this.jumpSpeed = 8.2;
+    this.mutators = null;
     // a respawn drops any leftover protection; the game arms a fresh one where it places the player
     if (this.shield) breakSpawnShield(this.shield);
   }
@@ -154,6 +157,7 @@ export class Player {
     // v1.9.4 spawn protection: a freshly spawned player is not a free kill
     if (!opts?.bypassShield && absorbSpawnHit(this.shield, amount)) return;
     if (this.armorFilter && !opts?.bypassArmor) amount = this.armorFilter(amount, source);
+    if (this.mutators?.oneShot && !opts?.storm && amount > 0) amount = Math.max(amount, this.health || 999);
     if (amount <= 0) return;
     const oldHealth = this.health;
     this.health = Math.max(0, this.health - amount);

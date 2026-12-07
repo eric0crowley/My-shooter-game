@@ -11,6 +11,7 @@ import { SND, SND_NAMES, sndAssignments } from '../modes/SearchDestroy.js';
 import { spawnFloorAt } from '../core/collision.js';
 import { canBotShoot, loseBotContact } from './BotCombat.js';
 import { pickCover, personaFor, shouldRetreat, hears } from './BotTactics.js';
+import { shareSquadContact, activeSquadAssist, coordinateEngagement } from './BotCoordination.js';
 
 import { BOT_GRENADE, shouldThrow, planLob, allyInBlast, canSeePoint } from './BotGrenade.js';
 import { BOT_SLIDE, shouldSlide, beginSlide } from './BotSlide.js';
@@ -39,7 +40,7 @@ export class SndDirector {
     this.heardCount = 0;
   }
 
-  get bots() { return this.m.enemies.filter(e => e.kind === 'bot'); }
+  get bots() { return (this.m?.enemies || []).filter(e => e.kind === 'bot'); }
   teamBots(team) { return this.bots.filter(b => b.team === team); }
   sideBots(side) { return this.teamBots(this.state.teamOf(side)); }
   spawnsFor(side) { return side === 'att' ? this.layout.attackerSpawns : this.layout.defenderSpawns; }
@@ -368,6 +369,7 @@ export class SndDirector {
         if (d < bestD) { bestD = d; best = opp; }
       }
       bot.sndTarget = best;
+      if (best) shareSquadContact(this.teamBots(bot.team), bot, best.pos, this.m.elapsed);
       if (best && st.sideOf(bot.team) === 'def') { // callout: an attacker spotted near a site
         const s = st.siteAt(best.pos.x, best.pos.z) || this.nearSite(best.pos, 14);
         if (s) { this.callout = s; this.calloutAge = 0; }
@@ -410,11 +412,22 @@ export class SndDirector {
         bot.group.rotation.y = Math.atan2(dx, dz);
       } else if (this.tryCover(bot, tp, colliders, bounds, dt, distance)) {
         // backing off to real cover instead of strafing in the open
-      } else if (bot.strafeDir) {
-        const sx = from.x + Math.cos(bot.group.rotation.y) * bot.strafeDir * 2, sz = from.z - Math.sin(bot.group.rotation.y) * bot.strafeDir * 2;
-        const speed = bot.speed; bot.speed = speed * .45;
-        bot.moveToward({ x: sx, z: sz }, dt, colliders, bounds, 2, true);
-        bot.speed = speed;
+      } else {
+        const coord = distance > 5
+          ? coordinateEngagement({ bot, squadBots: this.teamBots(bot.team), targetPos: tp, colliders, bounds })
+          : { role: 'solo', goal: null };
+        if (coord.goal) {
+          const cd = Math.hypot(coord.goal.x - from.x, coord.goal.z - from.z);
+          const speed = bot.speed; bot.speed = speed * .72;
+          bot.navigateToward(coord.goal, dt, colliders, bounds, cd, false);
+          bot.speed = speed;
+          bot.group.rotation.y = Math.atan2(dx, dz);
+        } else if (bot.strafeDir) {
+          const sx = from.x + Math.cos(bot.group.rotation.y) * bot.strafeDir * 2, sz = from.z - Math.sin(bot.group.rotation.y) * bot.strafeDir * 2;
+          const speed = bot.speed; bot.speed = speed * .45;
+          bot.moveToward({ x: sx, z: sz }, dt, colliders, bounds, 2, true);
+          bot.speed = speed;
+        }
       }
       if (bot.attackCooldown > 0 || bot.reactionLeft > 0
         || !canBotShoot(bot, t.isPlayer ? t.player : t.bot, tp, colliders)) return;
@@ -438,6 +451,18 @@ export class SndDirector {
     loseBotContact(bot, dt);
     // --- objective ---
     const goal = this.goalFor(bot, player);
+    const assist = !goal.action ? activeSquadAssist(bot, this.m.elapsed) : null;
+    if (assist) {
+      const ad = Math.hypot(assist.x - from.x, assist.z - from.z);
+      if (ad > 3.5) {
+        const speed = bot.speed; bot.speed = speed * .92;
+        bot.navigateToward(assist, dt, colliders, bounds, ad, false);
+        bot.speed = speed;
+        bot.botMoving = true;
+        return;
+      }
+      bot.squadAssist = null;
+    }
     // a sound heard a moment ago is worth a look, but only when the objective can wait
     if (this.investigateHeard && bot.heard && !goal.action && this.m.elapsed - bot.heard.at < 5) {
       const hx = bot.heard.x - from.x, hz = bot.heard.z - from.z, hd = Math.hypot(hx, hz);

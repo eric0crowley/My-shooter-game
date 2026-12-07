@@ -13,7 +13,8 @@ import { BOT_SLIDE, stepSlide, slideSpeedCurve } from './BotSlide.js';
 import { animationDue } from './BotLod.js';
 import { advanceMotion, chooseOffset, createMotion, shortestAngle } from './BotLocomotion.js';
 import { DIRECTOR_STATES, ZombieDirector } from './ZombieDirector.js';
-import { ZOMBIE_WANDER, ZOMBIE_MOB, chooseRearSpawn, hearingRangeFor, stepWanderState } from './ZombieHorde.js';
+import { ZOMBIE_WANDER, ZOMBIE_MOB, chooseRearSpawn, hearingRangeFor, playerForwardXZ, stepWanderState } from './ZombieHorde.js';
+import { ZombieAas } from './ZombieAas.js';
 import { GAIT_SWING, gaitAmplitude, gaitPhase } from '../characters/Gait.js';
 
 import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact } from './BotCombat.js';
@@ -351,7 +352,10 @@ export class Enemy {
   // info (optional): { part: 'head'|'body', from: Vector3 shooter position }
   takeDamage(amount, info = null) {
     if (!this.alive || amount <= 0) return;
+    const mut = this.manager?.mutators;
+    if (mut?.headshotOnly && !info?.explosion && !info?.storm && info?.part !== 'head') return;
     if (this.armorFilter && !info?.bypassArmor) amount = this.armorFilter(amount, info);
+    if (mut?.oneShot && !info?.storm && amount > 0) amount = Math.max(amount, this.health || 999);
     if (amount <= 0) return;
     this.lastHit = info;
     if (this.kind === 'zombie' && !this.alerted) this.alert(true);
@@ -906,6 +910,7 @@ export class EnemyManager {
     this.onZombieTelegraph = null;
     this.onZombieDodged = null;
     this.zombieDirector = new ZombieDirector();
+    this.zombieAas = this.bounds >= 80 ? new ZombieAas({ bounds: this.bounds }) : null;
     this.onDirectorStateChange = null;
     this.onZombieMob = null;
     this.stragglerIdleTimer = 0;
@@ -1161,6 +1166,7 @@ export class EnemyManager {
     this.hasZombieTargetPos = false;
     this.stragglerIdleTimer = 0;
     this.zombieDirector.reset();
+    this.zombieAas?.reset();
 
     if (this.mode === 'snd') {
       this.snd = new SndDirector(this, opts.state, opts.layout);
@@ -1232,6 +1238,42 @@ export class EnemyManager {
     }
     this.waveQueue--;
     return zombie;
+  }
+
+  /** Roadmap 0.12: recycle & spawn ambient AAS wanderers without altering waveQueue. */
+  stepZombieAas(player, directorState, colliders) {
+    if (!this.zombieAas || this.mode !== 'zombie' || this.waveIntermission > 0) return null;
+    const primary = Array.isArray(player) ? player.find((p) => p?.alive !== false && p?.camera?.position) : player;
+    if (!primary?.camera?.position) return null;
+    const playerPos = primary.camera.position;
+    const playerForward = playerForwardXZ(primary);
+    const step = this.zombieAas.step({
+      playerPos,
+      playerForward,
+      zombies: this.enemies,
+      directorState,
+      aliveCount: this.aliveCount,
+      maxAlive: this.maxZombiesAlive,
+      canPlayerSee: (zone) => botLineOfSight(
+        { x: playerPos.x, y: Math.max(0, (playerPos.y || 1.7) - 1.55), z: playerPos.z },
+        { x: zone.x, y: 1.5, z: zone.z },
+        colliders,
+        1.55
+      ),
+    });
+    for (const enemy of step.despawn) {
+      enemy.alive = false;
+      enemy.group.visible = false;
+      enemy.wander = null;
+    }
+    for (const spot of step.spawns) {
+      const plan = { ...zombieWavePlan(this.wave), role: 'walker', wanderer: true };
+      const spawn = new THREE.Vector3(spot.x, 0, spot.z);
+      let zombie = this.enemies.find((enemy) => enemy.kind === 'zombie' && !enemy.alive && !enemy.group.visible);
+      if (!zombie) zombie = this.registerEnemy(new Enemy(this.scene, spawn, this, 'zombie', plan));
+      else zombie.spawnAt(spawn, plan);
+    }
+    return step;
   }
 
   onKill(enemy) {
@@ -1591,6 +1633,7 @@ export class EnemyManager {
         }
       } else if (this.mode === 'zombie') {
         const decision = this.stepZombieDirector(dt, player);
+        this.stepZombieAas(player, decision.state, cols);
         if (this.waveIntermission > 0) {
           this.waveIntermission = Math.max(0, this.waveIntermission - dt);
           if (this.waveIntermission === 0) this.beginWave(this.wave + 1);
