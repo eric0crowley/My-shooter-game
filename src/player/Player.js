@@ -130,6 +130,7 @@ export class Player {
     this.sinceDamage = 99;
     this.shieldEnded = false;
     this.armorFilter = null;
+    this.airborneUpdate = null;
     // a respawn drops any leftover protection; the game arms a fresh one where it places the player
     if (this.shield) breakSpawnShield(this.shield);
   }
@@ -241,6 +242,7 @@ export class Player {
     if (!this.alive) return;
     // v1.9.4: the protection window runs out, or ends when the player walks away from the spawn
     this.shieldEnded = stepSpawnShield(this.shield, dt, this.camera.position).ended;
+    if (this.airborneUpdate) { this.airborneUpdate(dt, input, bounds); return; }
     if (this.mantle) { this.stepMantle(dt); this.prevCrouch = !!input.crouch; return; }
     this.noJump = Math.max(0, (this.noJump || 0) - dt);
 

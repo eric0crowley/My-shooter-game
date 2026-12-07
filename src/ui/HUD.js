@@ -169,11 +169,18 @@ export class HUD {
     const s = b.storm || { phase: 1, state: 'wait', timeLeft: 0 };
     const sec = Math.max(0, Math.ceil(s.timeLeft || 0));
     const clock = `${formatNumber(Math.floor(sec / 60))}:${persianDigits.format(sec % 60).padStart(2, '۰')}`;
+    const dropHint = b.drop && b.drop.phase !== 'landed'
+      ? (b.drop.phase === 'aboard'
+        ? 'در هواپیما · پرش: Space/E'
+        : b.drop.phase === 'freefall'
+          ? `سقوط ${formatNumber(b.drop.altitude)}م · چتر: Space/E`
+          : `چترباز · ارتفاع ${formatNumber(b.drop.altitude)}م`)
+      : '';
     const hint = b.downed
       ? `زمین‌خورده! احیا: ${formatNumber(Math.max(0, Math.ceil(b.bleedLeft || 0)))}ث`
-      : b.phase === 'prep'
+      : dropHint || (b.phase === 'prep'
         ? `آماده‌باش ${formatNumber(Math.ceil(b.timer))}`
-        : `${s.state === 'shrink' ? 'کوچک‌شدن' : s.state === 'closed' ? 'طوفان کامل' : `حلقه ${formatNumber(s.phase)}`} · ${clock}`;
+        : `${s.state === 'shrink' ? 'کوچک‌شدن' : s.state === 'closed' ? 'طوفان کامل' : `حلقه ${formatNumber(s.phase)}`} · ${clock}`);
     const key = ['br', b.squad ? 1 : 0, b.alive, b.teamAlive, b.enemyAlive, b.kills, hint, s.state, b.downed ? 1 : 0].join('|');
     if (key === this.teamKey) return;
     this.teamKey = key; this.sndKey = '';

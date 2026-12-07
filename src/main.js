@@ -3392,7 +3392,7 @@ function animateFrame(now) {
       enemies: enemyMgr.enemies.filter(e => e.alive && e.team !== 'ally' && ((activeMode !== 'snd' && !isTeamMode(activeMode)) || enemyMgr.elapsed < uavUntil || enemyMgr.elapsed - (e.lastShotAt ?? -9) < 1.6)).map(e => e.group.position),
       marks: activeMode === 'snd' ? sndRadarMarks() : isTeamMode(activeMode) && (teamState?.mode === 'dom' || teamState?.mode === 'hp') ? teamRadarMarks() : [],
       pickups: activeMode === 'br' ? brRuntime.radarExtra().lootPickups : world.pickups.filter(p => p.active && p.type !== 'health').map(p => ({ position: p.mesh.position, color: '#ffc85c' })),
-      storm: activeMode === 'br' ? brRuntime.storm.snapshot() : null, waypoint: brRuntime.bigMap?.waypoint || null,
+      ...(activeMode === 'br' ? brRuntime.radarState() : { storm: null, waypoint: null, flight: null }),
       barrels: barrels.barrels.filter(b => b.alive).map(b => b.position),
       allies: radarAllies(remotePlayerStates.values(), enemyMgr.enemies, activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br'),
       grenades: grenades.live.map(g => g.pos),

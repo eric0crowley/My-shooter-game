@@ -53,7 +53,7 @@ export class Radar {
     this.draw(typeof source === 'function' ? source() : source);
   }
 
-  draw({ position, yaw, enemies = [], pickups = [], barrels = [], allies = [], grenades = [], marks = [], storm = null, waypoint = null }) {
+  draw({ position, yaw, enemies = [], pickups = [], barrels = [], allies = [], grenades = [], marks = [], storm = null, waypoint = null, flight = null }) {
     const ctx = this.ctx, canvas = this.canvas;
     const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     const size = canvas.clientWidth || 132;
@@ -99,6 +99,28 @@ export class Radar {
         ctx.arc(storm.center.x, storm.center.z, storm.radius, 0, Math.PI * 2);
         ctx.stroke();
       }
+    }
+    if (flight?.active && flight.start && flight.end) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 224, 128, 0.78)';
+      ctx.lineWidth = 1.6 / scale;
+      ctx.setLineDash([4 / scale, 4 / scale]);
+      ctx.beginPath();
+      ctx.moveTo(flight.start.x, flight.start.z);
+      ctx.lineTo(flight.end.x, flight.end.z);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (flight.plane && (flight.progress ?? 0) < 1) {
+        ctx.translate(flight.plane.x, flight.plane.z);
+        ctx.rotate(Math.atan2(flight.end.z - flight.start.z, flight.end.x - flight.start.x));
+        const s = 5.5 / scale;
+        ctx.fillStyle = '#ffe082';
+        ctx.beginPath();
+        ctx.moveTo(s, 0); ctx.lineTo(-s * 0.5, -s * 0.75); ctx.lineTo(-s * 0.25, 0); ctx.lineTo(-s * 0.5, s * 0.75);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     }
     ctx.restore();
 

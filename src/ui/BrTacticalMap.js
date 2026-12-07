@@ -108,6 +108,7 @@ export function buildTacticalMapState({
   position = { x: 0, z: 0 },
   yaw = 0,
   storm = null,
+  flight = null,
   loot = [],
   allies = [],
   marks = [],
@@ -139,6 +140,7 @@ export function buildTacticalMapState({
     colliders: world?.colliders || [],
     pois: world?.brPois || [],
     storm,
+    flight,
     nearbyLoot,
     allies,
     marks,
@@ -153,7 +155,7 @@ export function buildTacticalMapState({
 /** Draw the interactive 2D tactical map onto a square CanvasRenderingContext2D. */
 export function drawTacticalMap(ctx, size, state, pad = 18) {
   if (!ctx || !state) return;
-  const { bounds, colliders, pois, storm, nearbyLoot, allies, marks, waypoint, player, mapId } = state;
+  const { bounds, colliders, pois, storm, flight = null, nearbyLoot, allies, marks, waypoint, player, mapId } = state;
 
   ctx.clearRect(0, 0, size, size);
   // Map surface tone
@@ -279,6 +281,38 @@ export function drawTacticalMap(ctx, size, state, pad = 18) {
       ctx.lineWidth = 1.4;
       ctx.stroke();
     }
+  }
+
+  // Transport plane corridor + aircraft icon during BR air drop
+  if (flight?.active && flight.start && flight.end) {
+    const fa = worldToMapPx(flight.start.x, flight.start.z, bounds, size, pad);
+    const fb = worldToMapPx(flight.end.x, flight.end.z, bounds, size, pad);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 224, 128, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(fa.px ?? fa.x, fa.py ?? fa.y);
+    ctx.lineTo(fb.px ?? fb.x, fb.py ?? fb.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (flight.plane && (flight.progress ?? 0) < 1) {
+      const fp = worldToMapPx(flight.plane.x, flight.plane.z, bounds, size, pad);
+      ctx.translate(fp.x, fp.y);
+      ctx.rotate(Math.atan2(fb.y - fa.y, fb.x - fa.x));
+      ctx.fillStyle = '#ffe082';
+      ctx.strokeStyle = '#091318';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(9, 0);
+      ctx.lineTo(-4, -6.5);
+      ctx.lineTo(-2, 0);
+      ctx.lineTo(-4, 6.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // Player heading + arrow
@@ -447,7 +481,7 @@ export class BrTacticalMap {
 
   renderNow() {
     if (!this.open || !this.ctx || !this.context) return;
-    const { world, camera, storm, loot, inventory, weapon, aliveCount, totalCount, mode } = this.context;
+    const { world, camera, storm, flight, loot, allies, inventory, weapon, aliveCount, totalCount, mode } = this.context;
     const size = 440;
     const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
     if (this.canvas.width !== Math.round(size * dpr)) {
@@ -461,7 +495,9 @@ export class BrTacticalMap {
       position: camera?.position,
       yaw: camera?.rotation?.y || 0,
       storm: storm?.snapshot?.() || null,
+      flight: flight || null,
       loot,
+      allies: allies || [],
       waypoint: this.waypoint,
       mode: mode || 'br',
       aliveCount,
@@ -474,7 +510,13 @@ export class BrTacticalMap {
       this.headerZone.textContent = aliveCount ? `${z} · ${aliveCount}/${totalCount} زنده` : z;
     }
     if (this.headerPhase) {
-      this.headerPhase.textContent = formatStormHeader(state.storm);
+      if (flight?.active && flight.phase !== 'landed') {
+        this.headerPhase.textContent = flight.phase === 'aboard'
+          ? 'پرش از هواپیما · برای فرود پین بزن'
+          : `ارتفاع ${flight.altitude}م · ${flight.phase === 'freefall' ? 'Space/E برای چتر' : 'چتر باز است'}`;
+      } else {
+        this.headerPhase.textContent = formatStormHeader(state.storm);
+      }
     }
 
     if (this.side) {

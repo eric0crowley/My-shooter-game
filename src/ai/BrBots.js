@@ -123,6 +123,9 @@ export class BrDirector extends SndDirector {
     bot.brInventory = createBrInventory();
     bot.brHasWeapon = false;
     bot.brDowned = false;
+    bot.brAirborne = false;
+    bot.brDropPhase = 'landed';
+    if (bot.brChute) bot.brChute.visible = false;
     bot.brBaseDamage = bot.damage;
     bot.brBaseSpeed = bot.speed;
     bot.armorFilter = (amount) => absorbBrArmor(bot.brInventory, amount).hpDamage;
@@ -130,7 +133,7 @@ export class BrDirector extends SndDirector {
   }
 
   handleBotLethal(bot) {
-    if (!this.squad || !bot || bot.brDowned) return false;
+    if (!this.squad || !bot || bot.brDowned || bot.brAirborne) return false;
     const actor = this.br?.actors?.get(bot.brId);
     if (!actor || !actor.alive) return false;
     const hit = bot.lastHit;
@@ -149,13 +152,13 @@ export class BrDirector extends SndDirector {
     const standing = [];
     const downed = [];
     for (const other of this.bots) {
-      if (other === bot || !other.alive) continue;
+      if (other === bot || !other.alive || other.brAirborne) continue;
       if (this.squad && other.team === bot.team) continue;
       const entry = { bot: other, pos: other.group.position, isPlayer: false };
       if (other.brDowned) downed.push(entry);
       else standing.push(entry);
     }
-    const playerAllowed = player && player.alive !== false && player.camera && !(this.squad && bot.team === 'ally');
+    const playerAllowed = player && player.alive !== false && !player.airborneUpdate && player.camera && !(this.squad && bot.team === 'ally');
     if (playerAllowed) {
       const pDowned = !!(this.squad && this.br?.actors?.get('player')?.downed);
       const entry = { isPlayer: true, player, pos: player.camera.position };
@@ -193,7 +196,7 @@ export class BrDirector extends SndDirector {
     if (cacheKey && Number.isFinite(elapsed)) {
       const cached = this._reviveCostCache?.get(cacheKey);
       if (cached && elapsed > cached.at && (elapsed - cached.at) < 0.2
-        && cached.nav === nav && cached.colliders === colliders
+        && cached.nav === nav && cached.colliders === colliders && cached.collidersLen === (colliders?.length ?? 0)
         && Math.abs(from.x - cached.fx) < 0.3 && Math.abs(from.z - cached.fz) < 0.3 && Math.abs(from.y - cached.fy) < 0.2
         && Math.abs(targetPos.x - cached.tx) < 0.3 && Math.abs(targetPos.z - cached.tz) < 0.3 && Math.abs(ty - cached.ty) < 0.2) {
         return cached.cost;
@@ -245,7 +248,7 @@ export class BrDirector extends SndDirector {
     if (cacheKey && Number.isFinite(elapsed)) {
       if (!this._reviveCostCache) this._reviveCostCache = new Map();
       this._reviveCostCache.set(cacheKey, {
-        at: elapsed, nav, colliders,
+        at: elapsed, nav, colliders, collidersLen: colliders?.length ?? 0,
         fx: from.x, fy: from.y, fz: from.z,
         tx: targetPos.x, ty, tz: targetPos.z,
         cost,
@@ -376,6 +379,11 @@ export class BrDirector extends SndDirector {
   }
 
   stepBot(bot, dt, player, colliders, bounds) {
+    if (bot.brAirborne) {
+      bot.botMoving = false;
+      this.br?.cancelReviveBy?.(bot.brId);
+      return;
+    }
     if (this.br?.phase === 'prep' || this.br?.phase === 'over') {
       bot.botMoving = false;
       this.br?.cancelReviveBy?.(bot.brId);
@@ -441,7 +449,7 @@ export class BrDirector extends SndDirector {
   }
 
   pickupNearbyLoot(bot) {
-    if (bot.brDowned) return;
+    if (bot.brDowned || bot.brAirborne) return;
     const p = bot.group.position;
     for (const entry of this.loot) {
       if (!entry.active) continue;
@@ -489,7 +497,7 @@ export class BrDirector extends SndDirector {
         continue;
       }
       this.pickupNearbyLoot(b);
-      if (this.storm) {
+      if (this.storm && !b.brAirborne) {
         const dmg = this.storm.damageAt(b.group.position.x, b.group.position.z, dt);
         if (dmg > 0) b.takeDamage(dmg, { storm: true, bypassArmor: true });
       }

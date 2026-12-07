@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { StormRing } from './StormRing.js';
 import { BR_LOOT_TABLE, absorbBrArmor, applyBrLoot, createBrInventory, planBrLootSpawns } from './BrLoot.js';
 import { BR, BR_SQUAD, BrMatchState, canReviveLineOfSight } from './BrMatch.js';
+import { BrDrop } from './BrDrop.js';
 import { pickFfaSpawn } from '../FreeForAll.js';
 import { spawnFloorAt } from '../../core/collision.js';
 import { BrTacticalMap } from '../../ui/BrTacticalMap.js';
@@ -38,6 +39,11 @@ export class BrRuntime {
     this.stormBannerAt = -9;
     this.lastDeathByStorm = false;
     this.bigMap = new BrTacticalMap();
+    this.drop = new BrDrop();
+    this.world = null;
+    this.boundPlayer = null;
+    this._armPlayerShield = null;
+    this._playerAirStepped = false;
   }
 
   isMapOpen() {
@@ -82,6 +88,9 @@ export class BrRuntime {
   clear() {
     this.lastDeathByStorm = false;
     this.playerDowned = false;
+    this._playerAirStepped = false;
+    if (this.boundPlayer) this.boundPlayer.airborneUpdate = null;
+    this.drop?.clear();
     if (this.stormMesh) this.stormMesh.visible = false;
     if (this.lootGroup) {
       while (this.lootGroup.children.length) {
@@ -222,7 +231,9 @@ export class BrRuntime {
     player.health = player.maxHealth;
     player.downed = false;
     player.armorFilter = (amount) => absorbBrArmor(this.inventory, amount).hpDamage;
-    armPlayerShield();
+    this.world = world;
+    this.boundPlayer = player;
+    this._armPlayerShield = armPlayerShield;
 
     weapon.allowedSlots = this.allowedSlots;
     weapon.ammoSupply = this.inventory.ammo;
@@ -231,18 +242,56 @@ export class BrRuntime {
     grenades.count = 0;
     this.syncStormMesh();
 
-    scheduleMatchEffect(() => {
-      combatFeed.showBanner(
-        this.squad ? 'بتل رویال · جوخه ۴ نفره' : 'بتل رویال · ۸ نفر',
-        this.squad ? 'با هم‌تیمی‌ها غارت کن و زنده بمان' : 'سلاح و زره بردار و در دایره بمان',
-        'wave',
-      );
-    }, 400);
+    const useAirDrop = opts.airDrop !== false;
+    if (useAirDrop) {
+      this.drop.ensureVisuals(scene);
+      this.drop.start({
+        bounds: world.bounds,
+        pois: world.brPois || [],
+        spawns: layout.spawns,
+        squad: this.squad,
+        bots: enemyMgr.enemies,
+        player,
+        random: opts.random,
+      });
+      player.airborneUpdate = (dt, input, bounds) => {
+        this._playerAirStepped = true;
+        this.drop.stepPlayer(dt, input, {
+          camera: player.camera,
+          player,
+          colliders: world.colliders,
+          bounds,
+          waypoint: this.bigMap?.waypoint,
+          soundEffects,
+          combatFeed,
+          onLanded: () => this.handlePlayerLanded(combatFeed, soundEffects),
+        });
+      };
+      this.state.phase = 'live';
+      this.state.timer = 0;
+      scheduleMatchEffect(() => {
+        combatFeed.showBanner(
+          this.squad ? 'هواپیمای جوخه ۴ نفره' : 'پرش از هواپیما',
+          'M انتخاب نقطهٔ فرود · Space یا E برای پرش',
+          'wave',
+        );
+      }, 400);
+    } else {
+      armPlayerShield();
+      scheduleMatchEffect(() => {
+        combatFeed.showBanner(
+          this.squad ? 'بتل رویال · جوخه ۴ نفره' : 'بتل رویال · ۸ نفر',
+          this.squad ? 'با هم‌تیمی‌ها غارت کن و زنده بمان' : 'سلاح و زره بردار و در دایره بمان',
+          'wave',
+        );
+      }, 400);
+    }
     this.bigMap.onClose = opts?.onMapClose || this.bigMap.onClose;
     this.bigMap.setContext({
       world,
       camera: player.camera,
       storm: this.storm,
+      flight: this.drop.snapshot(player.camera, world.colliders),
       loot: this.loot,
       allies: enemyMgr.enemies.filter(e => e.alive && e.team === 'ally').map(e => ({ x: e.group.position.x, z: e.group.position.z, downed: !!e.brDowned, name: e.sndName })),
       inventory: this.inventory,
@@ -252,6 +301,12 @@ export class BrRuntime {
       mode: 'br',
     });
     void soundEffects;
+  }
+
+  handlePlayerLanded(combatFeed, soundEffects) {
+    this._armPlayerShield?.();
+    combatFeed?.showBanner?.('فرود آمدی!', 'سریع سلاح و زره بردار', 'clear');
+    soundEffects?.pickup?.();
   }
 
   handlePlayerRevived(player, weapon, combatFeed, soundEffects, byBot = null) {
@@ -315,7 +370,7 @@ export class BrRuntime {
     this.stormMesh.scale.set(snap.radius, 1, snap.radius);
   }
 
-  update(dt, { camera, player, weapon, enemyMgr, combatFeed, soundEffects, endGame, updateHud, reviveHold = false, reviveActionEl = null, reviveActionLabel = null }) {
+  update(dt, { camera, player, weapon, enemyMgr, combatFeed, soundEffects, endGame, updateHud, reviveHold = false, reviveActionEl = null, reviveActionLabel = null, input = null }) {
     this.lootClock += dt;
     for (const entry of this.loot) {
       if (!entry.active || !entry.box) continue;
@@ -323,7 +378,37 @@ export class BrRuntime {
       entry.box.position.y = 0.42 + Math.sin(this.lootClock * 3 + entry.x) * 0.08;
     }
 
-    if (player.alive !== false && !this.playerDowned) {
+    const bounds = this.world?.bounds || this.bigMap.context?.world?.bounds || 120;
+    const colliders = enemyMgr.colliders || this.world?.colliders || [];
+    if (this.drop.active) {
+      if (this.drop.isPlayerAirborne() && !this._playerAirStepped) {
+        this.drop.stepPlayer(dt, input || {}, {
+          camera,
+          player,
+          colliders,
+          bounds,
+          waypoint: this.bigMap?.waypoint,
+          soundEffects,
+          combatFeed,
+          onLanded: () => this.handlePlayerLanded(combatFeed, soundEffects),
+        });
+      }
+      this._playerAirStepped = false;
+      this.drop.update(dt, {
+        player,
+        camera,
+        colliders,
+        bounds,
+        waypoint: this.bigMap?.waypoint,
+        actionHeld: !!reviveHold,
+        soundEffects,
+        combatFeed,
+        onLanded: () => this.handlePlayerLanded(combatFeed, soundEffects),
+      });
+    }
+    const airborne = this.drop.isPlayerAirborne();
+
+    if (!airborne && player.alive !== false && !this.playerDowned) {
       const px = camera.position.x, pz = camera.position.z;
       const eye = typeof player.eyeNow === 'function' ? player.eyeNow() : (player.eyeHeight || 1.7);
       const py = Number.isFinite(player.feetY) ? player.feetY : (camera.position.y - eye);
@@ -345,8 +430,18 @@ export class BrRuntime {
       }
     }
 
-    // Player revives nearby downed squadmate via Hold E / Touch Action button.
-    if (this.squad && this.state.phase === 'live' && !this.playerDowned && player.alive !== false) {
+    // Air-drop Jump / Parachute prompt OR ground downed squadmate Revive prompt on #snd-action.
+    if (airborne) {
+      this.state.cancelReviveBy('player');
+      if (reviveActionEl) {
+        const phase = this.drop.playerPhase;
+        const showDropBtn = phase === 'aboard' || phase === 'freefall';
+        reviveActionEl.classList.toggle('on', showDropBtn);
+        reviveActionEl.classList.remove('defuse');
+        reviveActionEl.style.setProperty('--p', '0');
+        if (reviveActionLabel && showDropBtn) reviveActionLabel.textContent = phase === 'aboard' ? 'پرش' : 'چتر';
+      }
+    } else if (this.squad && this.state.phase === 'live' && !this.playerDowned && player.alive !== false) {
       let target = null, bestD = BR_SQUAD.reviveDist;
       const px = camera.position.x, pz = camera.position.z;
       const eye = typeof player.eyeNow === 'function' ? player.eyeNow() : (player.eyeHeight || 1.7);
@@ -436,7 +531,7 @@ export class BrRuntime {
       }
     }
 
-    if (this.state.phase === 'live' && player.alive !== false) {
+    if (!airborne && this.state.phase === 'live' && player.alive !== false) {
       const px = camera.position.x, pz = camera.position.z;
       const inStorm = !this.storm.contains(px, pz);
       if (typeof document !== 'undefined') document.body.classList.toggle('br-in-storm', inStorm);
@@ -468,9 +563,10 @@ export class BrRuntime {
     }
     if (this.state.phase === 'live') updateHud();
     this.bigMap.setContext({
-      world: this.bigMap.context?.world,
+      world: this.world || this.bigMap.context?.world,
       camera,
       storm: this.storm,
+      flight: this.drop.snapshot(camera, colliders),
       loot: this.loot,
       allies: (enemyMgr.enemies || []).filter(e => e.alive && e.team === 'ally').map(e => ({ x: e.group.position.x, z: e.group.position.z, downed: !!e.brDowned, name: e.sndName })),
       inventory: this.inventory,
@@ -521,13 +617,22 @@ export class BrRuntime {
   }
 
   hudStats() {
-    return this.state.stats('player', this.storm.snapshot(), this.inventory.armor?.value || 0);
+    const stats = this.state.stats('player', this.storm.snapshot(), this.inventory.armor?.value || 0);
+    stats.drop = this.drop.snapshot(this.boundPlayer?.camera, this.world?.colliders);
+    return stats;
+  }
+
+  radarState() {
+    return {
+      storm: this.storm.snapshot(),
+      waypoint: this.bigMap?.waypoint || null,
+      flight: this.drop.snapshot(this.boundPlayer?.camera, this.world?.colliders),
+    };
   }
 
   radarExtra() {
     return {
-      storm: this.storm.snapshot(),
-      waypoint: this.bigMap?.waypoint || null,
+      ...this.radarState(),
       lootPickups: this.loot.filter(p => p.active).map(p => ({
         position: { x: p.x, z: p.z },
         color: `#${(p.item.color || 0x5cc9ff).toString(16).padStart(6, '0')}`,
