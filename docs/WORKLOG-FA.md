@@ -1404,8 +1404,8 @@ npm run dev -- --host 0.0.0.0
 ## v1.9.28 — نرمال‌سازی بلندی صدا (`۲٫۷`)، AAS زامبی (`۰٫۱۲`)، تغییرگرهای نبرد (`۲٫۴`) و هماهنگی ربات‌ها (`۲٫۵`)
 
 - **`۲٫۷` نرمال‌سازی بلندی صدا (`src/audio/AudioLoudness.js`, `src/audio/SoundEffects.js`):**
-  - اندازه‌گیری RMS فعال (با نادیده‌گرفتن انتهای ساکت صداها) و پیک واقعی هر `AudioBuffer` هنگام دیکود شدن (`targetRms: 0.16`, `maxPeak: 0.89` ≈ `-1 dBFS`, محدودهٔ گین `0.35×` تا `2.4×`) و اعمال خودکار در `sfx()` و `playRecoveredSample()`.
-  - افزودن `DynamicsCompressorNode` روی باس اصلی `SoundEffects` (`threshold: -14`, `ratio: 4`, `knee: 10`) برای جلوگیری از کلیپ شدن در تیرباران و انفجارهای هم‌زمان.
+  - اندازه‌گیری RMS فعال (با نادیده‌گرفتن انتهای ساکت صداها) و پیک واقعی هر `AudioBuffer` هنگام دیکود شدن (`targetRms: 0.16`, `targetPeak: 0.88`, محدودهٔ گین `0.35×` تا `2.2×`) و اعمال خودکار در `sfx()` و `playRecoveredSample()`.
+  - افزودن `DynamicsCompressorNode` روی باس اصلی `SoundEffects` (`threshold: -10`, `knee: 12`, `ratio: 6`) برای جلوگیری از کلیپ شدن در تیرباران و انفجارهای هم‌زمان.
 - **`۰٫۱۲` AAS زامبی برای نقشه‌های بزرگ (`src/ai/ZombieAas.js`, `src/ai/EnemyManager.js`):**
   - در نقشه‌های بزرگ (`bounds >= 80` مانند قاین و جزیره)، فضا به ناحیه‌های ۳۲ متری تقسیم می‌شود: سرگردان‌های بیدارنشدهٔ دورتر از `68 m` حذف و به بودجهٔ انتقال برمی‌گردند، و (جز در فاز `relax`) در ناحیه‌های فعالِ بیرون مخروط دید و خط دید بازیکن دوباره ظاهر می‌شوند.
 - **`۲٫۴` تغییرگرهای نبرد (`src/modes/Mutators.js`, `Settings.js`, `Player.js`, `EnemyManager.js`, `index.html`, `I18n.js`, `main.js`):**
@@ -1415,3 +1415,19 @@ npm run dev -- --host 0.0.0.0
 
 ### آزمون‌ها
 افزودن ۹ تست تازه در `test/audioLoudness.test.js`، `test/zombieAas.test.js`، `test/mutators.test.js` و `test/botCoordination.test.js`؛ مجموعه **۱۱۶۰/۱۱۶۰** تست موفق، `npm run lint` تمیز و `npm run build` موفق. `src/main.js` همچنان روی **۳٬۵۶۵** خط (در سقف `3566`) ماند و ۶ فایل محافظت‌شده دست‌نخورده ماندند.
+
+## v1.9.29 — رفع ۴ باگ بازتولیدشدهٔ `TESTER_SEQ: 18` در خشاب بی‌نهایت و AAS زامبی
+
+بر اساس گزارش `TESTER_SEQ: 18` روی `v1.9.28`:
+
+- **`src/modes/Mutators.js` (`stepInfiniteAmmo`):**
+  - استفاده از `current.mag` (به‌جای `magSize`) و پر کردن ذخیرهٔ واقعی `weapon.ammoSupply[cur.id]` (در BR) به‌همراه لغو بازبارگذاری نیمه‌کاره، تا در `Weapon` واقعی خشاب هیچ‌وقت `undefined` نشود.
+- **`src/ai/ZombieAas.js` و `src/ai/EnemyManager.js`:**
+  - محاسبهٔ `effectiveAlive = max(0, aliveCount - despawn.length)` پیش از بررسی ظرفیت تا در `maxAlive = 1` هم سرگردان دوردست فوراً جایگزین شود.
+  - ممانعت از پایان زودهنگام موج وقتی `pendingTransfer > 0` است (شامل `RELAX`), ریست `zombieAas.reset()` در `beginWave()`, و تایمر بازیابی `2s` اگر هیچ نقطهٔ امنی یافت نشود (`blockedByNoSpot`).
+  - ارزیابی نهایی فاصله (`minSpawnDist`)، مخروط دید/خط دید و برخورد موانع جامد (`colliders` + `resolveCircleBoxes` + `NavigationGrid`) پس از اعمال jitter روی مختصات نهایی اسپاون.
+- **همسان‌سازی مستندات `2.7`:** اعداد `targetPeak: 0.88`، `maxGain: 2.2` و کمپرسور `-10 / knee 12 / ratio 6` با پیاده‌سازی واقعی `AudioLoudness.js` و `SoundEffects.js` هم‌خوان شدند.
+
+### آزمون‌ها
+افزودن تست‌های رگرسیون `Weapon` واقعی + `ammoSupply` و ۴ سناریوی دقیق `TESTER_SEQ: 18` در `test/mutators.test.js` و `test/zombieAas.test.js`؛ مجموعه **۱۱۶۱/۱۱۶۱** تست موفق، `npm run lint` تمیز و `npm run build` موفق.
+

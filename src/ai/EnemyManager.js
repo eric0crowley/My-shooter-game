@@ -911,6 +911,7 @@ export class EnemyManager {
     this.onZombieDodged = null;
     this.zombieDirector = new ZombieDirector();
     this.zombieAas = this.bounds >= 80 ? new ZombieAas({ bounds: this.bounds }) : null;
+    this.aasStallTimer = 0;
     this.onDirectorStateChange = null;
     this.onZombieMob = null;
     this.stragglerIdleTimer = 0;
@@ -1165,6 +1166,7 @@ export class EnemyManager {
     this.spawnCooldown = 0;
     this.hasZombieTargetPos = false;
     this.stragglerIdleTimer = 0;
+    this.aasStallTimer = 0;
     this.zombieDirector.reset();
     this.zombieAas?.reset();
 
@@ -1210,6 +1212,8 @@ export class EnemyManager {
     this.maxZombiesAlive = plan.maxAlive;
     this.spawnCooldown = 0.25;
     this.stragglerIdleTimer = 0;
+    this.aasStallTimer = 0;
+    this.zombieAas?.reset();
     this.zombieDirector.startWave(wave, { count: plan.count, maxAlive: plan.maxAlive });
   }
 
@@ -1241,12 +1245,16 @@ export class EnemyManager {
   }
 
   /** Roadmap 0.12: recycle & spawn ambient AAS wanderers without altering waveQueue. */
-  stepZombieAas(player, directorState, colliders) {
+  stepZombieAas(player, directorState, colliders = this.moveColliders || this.colliders, dt = 0) {
     if (!this.zombieAas || this.mode !== 'zombie' || this.waveIntermission > 0) return null;
     const primary = Array.isArray(player) ? player.find((p) => p?.alive !== false && p?.camera?.position) : player;
     if (!primary?.camera?.position) return null;
     const playerPos = primary.camera.position;
+    const playerFeetY = Math.max(0, (playerPos.y || 1.7) - 1.55);
     const playerForward = playerForwardXZ(primary);
+    const cols = Array.isArray(colliders) ? colliders : [];
+    const spawnRadius = this.zombieAas.cfg.spawnRadius || 0.55;
+    const checkNav = this.navigation && (cols === this.colliders || cols === this.moveColliders);
     const step = this.zombieAas.step({
       playerPos,
       playerForward,
@@ -1254,12 +1262,27 @@ export class EnemyManager {
       directorState,
       aliveCount: this.aliveCount,
       maxAlive: this.maxZombiesAlive,
-      canPlayerSee: (zone) => botLineOfSight(
-        { x: playerPos.x, y: Math.max(0, (playerPos.y || 1.7) - 1.55), z: playerPos.z },
-        { x: zone.x, y: 1.5, z: zone.z },
-        colliders,
-        1.55
-      ),
+      colliders: cols,
+      canPlayerSee: (pt) => {
+        const sy = spawnFloorAt(pt.x, pt.z, cols);
+        return botLineOfSight(
+          { x: playerPos.x, y: playerFeetY, z: playerPos.z },
+          { x: pt.x, y: sy + 1.5, z: pt.z },
+          cols,
+          1.55
+        );
+      },
+      isValidSpawn: (pt) => {
+        const sy = spawnFloorAt(pt.x, pt.z, cols);
+        const [rx, rz] = resolveCircleBoxes(pt.x, pt.z, spawnRadius, cols, sy, STEP_UP, HEADROOM);
+        if (Math.abs(rx - pt.x) > 1e-4 || Math.abs(rz - pt.z) > 1e-4) return false;
+        if (checkNav) {
+          const c = this.navigation.cell(pt);
+          if (!this.navigation.isOpen(c.x, c.z)) return false;
+          if (this.navigation.findPath(pt, playerPos, sy, playerFeetY).length === 0) return false;
+        }
+        return true;
+      },
     });
     for (const enemy of step.despawn) {
       enemy.alive = false;
@@ -1267,11 +1290,23 @@ export class EnemyManager {
       enemy.wander = null;
     }
     for (const spot of step.spawns) {
+      const sy = spawnFloorAt(spot.x, spot.z, cols);
       const plan = { ...zombieWavePlan(this.wave), role: 'walker', wanderer: true };
-      const spawn = new THREE.Vector3(spot.x, 0, spot.z);
+      const spawn = new THREE.Vector3(spot.x, sy, spot.z);
       let zombie = this.enemies.find((enemy) => enemy.kind === 'zombie' && !enemy.alive && !enemy.group.visible);
       if (!zombie) zombie = this.registerEnemy(new Enemy(this.scene, spawn, this, 'zombie', plan));
       else zombie.spawnAt(spawn, plan);
+    }
+    // If no valid safe spot exists at all while pendingTransfer blocks wave completion
+    // outside of Relax, prevent an infinite wave deadlock after a brief retry window.
+    if (step.blockedByNoSpot && this.waveQueue === 0 && this.aliveCount === 0) {
+      this.aasStallTimer += Math.max(0, dt);
+      if (this.aasStallTimer >= 2) {
+        this.zombieAas.pendingTransfer = 0;
+        this.aasStallTimer = 0;
+      }
+    } else {
+      this.aasStallTimer = 0;
     }
     return step;
   }
@@ -1633,11 +1668,11 @@ export class EnemyManager {
         }
       } else if (this.mode === 'zombie') {
         const decision = this.stepZombieDirector(dt, player);
-        this.stepZombieAas(player, decision.state, cols);
+        this.stepZombieAas(player, decision.state, cols, dt);
         if (this.waveIntermission > 0) {
           this.waveIntermission = Math.max(0, this.waveIntermission - dt);
           if (this.waveIntermission === 0) this.beginWave(this.wave + 1);
-        } else if (this.waveQueue === 0 && this.aliveCount === 0) {
+        } else if (this.waveQueue === 0 && this.aliveCount === 0 && !(this.zombieAas?.pendingTransfer > 0)) {
           this.waveIntermission = 4;
           if (this.onWaveCleared) this.onWaveCleared(this.wave);
         } else {

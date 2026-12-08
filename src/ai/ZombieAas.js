@@ -1,6 +1,7 @@
 // Roadmap 0.12 — L4D-style Active Area Set (AAS) for large maps (qayen 240x240, island 280x280).
 // Maintains active spatial zones around the player, despawns distant unalerted wanderers and
-// transfers their budget forward, suppresses visible zones, and pauses ambient spawns during Relax.
+// transfers their budget forward, suppresses visible zones, validates final jittered coordinates
+// against distance/sight/colliders, and pauses ambient spawns during Relax.
 
 export const AAS_DEFAULTS = Object.freeze({
   cellSize: 32,
@@ -10,7 +11,23 @@ export const AAS_DEFAULTS = Object.freeze({
   sightDotMin: 0.35,
   targetAmbient: 8,
   maxPerZone: 3,
+  spawnRadius: 0.55,
 });
+
+function pointHitsSolidCollider(x, z, colliders = [], radius = AAS_DEFAULTS.spawnRadius, footY = 0) {
+  if (!Array.isArray(colliders) || !colliders.length) return false;
+  for (const b of colliders) {
+    if (!b) continue;
+    const minY = b.minY || 0;
+    const maxY = b.maxY ?? Infinity;
+    if (minY >= footY + 1.8 || maxY <= footY + 0.05) continue;
+    if (b.floor && maxY <= footY + 0.55) continue;
+    if (x >= b.minX - radius && x <= b.maxX + radius && z >= b.minZ - radius && z <= b.maxZ + radius) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export class ZombieAas {
   constructor(options = {}) {
@@ -50,7 +67,9 @@ export class ZombieAas {
    * - `playerForward`: `{ fx, fz }` normalized XZ facing
    * - `zombies`: iterable of zombie actors (`{ alive, kind, alerted, group: { position } }`)
    * - `directorState`: `'build_up' | 'sustain_peak' | 'peak_fade' | 'relax'`
-   * - `canPlayerSee`: optional `(zone) => boolean` LOS hook
+   * - `colliders`: optional array of AABB colliders to keep final spawn points clear of obstacles
+   * - `canPlayerSee`: optional `(pointOrZone) => boolean` LOS hook
+   * - `isValidSpawn`: optional `(point) => boolean` surface/reachability hook
    */
   step({
     playerPos,
@@ -59,11 +78,13 @@ export class ZombieAas {
     directorState = 'build_up',
     aliveCount = 0,
     maxAlive = 10,
+    colliders = [],
     canPlayerSee = null,
+    isValidSpawn = null,
     random = Math.random,
   } = {}) {
     if (!playerPos || !Number.isFinite(playerPos.x) || !Number.isFinite(playerPos.z)) {
-      return { despawn: [], spawns: [], activeZones: 0, pendingTransfer: this.pendingTransfer };
+      return { despawn: [], spawns: [], activeZones: 0, pendingTransfer: this.pendingTransfer, blockedByNoSpot: false };
     }
 
     const activeZones = [];
@@ -96,41 +117,80 @@ export class ZombieAas {
       }
     }
 
+    // Adjust aliveCount for wanderers despawned in this step so recycled population
+    // can respawn immediately even at maxAlive === 1.
+    const effectiveAlive = Math.max(0, aliveCount - despawn.length);
+
     // L4D rule: no ambient wanderers spawned during Relax.
-    if (directorState === 'relax' || this.pendingTransfer <= 0 || aliveCount >= maxAlive) {
-      return { despawn, spawns: [], activeZones: activeZones.length, pendingTransfer: this.pendingTransfer };
+    if (directorState === 'relax' || this.pendingTransfer <= 0 || effectiveAlive >= maxAlive) {
+      return {
+        despawn,
+        spawns: [],
+        activeZones: activeZones.length,
+        pendingTransfer: this.pendingTransfer,
+        blockedByNoSpot: false,
+      };
     }
 
     const fx = Number.isFinite(playerForward?.fx) ? playerForward.fx : 0;
     const fz = Number.isFinite(playerForward?.fz) ? playerForward.fz : -1;
-    const hiddenZones = [];
-    for (const { zone, dist } of activeZones) {
-      if (dist < this.cfg.minSpawnDist) continue;
-      if ((zonePop.get(zone.key) || 0) >= this.cfg.maxPerZone) continue;
-      const dx = zone.x - playerPos.x;
-      const dz = zone.z - playerPos.z;
-      const dot = dist > 1e-4 ? (dx * fx + dz * fz) / dist : 1;
-      const inSight = dot > this.cfg.sightDotMin && (typeof canPlayerSee === 'function' ? canPlayerSee(zone) : true);
-      if (inSight) continue; // L4D rule: visible area budget is zeroed out
-      hiddenZones.push(zone);
-    }
+    const clampCoord = (v) => Math.max(-this.bounds + 3, Math.min(this.bounds - 3, v));
+    const maxDist = this.cfg.activeRadius + this.cfg.cellSize * 0.5;
 
-    const spawns = [];
-    const room = Math.max(0, Math.min(maxAlive - aliveCount, this.cfg.targetAmbient - activeAmbient));
-    const want = Math.min(this.pendingTransfer, room, hiddenZones.length);
-    for (let i = 0; i < want; i++) {
-      const idx = Math.min(hiddenZones.length - 1, Math.floor((Number(random()) || 0) * hiddenZones.length));
-      const picked = hiddenZones.splice(idx, 1)[0];
+    const validCandidate = (sx, sz, zone) => {
+      const cx = clampCoord(sx);
+      const cz = clampCoord(sz);
+      const dx = cx - playerPos.x;
+      const dz = cz - playerPos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < this.cfg.minSpawnDist || d > maxDist) return null;
+      const dot = d > 1e-4 ? (dx * fx + dz * fz) / d : 1;
+      const candidate = { x: cx, z: cz, zoneKey: zone.key, zone };
+      const inSight = dot > this.cfg.sightDotMin && (typeof canPlayerSee === 'function' ? canPlayerSee(candidate) : true);
+      if (inSight) return null;
+      if (pointHitsSolidCollider(cx, cz, colliders, this.cfg.spawnRadius, 0)) return null;
+      if (typeof isValidSpawn === 'function' && !isValidSpawn(candidate)) return null;
+      return { x: cx, z: cz, zoneKey: zone.key };
+    };
+
+    const pickSpotInZone = (zone) => {
       const jx = ((Number(random()) || 0.5) - 0.5) * (this.cfg.cellSize * 0.35);
       const jz = ((Number(random()) || 0.5) - 0.5) * (this.cfg.cellSize * 0.35);
-      spawns.push({
-        x: Math.max(-this.bounds + 3, Math.min(this.bounds - 3, picked.x + jx)),
-        z: Math.max(-this.bounds + 3, Math.min(this.bounds - 3, picked.z + jz)),
-        zoneKey: picked.key,
-      });
+      const step = this.cfg.cellSize * 0.25;
+      const offsets = [
+        [jx, jz],
+        [0, 0],
+        [step, 0], [-step, 0], [0, step], [0, -step],
+        [step, step], [-step, step], [step, -step], [-step, -step],
+      ];
+      for (const [ox, oz] of offsets) {
+        const hit = validCandidate(zone.x + ox, zone.z + oz, zone);
+        if (hit) return hit;
+      }
+      return null;
+    };
+
+    const availableZones = activeZones
+      .map((entry) => entry.zone)
+      .filter((zone) => (zonePop.get(zone.key) || 0) < this.cfg.maxPerZone);
+
+    const spawns = [];
+    const room = Math.max(0, Math.min(maxAlive - effectiveAlive, this.cfg.targetAmbient - activeAmbient));
+    while (spawns.length < Math.min(this.pendingTransfer, room) && availableZones.length > 0) {
+      const idx = Math.min(availableZones.length - 1, Math.floor((Number(random()) || 0) * availableZones.length));
+      const pickedZone = availableZones.splice(idx, 1)[0];
+      const spot = pickSpotInZone(pickedZone);
+      if (!spot) continue;
+      spawns.push(spot);
       this.pendingTransfer--;
     }
 
-    return { despawn, spawns, activeZones: activeZones.length, pendingTransfer: this.pendingTransfer };
+    return {
+      despawn,
+      spawns,
+      activeZones: activeZones.length,
+      pendingTransfer: this.pendingTransfer,
+      blockedByNoSpot: this.pendingTransfer > 0 && room > 0 && spawns.length === 0,
+    };
   }
 }

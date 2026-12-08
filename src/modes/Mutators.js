@@ -39,10 +39,19 @@ export function applyMatchMutators({ player = null, enemyMgr = null, mutators = 
 
 export function stepInfiniteAmmo(weapon = null, grenades = null, mutators = null) {
   if (!mutators?.infiniteAmmo) return false;
-  if (weapon?.current) {
-    weapon.current.ammo = weapon.current.magSize;
-    if (Number.isFinite(weapon.current.reserve)) {
-      weapon.current.reserve = Math.max(weapon.current.reserve, weapon.current.magSize * 4);
+  const cur = weapon?.current;
+  if (cur && !weapon?.unarmed) {
+    const cap = Number.isFinite(cur.mag) ? cur.mag : (Number.isFinite(cur.magSize) ? cur.magSize : null);
+    if (cap !== null) cur.ammo = cap;
+    if (cur.reloading) {
+      cur.reloading = false;
+      cur.reloadRemaining = 0;
+    }
+    if (weapon.ammoSupply && cur.id) {
+      const minReserve = (cap || 30) * 4;
+      weapon.ammoSupply[cur.id] = Math.max(Number(weapon.ammoSupply[cur.id]) || 0, minReserve);
+    } else if (Number.isFinite(cur.reserve)) {
+      cur.reserve = Math.max(cur.reserve, (cap || 30) * 4);
     }
   }
   if (grenades && Number.isFinite(grenades.count)) {

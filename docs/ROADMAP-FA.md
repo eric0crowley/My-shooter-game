@@ -117,7 +117,7 @@
 | ✅ ۲٫۴ | **موتاتورها** (جاذبهٔ کم، تک‌تیر مرگبار، فقط هدشات، خشاب بی‌نهایت) — انجام شد در ۱٫۹٫۲۸ (`src/modes/Mutators.js` + `Settings.js` + `Player.js` + `EnemyManager.js` + `index.html` + `I18n.js` + `test/mutators.test.js`) | چهار تغییرگر اختیاری در بخش تنظیمات با ذخیرهٔ محلی (در LAN خاموش)؛ بدون تغییر دادن `Weapon.js` | ~۱۲۰ خط + تست | کم |
 | ✅ ۲٫۵ | **هوش ربات: پوشش و هماهنگی** — انجام شد در ۱٫۹٫۲۸ (`src/ai/BotCoordination.js` + `SndBots.js` + `test/botCoordination.test.js`) | اعلام تماس تیمی (`shareSquadContact` در شعاع ۲۲ متر)، پشتیبانی هم‌تیمی‌های آزاد از تماس اخیر، و تقسیم درگیری چندرباته بین سنگرگیر/پشتیبان و جناح‌زننده (`±۵۴°`) | ~۱۱۵ خط + تست | متوسط |
 | ✅ ۲٫۶ | **حالت‌های تازه** (تسلط / هاردپوینت) — پیاده‌سازی‌شده و تأییدشده (`TeamModes.js` + `TeamBots.js` + `DomFlags.js` + تست‌های `v14-team`/`v15-menu`) | `dom` و `hp` در منو، ربات‌ها، HUD و رادار فعال‌اند | کم–متوسط | کم |
-| ✅ ۲٫۷ | **صدا: نرمال‌سازی بلندی** — انجام شد در ۱٫۹٫۲۸ (`src/audio/AudioLoudness.js` + `SoundEffects.js` + `test/audioLoudness.test.js`) | اندازه‌گیری RMS فعال + پیک واقعی هر `AudioBuffer` هنگام بارگذاری (`targetRms: 0.16`, `maxPeak: 0.89`, گین بین `0.35×` تا `2.4×`) به‌همراه `DynamicsCompressorNode` روی باس اصلی `SoundEffects` | ~۱۵۰ خط + تست | کم |
+| ✅ ۲٫۷ | **صدا: نرمال‌سازی بلندی** — انجام شد در ۱٫۹٫۲۸ (`src/audio/AudioLoudness.js` + `SoundEffects.js` + `test/audioLoudness.test.js`) | اندازه‌گیری RMS فعال + پیک واقعی هر `AudioBuffer` هنگام بارگذاری (`targetRms: 0.16`, `targetPeak: 0.88`, گین بین `0.35×` تا `2.2×`) به‌همراه `DynamicsCompressorNode` روی باس اصلی `SoundEffects` (`threshold: -10`, `knee: 12`, `ratio: 6`) | ~۱۵۰ خط + تست | کم |
 
 ## گروه ۳ — زیرساخت و کیفیت (همه بعد از گروه ۰/۱ معنی دارند)
 
