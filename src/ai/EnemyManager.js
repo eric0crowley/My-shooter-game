@@ -911,6 +911,7 @@ export class EnemyManager {
     this.onZombieDodged = null;
     this.zombieDirector = new ZombieDirector();
     this.zombieAas = this.bounds >= 80 ? new ZombieAas({ bounds: this.bounds }) : null;
+    this.aasTransferQueue = [];
     this.aasStallTimer = 0;
     this.onDirectorStateChange = null;
     this.onZombieMob = null;
@@ -1166,6 +1167,7 @@ export class EnemyManager {
     this.spawnCooldown = 0;
     this.hasZombieTargetPos = false;
     this.stragglerIdleTimer = 0;
+    this.aasTransferQueue = [];
     this.aasStallTimer = 0;
     this.zombieDirector.reset();
     this.zombieAas?.reset();
@@ -1212,6 +1214,7 @@ export class EnemyManager {
     this.maxZombiesAlive = plan.maxAlive;
     this.spawnCooldown = 0.25;
     this.stragglerIdleTimer = 0;
+    this.aasTransferQueue = [];
     this.aasStallTimer = 0;
     this.zombieAas?.reset();
     this.zombieDirector.startWave(wave, { count: plan.count, maxAlive: plan.maxAlive });
@@ -1250,7 +1253,10 @@ export class EnemyManager {
     const primary = Array.isArray(player) ? player.find((p) => p?.alive !== false && p?.camera?.position) : player;
     if (!primary?.camera?.position) return null;
     const playerPos = primary.camera.position;
-    const playerFeetY = Math.max(0, (playerPos.y || 1.7) - 1.55);
+    const playerEye = typeof primary.eyeNow === 'function' ? primary.eyeNow() : (primary.eyeHeight || 1.7);
+    const playerFeetY = Number.isFinite(primary.floorY)
+      ? primary.floorY
+      : Math.max(0, (playerPos.y || playerEye) - playerEye);
     const playerForward = playerForwardXZ(primary);
     const cols = Array.isArray(colliders) ? colliders : [];
     const spawnRadius = this.zombieAas.cfg.spawnRadius || 0.55;
@@ -1279,19 +1285,43 @@ export class EnemyManager {
         if (checkNav) {
           const c = this.navigation.cell(pt);
           if (!this.navigation.isOpen(c.x, c.z)) return false;
-          if (this.navigation.findPath(pt, playerPos, sy, playerFeetY).length === 0) return false;
+          if (this.navigation.multiLevel && Math.abs(this.navigation.heightAt(c.x, c.z) - sy) > 0.6) return false;
+          const path = this.navigation.findPath({ x: pt.x, y: sy, z: pt.z }, playerPos, playerFeetY);
+          if (path.length === 0) return false;
+          const end = path[path.length - 1];
+          const endCell = this.navigation.cell(end);
+          if (this.navigation.multiLevel
+            && Math.abs(this.navigation.heightAt(endCell.x, endCell.z) - playerFeetY) > this.navigation.maxClimb) {
+            return false;
+          }
+          if (Math.hypot(end.x - playerPos.x, end.z - playerPos.z) > this.navigation.cellSize * 2) {
+            return false;
+          }
         }
         return true;
       },
     });
     for (const enemy of step.despawn) {
+      this.aasTransferQueue.push({
+        role: enemy.role,
+        health: enemy.maxHealth,
+        speed: enemy.speed,
+        damage: enemy.damage,
+        attackRange: enemy.attackRange,
+        attackRate: enemy.attackRate,
+        detectRange: enemy.detectRange,
+        shootRange: enemy.shootRange,
+        hitChance: enemy.hitChance,
+        windup: enemy.windupTime,
+        wanderer: true,
+      });
       enemy.alive = false;
       enemy.group.visible = false;
       enemy.wander = null;
     }
     for (const spot of step.spawns) {
       const sy = spawnFloorAt(spot.x, spot.z, cols);
-      const plan = { ...zombieWavePlan(this.wave), role: 'walker', wanderer: true };
+      const plan = this.aasTransferQueue.shift() || { ...zombieWavePlan(this.wave), role: 'walker', wanderer: true };
       const spawn = new THREE.Vector3(spot.x, sy, spot.z);
       let zombie = this.enemies.find((enemy) => enemy.kind === 'zombie' && !enemy.alive && !enemy.group.visible);
       if (!zombie) zombie = this.registerEnemy(new Enemy(this.scene, spawn, this, 'zombie', plan));
@@ -1303,6 +1333,7 @@ export class EnemyManager {
       this.aasStallTimer += Math.max(0, dt);
       if (this.aasStallTimer >= 2) {
         this.zombieAas.pendingTransfer = 0;
+        this.aasTransferQueue = [];
         this.aasStallTimer = 0;
       }
     } else {

@@ -131,3 +131,52 @@ test('roadmap 0.12: EnemyManager AAS handles maxAlive=1, Relax hold, beginWave r
   assert.equal(big.zombieAas.pendingTransfer, 0, 'stall guard clears unspawnable transfer budget');
   assert.equal(big.waveIntermission, 4, 'wave finishes instead of deadlocking when no safe spot exists');
 });
+
+test('roadmap 0.12 (TESTER_SEQ 19): AAS rejects unreachable elevated platform and preserves special zombie roles', () => {
+  // 1) Isolated elevated platform at y=6 with player on top: ground AAS spots must be rejected
+  const platform = { minX: -5, maxX: 5, minZ: -5, maxZ: 5, minY: 0, maxY: 6, floor: true };
+  const elevMgr = new EnemyManager(new THREE.Scene(), [new THREE.Vector3(0, 0, 20)], [platform], 120);
+  elevMgr.mode = 'zombie';
+  elevMgr.wave = 1;
+  elevMgr.zombieAas.pendingTransfer = 1;
+  const highPlayer = makePlayer(0, 0, 0);
+  highPlayer.camera.position.set(0, 7.7, 0);
+  const elevStep = elevMgr.stepZombieAas(highPlayer, DIRECTOR_STATES.BUILD_UP, elevMgr.colliders, 0.05);
+  assert.equal(elevStep.spawns.length, 0, 'unreachable y=6 platform cannot receive ground AAS spawns');
+  highPlayer.floorY = 6;
+  const elevStepWithFloor = elevMgr.stepZombieAas(highPlayer, DIRECTOR_STATES.BUILD_UP, elevMgr.colliders, 0.05);
+  assert.equal(elevStepWithFloor.spawns.length, 0, 'unreachable y=6 platform rejected with explicit floorY too');
+
+  // 2) Special role preservation across AAS despawn & transfer (even across RELAX -> BUILD_UP)
+  const mgr = new EnemyManager(new THREE.Scene(), [new THREE.Vector3(-100, 0, -100)], [], 120);
+  mgr.mode = 'zombie';
+  mgr.wave = 2;
+  mgr.waveQueue = 2;
+  mgr.maxZombiesAlive = 4;
+  const caller = mgr.registerEnemy(new Enemy(
+    new THREE.Scene(),
+    new THREE.Vector3(-100, 0, -100),
+    mgr,
+    'zombie',
+    { role: 'caller', health: 54, speed: 3.5112, damage: 0, wanderer: true }
+  ));
+  assert.equal(caller.role, 'caller');
+  assert.equal(caller.alerted, false);
+
+  const groundPlayer = makePlayer(60, 60, 0);
+  const relaxStep = mgr.stepZombieAas(groundPlayer, DIRECTOR_STATES.RELAX, mgr.colliders, 0.05);
+  assert.equal(relaxStep.despawn.length, 1);
+  assert.equal(relaxStep.spawns.length, 0);
+  const transferStep = mgr.stepZombieAas(groundPlayer, DIRECTOR_STATES.BUILD_UP, mgr.colliders, 0.05);
+  assert.equal(transferStep.spawns.length, 1);
+  assert.equal(caller.alive, true);
+  assert.equal(caller.role, 'caller', 'special zombie role preserved across AAS RELAX -> BUILD_UP transfer');
+  assert.equal(caller.maxHealth, 54, 'special zombie HP preserved');
+  assert.ok(Math.abs(caller.speed - 3.5112) < 1e-6, 'special zombie speed preserved');
+  assert.equal(caller.damage, 0, 'caller zero melee damage preserved');
+  assert.equal(caller.alerted, false, 'recycled caller stays unalerted wanderer');
+
+  // beginWave clears stale queued transfer roles
+  mgr.beginWave(3);
+  assert.equal(mgr.aasTransferQueue.length, 0, 'beginWave clears stale AAS transfer queue');
+});

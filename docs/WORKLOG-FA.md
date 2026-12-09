@@ -1431,3 +1431,14 @@ npm run dev -- --host 0.0.0.0
 ### آزمون‌ها
 افزودن تست‌های رگرسیون `Weapon` واقعی + `ammoSupply` و ۴ سناریوی دقیق `TESTER_SEQ: 18` در `test/mutators.test.js` و `test/zombieAas.test.js`؛ مجموعه **۱۱۶۱/۱۱۶۱** تست موفق، `npm run lint` تمیز و `npm run build` موفق.
 
+## v1.9.30 — رفع ۲ باگ لبه‌ای `TESTER_SEQ: 19` در دسترس‌پذیری ارتفاعی AAS و حفظ نقش زامبی‌های ویژه
+
+بر اساس گزارش `TESTER_SEQ: 19` روی `v1.9.29`:
+
+- **`src/ai/EnemyManager.js` (`stepZombieAas`):**
+  - ارسال `{ x: pt.x, y: sy, z: pt.z }` و `goalY = playerFeetY` به `NavigationGrid.findPath(from, to, goalY)` و بررسی انطباق ارتفاع نقطه‌های ابتدا/انتهای مسیر (`heightAt(...)`) و نزدیکی افقی پایان مسیر به بازیکن تا اگر `nearestOpen` روی زمینِ هم‌سطح fallback کند و بازیکن روی سکوی غیرقابل‌دسترس (مثلاً `y = 6` بدون پله) باشد، نقطهٔ اسپاون رد شود.
+  - نگهداری صف ویژگی‌های زامبی‌های ویژه (`aasTransferQueue`) هنگام despawn سرگردان‌های بیدارنشده تا هنگام انتقال (حتی بین فاز `relax` و `build_up`) نقش (`caller`/`stalker`/`breaker`)، جان، سرعت و آسیب آن‌ها به‌جای بازنشانی به `walker` حفظ شود، و پاک‌سازی این صف در `beginWave()` / `reset()` / تایمر بازیابی `2s`.
+
+### آزمون‌ها
+افزودن تست رگرسیون برای سکوی مرتفع غیرقابل‌دسترس (`y = 6`) و حفظ نقش/آمار `caller` در انتقال `RELAX -> BUILD_UP` در `test/zombieAas.test.js`؛ مجموعه **۱۱۶۲/۱۱۶۲** تست موفق، `npm run lint` تمیز و `npm run build` موفق.
+
