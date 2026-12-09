@@ -815,6 +815,8 @@ export class Enemy {
       const chance = this.manager.legacyBotAim ? this.hitChance
         : botHitChance({ difficulty, distance: shotDistance, shootRange: this.shootRange, targetSpeed: this.targetSpeed, sinceContact: this.contactTime || 0 });
       const hit = Math.random() < chance;
+      this.shotSeq = (this.shotSeq || 0) + 1;
+      this.lastShotTarget = [Math.round(target.x * 100) / 100, Math.round(target.y * 100) / 100, Math.round(target.z * 100) / 100, hit ? 1 : 0];
       this.manager.onBotShot?.(from, target, hit, targetPlayer);
       this.operator?.shot();
       this.animatedZombie?.shot?.();
@@ -1171,6 +1173,7 @@ export class EnemyManager {
     this.waveQueue = 0;
     this.nextNetId = 1;
     this.networkClient = false;
+    this._netSynced = false;
     this.waveIntermission = 0;
     this.spawnCooldown = 0;
     this.hasZombieTargetPos = false;
@@ -1415,6 +1418,8 @@ export class EnemyManager {
         speed: enemy.speed,
         role: enemy.role,
         winding: enemy.windup > 0,
+        shots: enemy.shotSeq || 0,
+        shotTarget: enemy.lastShotTarget || null,
       })),
     };
   }
@@ -1437,6 +1442,7 @@ export class EnemyManager {
       }
     }
 
+    const firstSync = !this._netSynced;
     const receivedIds = new Set();
     let highestId = 0;
     for (const remote of state.enemies) {
@@ -1449,19 +1455,22 @@ export class EnemyManager {
       const maxHealth = Math.max(1, Number(remote.maxHealth) || 100);
       const role = kind === 'zombie' && ['walker', 'stalker', 'breaker', 'caller'].includes(remote.role) ? remote.role : (kind === 'zombie' ? 'walker' : 'soldier');
       let enemy = this.enemies.find((candidate) => candidate.netId === id);
-      if (!enemy) {
+      const isNew = !enemy;
+      if (isNew) {
         enemy = new Enemy(this.scene, new THREE.Vector3(x, y, z), this, kind, {
           health: maxHealth,
           speed: Math.max(0, Number(remote.speed) || 0),
           role,
         });
         enemy.netId = id;
+        enemy.shotSeq = Math.max(0, Math.floor(Number(remote.shots) || 0));
         this.enemies.push(enemy);
       }
 
+      const suppressTransitions = isNew || firstSync;
       const alive = remote.alive === true;
-      const wasAlive = enemy.alive;
-      if (alive && !wasAlive) {
+      const wasAlive = !suppressTransitions && enemy.alive;
+      if (!suppressTransitions && alive && !wasAlive) {
         enemy.spawnAt(new THREE.Vector3(x, y, z), {
           health: maxHealth,
           speed: Math.max(0, Number(remote.speed) || enemy.speed),
@@ -1471,7 +1480,10 @@ export class EnemyManager {
       if (remote.winding === true && !enemy.remoteWinding) enemy.animatedZombie?.attack();
       enemy.remoteWinding = remote.winding === true;
       enemy.alive = alive;
-      if (!alive && wasAlive) {
+      if (suppressTransitions && !alive) {
+        enemy.deathRemaining = 0;
+        enemy.group.visible = false;
+      } else if (!alive && wasAlive) {
         const playingDeath = enemy.animatedZombie?.play?.('death', false);
         if (playingDeath) {
           const ownDeath = enemy.animatedZombie.puppet?.duration?.('death');
@@ -1495,6 +1507,23 @@ export class EnemyManager {
       enemy.netMotionAt = this.elapsed;
       enemy.group.position.set(x, y, z);
       enemy.group.rotation.y = Number.isFinite(Number(remote.yaw)) ? Number(remote.yaw) : 0;
+      const remoteShots = Math.max(0, Math.floor(Number(remote.shots) || 0));
+      if (!suppressTransitions && remoteShots > (enemy.shotSeq || 0)) {
+        enemy.shotSeq = remoteShots;
+        if (alive) {
+          enemy.operator?.shot();
+          enemy.animatedZombie?.shot?.();
+          const st = remote.shotTarget;
+          if (Array.isArray(st) && st.length >= 3 && [st[0], st[1], st[2]].every(Number.isFinite)) {
+            const targetPt = { x: Number(st[0]), y: Number(st[1]), z: Number(st[2]) };
+            const hit = !!st[3];
+            this.onBotShot?.(enemy.group.position, targetPt, hit, null);
+            this.spawnTracer(enemy.group.position, targetPt, hit);
+          }
+        }
+      } else if (remoteShots > (enemy.shotSeq || 0)) {
+        enemy.shotSeq = remoteShots;
+      }
       enemy.maxHealth = maxHealth;
       enemy.health = Math.max(0, Math.min(maxHealth, Number(remote.health) || 0));
       if (Number.isFinite(Number(remote.animationTime))) enemy.animationTime = Number(remote.animationTime);
@@ -1511,6 +1540,7 @@ export class EnemyManager {
       }
     }
     this.nextNetId = Math.max(this.nextNetId, highestId + 1);
+    this._netSynced = true;
   }
 
   spawnTracer(from, to, hit = true, color = 0xff5533) {

@@ -385,3 +385,79 @@ test('NetworkPlayers fires onDeath only once per live->dead transition', () => {
   assert.deepEqual(deaths, [{ id: 'p2', name: 'علی' }]);
 });
 
+test('LAN host forwards playerDamage source and client passes it to player.damage', () => {
+  const targetsSlice = extractSlice('function getEnemyTargets()', 'async function closeLanSession(');
+  const clientSlice = extractSlice('function handleClientMessage(message)', 'async function handleLanDisconnected(');
+  const sent = [];
+  const remoteState = { id: 'p2', x: 4, y: 1.7, z: -3, health: 100, alive: true };
+  const hostCtx = {
+    THREE,
+    lanRole: 'host',
+    lanMatchStarted: true,
+    player: { alive: true },
+    remotePlayerStates: new Map([['p2', remoteState]]),
+    lanPeers: new Map([['p2', { joined: true }]]),
+    lanTransport: { sendTo: async (peerId, msg) => sent.push({ peerId, msg }) },
+  };
+  vm.runInNewContext(targetsSlice, hostCtx);
+  const targets = hostCtx.getEnemyTargets();
+  assert.equal(targets.length, 2);
+  targets[1].damage(18, { x: 12.345, y: 1.2, z: -7.891 });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].peerId, 'p2');
+  assert.equal(sent[0].msg.type, 'playerDamage');
+  assert.equal(sent[0].msg.amount, 18);
+  assert.equal(sent[0].msg.source.x, 12.35);
+  assert.equal(sent[0].msg.source.y, 1.2);
+  assert.equal(sent[0].msg.source.z, -7.89);
+
+  const received = [];
+  const clientCtx = {
+    lanMatchStarted: true,
+    player: { damage: (amount, source) => received.push({ amount, source: source ? { ...source } : null }) },
+    updateHud() {},
+  };
+  vm.runInNewContext(clientSlice, clientCtx);
+  clientCtx.handleClientMessage(sent[0].msg);
+  assert.equal(received.length, 1);
+  assert.equal(received[0].amount, 18);
+  assert.deepEqual(received[0].source, { x: 12.35, y: 1.2, z: -7.89 });
+});
+
+test('LAN client ignores already-dead initial enemies and replays live bot shots/tracers', () => {
+  const host = new EnemyManager(new THREE.Scene(), [new THREE.Vector3(5, 0, 5)], [], 30);
+  const client = new EnemyManager(new THREE.Scene(), [new THREE.Vector3(5, 0, 5)], [], 30);
+  host.loadRigged = client.loadRigged = () => {};
+  host.start('training');
+  client.start('training');
+  client.networkClient = true;
+
+  // Enemy 0 already died before client received first snapshot, Enemy 1 already fired 2 prior shots
+  host.enemies[0].alive = false;
+  host.enemies[1].shotSeq = 2;
+  host.enemies[1].lastShotTarget = [1, 1.5, 2, 1];
+
+  const kills = [];
+  const botShots = [];
+  client.onKillEvent = (e) => kills.push(e.netId);
+  client.onBotShot = (from, target, hit) => botShots.push({ fromX: from.x, target: { ...target }, hit });
+
+  client.applyNetworkState(host.getNetworkState());
+  assert.equal(kills.length, 0, 'initial already-dead enemy must not emit phantom kill event');
+  assert.equal(client.enemies[0].alive, false);
+  assert.equal(client.enemies[0].group.visible, false);
+  assert.equal(botShots.length, 0, 'historical shot count on first snapshot must not replay');
+
+  let opShots = 0;
+  client.enemies[1].operator = { shot: () => { opShots += 1; }, update() {}, reset() {} };
+  host.enemies[1].shotSeq = 3;
+  host.enemies[1].lastShotTarget = [9.5, 1.7, -4.25, 0];
+  client.applyNetworkState(host.getNetworkState());
+
+  assert.equal(opShots, 1, 'live shot increment triggers remote bot shot animation');
+  assert.equal(botShots.length, 1, 'live shot increment triggers spatial onBotShot audio');
+  assert.deepEqual(botShots[0].target, { x: 9.5, y: 1.7, z: -4.25 });
+  assert.equal(botShots[0].hit, false);
+  assert.equal(client.tracers.length, 1, 'live shot increment spawns tracer on LAN client');
+});
+

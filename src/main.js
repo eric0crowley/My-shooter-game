@@ -1938,12 +1938,12 @@ function getEnemyTargets() {
     targets.push({
       alive: true,
       camera: { position: new THREE.Vector3(state.x, state.y, state.z) },
-      damage(amount) {
+      damage(amount, source) {
         const current = remotePlayerStates.get(peerId);
         if (!current?.alive || !lanPeers.get(peerId)?.joined) return;
         current.health = Math.max(0, current.health - amount);
         current.alive = current.health > 0;
-        void lanTransport.sendTo(peerId, { type: 'playerDamage', amount }).catch(() => {});
+        const src = source && Number.isFinite(source.x) && Number.isFinite(source.z) ? { x: Math.round(source.x * 100) / 100, y: Math.round((source.y || 0) * 100) / 100, z: Math.round(source.z * 100) / 100 } : null; void lanTransport.sendTo(peerId, src ? { type: 'playerDamage', amount, source: src } : { type: 'playerDamage', amount }).catch(() => {});
       },
     });
   }
@@ -2118,7 +2118,7 @@ function handleClientMessage(message) {
   } else if (message.type === 'playerDamage' && lanMatchStarted) {
     const amount = Number(message.amount);
     if (Number.isFinite(amount) && amount > 0 && amount <= 32) {
-      player.damage(amount);
+      player.damage(amount, message.source && Number.isFinite(message.source.x) && Number.isFinite(message.source.z) ? { x: message.source.x, y: Number(message.source.y) || 0, z: message.source.z } : null);
       updateHud();
     }
   } else if (message.type === 'start') {
