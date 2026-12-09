@@ -2,6 +2,7 @@ import qrcode from 'qrcode-generator';
 import jsQR from 'jsqr';
 
 const PENDING_KEY = 'rof-lan-autorejoin';
+const LAN_REJOIN_PARAM = 'rof-lan-rejoin';
 
 export function encodeLanQrPayload({ host, port = 24180, mode = 'zombie', map = 'lenj' }) {
   const cleanHost = String(host || '').trim();
@@ -194,7 +195,7 @@ export function savePendingLanRejoin(storage, data) {
   } catch { /* ignore */ }
 }
 
-export function takePendingLanRejoin(storage, maxAgeMs = 45000) {
+export function takePendingLanRejoin(storage, maxAgeMs = 90000) {
   try {
     const raw = storage?.getItem(PENDING_KEY);
     if (!raw) return null;
@@ -203,6 +204,47 @@ export function takePendingLanRejoin(storage, maxAgeMs = 45000) {
     if (!parsed?.host || Date.now() - Number(parsed.at || 0) > maxAgeMs) return null;
     return { host: parsed.host, port: clampPort(parsed.port), map: parsed.map || '' };
   } catch { return null; }
+}
+
+/** Build a map-change handoff for the LAN guest lobby WITHOUT triggering match autostart. */
+export function lanLobbyReloadUrl(href, mapId, rejoin, sessionStore) {
+  const host = String(rejoin?.host || '').trim();
+  const port = clampPort(rejoin?.port);
+  let sessionSaved = false;
+  try {
+    if (sessionStore && isValidHost(host)) {
+      sessionStore.removeItem('rof-session-map');
+      sessionStore.removeItem('rof-autostart');
+      savePendingLanRejoin(sessionStore, { host, port, map: mapId });
+      const stored = sessionStore.getItem(PENDING_KEY);
+      sessionSaved = typeof stored === 'string' && stored.includes(host);
+    }
+  } catch { sessionSaved = false; }
+  const url = new URL(href);
+  url.searchParams.delete('autostart');
+  url.searchParams.delete('rof-start-once');
+  url.searchParams.set('map', mapId);
+  if (sessionSaved || !isValidHost(host)) {
+    url.searchParams.delete(LAN_REJOIN_PARAM);
+  } else {
+    const cleanMap = String(mapId || '').replace(/[^a-z0-9_-]/gi, '');
+    url.searchParams.set(LAN_REJOIN_PARAM, `${host}|${port}|${cleanMap}`);
+  }
+  return url.toString();
+}
+
+/** Consume only the one-shot LAN rejoin URL param; preserve unrelated URL flags. */
+export function consumeOneShotLanRejoin(href, replace, isMap = () => true) {
+  const url = new URL(href);
+  const raw = url.searchParams.get(LAN_REJOIN_PARAM);
+  if (raw === null) return null;
+  url.searchParams.delete(LAN_REJOIN_PARAM);
+  try { replace?.(url.toString()); } catch { /* restricted history */ }
+  const [hostRaw, portRaw, mapRaw] = raw.split('|');
+  if (!isValidHost(hostRaw)) return null;
+  const map = mapRaw || '';
+  if (map && !isMap(map)) return null;
+  return { host: hostRaw.trim(), port: clampPort(portRaw), map };
 }
 
 export function startQrScanner({ videoEl, onScan, onError }) {

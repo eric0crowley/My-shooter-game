@@ -46,7 +46,7 @@ import { installDevMatchDemos } from './dev/DevProbes.js';
 import { createGamepadState, pickActiveGamepad, stepGamepad } from './player/GamepadInput.js';
 import { installBackHandler } from './ui/BackHandler.js';
 import { LanTransport, DEFAULT_PORT } from './net/LanTransport.js';
-import { createLanUiController, parseLanQrPayload, savePendingLanRejoin, takePendingLanRejoin } from './net/LanQrUi.js';
+import { createLanUiController, parseLanQrPayload, takePendingLanRejoin, lanLobbyReloadUrl, consumeOneShotLanRejoin } from './net/LanQrUi.js';
 import { NetworkPlayers } from './net/NetworkPlayers.js';
 import { announcerLine, SoundEffects, surfaceFor } from './audio/SoundEffects.js';
 import { ZombieAudio } from './audio/ZombieAudio.js';
@@ -129,9 +129,11 @@ try { showLoadingTip(document, loadSettings(window.localStorage).lang); } catch 
 const loadingLang = (() => { try { return loadSettings(window.localStorage).lang; } catch { return 'fa'; } })();
 // A storage-free map handoff is consumed once so later reloads do not restart it.
 const oneShotStart = consumeOneShotStart(location.href, url => history.replaceState(history.state, '', url), id => MODE_CARDS.some(m => m.id === id));
+const oneShotLanRejoin = consumeOneShotLanRejoin(location.href, url => history.replaceState(history.state, '', url), id => MAPS.some(m => m.id === id));
 const loadingMatch = (() => {
+  if (oneShotLanRejoin) return null;
   let mode = null;
-  try { mode = sessionStorage.getItem('rof-autostart'); } catch { /* private mode */ }
+  try { if (sessionStorage.getItem('rof-lan-autorejoin')) return null; mode = sessionStorage.getItem('rof-autostart'); } catch { /* private mode */ }
   mode = new URLSearchParams(location.search).get('autostart') || oneShotStart || mode;
   if (!mode) return null;
   let id = null; try { id = resolveMapId(location.search, window.localStorage, sessionStorage); } catch { id = resolveMapId(location.search); }
@@ -1849,6 +1851,7 @@ function openLanJoin() {
   if (lanTransport.available) lanHostInput.focus();
 }
 
+let lastLanTarget = null;
 async function connectToLanHost(scanned = null) {
   void soundEffects.unlock().catch(() => {});
   if (!lanTransport.available) {
@@ -1864,9 +1867,9 @@ async function connectToLanHost(scanned = null) {
     lanHostInput.focus();
     return;
   }
+  lastLanTarget = { host, port };
   if (parsed?.map && parsed.map !== currentMapId && MAPS.some(m => m.id === parsed.map)) {
-    savePendingLanRejoin(sessionStore, { host, port, map: parsed.map });
-    location.replace(matchReloadUrl(location.href, parsed.map, activeMode, sessionStore));
+    location.replace(lanLobbyReloadUrl(location.href, parsed.map, { host, port, map: parsed.map }, sessionStore));
     return;
   }
   const button = document.getElementById('lan-connect-btn');
@@ -1875,6 +1878,7 @@ async function connectToLanHost(scanned = null) {
   try {
     await lanListenersReady;
     await lanTransport.connect(host, port);
+    if (lanRole !== 'client') { try { await lanTransport.close('client'); } catch {} return; }
     localPlayerName = 'مهمان';
     await lanTransport.send({ type: 'join', playerId: localLanId, name: localPlayerName });
     setLanStatus('وصل شدی؛ منتظر شروع بازی از سوی میزبان بمان.');
@@ -2083,12 +2087,12 @@ async function handleHostMessage(peerId, message) {
 function lanMapMismatch(hostMap) {
   if (!hostMap || hostMap === currentMapId) return false;
   if (MAPS.some(m => m.id === hostMap)) {
-    const host = toAsciiDigits(lanHostInput.value).trim().split(':')[0];
+    const parsedInput = parseLanQrPayload(toAsciiDigits(lanHostInput.value).trim());
+    const host = lastLanTarget?.host || parsedInput?.host || '';
+    const port = lastLanTarget?.port || parsedInput?.port || DEFAULT_PORT;
     if (host) {
-      savePendingLanRejoin(sessionStore, { host, port: DEFAULT_PORT, map: hostMap });
-      void closeLanSession(false).finally(() => {
-        location.replace(matchReloadUrl(location.href, hostMap, activeMode, sessionStore));
-      });
+      const nextUrl = lanLobbyReloadUrl(location.href, hostMap, { host, port, map: hostMap }, sessionStore);
+      void closeLanSession(false).finally(() => { location.replace(nextUrl); });
       return true;
     }
   }
@@ -2186,10 +2190,13 @@ const lanUi = createLanUiController({
   onHost: startLanHost, onJoin: openLanJoin, connectToHost: (parsed) => connectToLanHost(parsed),
   onStartMatch: startHostedMatch, onBack: leaveLanLobby, setStatus: setLanStatus, addressEl: lanAddressValue,
 });
+let lanRejoinBoot = false;
 {
-  const pendingLan = takePendingLanRejoin(sessionStore);
+  const pendingLan = takePendingLanRejoin(sessionStore) || oneShotLanRejoin;
   if (pendingLan && (!pendingLan.map || pendingLan.map === currentMapId)) {
+    lanRejoinBoot = true;
     openLanJoin();
+    lastLanTarget = { host: pendingLan.host, port: pendingLan.port };
     lanHostInput.value = `${pendingLan.host}${pendingLan.port !== DEFAULT_PORT ? ':' + pendingLan.port : ''}`;
     queueMicrotask(() => { void connectToLanHost(pendingLan); });
   }
@@ -3162,7 +3169,7 @@ const devShot = createDevShot(renderer);
 // ?autostart=training|zombie starts a match once the menu is up.
 let pendingAutoStart = null;
 try { pendingAutoStart = sessionStorage.getItem('rof-autostart'); sessionStorage.removeItem('rof-autostart'); } catch { /* private mode */ }
-pendingAutoStart = debugFlags.get('autostart') || oneShotStart || pendingAutoStart;
+pendingAutoStart = lanRejoinBoot ? null : (debugFlags.get('autostart') || oneShotStart || pendingAutoStart);
 // Explicit QA delay remains opt-in, never the production default.
 const autoStartNotBefore = performance.now() + Math.max(0, Number(debugFlags.get('autodelay')) || 0);
 if (debugFlags.has('layoutaudit')) {
