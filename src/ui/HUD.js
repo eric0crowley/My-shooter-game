@@ -29,6 +29,7 @@ export class HUD {
     this.healthFill = document.getElementById('health-fill');
     this.healthValue = document.getElementById('health-value');
     this.healthPanel = document.getElementById('bottom-left');
+    this.ammoPanel = document.getElementById('bottom-right');
     this.armorRow = document.getElementById('armor-row');
     this.armorFill = document.getElementById('armor-fill');
     this.armorValue = document.getElementById('armor-value');
@@ -93,7 +94,13 @@ export class HUD {
     toggleClass(this.healthPanel, 'low-health', healthPercent <= 30);
 
     const ammoRight = weapon.reserve !== null && weapon.reserve !== undefined ? weapon.reserve : weapon.maxAmmo;
-    setHtml(this.ammoEl, weapon.reloading
+    const reloading = !!weapon.reloading;
+    const lowAmmo = !reloading && weapon.maxAmmo >= 4 && weapon.ammo > 0 && weapon.ammo <= Math.max(2, Math.ceil(weapon.maxAmmo * 0.25));
+    const emptyAmmo = !reloading && weapon.ammo === 0;
+    toggleClass(this.ammoPanel, 'low-ammo', lowAmmo);
+    toggleClass(this.ammoPanel, 'empty-ammo', emptyAmmo);
+    toggleClass(this.ammoPanel, 'reloading', reloading);
+    setHtml(this.ammoEl, reloading
       ? 'خشاب‌گذاری'
       : `${formatNumber(weapon.ammo)} <small>/ ${formatNumber(ammoRight)}</small>`);
     setText(this.weaponEl, weapon.name);
@@ -247,7 +254,7 @@ export class HUD {
     window.clearTimeout(this.hitTimer);
     this.hitTimer = window.setTimeout(() => {
       this.hitmarker.style.opacity = '0';
-    }, 115);
+    }, killed ? 155 : (headshot ? 135 : 115));
   }
 
   showDamage() {

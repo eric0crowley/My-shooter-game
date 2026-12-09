@@ -70,9 +70,10 @@ test('Android LAN plugin & manifest support Hotspot AP interfaces, preflight set
   for (const perm of ['ACCESS_NETWORK_STATE', 'ACCESS_WIFI_STATE', 'CHANGE_WIFI_STATE', 'CAMERA']) {
     assert.match(manifest, new RegExp(perm), perm);
   }
-  for (const m of ['getPreflight', 'requestCameraPermission', 'openWifiSettings', 'openHotspotSettings', 'openAppSettings', 'isHotspotInterface']) {
+  for (const m of ['getPreflight', 'requestCameraPermission', 'openWifiSettings', 'openHotspotSettings', 'openAppSettings', 'isHotspotInterface', 'disconnectPeer']) {
     assert.match(plugin, new RegExp(m), m);
   }
+  assert.match(plugin, /peers\.size\(\) >= MAX_PLAYERS \+ 1/, 'accepts 1 overflow handshake so roomFull can be delivered before closing');
   for (const id of ['lan-menu-preflight', 'lan-lobby-preflight', 'lan-qr-box', 'lan-scan-qr-btn', 'lan-scanner-video']) {
     assert.match(html, new RegExp(`id="${id}"`), id);
   }

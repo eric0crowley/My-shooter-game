@@ -2026,7 +2026,7 @@ async function handleHostMessage(peerId, message) {
     let slot = joinedPeer.spawnSlot;
     if (!Number.isInteger(slot) || slot < 1 || slot > 4 || usedSlots.has(slot)) {
       slot = 1; while (slot <= 4 && usedSlots.has(slot)) slot++;
-      if (slot > 4) { lanPeers.delete(peerId); renderLanPlayers(); try { await lanTransport.sendTo(peerId, { type: 'roomFull', maxPlayers: 5 }); } catch {} return; }
+      if (slot > 4) { lanPeers.delete(peerId); renderLanPlayers(); try { await lanTransport.sendTo(peerId, { type: 'roomFull', maxPlayers: 5 }); } catch {} const closeOverflow = () => { if (!lanPeers.has(peerId)) void lanTransport.disconnectPeer?.(peerId).catch(() => {}); }; if (typeof setTimeout === 'function') setTimeout(closeOverflow, 80); else closeOverflow(); return; }
     }
     joinedPeer.spawnSlot = slot;
     lanPeers.set(peerId, joinedPeer);
@@ -2166,7 +2166,7 @@ async function handleLanMessage(event) {
 
 const lanListenersReady = Promise.all([
   lanTransport.listen('peerConnected', (event) => {
-    if (lanRole !== 'host') return;
+    if (lanRole !== 'host' || lanPeers.size >= 4) return;
     lanPeers.set(event.peerId, { id: event.peerId, name: 'مهمان', joined: false });
     renderLanPlayers();
     setLanStatus('یک گوشی وصل شد؛ در حال تکمیل ورود بازیکن…');

@@ -48,6 +48,29 @@ test('leaving S&D for a team match clears the bomb-carrier chip', async () => {
   assert.equal(hud.sndChip.classList.contains('on'), false, 'the chip must not survive into TDM');
 });
 
+test('HUD toggles low-ammo, empty-ammo, and reloading state classes cleanly', async () => {
+  const { hud, el } = await makeHud();
+  const panel = el('bottom-right');
+  const stats = { mode: 'training', kills: 0, online: false };
+
+  hud.update(player, { ammo: 30, maxAmmo: 30, reloading: false, name: 'M4A1' }, stats);
+  assert.equal(panel.classList.contains('low-ammo'), false);
+  assert.equal(panel.classList.contains('empty-ammo'), false);
+  assert.equal(panel.classList.contains('reloading'), false);
+
+  hud.update(player, { ammo: 6, maxAmmo: 30, reloading: false, name: 'M4A1' }, stats);
+  assert.equal(panel.classList.contains('low-ammo'), true);
+  assert.equal(panel.classList.contains('empty-ammo'), false);
+
+  hud.update(player, { ammo: 0, maxAmmo: 30, reloading: false, name: 'M4A1' }, stats);
+  assert.equal(panel.classList.contains('low-ammo'), false);
+  assert.equal(panel.classList.contains('empty-ammo'), true);
+
+  hud.update(player, { ammo: 0, maxAmmo: 30, reloading: true, name: 'M4A1' }, stats);
+  assert.equal(panel.classList.contains('reloading'), true);
+  assert.equal(panel.classList.contains('empty-ammo'), false);
+});
+
 test('leaving S&D for a team match keeps the shared score panel but drops S&D urgency', async () => {
   const { hud } = await makeHud();
   hud.update(player, weapon, sndStats);

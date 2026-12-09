@@ -71,16 +71,19 @@ test('LAN host assigns unique free spawn slots across disconnects, rejoins, and 
   assert.equal(new Set(activeSlots).size, 4);
   assert.deepEqual(activeSlots.sort((a, b) => a - b), [1, 2, 3, 4]);
 
-  // 5th concurrent guest H is rejected cleanly with roomFull instead of colliding on slots 1..4
+  // 5th concurrent guest H is rejected cleanly with roomFull and host schedules socket close
   const fullMessages = [];
+  const closedPeers = [];
   ctx.lanTransport.sendTo = async (peerId, msg) => {
     if (msg.type === 'welcome') welcomeByPeer.set(peerId, msg.spawnSlot);
     if (msg.type === 'roomFull') fullMessages.push({ peerId, msg });
   };
+  ctx.lanTransport.disconnectPeer = async (peerId) => { closedPeers.push(peerId); };
   await ctx.handleHostMessage('H', { type: 'join', playerId: 'H', name: 'H' });
   assert.equal(fullMessages.length, 1);
   assert.equal(fullMessages[0].peerId, 'H');
   assert.equal(fullMessages[0].msg.maxPlayers, 5);
+  assert.deepEqual(closedPeers, ['H']);
   assert.equal(ctx.lanPeers.has('H'), false);
   assert.deepEqual(['C', 'E', 'F', 'G'].map((id) => ctx.lanPeers.get(id).spawnSlot).sort((a, b) => a - b), [1, 2, 3, 4]);
 

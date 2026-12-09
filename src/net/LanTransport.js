@@ -81,6 +81,11 @@ export class LanTransport {
     return NativeLan.sendTo({ peerId, message });
   }
 
+  async disconnectPeer(peerId) {
+    if (!this.available || !peerId) return;
+    return NativeLan.disconnectPeer({ peerId });
+  }
+
   async close(role = this.role) {
     if (!this.available || !role) return;
     try {

@@ -311,13 +311,23 @@ public class LanMultiplayerPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod
+    public void disconnectPeer(PluginCall call) {
+        final String peerId = call.getString("peerId");
+        if (hostMode && peerId != null) {
+            Peer peer = peers.remove(peerId);
+            if (peer != null) peer.close();
+        }
+        call.resolve();
+    }
+
     private void acceptClients(ServerSocket server) {
         while (!server.isClosed()) {
             try {
                 Socket socket = server.accept();
                 socket.setTcpNoDelay(true);
                 socket.setKeepAlive(true);
-                if (peers.size() >= MAX_PLAYERS) {
+                if (peers.size() >= MAX_PLAYERS + 1) {
                     try { socket.close(); } catch (Exception ignored) {}
                     continue;
                 }
