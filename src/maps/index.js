@@ -21,6 +21,7 @@ import { buildQayen } from './Qayen.js';
 import { qayenColliders, QAYEN_HALF, qayenSurfaceAt } from './QayenLayout.js';
 import { buildIsland } from './Island.js';
 import { islandColliders, ISLAND_HALF, islandSurfaceAt } from './IslandLayout.js';
+import { createGrassField } from '../render/GrassField.js';
 
 // v0.8 map registry. The map is chosen before the scene is built (menu choice
 // is stored and the page reloads), so every system keeps its static colliders.
@@ -73,9 +74,54 @@ export function pbrFor(options = {}) {
   return new PBRLibrary({ renderer: options.renderer, assetUrl: options.assetUrl, tier: options.tier });
 }
 
+function grassConfigFor(id) {
+  if (id === 'island') {
+    return {
+      bounds: 102,
+      windStrength: 0.14,
+      palette: [[0.18, 0.45, 0.15], [0.30, 0.62, 0.21]],
+      isGrass: (x, z) => islandSurfaceAt(x, z) === 'grass',
+    };
+  }
+  if (id === 'qayen') {
+    return {
+      bounds: 74,
+      windStrength: 0.11,
+      palette: [[0.25, 0.40, 0.15], [0.38, 0.52, 0.22]],
+      isGrass: (x, z) => qayenSurfaceAt(x, z) === 'gravel' && (Math.abs(x) > 16 || Math.abs(z) > 16),
+    };
+  }
+  if (id === 'persepolis') {
+    return {
+      bounds: 34,
+      windStrength: 0.10,
+      palette: [[0.22, 0.40, 0.16], [0.35, 0.50, 0.23]],
+      isGrass: (x, z) => persepolisSurfaceAt(x, z) === 'gravel' && Math.abs(x) <= 22 && Math.abs(z) <= 24,
+    };
+  }
+  return null;
+}
+
 export function buildMap(id, scene, options = {}) {
   const world = buildMapRaw(id, scene, options);
   world.zoneAt ??= zoneAtFor(world.id); // v1.3 zone name under the radar
+  const grassCfg = grassConfigFor(world.id);
+  if (grassCfg && options.grass !== false) {
+    const grassField = createGrassField(scene, {
+      tier: options.tier || 'medium',
+      bounds: grassCfg.bounds,
+      colliders: world.colliders || [],
+      isGrass: grassCfg.isGrass,
+      palette: grassCfg.palette,
+      windStrength: grassCfg.windStrength,
+    });
+    world.grassField = grassField;
+    const prevUpdate = world.update;
+    world.update = (dt, pos) => {
+      prevUpdate?.(dt, pos);
+      grassField.update(dt, pos);
+    };
+  }
   return world;
 }
 function buildMapRaw(id, scene, options) {

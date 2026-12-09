@@ -1446,16 +1446,18 @@ export class EnemyManager {
     const receivedIds = new Set();
     let highestId = 0;
     for (const remote of state.enemies) {
-      const id = Number(remote?.id);
+      const id = remote?.id;
       const x = Number(remote?.x);
       const y = Number(remote?.y);
       const z = Number(remote?.z);
-      if (!Number.isInteger(id) || id < 1 || ![x, y, z].every(Number.isFinite)) continue;
+      if (typeof id !== 'number' || !Number.isInteger(id) || id < 1 || ![x, y, z].every(Number.isFinite)) continue;
       const kind = remote.kind === 'zombie' ? 'zombie' : 'bot';
       const maxHealth = Math.max(1, Number(remote.maxHealth) || 100);
       const role = kind === 'zombie' && ['walker', 'stalker', 'breaker', 'caller'].includes(remote.role) ? remote.role : (kind === 'zombie' ? 'walker' : 'soldier');
       let enemy = this.enemies.find((candidate) => candidate.netId === id);
       const isNew = !enemy;
+      const rawShots = remote?.shots;
+      const remoteShots = typeof rawShots === 'number' && Number.isSafeInteger(rawShots) && rawShots >= 0 ? Math.min(rawShots, 1000000) : 0;
       if (isNew) {
         enemy = new Enemy(this.scene, new THREE.Vector3(x, y, z), this, kind, {
           health: maxHealth,
@@ -1463,7 +1465,7 @@ export class EnemyManager {
           role,
         });
         enemy.netId = id;
-        enemy.shotSeq = Math.max(0, Math.floor(Number(remote.shots) || 0));
+        enemy.shotSeq = remoteShots;
         this.enemies.push(enemy);
       }
 
@@ -1507,9 +1509,8 @@ export class EnemyManager {
       enemy.netMotionAt = this.elapsed;
       enemy.group.position.set(x, y, z);
       enemy.group.rotation.y = Number.isFinite(Number(remote.yaw)) ? Number(remote.yaw) : 0;
-      const remoteShots = Math.max(0, Math.floor(Number(remote.shots) || 0));
       if (!suppressTransitions && remoteShots > (enemy.shotSeq || 0)) {
-        enemy.shotSeq = remoteShots;
+        enemy.shotSeq = Math.min(remoteShots, (enemy.shotSeq || 0) + 32);
         if (alive) {
           enemy.operator?.shot();
           enemy.animatedZombie?.shot?.();

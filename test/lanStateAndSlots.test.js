@@ -459,5 +459,13 @@ test('LAN client ignores already-dead initial enemies and replays live bot shots
   assert.deepEqual(botShots[0].target, { x: 9.5, y: 1.7, z: -4.25 });
   assert.equal(botShots[0].hit, false);
   assert.equal(client.tracers.length, 1, 'live shot increment spawns tracer on LAN client');
+
+  // Hardening: string id is rejected and absurd shot jump (1e12) is clamped to +32 instead of poisoning shotSeq
+  const badState = host.getNetworkState();
+  badState.enemies.push({ id: '99', kind: 'bot', x: 0, y: 0, z: 0, yaw: 0, health: 100, maxHealth: 100, alive: true });
+  badState.enemies[1].shots = 1e12;
+  client.applyNetworkState(badState);
+  assert.equal(client.enemies.some((e) => e.netId === '99' || e.netId === 99), false, 'non-numeric remote enemy id is ignored');
+  assert.equal(client.enemies[1].shotSeq, 35, 'shotSeq jump is clamped to +32 instead of adopting 1e12');
 });
 

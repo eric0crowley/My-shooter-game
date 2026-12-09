@@ -899,7 +899,7 @@ if (botDifficultySelect) {
 function applyGraphicsTier() {
   graphicsTier = resolveTier(preferences.graphics, { ...gpu, touch: gpu.touch || isTouchDevice });
   enemyMgr.graphicsTier = graphicsTier;
-  explosionFx.tier = graphicsTier;
+  explosionFx.tier = graphicsTier; world.grassField?.setTier?.(graphicsTier);
   const p = tierPreset();
   dynamicRes.min = p.minScale; dynamicRes.reset();
   applyPixelRatio();
