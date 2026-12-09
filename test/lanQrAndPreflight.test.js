@@ -10,6 +10,7 @@ import {
   takePendingLanRejoin,
   lanLobbyReloadUrl,
   consumeOneShotLanRejoin,
+  createLanUiController,
 } from '../src/net/LanQrUi.js';
 import { consumeOneShotStart } from '../src/core/MatchReload.js';
 
@@ -260,5 +261,64 @@ test('E2E main.js LAN flow: QR & manual IP map-switch reload never autostart and
       ctx2.handleClientMessage({ type: 'start', mode, map: 'qayen' });
       assert.deepEqual(startedMatches, [mode]);
     }
+  }
+});
+
+test('LanQrUi clears stale host QR and IP when host loses Wi-Fi/hotspot and falls back to 127.0.0.1', async () => {
+  const makeEl = () => ({
+    hidden: false,
+    textContent: '',
+    innerHTML: '',
+    classList: { toggle() {} },
+    children: [],
+    replaceChildren(...nodes) { this.children = nodes; },
+    append(...nodes) { this.children.push(...nodes); },
+    addEventListener() {},
+  });
+  const elements = new Map([
+    ['lan-menu-preflight', makeEl()],
+    ['lan-lobby-preflight', makeEl()],
+    ['lan-qr-box', makeEl()],
+  ]);
+  const addressEl = makeEl();
+  const fakeDoc = {
+    hidden: false,
+    getElementById: (id) => elements.get(id) || null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    createElement: () => makeEl(),
+    addEventListener() {},
+  };
+  let bestAddress = '192.168.43.1';
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  globalThis.window = { addEventListener() {} };
+  globalThis.document = fakeDoc;
+  try {
+    const ui = createLanUiController({
+      document: fakeDoc,
+      lanTransport: {
+        available: true,
+        async getPreflight() {
+          return { available: true, hotspotEnabled: bestAddress !== '127.0.0.1', bestAddress };
+        },
+      },
+      getRole: () => 'host',
+      getMode: () => 'zombie',
+      getMapId: () => 'lenj',
+      addressEl,
+    });
+    await ui.refreshPreflight();
+    assert.equal(elements.get('lan-qr-box').hidden, false);
+    assert.equal(addressEl.textContent, '192.168.43.1:24180');
+
+    bestAddress = '127.0.0.1';
+    await ui.refreshPreflight();
+    assert.equal(elements.get('lan-qr-box').hidden, true);
+    assert.equal(elements.get('lan-qr-box').children.length, 0);
+    assert.equal(addressEl.textContent, '127.0.0.1:24180');
+  } finally {
+    globalThis.window = prevWin;
+    globalThis.document = prevDoc;
   }
 });

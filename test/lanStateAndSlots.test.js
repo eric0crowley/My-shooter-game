@@ -69,6 +69,51 @@ test('LAN host assigns unique free spawn slots across disconnects, rejoins, and 
   const activeSlots = ['C', 'E', 'F', 'G'].map((id) => ctx.lanPeers.get(id).spawnSlot);
   assert.equal(new Set(activeSlots).size, 4);
   assert.deepEqual(activeSlots.sort((a, b) => a - b), [1, 2, 3, 4]);
+
+  // 5th concurrent guest H is rejected cleanly with roomFull instead of colliding on slots 1..4
+  const fullMessages = [];
+  ctx.lanTransport.sendTo = async (peerId, msg) => {
+    if (msg.type === 'welcome') welcomeByPeer.set(peerId, msg.spawnSlot);
+    if (msg.type === 'roomFull') fullMessages.push({ peerId, msg });
+  };
+  await ctx.handleHostMessage('H', { type: 'join', playerId: 'H', name: 'H' });
+  assert.equal(fullMessages.length, 1);
+  assert.equal(fullMessages[0].peerId, 'H');
+  assert.equal(fullMessages[0].msg.maxPlayers, 5);
+  assert.equal(ctx.lanPeers.has('H'), false);
+  assert.deepEqual(['C', 'E', 'F', 'G'].map((id) => ctx.lanPeers.get(id).spawnSlot).sort((a, b) => a - b), [1, 2, 3, 4]);
+
+  // Once C leaves, H joins cleanly into C's freed slot
+  const freedSlot = ctx.lanPeers.get('C').spawnSlot;
+  await ctx.handleHostMessage('C', { type: 'leave' });
+  await ctx.handleHostMessage('H', { type: 'join', playerId: 'H', name: 'H' });
+  assert.equal(ctx.lanPeers.get('H').spawnSlot, freedSlot);
+});
+
+test('LAN client handles roomFull by cleanly disconnecting with capacity message', () => {
+  const code = extractSlice('function handleClientMessage(', 'async function handleLanDisconnected(');
+  const disconnected = [];
+  const ctx = {
+    THREE,
+    localSpawnSlot: 0,
+    lanMatchStarted: false,
+    handleLanDisconnected: (msg) => { disconnected.push(msg); },
+    setLanStatus: () => {},
+    lanMapMismatch: () => false,
+    player: { damage() {} },
+    enemyMgr: { applyNetworkState() {} },
+    remotePlayerStates: new Map(),
+    makePlayerState: () => null,
+    updateHud: () => {},
+    startLanMatch: () => {},
+    endGame: () => {},
+    running: false,
+    gameOver: false,
+  };
+  vm.runInNewContext(code, ctx);
+  ctx.handleClientMessage({ type: 'roomFull', maxPlayers: 5 });
+  assert.equal(disconnected.length, 1);
+  assert.match(disconnected[0], /پر است/);
 });
 
 test('LAN state & NetworkPlayers preserve elevated platforms (y=7.7), crouch height, and onGround jump/land transitions', () => {
@@ -80,13 +125,15 @@ test('LAN state & NetworkPlayers preserve elevated platforms (y=7.7), crouch hei
     localLanId: 'host',
     localPlayerName: 'میزبان',
     localShotCount: 0,
-    weapon: { current: { id: 'rifle' } },
+    weapon: { current: { id: 'rifle' }, aimBlend: 0, triggerDown: false, reloading: false },
+    input: { sprint: false },
     player: {
       maxHealth: 100,
       health: 100,
       alive: true,
       crouchBlend: 0,
       onGround: true,
+      sliding: false,
       eyeHeight: 1.7,
       crouchHeight: 1.12,
       eyeNow() { return this.eyeHeight - (this.eyeHeight - this.crouchHeight) * this.crouchBlend; },
@@ -136,6 +183,11 @@ test('LAN state & NetworkPlayers preserve elevated platforms (y=7.7), crouch hei
           const speed = Math.hypot(opts.velocity?.x || 0, opts.velocity?.z || 0);
           bodyCalls.push({
             onGround: opts.onGround,
+            aiming: opts.aiming,
+            reloading: opts.reloading,
+            sliding: opts.sliding,
+            sprint: opts.sprint,
+            speed,
             clip: chooseBodyClip({
               speed,
               sprint: opts.sprint,
@@ -144,6 +196,7 @@ test('LAN state & NetworkPlayers preserve elevated platforms (y=7.7), crouch hei
               aiming: opts.aiming,
               firing: false,
               reloading: opts.reloading,
+              sliding: opts.sliding,
             }),
           });
         },
@@ -171,4 +224,28 @@ test('LAN state & NetworkPlayers preserve elevated platforms (y=7.7), crouch hei
   np.update([{ ...parsedAir, y: 5.2, feetY: 3.5, onGround: true }], 'guest-1', 1 / 30);
   assert.equal(bodyCalls.at(-1).onGround, true);
   assert.notEqual(bodyCalls.at(-1).clip, 'jump');
+
+  // 5) Combat stances (aiming, reloading, sliding, sprint) propagate end-to-end
+  ctx.player.onGround = true;
+  ctx.player.crouchBlend = 0;
+  ctx.player.camera.position.set(2, 1.7, -4);
+  ctx.weapon.aimBlend = 0.85;
+  ctx.weapon.reloading = true;
+  const parsedStance = ctx.makePlayerState('host', 'میزبان', ctx.getLocalPlayerState());
+  assert.equal(parsedStance.aiming, true);
+  assert.equal(parsedStance.reloading, true);
+  // Keep x,z unchanged so horizontal velocity settles at 0 for stationary reload clip
+  for (let i = 0; i < 6; i++) np.update([parsedStance], 'guest-1', 1 / 30);
+  assert.equal(bodyCalls.at(-1).aiming, true);
+  assert.equal(bodyCalls.at(-1).reloading, true);
+  assert.equal(bodyCalls.at(-1).clip, 'reload');
+
+  // Dead -> alive respawn snaps position cleanly without smearing or velocity spike
+  np.update([{ ...parsedStance, alive: false }], 'guest-1', 1 / 30);
+  np.update([{ ...parsedStance, alive: true, aiming: false, reloading: false, sliding: true, x: 20, z: 20 }], 'guest-1', 1 / 30);
+  assert.equal(actor.group.position.x, 20);
+  assert.equal(actor.group.position.z, 20);
+  assert.equal(bodyCalls.at(-1).speed, 0);
+  assert.equal(bodyCalls.at(-1).sliding, true);
+  assert.equal(bodyCalls.at(-1).clip, 'slide');
 });

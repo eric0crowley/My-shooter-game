@@ -1905,6 +1905,7 @@ function makePlayerState(id, name, state) {
     x: THREE.MathUtils.clamp(x, -world.bounds + 0.5, world.bounds - 0.5), y: clampedY, feetY, z: THREE.MathUtils.clamp(z, -world.bounds + 0.5, world.bounds - 0.5),
     yaw, pitch: THREE.MathUtils.clamp(pitch, -Math.PI / 2, Math.PI / 2), health: THREE.MathUtils.clamp(Number(state.health) || 0, 0, player.maxHealth),
     weapon: String(state.weapon || '').slice(0, 24), alive: state.alive !== false, crouch: state.crouch === true, onGround: state.onGround !== false,
+    aiming: state.aiming === true, reloading: state.reloading === true, sliding: state.sliding === true, sprint: state.sprint === true,
     shots: Math.max(0, Math.min(1e9, Math.floor(Number(state.shots) || 0))),
   };
 }
@@ -1916,7 +1917,8 @@ function getLocalPlayerState() {
     id: localLanId, name: localPlayerName,
     x: player.camera.position.x, y: player.camera.position.y, feetY: Math.max(0, player.camera.position.y - eye), z: player.camera.position.z,
     yaw: player.camera.rotation.y, pitch: player.camera.rotation.x, health: player.health, weapon: weapon.current.id,
-    alive: player.alive, crouch: (player.crouchBlend || 0) > .5, onGround: player.onGround !== false, shots: localShotCount,
+    alive: player.alive, crouch: (player.crouchBlend || 0) > .5, onGround: player.onGround !== false,
+    aiming: (weapon.aimBlend || 0) > .2 || !!weapon.triggerDown, reloading: !!weapon.reloading, sliding: !!player.sliding, sprint: !!input.sprint, shots: localShotCount,
   };
 }
 
@@ -2025,7 +2027,7 @@ async function handleHostMessage(peerId, message) {
     let slot = joinedPeer.spawnSlot;
     if (!Number.isInteger(slot) || slot < 1 || slot > 4 || usedSlots.has(slot)) {
       slot = 1; while (slot <= 4 && usedSlots.has(slot)) slot++;
-      if (slot > 4) slot = Math.max(1, (lanPeers.size % 4) + 1);
+      if (slot > 4) { lanPeers.delete(peerId); renderLanPlayers(); try { await lanTransport.sendTo(peerId, { type: 'roomFull', maxPlayers: 5 }); } catch {} return; }
     }
     joinedPeer.spawnSlot = slot;
     lanPeers.set(peerId, joinedPeer);
@@ -2131,11 +2133,9 @@ function handleClientMessage(message) {
       }
     }
     updateHud();
-  } else if (message.type === 'end') {
-    if (running && !gameOver) endGame();
-  } else if (message.type === 'roomClosed') {
-    void handleLanDisconnected('میزبان بازی را بست.');
-  }
+  } else if (message.type === 'end') { if (running && !gameOver) endGame();
+  } else if (message.type === 'roomFull') { void handleLanDisconnected('اتاق شبکهٔ محلی پر است (حداکثر ۵ بازیکن).');
+  } else if (message.type === 'roomClosed') { void handleLanDisconnected('میزبان بازی را بست.'); }
 }
 
 async function handleLanDisconnected(message = 'ارتباط شبکهٔ محلی قطع شد.') {

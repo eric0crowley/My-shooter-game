@@ -369,10 +369,15 @@ export function createLanUiController({
     if (role === 'host' || role === 'client') {
       const lobbyEval = evaluateLanPreflight(info, role);
       renderPreflightList(lobbyPreflightEl, lobbyEval.items, handleAction);
-      if (role === 'host' && info.bestAddress && info.bestAddress !== '127.0.0.1') {
+      if (role === 'host') {
         const port = lastHostInfo?.port || 24180;
-        if (addressEl) addressEl.textContent = `${info.bestAddress}:${port}`;
-        updateHostQr(info.bestAddress, port);
+        if (info.bestAddress && info.bestAddress !== '127.0.0.1') {
+          if (addressEl) addressEl.textContent = `${info.bestAddress}:${port}`;
+          updateHostQr(info.bestAddress, port);
+        } else {
+          if (addressEl) addressEl.textContent = `127.0.0.1:${port}`;
+          updateHostQr('', port);
+        }
       }
     }
     return info;

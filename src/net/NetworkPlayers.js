@@ -92,13 +92,18 @@ export class NetworkPlayers {
         ? Number(state.feetY)
         : y - (state.crouch === true ? 1.12 : 1.7);
       const target = _netTarget.set(x, Math.max(0, Math.min(this.maxY, rawFeetY)), z);
-      if (!actor.initialized) {
+      const isAlive = state.alive !== false;
+      const snapped = !actor.initialized || (actor.alive === false && isAlive);
+      actor.alive = isAlive;
+      if (snapped) {
         group.position.copy(target);
         actor.initialized = true;
+        actor.prev?.copy(target);
+        actor.vel?.set(0, 0, 0);
       } else {
         group.position.lerp(target, Math.min(1, Math.max(0, dt) * 14));
       }
-      group.visible = state.alive !== false;
+      group.visible = isAlive;
       this.tryUpgrade(actor);
       if (actor.body) {
         // Velocity from the smoothed position; the body handles strafe lean,
@@ -107,7 +112,8 @@ export class NetworkPlayers {
         _netVel.subVectors(group.position, actor.prev).divideScalar(Math.max(1e-3, dt));
         actor.prev.copy(group.position);
         if (!actor.vel) actor.vel = new THREE.Vector3();
-        actor.vel.lerp(_netVel, Math.min(1, dt * 10));
+        if (snapped) actor.vel.set(0, 0, 0);
+        else actor.vel.lerp(_netVel, Math.min(1, dt * 10));
         const shots = Number(state.shots) || 0;
         if (actor.shots !== undefined && shots > actor.shots) actor.body.shot();
         actor.shots = shots;
@@ -115,7 +121,8 @@ export class NetworkPlayers {
         const pitch = Number.isFinite(Number(state.pitch)) ? Number(state.pitch) : 0;
         actor.body.update(dt, {
           position: { x: 0, z: 0 }, feetY: 0, yaw, pitch, velocity: actor.vel,
-          sprint: Math.hypot(actor.vel.x, actor.vel.z) > 4.6, crouch: state.crouch === true, onGround: state.onGround !== false, aiming: false, reloading: false,
+          sprint: state.sprint === true || Math.hypot(actor.vel.x, actor.vel.z) > 4.6, crouch: state.crouch === true, onGround: state.onGround !== false,
+          aiming: state.aiming === true, reloading: state.reloading === true, sliding: state.sliding === true,
         });
         actor.body.group.position.set(0, 0, 0);
         if (this.cameraPosition) updateCharacterLod(actor.body.group, this.cameraPosition, this.lodBias());
