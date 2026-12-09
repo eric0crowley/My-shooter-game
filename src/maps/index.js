@@ -22,6 +22,8 @@ import { qayenColliders, QAYEN_HALF, qayenSurfaceAt, qayenHeightAt } from './Qay
 import { buildIsland } from './Island.js';
 import { islandColliders, ISLAND_HALF, islandSurfaceAt, islandHeightAt } from './IslandLayout.js';
 import { createGrassField } from '../render/GrassField.js';
+import { createAmbientMotes } from '../render/AmbientMotes.js';
+import { createMoodController } from '../render/MoodWeather.js';
 
 // v0.8 map registry. The map is chosen before the scene is built (menu choice
 // is stored and the page reloads), so every system keeps its static colliders.
@@ -78,28 +80,37 @@ function grassConfigFor(id) {
   if (id === 'island') {
     return {
       bounds: 102,
-      windStrength: 0.14,
-      palette: [[0.18, 0.45, 0.15], [0.30, 0.62, 0.21]],
+      species: 'bowed',
+      windStrength: 0.16,
+      mood: 'sunny',
+      palette: [[0.18, 0.45, 0.15], [0.31, 0.64, 0.22]],
       isGrass: (x, z) => islandSurfaceAt(x, z) === 'grass',
       heightAt: islandHeightAt,
+      motes: { color: 0xd9f29b, radius: 22, height: 4.5, windSpeed: 1.35, opacity: 0.62 },
     };
   }
   if (id === 'qayen') {
     return {
       bounds: 74,
+      species: 'fescue',
       windStrength: 0.11,
+      mood: 'windy',
       palette: [[0.25, 0.40, 0.15], [0.38, 0.52, 0.22]],
       isGrass: (x, z) => qayenSurfaceAt(x, z) === 'gravel' && (Math.abs(x) > 16 || Math.abs(z) > 16),
       heightAt: qayenHeightAt,
+      motes: { color: 0xebd6b0, radius: 20, height: 4.0, windSpeed: 1.45, opacity: 0.50 },
     };
   }
   if (id === 'persepolis') {
     return {
       bounds: 34,
+      species: 'ryegrass',
       windStrength: 0.10,
+      mood: 'goldenHour',
       palette: [[0.22, 0.40, 0.16], [0.35, 0.50, 0.23]],
       isGrass: (x, z) => persepolisSurfaceAt(x, z) === 'gravel' && Math.abs(x) <= 22 && Math.abs(z) <= 24,
       heightAt: persepolisHeightAt,
+      motes: { color: 0xf5e0ad, radius: 18, height: 4.0, windSpeed: 1.05, opacity: 0.55 },
     };
   }
   return null;
@@ -113,21 +124,44 @@ export function buildMap(id, scene, options = {}) {
     ? options.heightAt
     : (typeof world.heightAt === 'function' ? world.heightAt : grassCfg?.heightAt);
   if (resolvedHeightAt) world.heightAt ??= resolvedHeightAt;
-  if (grassCfg && options.grass !== false) {
-    const grassField = createGrassField(scene, {
-      tier: options.tier || 'medium',
-      bounds: grassCfg.bounds,
-      colliders: world.colliders || [],
-      isGrass: grassCfg.isGrass,
-      heightAt: resolvedHeightAt,
-      palette: grassCfg.palette,
-      windStrength: grassCfg.windStrength,
+  if (grassCfg) {
+    const ambientMotes = (grassCfg.motes && options.motes !== false)
+      ? createAmbientMotes(scene, { tier: options.tier || 'medium', ...grassCfg.motes })
+      : null;
+    if (ambientMotes) world.ambientMotes = ambientMotes;
+
+    const grassField = options.grass !== false
+      ? createGrassField(scene, {
+        tier: options.tier || 'medium',
+        species: grassCfg.species,
+        bounds: grassCfg.bounds,
+        colliders: world.colliders || [],
+        isGrass: grassCfg.isGrass,
+        heightAt: resolvedHeightAt,
+        palette: grassCfg.palette,
+        windStrength: grassCfg.windStrength,
+        onTierChange: (nextTier) => ambientMotes?.setTier?.(nextTier),
+      })
+      : null;
+    if (grassField) world.grassField = grassField;
+
+    const moodController = createMoodController({
+      grassField,
+      ambientMotes,
+      canopyWind: world.canopyWind || null,
+      baseWind: grassCfg.windStrength,
+      baseTipGlow: grassField?.species?.tipGlow ?? 0.16,
+      mood: options.mood || grassCfg.mood || 'sunny',
     });
-    world.grassField = grassField;
+    world.mood = moodController;
+    world.setMood = (nextMood) => moodController.setMood(nextMood);
+
     const prevUpdate = world.update;
     world.update = (dt, pos) => {
       prevUpdate?.(dt, pos);
-      grassField.update(dt, pos);
+      moodController.update(dt);
+      grassField?.update(dt, pos);
+      ambientMotes?.update(dt, pos);
     };
   }
   return world;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
+import { applyCanopyWind } from '../render/CanopyWind.js';
 import { BoxBatch, finishPlate, tint } from './BoxBatch.js';
 import {
   QAYEN_HALF,
@@ -461,13 +462,14 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
   });
   trunks.matrixAutoUpdate = canopies.matrixAutoUpdate = false;
   root.add(trunks, canopies);
+  const canopyWind = applyCanopyWind(M.leaves, { windStrength: 0.065 });
 
   // ---------- Distant Mountains & Pickups ----------
   buildMountains(root);
   const pickups = createPickups(scene, layout.pickups);
 
   const update = (dt, pos = null) => {
-    void dt;
+    canopyWind?.update(dt);
     const px = pos?.x || 0, pz = pos?.z || 0;
     for (const ch of chunks) {
       const dist = Math.hypot(px - ch.cx, pz - ch.cz) - 56;
@@ -496,6 +498,7 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
     sky: { zenith: 0x3b6ca8, horizon: 0xdbcbb0, sun: 0xffe4b3 },
     atmosphere: { background: 0xd9cbb2, fog: [0xd9cbb2, 130, 380] },
     stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length },
+    canopyWind,
     ready: Promise.resolve(),
     update,
   };

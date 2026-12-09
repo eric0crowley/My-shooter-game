@@ -5,9 +5,12 @@ import * as THREE from 'three';
 import {
   GRASS_TIERS,
   GRASS_BLADE_HEIGHT,
+  GRASS_SPECIES,
   buildGrassBladeGeometry,
   createGrassField,
 } from '../src/render/GrassField.js';
+import { MOTE_TIERS, createAmbientMotes } from '../src/render/AmbientMotes.js';
+import { WEATHER_MOODS, createMoodController } from '../src/render/MoodWeather.js';
 import { buildMap } from '../src/maps/index.js';
 import { persepolisHeightAt } from '../src/maps/PersepolisLayout.js';
 
@@ -178,4 +181,70 @@ test('createGrassField and buildMap evaluate heightAt, bounds, and isGrass per t
     const expectedY = hillHeight(p.x, p.z);
     assert.ok(Math.abs(p.y - expectedY) < 1e-5, `buildMap hill blade ${i} y=${p.y} !== ${expectedY}`);
   }
+});
+
+test('GRASS_SPECIES profiles, AmbientMotes, and MoodWeather work together and scale with graphicsTier', () => {
+  // Verify species geometry height & bowed curve
+  const bowedGeo = buildGrassBladeGeometry(GRASS_SPECIES.bowed.bladeHeight, {
+    baseWidth: GRASS_SPECIES.bowed.baseWidth,
+    lean: GRASS_SPECIES.bowed.lean,
+  });
+  const pos = bowedGeo.attributes.position;
+  let maxY = 0;
+  let maxZ = 0;
+  for (let i = 0; i < pos.count; i++) {
+    maxY = Math.max(maxY, pos.getY(i));
+    maxZ = Math.max(maxZ, pos.getZ(i));
+  }
+  assert.ok(Math.abs(maxY - GRASS_SPECIES.bowed.bladeHeight) < 1e-5);
+  assert.ok(Math.abs(maxZ - GRASS_SPECIES.bowed.lean) < 1e-5);
+
+  // AmbientMotes wraps particles around focusPos and honors graphicsTier
+  const scene = new THREE.Scene();
+  const motes = withCanvasMock(() => createAmbientMotes(scene, { tier: 'medium', radius: 12 }));
+  assert.equal(motes.points.visible, true);
+  assert.equal(motes.points.geometry.drawRange.count, MOTE_TIERS.medium.count);
+  motes.update(0.03, { x: 80, y: 2, z: -40 });
+  const mPos = motes.points.geometry.attributes.position;
+  for (let i = 0; i < MOTE_TIERS.medium.count; i++) {
+    assert.ok(Math.abs(mPos.getX(i) - 80) <= 12.1);
+    assert.ok(Math.abs(mPos.getZ(i) - (-40)) <= 12.1);
+  }
+  motes.setTier('low');
+  assert.equal(motes.points.visible, false);
+  assert.equal(motes.points.geometry.drawRange.count, 0);
+  motes.setTier('high');
+  assert.equal(motes.points.visible, true);
+  assert.equal(motes.points.geometry.drawRange.count, MOTE_TIERS.high.count);
+  motes.dispose();
+
+  // Island map wires bowed species + ambientMotes + MoodWeather + synchronized tier toggle
+  const islandScene = new THREE.Scene();
+  const island = withCanvasMock(() => buildMap('island', islandScene, { tier: 'medium' }));
+  assert.equal(island.grassField.species.bladeHeight, GRASS_SPECIES.bowed.bladeHeight);
+  assert.ok(island.ambientMotes && island.ambientMotes.points.visible);
+  assert.ok(island.mood && island.mood.getMood() === 'sunny');
+
+  const sunnyWind = island.grassField.uniforms.uWindStrength.value;
+  const sunnyCanopy = island.canopyWind.uniforms.uWindStrength.value;
+  assert.equal(island.setMood('storm'), true);
+  assert.equal(island.mood.getMood(), 'storm');
+  assert.ok(island.grassField.uniforms.uWindStrength.value > sunnyWind * 1.3);
+  assert.ok(island.canopyWind.uniforms.uWindStrength.value > sunnyCanopy * 1.3);
+  assert.equal(island.setMood('unknown-mood'), false);
+
+  island.update(0.02, { x: 10, y: 1.7, z: 10 });
+  assert.ok(island.canopyWind.uniforms.uTime.value > 0);
+  island.grassField.setTier('low');
+  assert.equal(island.ambientMotes.points.visible, false);
+  island.grassField.setTier('high');
+  assert.equal(island.ambientMotes.points.visible, true);
+  assert.equal(island.ambientMotes.points.geometry.drawRange.count, MOTE_TIERS.high.count);
+  assert.ok(WEATHER_MOODS.goldenHour.tipGlowMul > 1);
+
+  const qayenScene = new THREE.Scene();
+  const qayen = withCanvasMock(() => buildMap('qayen', qayenScene, { tier: 'medium' }));
+  assert.ok(qayen.canopyWind && qayen.canopyWind.baseWind > 0);
+  assert.equal(qayen.grassField.species.bladeHeight, GRASS_SPECIES.fescue.bladeHeight);
+  assert.equal(qayen.mood.getMood(), 'windy');
 });

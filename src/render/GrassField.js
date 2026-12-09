@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
 // Lightweight, WebGL-safe instanced grass system (Three.js 0.160 compatible).
-// Uses one InstancedMesh draw call, vertex-shader wind + player foot bending,
-// root-to-tip ambient occlusion, and graphicsTier scaling (disabled on 'low').
+// Uses one InstancedMesh draw call, vertex-shader rolling wind + player foot
+// bending, species profiles (ryegrass / bowed / fescue), root AO + sunlit tip
+// translucency, and graphicsTier scaling (disabled on 'low').
 
 export const GRASS_TIERS = Object.freeze({
   low: { count: 0, maxDist: 0 },
@@ -12,23 +13,55 @@ export const GRASS_TIERS = Object.freeze({
 
 export const GRASS_BLADE_HEIGHT = 0.52;
 
+export const GRASS_SPECIES = Object.freeze({
+  ryegrass: Object.freeze({
+    bladeHeight: GRASS_BLADE_HEIGHT,
+    baseWidth: 0.095,
+    lean: 0.09,
+    windStrength: 0.12,
+    tipGlow: 0.16,
+    rootTint: 0.46,
+    tipTint: 1.18,
+  }),
+  bowed: Object.freeze({
+    bladeHeight: 0.68,
+    baseWidth: 0.10,
+    lean: 0.17,
+    windStrength: 0.16,
+    tipGlow: 0.24,
+    rootTint: 0.42,
+    tipTint: 1.24,
+  }),
+  fescue: Object.freeze({
+    bladeHeight: 0.42,
+    baseWidth: 0.085,
+    lean: 0.08,
+    windStrength: 0.11,
+    tipGlow: 0.12,
+    rootTint: 0.50,
+    tipTint: 1.14,
+  }),
+});
+
 function hash01(n, salt = 0) {
   const s = Math.sin(n * 127.1 + salt * 311.7) * 43758.5453123;
   return s - Math.floor(s);
 }
 
-/** Build a single 3-segment tapered 3D grass blade (6 triangles, y in [0, GRASS_BLADE_HEIGHT]). */
-export function buildGrassBladeGeometry(height = GRASS_BLADE_HEIGHT) {
-  const baseWidth = 0.095;
-  const geo = new THREE.PlaneGeometry(baseWidth, height, 1, 3);
-  geo.translate(0, height * 0.5, 0);
+/** Build a single 3-segment tapered 3D grass blade (6 triangles, y in [0, height]). */
+export function buildGrassBladeGeometry(height = GRASS_BLADE_HEIGHT, { baseWidth = 0.095, lean = 0.09 } = {}) {
+  const safeHeight = Number.isFinite(height) && height > 0.05 ? height : GRASS_BLADE_HEIGHT;
+  const safeWidth = Number.isFinite(baseWidth) && baseWidth > 0.01 ? baseWidth : 0.095;
+  const safeLean = Number.isFinite(lean) ? lean : 0.09;
+  const geo = new THREE.PlaneGeometry(safeWidth, safeHeight, 1, 3);
+  geo.translate(0, safeHeight * 0.5, 0);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i);
-    const t = Math.max(0, Math.min(1, y / height));
+    const t = Math.max(0, Math.min(1, y / safeHeight));
     const taper = 1 - Math.pow(t, 1.35) * 0.92;
     pos.setX(i, pos.getX(i) * taper);
-    pos.setZ(i, t * t * 0.09);
+    pos.setZ(i, t * t * safeLean);
   }
   geo.computeVertexNormals();
   return geo;
@@ -53,12 +86,16 @@ function createGrassMaterial(uniforms) {
     color: 0xffffff,
     side: THREE.DoubleSide,
   });
-  mat.customProgramCacheKey = () => 'grass-field-v2';
+  mat.customProgramCacheKey = () => 'grass-field-v3';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uWindStrength = uniforms.uWindStrength;
     shader.uniforms.uMaxDist = uniforms.uMaxDist;
     shader.uniforms.uBladeHeight = uniforms.uBladeHeight;
+    shader.uniforms.uWindDir = uniforms.uWindDir;
+    shader.uniforms.uTipGlow = uniforms.uTipGlow;
+    shader.uniforms.uRootTint = uniforms.uRootTint;
+    shader.uniforms.uTipTint = uniforms.uTipTint;
     shader.uniforms.uPlayerPos = uniforms.uPlayerPos;
 
     shader.vertexShader = shader.vertexShader
@@ -69,22 +106,27 @@ uniform float uTime;
 uniform float uWindStrength;
 uniform float uMaxDist;
 uniform float uBladeHeight;
+uniform vec2 uWindDir;
+uniform float uTipGlow;
 uniform vec3 uPlayerPos;
-varying float vGrassH;`
+varying float vGrassH;
+varying float vTipSun;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
 float gh = clamp(position.y / max(uBladeHeight, 0.01), 0.0, 1.0);
 vGrassH = gh;
+vTipSun = pow(gh, 1.5) * uTipGlow;
 #ifdef USE_INSTANCING
   vec3 bladeBase = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   float distCam = length(bladeBase.xz - uPlayerPos.xz);
   float distFade = 1.0 - smoothstep(uMaxDist * 0.72, max(uMaxDist, 0.01), distCam);
   transformed *= distFade;
-  float gust = sin(uTime * 1.9 + bladeBase.x * 0.35 + bladeBase.z * 0.27)
-    + 0.45 * cos(uTime * 3.1 + bladeBase.x * 0.7 - bladeBase.z * 0.5);
-  vec2 worldDisp = vec2(gust, gust * 0.55) * (uWindStrength * gh * gh);
+  float wave = sin(dot(bladeBase.xz, uWindDir) * 0.22 - uTime * 2.25);
+  float flutter = 0.42 * cos(uTime * 3.1 + bladeBase.x * 0.68 - bladeBase.z * 0.52);
+  float gust = wave + flutter;
+  vec2 worldDisp = (uWindDir * gust + vec2(-uWindDir.y, uWindDir.x) * (flutter * 0.35)) * (uWindStrength * gh * gh);
   vec2 fromPlayer = bladeBase.xz - uPlayerPos.xz;
   float dPlayer = length(fromPlayer);
   float push = (1.0 - smoothstep(0.25, 1.75, dPlayer)) * step(0.001, dPlayer) * (gh * gh);
@@ -93,7 +135,7 @@ vGrassH = gh;
   vec2 az = instanceMatrix[2].xz;
   transformed.x += dot(worldDisp, ax) / max(0.01, dot(ax, ax));
   transformed.z += dot(worldDisp, az) / max(0.01, dot(az, az));
-  transformed.y -= push * 0.14;
+  transformed.y -= abs(gust) * uWindStrength * 0.11 * gh * gh + push * 0.14;
 #endif`
       );
 
@@ -101,12 +143,16 @@ vGrassH = gh;
       .replace(
         '#include <common>',
         `#include <common>
-varying float vGrassH;`
+uniform float uRootTint;
+uniform float uTipTint;
+varying float vGrassH;
+varying float vTipSun;`
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-diffuseColor.rgb *= mix(0.46, 1.18, vGrassH);`
+diffuseColor.rgb *= mix(uRootTint, uTipTint, vGrassH);
+diffuseColor.rgb += vec3(0.18, 0.22, 0.06) * vTipSun;`
       );
   };
   return mat;
@@ -114,18 +160,34 @@ diffuseColor.rgb *= mix(0.46, 1.18, vGrassH);`
 
 /**
  * Scatter wind-animated, foot-bending instanced grass blades on grass-eligible ground.
- * @returns {{ mesh: THREE.InstancedMesh, capacity: number, uniforms: object, update: Function, setTier: Function, dispose: Function } | null}
+ * @returns {{ mesh: THREE.InstancedMesh, placed: number, capacity: number, species: object, uniforms: object, update: Function, setTier: Function, dispose: Function }}
  */
 export function createGrassField(scene, {
   tier = 'medium',
+  species = null,
+  bladeHeight = null,
+  baseWidth = null,
+  lean = null,
+  tipGlow = null,
+  windDir = null,
   bounds = 100,
   colliders = [],
   isGrass = null,
   heightAt = null,
   palette = null,
-  windStrength = 0.13,
+  windStrength = null,
   seed = 19,
+  onTierChange = null,
 } = {}) {
+  const sp = typeof species === 'string'
+    ? (GRASS_SPECIES[species] || GRASS_SPECIES.ryegrass)
+    : (species || GRASS_SPECIES.ryegrass);
+  const resolvedHeight = Number.isFinite(bladeHeight) && bladeHeight > 0.05 ? bladeHeight : sp.bladeHeight;
+  const resolvedWidth = Number.isFinite(baseWidth) && baseWidth > 0.01 ? baseWidth : sp.baseWidth;
+  const resolvedLean = Number.isFinite(lean) ? lean : sp.lean;
+  const resolvedWind = Number.isFinite(windStrength) ? windStrength : sp.windStrength;
+  const resolvedTipGlow = Number.isFinite(tipGlow) ? tipGlow : sp.tipGlow;
+
   const highCfg = GRASS_TIERS.high;
   const capacity = highCfg.count;
   const tierCfg = GRASS_TIERS[tier] || GRASS_TIERS.medium;
@@ -135,12 +197,19 @@ export function createGrassField(scene, {
   ];
   const [c0, c1] = bladeColors;
 
-  const geo = buildGrassBladeGeometry(GRASS_BLADE_HEIGHT);
+  const geo = buildGrassBladeGeometry(resolvedHeight, { baseWidth: resolvedWidth, lean: resolvedLean });
+  const wDir = Array.isArray(windDir) && windDir.length >= 2
+    ? new THREE.Vector2(windDir[0], windDir[1]).normalize()
+    : new THREE.Vector2(0.86, 0.51).normalize();
   const uniforms = {
     uTime: { value: 0 },
-    uWindStrength: { value: windStrength },
+    uWindStrength: { value: resolvedWind },
     uMaxDist: { value: tierCfg.maxDist },
-    uBladeHeight: { value: GRASS_BLADE_HEIGHT },
+    uBladeHeight: { value: resolvedHeight },
+    uWindDir: { value: wDir },
+    uTipGlow: { value: resolvedTipGlow },
+    uRootTint: { value: sp.rootTint },
+    uTipTint: { value: sp.tipTint },
     uPlayerPos: { value: new THREE.Vector3() },
   };
   const mat = createGrassMaterial(uniforms);
@@ -209,6 +278,7 @@ export function createGrassField(scene, {
     mesh.count = active;
     mesh.visible = active > 0;
     uniforms.uMaxDist.value = cfg.maxDist;
+    onTierChange?.(nextTier);
   };
   setTier(tier);
   scene.add(mesh);
@@ -227,5 +297,20 @@ export function createGrassField(scene, {
     mat.dispose();
   };
 
-  return { mesh, placed, capacity, uniforms, update, setTier, dispose };
+  return {
+    mesh,
+    placed,
+    capacity,
+    species: {
+      bladeHeight: resolvedHeight,
+      baseWidth: resolvedWidth,
+      lean: resolvedLean,
+      windStrength: resolvedWind,
+      tipGlow: resolvedTipGlow,
+    },
+    uniforms,
+    update,
+    setTier,
+    dispose,
+  };
 }

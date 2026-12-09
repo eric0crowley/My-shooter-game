@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
+import { applyCanopyWind } from '../render/CanopyWind.js';
 import { BoxBatch, finishPlate, tint } from './BoxBatch.js';
 import {
   ISLAND_HALF,
@@ -422,12 +423,14 @@ export function buildIsland(scene, options = {}) {
   trunks.matrixAutoUpdate = pineCans.matrixAutoUpdate = palmCans.matrixAutoUpdate = false;
   root.add(trunks, pineCans);
   if (palms.length) root.add(palmCans);
+  const canopyWind = applyCanopyWind(M.foliage, { windStrength: 0.085 });
 
   const pickups = createPickups(scene, layout.pickups);
 
   let clock = 0;
   const update = (dt, pos = null) => {
     clock += dt || 0;
+    canopyWind?.update(dt);
     radarPivot.rotation.y = clock * 0.7;
     oceanMat.roughness = 0.25 + Math.sin(clock * 1.4) * 0.04;
     const px = pos?.x || 0, pz = pos?.z || 0;
@@ -458,6 +461,7 @@ export function buildIsland(scene, options = {}) {
     sky: { zenith: 0x2665a8, horizon: 0xaedcf2, sun: 0xfff0c8 },
     atmosphere: { background: 0x9bd2ec, fog: [0xaedcf2, 140, 440] },
     stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length },
+    canopyWind,
     ready: Promise.resolve(),
     update,
   };
