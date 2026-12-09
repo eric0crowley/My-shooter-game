@@ -5,6 +5,7 @@ import { updateCharacterLod } from '../characters/CharacterOptimizer.js';
 // new Vector3 / .clone() pairs were a few hundred throwaway objects a second in a LAN match.
 const _netTarget = new THREE.Vector3();
 const _netVel = new THREE.Vector3();
+const _shotTarget = { x: 0, y: 0, z: 0 };
 
 function createMaterial(color) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.74, metalness: 0.08 });
@@ -12,12 +13,13 @@ function createMaterial(color) {
 
 export class NetworkPlayers {
   /** bodyFactory(): a rigged PlayerBody (same model as the TPP body) or null while loading. */
-  constructor(scene, { bodyFactory = null, lodBias = () => 1, maxY = 24 } = {}) {
+  constructor(scene, { bodyFactory = null, lodBias = () => 1, maxY = 24, onShot = null } = {}) {
     this.scene = scene;
     this.actors = new Map();
     this.bodyFactory = bodyFactory;
     this.lodBias = lodBias;
     this.maxY = Number.isFinite(maxY) && maxY > 0 ? maxY : 24;
+    this.onShot = typeof onShot === 'function' ? onShot : null;
     this.cameraPosition = null;
     this._seen = new Set();
   }
@@ -104,6 +106,20 @@ export class NetworkPlayers {
         group.position.lerp(target, Math.min(1, Math.max(0, dt) * 14));
       }
       group.visible = isAlive;
+      const pitch = Number.isFinite(Number(state.pitch)) ? Number(state.pitch) : 0;
+      const shots = Number(state.shots) || 0;
+      if (isAlive && actor.shots !== undefined && shots > actor.shots) {
+        actor.body?.shot();
+        if (this.onShot) {
+          const cp = Math.cos(pitch);
+          const p = group.position;
+          _shotTarget.x = p.x - Math.sin(yaw) * cp * 22;
+          _shotTarget.y = p.y + 1.35 + Math.sin(pitch) * 22;
+          _shotTarget.z = p.z - Math.cos(yaw) * cp * 22;
+          this.onShot(actor, state, _shotTarget);
+        }
+      }
+      actor.shots = shots;
       this.tryUpgrade(actor);
       if (actor.body) {
         // Velocity from the smoothed position; the body handles strafe lean,
@@ -114,11 +130,7 @@ export class NetworkPlayers {
         if (!actor.vel) actor.vel = new THREE.Vector3();
         if (snapped) actor.vel.set(0, 0, 0);
         else actor.vel.lerp(_netVel, Math.min(1, dt * 10));
-        const shots = Number(state.shots) || 0;
-        if (actor.shots !== undefined && shots > actor.shots) actor.body.shot();
-        actor.shots = shots;
         group.rotation.set(0, 0, 0);
-        const pitch = Number.isFinite(Number(state.pitch)) ? Number(state.pitch) : 0;
         actor.body.update(dt, {
           position: { x: 0, z: 0 }, feetY: 0, yaw, pitch, velocity: actor.vel,
           sprint: state.sprint === true || Math.hypot(actor.vel.x, actor.vel.z) > 4.6, crouch: state.crouch === true, onGround: state.onGround !== false,

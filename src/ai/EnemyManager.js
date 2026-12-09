@@ -1421,12 +1421,21 @@ export class EnemyManager {
 
   applyNetworkState(state) {
     if (!state || !Array.isArray(state.enemies)) return;
+    const prevWave = this.wave;
+    const prevIntermission = this.waveIntermission;
     this.mode = state.mode === 'zombie' ? 'zombie' : 'training';
     this.wave = Math.max(0, Math.floor(Number(state.wave) || 0));
     this.waveQueue = Math.max(0, Math.floor(Number(state.waveQueue) || 0));
     this.waveIntermission = Math.max(0, Number(state.waveIntermission) || 0);
     this.kills = Math.max(0, Math.floor(Number(state.kills) || 0));
     this.score = this.kills;
+    if (this.mode === 'zombie' && prevWave > 0) {
+      if (prevIntermission === 0 && this.waveIntermission > 0 && this.wave === prevWave) {
+        this.onWaveCleared?.(this.wave);
+      } else if (this.wave > prevWave) {
+        this.onWaveStart?.(this.wave);
+      }
+    }
 
     const receivedIds = new Set();
     let highestId = 0;
@@ -1451,7 +1460,8 @@ export class EnemyManager {
       }
 
       const alive = remote.alive === true;
-      if (alive && !enemy.alive) {
+      const wasAlive = enemy.alive;
+      if (alive && !wasAlive) {
         enemy.spawnAt(new THREE.Vector3(x, y, z), {
           health: maxHealth,
           speed: Math.max(0, Number(remote.speed) || enemy.speed),
@@ -1461,7 +1471,20 @@ export class EnemyManager {
       if (remote.winding === true && !enemy.remoteWinding) enemy.animatedZombie?.attack();
       enemy.remoteWinding = remote.winding === true;
       enemy.alive = alive;
-      enemy.group.visible = alive;
+      if (!alive && wasAlive) {
+        const playingDeath = enemy.animatedZombie?.play?.('death', false);
+        if (playingDeath) {
+          const ownDeath = enemy.animatedZombie.puppet?.duration?.('death');
+          enemy.deathRemaining = ownDeath > 0 ? Math.min(5, Math.max(.4, ownDeath)) : Math.min(2.5, Math.max(.4, enemy.animatedZombie.oneShotRemaining));
+          enemy.group.visible = true;
+        } else {
+          enemy.deathRemaining = 0;
+          enemy.group.visible = false;
+        }
+        this.onKillEvent?.(enemy);
+      } else {
+        enemy.group.visible = alive || (enemy.deathRemaining || 0) > 0;
+      }
       // LAN snapshots arrive at a lower rate than animation frames. Compute speed
       // over the snapshot interval; local simulation is not run on the client.
       const distance = Math.hypot(enemy.group.position.x - x, enemy.group.position.z - z);
@@ -1483,13 +1506,14 @@ export class EnemyManager {
     for (const enemy of this.enemies) {
       if (!receivedIds.has(enemy.netId)) {
         enemy.alive = false;
+        enemy.deathRemaining = 0;
         enemy.group.visible = false;
       }
     }
     this.nextNetId = Math.max(this.nextNetId, highestId + 1);
   }
 
-  spawnTracer(from, to, hit = true) {
+  spawnTracer(from, to, hit = true, color = 0xff5533) {
     const end = new THREE.Vector3(to.x, to.y, to.z);
     if (!hit) {
       end.x += (Math.random() * 2 - 1) * 1.8;
@@ -1500,7 +1524,7 @@ export class EnemyManager {
       new THREE.Vector3(from.x, from.y + 1.2, from.z),
       end,
     ]);
-    const mat = new THREE.LineBasicMaterial({ color: 0xff5533, transparent: true, opacity: 0.85 });
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 });
     const line = new THREE.Line(geo, mat);
     this.scene.add(line);
     this.tracers.push({ line, life: 0.12 });
@@ -1683,7 +1707,21 @@ export class EnemyManager {
   update(dt, player) {
     this.elapsed += dt;
     if (this.networkClient) {
-      for (const enemy of this.enemies) enemy.animate(dt);
+      for (const enemy of this.enemies) {
+        if (!enemy.alive && enemy.deathRemaining > 0) {
+          if (enemy.animatedZombie?.tick) enemy.animatedZombie.tick(dt);
+          else enemy.animatedZombie?.mixer?.update(dt);
+          enemy.deathRemaining = Math.max(0, enemy.deathRemaining - dt);
+          if (enemy.deathRemaining === 0) enemy.group.visible = false;
+        } else {
+          if (enemy.alive && (enemy.kind === 'bot' || enemy.kind === 'zombie')) {
+            const step = advanceStep(enemy.stepDistance || 0, enemy.actualMoveSpeed || 0, dt, { zombie: enemy.kind === 'zombie' });
+            enemy.stepDistance = step.distance;
+            if (step.step) this.onBotStep?.(enemy, step.sprint);
+          }
+          enemy.animate(dt);
+        }
+      }
     } else {
       if (this.climbLen !== this.colliders.length) this.refreshClimb();
       const cols = this.moveColliders || this.colliders;

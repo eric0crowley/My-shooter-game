@@ -522,6 +522,7 @@ const networkPlayers = new NetworkPlayers(scene, {
     return body;
   },
   lodBias: () => ({ low: 1.5, medium: 1.2, high: 1 })[graphicsTier] || 1, maxY: worldMaxY,
+  onShot: (actor, _s, to) => { soundEffects.enemyShot(actor.group.position, camera.position, camera, { colliders: world.colliders, indoor: currentIndoor }); enemyMgr.spawnTracer(actor.group.position, to, true, 0xffd27a); if (lanRole === 'host') enemyMgr.hearAt(actor.group.position, 'shot'); },
 });
 const soundEffects = new SoundEffects();
 // v0.8 audio: the first gesture on the menu unlocks audio and starts the menu track;
@@ -1637,13 +1638,13 @@ enemyMgr.onKillEvent = (enemy) => {
     if (enemy.group) soundEffects.bodyfall(enemy.group.position, camera.position, camera);
     return;
   }
-  soundEffects.tone(680, 0.09, 'triangle', 0.06, 920);
   if (enemy.kind === 'zombie' && enemy.group) soundEffects.zombieDie(enemy.group.position, camera.position, camera);
   if (enemy.group) soundEffects.bodyfall(enemy.group.position, camera.position, camera);
   const heal = perkModifiers(ownedPerks).killHeal;
   if (heal && player.alive && lanRole !== 'client' && !remoteDamage) player.health = Math.min(player.maxHealth, player.health + heal);
   if (lanRole === 'client') return;
   if (remoteDamage) { combatFeed.teammateKill?.(enemy); return; }
+  soundEffects.tone(680, 0.09, 'triangle', 0.06, 920);
   pendingKills.push(enemy);
 };
 enemyMgr.onZombieMob = (wave) => { soundEffects.waveStart(wave); combatFeed.showBanner('هجوم از پشت!', 'مراقب پشت سرت باش', 'wave'); };
@@ -1673,9 +1674,7 @@ enemyMgr.onWaveCleared = (wave) => {
 weapon.onEnemyHit = (enemy, amount, point, dir, part) => {
   if (enemy.alive === false && weapon.skinFx?.kill) killFx.play(enemy, weapon.skinFx.kill, weapon.skinFx.killPower);
   if (point && dir) shotEffects.bloodHit(point, dir, { gore: preferences.gore, headshot: part === 'head', kill: enemy.alive === false, floorY: enemy.group?.position?.y || 0 });
-  if (lanRole === 'client' && Number.isInteger(enemy.netId)) {
-    void lanTransport.send({ type: 'damage', enemyId: enemy.netId, amount }).catch(() => {});
-  }
+  sendEnemyDamage(enemy, amount);
 };
 player.onDamage = (amount, source) => {
   hud.showDamage();

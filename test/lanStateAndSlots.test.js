@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import * as THREE from 'three';
 import { NetworkPlayers } from '../src/net/NetworkPlayers.js';
 import { chooseBodyClip } from '../src/player/ThirdPerson.js';
+import { EnemyManager } from '../src/ai/EnemyManager.js';
 
 const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 
@@ -249,3 +250,118 @@ test('LAN state & NetworkPlayers preserve elevated platforms (y=7.7), crouch hei
   assert.equal(bodyCalls.at(-1).sliding, true);
   assert.equal(bodyCalls.at(-1).clip, 'slide');
 });
+
+test('NetworkPlayers fires onShot with forward muzzle target only for live shot increments', () => {
+  const fired = [];
+  let bodyShots = 0;
+  const np = new NetworkPlayers(new THREE.Scene(), {
+    onShot: (actor, state, target) => fired.push({ id: actor.id, shots: state.shots, target: { ...target } }),
+    bodyFactory: () => ({
+      group: new THREE.Group(),
+      actor: { mixer: { stopAllAction() {} } },
+      update() {},
+      shot() { bodyShots += 1; },
+    }),
+  });
+
+  // Initial snapshot with shots=3 must not spuriously fire on join
+  np.update([{ id: 'p2', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, shots: 3, alive: true }], 'host', 1 / 30);
+  assert.equal(fired.length, 0);
+  assert.equal(bodyShots, 0);
+
+  // Increment to shots=4 while alive fires body.shot() and onShot along -Z (yaw=0)
+  np.update([{ id: 'p2', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, shots: 4, alive: true }], 'host', 1 / 30);
+  assert.equal(fired.length, 1);
+  assert.equal(bodyShots, 1);
+  assert.ok(fired[0].target.z < -20 && Math.abs(fired[0].target.x) < 1e-6);
+
+  // Dead actor must not fire onShot even if shots changes
+  np.update([{ id: 'p2', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, shots: 5, alive: false }], 'host', 1 / 30);
+  assert.equal(fired.length, 1);
+});
+
+test('LAN client EnemyManager plays death anim/audio, footsteps, and zombie wave banners', () => {
+  const host = new EnemyManager(new THREE.Scene(), [new THREE.Vector3(0, 0, 0)], [], 30);
+  const client = new EnemyManager(new THREE.Scene(), [new THREE.Vector3(0, 0, 0)], [], 30);
+  host.loadRigged = client.loadRigged = () => {};
+  host.start('zombie');
+  host.spawnZombie({ camera: { position: new THREE.Vector3(0, 1.7, 20) } });
+  client.start('zombie');
+  client.networkClient = true;
+
+  const kills = [];
+  const cleared = [];
+  const started = [];
+  const steps = [];
+  client.onKillEvent = (e) => kills.push(e.netId);
+  client.onWaveCleared = (w) => cleared.push(w);
+  client.onWaveStart = (w) => started.push(w);
+  client.onBotStep = (e) => steps.push(e.netId);
+
+  client.applyNetworkState(host.getNetworkState());
+  const e = client.enemies[0];
+  let mixerTicks = 0;
+  let deathPlayed = false;
+  e.animatedZombie = {
+    update() {},
+    attack() {},
+    reset() {},
+    play(clip) { if (clip === 'death') { deathPlayed = true; return true; } return false; },
+    puppet: { duration: (clip) => (clip === 'death' ? 0.6 : 0) },
+    tick() { mixerTicks += 1; },
+  };
+
+  // Remote zombie moves fast enough to emit footsteps on client.update
+  client.update(0.1, { alive: true, camera: { position: new THREE.Vector3() } });
+  host.enemies[0].group.position.z += 0.6;
+  client.applyNetworkState(host.getNetworkState());
+  for (let i = 0; i < 6; i++) client.update(0.1, { alive: true, camera: { position: new THREE.Vector3() } });
+  assert.ok(steps.length >= 1, 'remote moving zombie emits spatial footsteps on LAN client');
+
+  // Remote zombie dies on host -> client triggers death animation + onKillEvent, stays visible until deathRemaining finishes
+  host.enemies[0].alive = false;
+  host.waveQueue = 0;
+  host.waveIntermission = 4;
+  client.applyNetworkState(host.getNetworkState());
+  assert.equal(deathPlayed, true);
+  assert.deepEqual(kills, [1]);
+  assert.deepEqual(cleared, [1]);
+  assert.equal(e.group.visible, true);
+
+  client.update(0.35, { alive: true, camera: { position: new THREE.Vector3() } });
+  assert.ok(mixerTicks >= 1);
+  assert.equal(e.group.visible, true);
+  client.update(0.35, { alive: true, camera: { position: new THREE.Vector3() } });
+  assert.equal(e.group.visible, false);
+
+  // Wave advances -> client triggers onWaveStart(2)
+  host.wave = 2;
+  host.waveIntermission = 0;
+  client.applyNetworkState(host.getNetworkState());
+  assert.deepEqual(started, [2]);
+});
+
+test('LAN client weapon.onEnemyHit splits >75 sniper/headshot damage through sendEnemyDamage', () => {
+  const sendSlice = extractSlice('function sendEnemyDamage(', 'function triggerExplosion(');
+  const hitStart = mainSrc.indexOf('weapon.onEnemyHit =');
+  const hitEnd = mainSrc.indexOf('player.onDamage =', hitStart);
+  assert.ok(hitStart > 0 && hitEnd > hitStart);
+  const hitSlice = mainSrc.slice(hitStart, hitEnd);
+
+  const sent = [];
+  const ctx = {
+    lanRole: 'client',
+    lanTransport: { send: async (msg) => sent.push({ type: msg.type, enemyId: msg.enemyId, amount: msg.amount }) },
+    weapon: { skinFx: null },
+    shotEffects: { bloodHit() {} },
+    preferences: { gore: false },
+    killFx: { play() {} },
+  };
+  vm.runInNewContext(sendSlice + '\n' + hitSlice, ctx);
+  ctx.weapon.onEnemyHit({ netId: 7, alive: true }, 105, null, null, 'head');
+  assert.deepEqual(sent, [
+    { type: 'damage', enemyId: 7, amount: 75 },
+    { type: 'damage', enemyId: 7, amount: 30 },
+  ]);
+});
+
