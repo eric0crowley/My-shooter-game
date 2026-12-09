@@ -9,7 +9,7 @@ import { shahrakColliders, SHAHRAK_HALF, shahrakSurfaceAt } from './ShahrakLayou
 import { buildBazaar } from './Bazaar.js';
 import { zoneAtFor } from './Zones.js';
 import { buildPersepolis } from './Persepolis.js';
-import { persepolisColliders, PERSEPOLIS_HALF, persepolisSurfaceAt, SITES as PERSEPOLIS_SITES } from './PersepolisLayout.js';
+import { persepolisColliders, PERSEPOLIS_HALF, persepolisSurfaceAt, persepolisHeightAt, SITES as PERSEPOLIS_SITES } from './PersepolisLayout.js';
 import { buildMetro } from './Metro.js';
 import { metroColliders, METRO_HALF, metroSurfaceAt, SITES as METRO_SITES } from './MetroLayout.js';
 import { buildLenj } from './Lenj.js';
@@ -18,9 +18,9 @@ import { buildOutpost } from './Outpost.js';
 import { outpostColliders, OUTPOST_HALF, outpostSurfaceAt, SITES as OUTPOST_SITES } from './OutpostLayout.js';
 import { bazaarColliders, BAZAAR_HALF, bazaarSurfaceAt, SITES as BAZAAR_SITES } from './BazaarLayout.js';
 import { buildQayen } from './Qayen.js';
-import { qayenColliders, QAYEN_HALF, qayenSurfaceAt } from './QayenLayout.js';
+import { qayenColliders, QAYEN_HALF, qayenSurfaceAt, qayenHeightAt } from './QayenLayout.js';
 import { buildIsland } from './Island.js';
-import { islandColliders, ISLAND_HALF, islandSurfaceAt } from './IslandLayout.js';
+import { islandColliders, ISLAND_HALF, islandSurfaceAt, islandHeightAt } from './IslandLayout.js';
 import { createGrassField } from '../render/GrassField.js';
 
 // v0.8 map registry. The map is chosen before the scene is built (menu choice
@@ -81,6 +81,7 @@ function grassConfigFor(id) {
       windStrength: 0.14,
       palette: [[0.18, 0.45, 0.15], [0.30, 0.62, 0.21]],
       isGrass: (x, z) => islandSurfaceAt(x, z) === 'grass',
+      heightAt: islandHeightAt,
     };
   }
   if (id === 'qayen') {
@@ -89,6 +90,7 @@ function grassConfigFor(id) {
       windStrength: 0.11,
       palette: [[0.25, 0.40, 0.15], [0.38, 0.52, 0.22]],
       isGrass: (x, z) => qayenSurfaceAt(x, z) === 'gravel' && (Math.abs(x) > 16 || Math.abs(z) > 16),
+      heightAt: qayenHeightAt,
     };
   }
   if (id === 'persepolis') {
@@ -97,6 +99,7 @@ function grassConfigFor(id) {
       windStrength: 0.10,
       palette: [[0.22, 0.40, 0.16], [0.35, 0.50, 0.23]],
       isGrass: (x, z) => persepolisSurfaceAt(x, z) === 'gravel' && Math.abs(x) <= 22 && Math.abs(z) <= 24,
+      heightAt: persepolisHeightAt,
     };
   }
   return null;
@@ -106,12 +109,17 @@ export function buildMap(id, scene, options = {}) {
   const world = buildMapRaw(id, scene, options);
   world.zoneAt ??= zoneAtFor(world.id); // v1.3 zone name under the radar
   const grassCfg = grassConfigFor(world.id);
+  const resolvedHeightAt = typeof options.heightAt === 'function'
+    ? options.heightAt
+    : (typeof world.heightAt === 'function' ? world.heightAt : grassCfg?.heightAt);
+  if (resolvedHeightAt) world.heightAt ??= resolvedHeightAt;
   if (grassCfg && options.grass !== false) {
     const grassField = createGrassField(scene, {
       tier: options.tier || 'medium',
       bounds: grassCfg.bounds,
       colliders: world.colliders || [],
       isGrass: grassCfg.isGrass,
+      heightAt: resolvedHeightAt,
       palette: grassCfg.palette,
       windStrength: grassCfg.windStrength,
     });

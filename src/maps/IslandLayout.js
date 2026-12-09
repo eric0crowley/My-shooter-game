@@ -213,6 +213,10 @@ export function islandSurfaceAt(x, z) {
   return 'grass';
 }
 
+export function islandHeightAt(x, z) {
+  return Math.max(Math.abs(x), Math.abs(z)) > 143 ? -0.35 : 0;
+}
+
 export function islandLayout() {
   const pickups = [
     { x: 0, z: 18, type: 'ammo' },

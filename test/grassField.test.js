@@ -2,8 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
-import { GRASS_TIERS, buildGrassBladeGeometry, createGrassField } from '../src/render/GrassField.js';
+import {
+  GRASS_TIERS,
+  GRASS_BLADE_HEIGHT,
+  buildGrassBladeGeometry,
+  createGrassField,
+} from '../src/render/GrassField.js';
 import { buildMap } from '../src/maps/index.js';
+import { persepolisHeightAt } from '../src/maps/PersepolisLayout.js';
 
 function withCanvasMock(fn) {
   const originalDocument = globalThis.document;
@@ -28,7 +34,7 @@ test('buildGrassBladeGeometry creates a tapered 3D grass blade with base at y=0'
     if (y > 0.45) tipWidth = Math.max(tipWidth, x);
   }
   assert.ok(Math.abs(minY) < 1e-5, 'blade root rests on y=0');
-  assert.ok(Math.abs(maxY - 0.52) < 1e-5, 'blade height matches 0.52m');
+  assert.ok(Math.abs(maxY - GRASS_BLADE_HEIGHT) < 1e-5, `blade height matches ${GRASS_BLADE_HEIGHT}m`);
   assert.ok(tipWidth < baseWidth * 0.25, `tip (${tipWidth}) tapers sharply below base (${baseWidth})`);
 });
 
@@ -98,4 +104,78 @@ test('buildMap attaches GrassField to island/qayen/persepolis and ticks it in wo
   const persepolisScene = new THREE.Scene();
   const persepolis = withCanvasMock(() => buildMap('persepolis', persepolisScene, { tier: 'medium' }));
   assert.ok(persepolis.grassField && persepolis.grassField.mesh.count > 0);
+  assert.equal(typeof persepolis.heightAt, 'function');
+  assert.equal(persepolisHeightAt(21, 10), 0.016);
+  assert.equal(persepolisHeightAt(21, -2), 0);
+
+  // Verify persepolis blades placed on the raised earth patches sit at y = 0.016
+  const m = new THREE.Matrix4();
+  const p = new THREE.Vector3();
+  let earthBlades = 0;
+  for (let i = 0; i < persepolis.grassField.placed; i++) {
+    persepolis.grassField.mesh.getMatrixAt(i, m);
+    p.setFromMatrixPosition(m);
+    const expectedY = persepolis.heightAt(p.x, p.z);
+    assert.ok(Math.abs(p.y - expectedY) < 1e-5, `persepolis blade (${p.x}, ${p.z}) y=${p.y} !== ${expectedY}`);
+    if (expectedY > 0) earthBlades++;
+  }
+  assert.ok(earthBlades > 0, 'persepolis places grass on raised earth patches using heightAt');
+});
+
+test('createGrassField guards non-positive/NaN bounds and exposes single-source uBladeHeight', () => {
+  for (const badBounds of [-10, 0, NaN, -Infinity]) {
+    const scene = new THREE.Scene();
+    const field = createGrassField(scene, { tier: 'high', bounds: badBounds });
+    assert.equal(field.placed, 0, `bounds=${badBounds} should place 0 blades`);
+    assert.equal(field.mesh.count, 0, `bounds=${badBounds} should render 0 instances`);
+    assert.equal(field.mesh.visible, false, `bounds=${badBounds} should hide mesh`);
+    field.setTier('high');
+    assert.equal(field.mesh.count, 0);
+    assert.equal(field.mesh.visible, false);
+    field.dispose();
+  }
+
+  const scene = new THREE.Scene();
+  const okField = createGrassField(scene, { tier: 'high', bounds: 12 });
+  assert.equal(okField.uniforms.uBladeHeight.value, GRASS_BLADE_HEIGHT);
+  okField.dispose();
+});
+
+test('createGrassField and buildMap evaluate heightAt, bounds, and isGrass per tuft blade on steep slopes', () => {
+  const scene = new THREE.Scene();
+  const bounds = 30;
+  const slopeHeight = (x, z) => 15 + 0.5 * x - 0.25 * z; // 30m vertical range across [-30, 30]
+  const field = createGrassField(scene, {
+    tier: 'high',
+    bounds,
+    heightAt: slopeHeight,
+    isGrass: (x, z) => x >= -28 && z >= -28,
+    colliders: [{ minX: -5, maxX: 5, minZ: -5, maxZ: 5, minY: 0, maxY: 2 }],
+  });
+
+  assert.equal(field.placed, GRASS_TIERS.high.count);
+  const m = new THREE.Matrix4();
+  const p = new THREE.Vector3();
+  for (let i = 0; i < field.placed; i++) {
+    field.mesh.getMatrixAt(i, m);
+    p.setFromMatrixPosition(m);
+    assert.ok(Math.abs(p.x) <= bounds && Math.abs(p.z) <= bounds, `blade ${i} outside bounds: (${p.x}, ${p.z})`);
+    assert.ok(p.x >= -28 && p.z >= -28, `blade ${i} outside isGrass zone: (${p.x}, ${p.z})`);
+    assert.ok(!(p.x >= -5 && p.x <= 5 && p.z >= -5 && p.z <= 5), `blade ${i} inside collider: (${p.x}, ${p.z})`);
+    const expectedY = slopeHeight(p.x, p.z);
+    assert.ok(Math.abs(p.y - expectedY) < 1e-5, `blade ${i} at (${p.x}, ${p.z}) y=${p.y} !== ${expectedY}`);
+  }
+  field.dispose();
+
+  // buildMap forwards heightAt (including custom options.heightAt) cleanly
+  const hillScene = new THREE.Scene();
+  const hillHeight = (x, z) => 2 + 0.1 * x + 0.05 * z;
+  const hillWorld = buildMap('island', hillScene, { tier: 'high', heightAt: hillHeight });
+  assert.equal(hillWorld.heightAt, hillHeight);
+  for (let i = 0; i < hillWorld.grassField.placed; i++) {
+    hillWorld.grassField.mesh.getMatrixAt(i, m);
+    p.setFromMatrixPosition(m);
+    const expectedY = hillHeight(p.x, p.z);
+    assert.ok(Math.abs(p.y - expectedY) < 1e-5, `buildMap hill blade ${i} y=${p.y} !== ${expectedY}`);
+  }
 });

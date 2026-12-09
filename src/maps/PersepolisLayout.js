@@ -154,3 +154,9 @@ export function persepolisSurfaceAt(x, z) {
   if (z < -2 && Math.abs(x) > 9) return 'stone'; // palace floors
   return 'gravel';
 }
+
+export function persepolisHeightAt(x, z) {
+  if (Math.abs(x) > PERSEPOLIS_HALF || Math.abs(z) > PERSEPOLIS_HALF) return -13;
+  if (Math.abs(x) >= 13 && Math.abs(x) <= 31 && z >= -1 && z <= 21) return 0.016;
+  return 0;
+}

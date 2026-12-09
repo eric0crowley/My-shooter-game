@@ -10,14 +10,15 @@ export const GRASS_TIERS = Object.freeze({
   high: { count: 2800, maxDist: 42 },
 });
 
+export const GRASS_BLADE_HEIGHT = 0.52;
+
 function hash01(n, salt = 0) {
   const s = Math.sin(n * 127.1 + salt * 311.7) * 43758.5453123;
   return s - Math.floor(s);
 }
 
-/** Build a single 3-segment tapered 3D grass blade (6 triangles, y in [0, 0.52]). */
-export function buildGrassBladeGeometry() {
-  const height = 0.52;
+/** Build a single 3-segment tapered 3D grass blade (6 triangles, y in [0, GRASS_BLADE_HEIGHT]). */
+export function buildGrassBladeGeometry(height = GRASS_BLADE_HEIGHT) {
   const baseWidth = 0.095;
   const geo = new THREE.PlaneGeometry(baseWidth, height, 1, 3);
   geo.translate(0, height * 0.5, 0);
@@ -52,11 +53,12 @@ function createGrassMaterial(uniforms) {
     color: 0xffffff,
     side: THREE.DoubleSide,
   });
-  mat.customProgramCacheKey = () => 'grass-field-v1';
+  mat.customProgramCacheKey = () => 'grass-field-v2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uWindStrength = uniforms.uWindStrength;
     shader.uniforms.uMaxDist = uniforms.uMaxDist;
+    shader.uniforms.uBladeHeight = uniforms.uBladeHeight;
     shader.uniforms.uPlayerPos = uniforms.uPlayerPos;
 
     shader.vertexShader = shader.vertexShader
@@ -66,13 +68,14 @@ function createGrassMaterial(uniforms) {
 uniform float uTime;
 uniform float uWindStrength;
 uniform float uMaxDist;
+uniform float uBladeHeight;
 uniform vec3 uPlayerPos;
 varying float vGrassH;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-float gh = clamp(position.y / 0.52, 0.0, 1.0);
+float gh = clamp(position.y / max(uBladeHeight, 0.01), 0.0, 1.0);
 vGrassH = gh;
 #ifdef USE_INSTANCING
   vec3 bladeBase = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -132,11 +135,12 @@ export function createGrassField(scene, {
   ];
   const [c0, c1] = bladeColors;
 
-  const geo = buildGrassBladeGeometry();
+  const geo = buildGrassBladeGeometry(GRASS_BLADE_HEIGHT);
   const uniforms = {
     uTime: { value: 0 },
     uWindStrength: { value: windStrength },
     uMaxDist: { value: tierCfg.maxDist },
+    uBladeHeight: { value: GRASS_BLADE_HEIGHT },
     uPlayerPos: { value: new THREE.Vector3() },
   };
   const mat = createGrassMaterial(uniforms);
@@ -149,26 +153,37 @@ export function createGrassField(scene, {
 
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
+  const safeBounds = Number.isFinite(bounds) && bounds > 0 ? bounds : 0;
   let placed = 0;
   const maxAttempts = capacity * 10;
 
-  for (let attempt = 0; attempt < maxAttempts && placed < capacity; attempt++) {
-    const x = (hash01(attempt, seed) * 2 - 1) * bounds;
-    const z = (hash01(attempt, seed + 7) * 2 - 1) * bounds;
+  for (let attempt = 0; safeBounds > 0 && attempt < maxAttempts && placed < capacity; attempt++) {
+    const x = (hash01(attempt, seed) * 2 - 1) * safeBounds;
+    const z = (hash01(attempt, seed + 7) * 2 - 1) * safeBounds;
     if (isGrass && !isGrass(x, z)) continue;
     if (insideCollider(x, z, colliders)) continue;
-    const y = heightAt ? heightAt(x, z) : 0;
-    if (!Number.isFinite(y) || y < -0.05) continue;
+    const rootY = heightAt ? heightAt(x, z) : 0;
+    if (!Number.isFinite(rootY) || rootY < -0.05) continue;
 
-    // Group blades slightly into natural 2-3 blade tufts for lush density
+    // Group blades slightly into natural 2-blade tufts for lush density
     const tuftCount = 1 + (attempt % 3 === 0 ? 1 : 0);
     for (let k = 0; k < tuftCount && placed < capacity; k++) {
       const ox = k === 0 ? 0 : (hash01(placed, seed + 13) - 0.5) * 0.28;
       const oz = k === 0 ? 0 : (hash01(placed, seed + 19) - 0.5) * 0.28;
+      const bx = x + ox;
+      const bz = z + oz;
+      let by = rootY;
+      if (k > 0) {
+        if (Math.abs(bx) > safeBounds || Math.abs(bz) > safeBounds) continue;
+        if (isGrass && !isGrass(bx, bz)) continue;
+        if (insideCollider(bx, bz, colliders)) continue;
+        by = heightAt ? heightAt(bx, bz) : 0;
+        if (!Number.isFinite(by) || by < -0.05) continue;
+      }
       const yaw = hash01(placed, seed + 23) * Math.PI * 2;
       const hScale = 0.78 + hash01(placed, seed + 29) * 0.62;
       const wScale = 0.85 + hash01(placed, seed + 31) * 0.4;
-      dummy.position.set(x + ox, y, z + oz);
+      dummy.position.set(bx, by, bz);
       dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(wScale, hScale, 1);
       dummy.updateMatrix();

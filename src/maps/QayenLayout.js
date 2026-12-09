@@ -231,6 +231,11 @@ export function qayenSurfaceAt(x, z) {
   return 'gravel';
 }
 
+export function qayenHeightAt(x, z) {
+  void x; void z;
+  return 0;
+}
+
 export function qayenLayout() {
   const pickups = [
     { x: 0, z: 20, type: 'ammo' },
