@@ -49,6 +49,9 @@ export const WEAPONS = [
   { id: 'sniper',  name: 'تک‌تیرانداز',  auto: false, damage: 105, fireRate: 1.3,  mag: 5,  spread: 0.07,  pellets: 1, range: 220, color: 0x2f3a2c, reload: 2.6, draw: .75, falloff: [55, 160, .8], headshot: 2.5, scoped: true, scopedSpread: .0006, adsFov: 20, adsTime: .3, bolt: true },
 ];
 
+import { penetrationFor } from '../combat/Penetration.js';
+import { SprintOut } from './SprintOut.js';
+
 export function findEnemyFromObject(object) {
   let current = object;
   while (current) {
@@ -96,6 +99,7 @@ export class Weapon {
     this.bobPhase = 0;
     this.bobAmount = 0;
     this.sprintBlend = 0;
+    this.sprintOut = new SprintOut();
     this.swayX = 0;
     this.swayY = 0;
     this.lastYaw = null;
@@ -450,7 +454,7 @@ export class Weapon {
     // A quick tap can begin and end between animation frames. Fire on the
     // rising edge so low FPS and quick mobile taps do not swallow the shot.
     const w = this.current;
-    if (pressed && !w.reloading && w.cooldown <= 0 && (this.sprintBlend || 0) < .5 && !this.busy) {
+    if (pressed && !w.reloading && w.cooldown <= 0 && (this.sprintBlend || 0) < .5 && !this.sprintOut?.locked && !this.busy) {
       if (w.ammo > 0) {
         this.fire(); this.firedThisPress = true;
         this.autoCadenceWeapon = w.auto && this.current === w ? w : null;
@@ -468,6 +472,7 @@ export class Weapon {
     this.autoCadenceWeapon = null;
     this.inspectT = 0;
     this.drawRemaining = this.current.draw || 0;
+    this.sprintOut?.reset();
     this.recoil?.reset();
     this.buildViewModel();
     if (this.onSwitch) this.onSwitch(this.current.id);
@@ -521,7 +526,7 @@ export class Weapon {
     this.autoCadenceWeapon = null;
     this.aimHeld = false; this.aimTime = 0; this.aimBlend = 0; this.shotPenalty = 0; this.movementPenalty = 0;
     this.bobPhase = 0; this.bobAmount = 0; this.view.rotation.set(0, 0, 0);
-    this.sprintBlend = 0; this.swayX = 0; this.swayY = 0; this.lastYaw = null; this.lastPitch = null;
+    this.sprintBlend = 0; this.sprintOut?.reset(); this.swayX = 0; this.swayY = 0; this.lastYaw = null; this.lastPitch = null;
     this.recoilSpring?.set(0);
     this.kick?.reset(); this.recoil?.reset(); this.tracers?.clear();
     this.inspectT = 0; this.landY = 0; this.landVel = 0; this.airBlend = 0; this.crouchBlend = 0;
@@ -625,7 +630,7 @@ export class Weapon {
     // Carry overshoot only across uninterrupted automatic fire. Idle, reload,
     // sprint, draw and weapon switches must never bank a burst for later.
     const carryCadence = this.autoCadenceWeapon === w && w.auto && this.triggerDown
-      && !w.reloading && w.ammo > 0 && (this.sprintBlend || 0) < .5 && !this.busy;
+      && !w.reloading && w.ammo > 0 && (this.sprintBlend || 0) < .5 && !this.sprintOut?.locked && !this.busy;
     // Use simulation time, not wall-clock timers: reloads freeze while paused.
     // All equipped weapons advance, so switching away does not freeze a reload.
     for (const item of this.weapons) {
@@ -657,7 +662,7 @@ export class Weapon {
       // shots per step and discard excess debt, never replay a long pause.
       let shots = 0;
       while ((w.auto || !this.firedThisPress) && w.cooldown <= 1e-9
-        && !w.reloading && w.ammo > 0 && (this.sprintBlend || 0) < .5 && !this.busy) {
+        && !w.reloading && w.ammo > 0 && (this.sprintBlend || 0) < .5 && !this.sprintOut?.locked && !this.busy) {
         const overshoot = carryCadence ? Math.min(0, w.cooldown) : 0;
         this.fire();
         // onShot / onHit may synchronously advance a Gun Game tier.
@@ -669,7 +674,7 @@ export class Weapon {
       if (this.current === w && w.ammo <= 0 && !w.reloading) this.startReload();
     }
     this.autoCadenceWeapon = this.current === w && w.auto && this.triggerDown
-      && !w.reloading && w.ammo > 0 && (this.sprintBlend || 0) < .5 && !this.busy ? w : null;
+      && !w.reloading && w.ammo > 0 && (this.sprintBlend || 0) < .5 && !this.sprintOut?.locked && !this.busy ? w : null;
 
     // Smooth aim transition adapted from counter-strike-in-browser's ADS blend.
     // bolt-action: the scope drops for the first part of the bolt cycle
@@ -707,8 +712,10 @@ export class Weapon {
     // Sprint lowers and cants the weapon (design cue: CamAndWeapAnims).
     const sprintTarget = motion.sprinting ? 1 : 0;
     this.sprintBlend = (this.sprintBlend || 0) + (sprintTarget - (this.sprintBlend || 0)) * (1 - Math.exp(-12 * dt));
+    // v1.9.41: sprint-out window + visible raise curve while weapon recovers.
+    this.sprintOut?.update(dt, motion.sprinting === true, this.current);
     if (this.sprintBlend > .5) this.inspectT = 0;
-    const sprintPose = this.sprintBlend * (rm ? .5 : 1);
+    const sprintPose = Math.max(this.sprintBlend, (this.sprintOut?.progress ?? 0) * 0.75) * (rm ? .5 : 1);
     // Look sway: the weapon trails fast camera turns, clamped and smoothed.
     this.swayX = this.swayX || 0; this.swayY = this.swayY || 0;
     if (this.lastYaw === undefined) this.lastYaw = null;
@@ -930,12 +937,12 @@ export class Weapon {
         d.normalize();
       }
       const targetHit = firstVisibleEnemyHit(this.raycaster, enemies, origin, d, w.range);
-      const impact = traceAimRay(origin, d, w.range, { colliders: this.colliders, targetHit });
+      const impact = traceAimRay(origin, d, w.range, { colliders: this.colliders, targetHit, penetration: penetrationFor(w) });
       const hit = impact.hit;
       const travel = impact.distance;
       if (hit) {
         // v1.9.5: one shared, testable damage model (src/combat/DamageModel.js).
-        const dmg = shotDamage(w, hit.distance, { part: hit.object.userData?.part === 'head' ? 'head' : 'body', mul: this.damageMul || 1 });
+        const dmg = shotDamage(w, hit.distance, { part: hit.object.userData?.part === 'head' ? 'head' : 'body', mul: (this.damageMul || 1) * (impact.damageMul ?? 1) });
         const enemy = findEnemyFromObject(hit.object);
         if (enemy) {
           enemy.takeDamage(dmg, { part: hit.object.userData?.part || 'body', from: origin });
@@ -944,7 +951,7 @@ export class Weapon {
           headshot ||= hit.object.userData?.part === 'head';
           killed ||= enemy.alive === false;
         }
-      } else if (impact.normal && this.onImpact) {
+      } else if (impact.normal && this.onImpact && !impact.pierced) {
         this.onImpact(impact.point, impact.normal, impact.box);
       }
       if (wantTracer && p < tracerPellets) this.tracers.spawn(tracerFrom, _rayEnd.copy(origin).addScaledVector(d, travel));

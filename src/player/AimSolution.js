@@ -1,13 +1,15 @@
-import { segmentBoxEntry } from '../core/collision.js';
+import { segmentBoxEntry, segmentBoxSpan } from '../core/collision.js';
+import { resolvePenetration } from '../combat/Penetration.js';
 
 const EPS = 1e-6;
+const MIN_COVER_THICKNESS_M = 0.02;
 const boundedRange = value => Number.isFinite(value) ? Math.max(0, value) : 200;
 
 /** One finite ray's closest world/target impact. Shared by the aim preview and
  * the actual pellet path. Cover wins ties, just as Weapon.fire did previously.
  * targetHit.distance is measured from origin (not from the optional near plane).
  */
-export function traceAimRay(origin, direction, range, { colliders = [], targetHit = null, near = 0 } = {}) {
+export function traceAimRay(origin, direction, range, { colliders = [], targetHit = null, near = 0, penetration = null } = {}) {
   range = boundedRange(range); near = Math.min(range, Math.max(0, near));
   const dir = direction.clone().normalize();
   if (dir.lengthSq() < EPS * EPS) dir.set(0, 0, -1);
@@ -28,11 +30,43 @@ export function traceAimRay(origin, direction, range, { colliders = [], targetHi
       distance = d; normal = { x: 0, y: 1, z: 0 }; box = null; kind = 'ground';
     }
   }
+  let damageMul = 1;
+  let pierced = 0;
+  if (penetration) {
+    const targetDistance = targetHit && Number.isFinite(targetHit.distance) && targetHit.distance <= range
+      ? targetHit.distance : Infinity;
+    const segment = range - near;
+    const crossings = [];
+    for (const candidate of colliders) {
+      const span = segmentBoxSpan(start, end, candidate);
+      if (!span) continue;
+      const d = near + span.enter * segment;
+      if (d > range || d > targetDistance) continue;
+      crossings.push({
+        distance: d,
+        thickness: Math.max(MIN_COVER_THICKNESS_M, (span.exit - span.enter) * segment),
+        material: typeof candidate.material === 'string' ? candidate.material : null,
+        box: candidate,
+      });
+    }
+    crossings.sort((a, b) => a.distance - b.distance);
+    const resolved = resolvePenetration({ budget: penetration, crossings, targetDist: targetDistance, range });
+    pierced = resolved.crossed;
+
+    const firstCoverDistance = distance;
+    if (resolved.targetReached && targetHit && (kind !== 'ground' || targetHit.distance <= firstCoverDistance) && targetHit.distance >= firstCoverDistance) {
+      distance = targetHit.distance; kind = 'target'; hit = targetHit; normal = null; box = null;
+      damageMul = resolved.damageMul;
+    } else if (!resolved.blockedBy) {
+      const last = crossings.filter(c => c.distance < resolved.stopsAt).pop();
+      if (last) distance = Math.min(range, last.distance + last.thickness);
+    }
+  }
   if (targetHit && Number.isFinite(targetHit.distance) && targetHit.distance >= near && targetHit.distance <= range
     && (targetHit.distance < distance || kind === 'range')) {
     distance = targetHit.distance; kind = 'target'; hit = targetHit; normal = null; box = null;
   }
-  return { point: origin.clone().addScaledVector(dir, distance), distance, kind, normal, box, hit };
+  return { point: origin.clone().addScaledVector(dir, distance), distance, kind, normal, box, hit, damageMul, pierced };
 }
 
 /** A camera identifies the desired target, but gameplay damage still starts at

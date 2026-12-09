@@ -80,6 +80,11 @@ test('balance band: the rifle stays the reliable mid-range pick', () => {
 test('the shot path actually uses the shared damage model', () => {
   const src = readFileSync(root + 'src/player/Weapon.js', 'utf8');
   assert.match(src, /import \{ shotDamage \} from '\.\.\/combat\/DamageModel\.js';/);
-  assert.match(src, /const dmg = shotDamage\(w, hit\.distance, \{ part: .*mul: this\.damageMul/);
+  // v1.9.40: the multiplier is now the product of the weapon's own multiplier and
+  // whatever survived bullet penetration, so the pattern pins both factors.
+  assert.match(src, /const dmg = shotDamage\(w, hit\.distance, \{ part: .*mul: \(this\.damageMul \|\| 1\) \* \(impact\.damageMul \?\? 1\)/);
   assert.equal(/w\.damage \* \(this\.damageMul/.test(src), false, 'the inline formula is gone, not duplicated');
+  // v1.9.40: the same shot path must feed the penetration budget, or the feature is dead code.
+  assert.match(src, /penetration: penetrationFor\(w\)/);
+  assert.match(src, /import \{ penetrationFor \} from '\.\.\/combat\/Penetration\.js';/);
 });

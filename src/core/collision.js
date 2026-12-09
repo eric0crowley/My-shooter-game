@@ -167,3 +167,34 @@ export function segmentBoxEntry(start, end, box) {
 export function segmentIntersectsBox3D(start, end, box) {
   return segmentBoxEntry(start, end, box) !== null;
 }
+
+// v1.9.40 — slab test that also reports where the segment LEAVES the box,
+// so bullet penetration knows the real thickness crossed in metres.
+export function segmentBoxSpan(start, end, box) {
+  let enter = 0;
+  let exit = 1;
+  let normal = { x: 0, y: 0, z: 0 };
+  const axes = [
+    ['x', start.x, end.x - start.x, box.minX, box.maxX],
+    ['y', start.y, end.y - start.y, box.minY ?? -Infinity, box.maxY ?? Infinity],
+    ['z', start.z, end.z - start.z, box.minZ, box.maxZ],
+  ];
+  for (const [axis, origin, delta, min, max] of axes) {
+    if (Math.abs(delta) < 1e-10) {
+      if (origin < min || origin > max) return null;
+      continue;
+    }
+    let near = (min - origin) / delta;
+    let far = (max - origin) / delta;
+    let sign = -1;
+    if (near > far) { [near, far] = [far, near]; sign = 1; }
+    if (near > enter) { enter = near; normal = { x: 0, y: 0, z: 0 }; normal[axis] = sign; }
+    exit = Math.min(exit, far);
+    if (enter > exit) return null;
+  }
+  if (exit - enter <= 1e-9) {
+    const fallbackExit = Math.max(exit, Math.min(1, exit + 1e-9));
+    return { enter, exit: fallbackExit, normal };
+  }
+  return { enter, exit, normal };
+}
