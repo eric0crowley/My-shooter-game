@@ -46,8 +46,8 @@ export const ZOMBIE_ROLES = {
 };
 
 export const SOLDIER_CLIPS = {
-  idle: 'Pistol_Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', move: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', aim: 'Pistol_Aim_Neutral', shoot: 'Pistol_Shoot',
-  reload: 'Pistol_Reload', hit: 'Hit_Chest', hitHead: 'Hit_Head', death: 'Death01',
+  idle: 'Pistol_Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', move: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', jump: 'Jump_Loop',
+  aim: 'Pistol_Aim_Neutral', shoot: 'Pistol_Shoot', reload: 'Pistol_Reload', hit: 'Hit_Chest', hitHead: 'Hit_Head', death: 'Death01',
 };
 
 // Deterministic role mix: no Breakers before wave 3, no Stalkers/Callers before wave 2,
@@ -205,21 +205,41 @@ export class RiggedActor {
     const a = this.actions.get('move');
     if (a) a.timeScale = rate * (this.spec?.moveRate ?? 1);
   }
-  update(dt, moving, speed = null) {
+  update(dt, moving, speed = null, opts = null) {
     if (speed !== null) this.setMoveRate(this.kind === 'zombie' ? speed / 2.6 : speed / 3.4);
     this.aimHold = Math.max(0, this.aimHold - dt);
     if (this.oneShotRemaining > 0) this.oneShotRemaining = Math.max(0, this.oneShotRemaining - dt);
     if (this.oneShotRemaining === 0 && !this.dead) {
       const actual = Number.isFinite(speed) ? Math.max(0, speed) : null;
-      const key = this.kind === 'bot' && moving && actual !== null
-        ? (actual < 1.8 && this.actions.has('walk') ? 'walk' : actual > 4.8 && this.actions.has('sprint') ? 'sprint' : this.actions.has('jog') ? 'jog' : 'move')
-        : moving ? 'move' : (this.aimHold > 0 && this.actions.has('aim') ? 'aim' : 'idle');
+      const back = !!opts?.back;
+      const airborne = opts?.onGround === false && this.kind === 'bot' && (this.actions.has('jump') || this.puppet?.has('jump'));
+      const activeMove = moving && (actual === null || actual >= 0.18);
+      let key;
+      let rev = 1;
+      if (airborne) {
+        key = 'jump';
+      } else if (this.kind === 'bot' && activeMove && actual !== null) {
+        if (back && this.puppet?.has('runBack') && actual >= 1.2) {
+          key = 'runBack';
+        } else {
+          key = actual < 1.8 && this.actions.has('walk') ? 'walk'
+            : !back && actual > 4.8 && this.actions.has('sprint') ? 'sprint'
+              : this.actions.has('jog') ? 'jog' : 'move';
+          if (back) rev = -1;
+        }
+      } else {
+        key = activeMove ? 'move' : (this.aimHold > 0 && this.actions.has('aim') ? 'aim' : 'idle');
+      }
       this.play(key, true);
-      if (this.kind === 'bot' && moving && actual !== null) {
-        const refs = { walk: 1.6, jog: 3.4, move: 3.4, sprint: 5.5 };
+      if (key === 'jump') {
+        const action = this.actions.get('jump');
+        if (action) action.timeScale = 1;
+        this.puppet?.setRate('jump', null, 1);
+      } else if (this.kind === 'bot' && activeMove && actual !== null) {
+        const refs = { walk: 1.6, jog: 3.4, move: 3.4, sprint: 5.5, runBack: 3.0 };
         const action = this.actions.get(key);
-        if (action) action.timeScale = THREE.MathUtils.clamp(actual / refs[key], .35, 2.2);
-        this.puppet?.setRate(key, actual);
+        if (action) action.timeScale = THREE.MathUtils.clamp(actual / (refs[key] || 3.4), .35, 2.2) * rev;
+        this.puppet?.setRate(key, actual, rev);
       }
     }
     this.tick(dt);

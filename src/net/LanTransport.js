@@ -20,6 +20,43 @@ export class LanTransport {
     return handle;
   }
 
+  async getPreflight() {
+    if (!this.available) {
+      return {
+        available: false,
+        wifiEnabled: false,
+        wifiConnected: false,
+        hotspotEnabled: false,
+        hotspotAddress: null,
+        wifiAddress: null,
+        bestAddress: '127.0.0.1',
+        cameraPermission: 'prompt',
+      };
+    }
+    const res = await NativeLan.getPreflight();
+    return { available: true, ...res };
+  }
+
+  async requestCameraPermission() {
+    if (!this.available) return { granted: true, state: 'granted' };
+    return NativeLan.requestCameraPermission();
+  }
+
+  async openWifiSettings() {
+    this.requireNative();
+    return NativeLan.openWifiSettings();
+  }
+
+  async openHotspotSettings() {
+    this.requireNative();
+    return NativeLan.openHotspotSettings();
+  }
+
+  async openAppSettings() {
+    this.requireNative();
+    return NativeLan.openAppSettings();
+  }
+
   async startHost(port = DEFAULT_PORT) {
     this.requireNative();
     const result = await NativeLan.startHost({ port });

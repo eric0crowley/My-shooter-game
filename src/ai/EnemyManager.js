@@ -629,9 +629,14 @@ export class Enemy {
     // measures 0 m/s here, so its legs stop instead of running in place; a strafing bot at 45% pumps
     // its legs at 45%; a sliding bot keeps the gait it had (the slide pose takes over the legs).
     const walkSpeed = this.botMoving ? Math.max(0, this.actualMoveSpeed ?? 0) : 0;
+    const mv = this.actualMoveVec;
+    const yaw = this.group.rotation.y;
+    const mvLen = mv ? Math.hypot(mv.x, mv.z) : 0;
+    const back = this.kind === 'bot' && mvLen > 0.01 && ((mv.x * Math.sin(yaw) + mv.z * Math.cos(yaw)) / mvLen) < -0.35;
+    const onGround = this.kind !== 'bot' || this.climb || Math.abs((this.group.position.y || 0) - (this.floorY || 0)) <= 0.35;
     if (lod.update) {
       this.animationTime += lod.dt;
-      this.animatedZombie?.update(lod.dt, this.botMoving, walkSpeed);
+      this.animatedZombie?.update(lod.dt, this.botMoving, walkSpeed, { back, onGround });
       this.operator?.pose(lod.dt, this.botMoving, walkSpeed);
       if (this.kind === 'bot' && this.botLegL) {
         this.gaitPhase = gaitPhase(this.gaitPhase || 0, walkSpeed, lod.dt);
@@ -715,8 +720,11 @@ export class Enemy {
     // v1.9.3: ignore the bot-bot shove, otherwise a squad huddling together twitches its legs
     const shoveX = this.shoveX || 0, shoveZ = this.shoveZ || 0;
     this.shoveX = 0; this.shoveZ = 0;
-    const measured = prev && dt > 0 ? Math.hypot(p.x - prev.x - shoveX, p.z - prev.z - shoveZ) / dt : 0;
+    const moveDx = prev ? p.x - prev.x - shoveX : 0;
+    const moveDz = prev ? p.z - prev.z - shoveZ : 0;
+    const measured = prev && dt > 0 ? Math.hypot(moveDx, moveDz) / dt : 0;
     this.actualMoveSpeed = measured <= 20 ? measured : 0; // teleport/respawn is not a gait
+    this.actualMoveVec = measured > 0.005 && measured <= 20 ? { x: moveDx, z: moveDz } : null;
     const camPos = (Array.isArray(player) ? player[0] : player)?.camera?.position;
     this.animDistance = camPos ? Math.hypot(camPos.x - p.x, camPos.z - p.z) : Infinity;
     this.animationLastPos = { x: p.x, z: p.z };

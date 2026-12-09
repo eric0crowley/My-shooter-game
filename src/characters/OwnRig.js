@@ -19,8 +19,8 @@ export const OWN_BODY_CLIPS = {
 };
 // States whose clip is held on one frame instead of looping (no dedicated clip in the pack).
 export const OWN_HOLD = { crouchIdle: .25 };
-// One-shot clips (never loop).
-export const OWN_ONCE = new Set(['jump', 'slide', 'roll', 'hit', 'hitHead', 'death']);
+// One-shot clips (never loop). `jump` loops smoothly while airborne so long drops never freeze.
+export const OWN_ONCE = new Set(['slide', 'roll', 'hit', 'hitHead', 'death']);
 
 const cache = new Map();
 // The soldier's many texture skins use the same body. Parse its base GLB once,
@@ -164,6 +164,7 @@ export class OwnRigPuppet {
   /** Ground speed (m/s) → playback rate, from the clip's measured root speed. */
   setRate(key, groundSpeed, fallback = 1) {
     if (!this.current || this.currentKey !== key || OWN_HOLD[key] != null) return;
+    if (key === 'jump') { this.current.timeScale = 1; return; }
     const ref = this.speeds[this.map[key] || key];
     this.current.timeScale = ref && groundSpeed != null ? THREE.MathUtils.clamp(groundSpeed / ref, .35, 2.2) * Math.sign(fallback || 1) : fallback;
   }

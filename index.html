@@ -174,7 +174,7 @@
       <div class="menu-vignette" aria-hidden="true"></div>
 
       <header class="menu-topbar">
-        <span class="brand-version">v1.9.31-test82</span>
+        <span class="brand-version">v1.9.32-test83</span>
         <div class="menu-brand">
           <span class="brand-title"><img class="brand-logo" src="menu/logo-rof.webp" alt="خشم نبرد" /><span class="brand-text">RAGE OF <em>FIGHT</em></span></span>
           <img class="brand-emblem" src="menu/emblem.webp" alt="" aria-hidden="true" />
@@ -212,6 +212,13 @@
       <div class="menu-body">
         <section class="menu-page active" data-menu-page="play" role="tabpanel">
           <h2 class="menu-heading"><span>انتخاب حالت</span>بازی</h2>
+          <div class="br-spotlight">
+            <button id="br-quick-btn" class="br-quick-btn" type="button">
+              <span class="br-pill-badge">جدید</span>
+              <strong>◎ بتل رویال — جزیره و قاین (۸ نفر)</strong>
+              <small>پرش با چتر، غارت، حلقهٔ طوفان و نقشهٔ تاکتیکی</small>
+            </button>
+          </div>
           <div class="mode-grid" aria-label="انتخاب حالت بازی">
             <button id="start-gungame-btn" class="mode-card gungame-card" type="button">
               <span class="mode-icon" aria-hidden="true">⇪</span>
@@ -237,6 +244,14 @@
               <span class="mode-art" aria-hidden="true"></span>
               <span class="mode-action">شروع نبرد <b>←</b></span>
             </button>
+            <button id="start-br-btn" class="mode-card br-card" type="button">
+              <span class="mode-icon" aria-hidden="true">◎</span>
+              <strong>بتل رویال</strong>
+              <em class="mode-tag">۸ نفر • حلقه و غارت • آخرین بازمانده</em>
+              <small>بدون سلاح فرود بیا، تفنگ و زره پیدا کن، از حلقهٔ طوفان فرار کن و آخرین بازمانده بمان.</small>
+              <span class="mode-art" aria-hidden="true"></span>
+              <span class="mode-action">شروع بقا <b>←</b></span>
+            </button>
             <button id="start-dom-btn" class="mode-card dom-card" type="button">
               <span class="mode-icon" aria-hidden="true">⚑</span>
               <strong>تسلط</strong>
@@ -260,14 +275,6 @@
               <small>هفت ربات و خودت، همه دشمن هم. اولین نفر به ۳۰ حذف برنده است؛ همه دوباره برمی‌گردند.</small>
               <span class="mode-art" aria-hidden="true"></span>
               <span class="mode-action">شروع نبرد <b>←</b></span>
-            </button>
-            <button id="start-br-btn" class="mode-card br-card" type="button">
-              <span class="mode-icon" aria-hidden="true">◎</span>
-              <strong>بتل رویال</strong>
-              <em class="mode-tag">۸ نفر • حلقه و غارت • آخرین بازمانده</em>
-              <small>بدون سلاح فرود بیا، تفنگ و زره پیدا کن، از حلقهٔ طوفان فرار کن و آخرین بازمانده بمان.</small>
-              <span class="mode-art" aria-hidden="true"></span>
-              <span class="mode-action">شروع بقا <b>←</b></span>
             </button>
             <button id="start-hp-btn" class="mode-card hp-card" type="button">
               <span class="mode-icon" aria-hidden="true">⬢</span>
@@ -323,12 +330,14 @@
           <h2 class="menu-heading"><span>بدون اینترنت</span>شبکهٔ محلی</h2>
           <div class="lan-roadmap" aria-label="بازی گروهی در شبکه محلی">
             <span class="lan-mark" aria-hidden="true">⌁</span>
-            <span><strong>بازی گروهی در شبکهٔ محلی</strong><small>هر دو گوشی به یک وای‌فای وصل باشند.</small></span>
+            <span><strong>بازی گروهی با هات‌اسپات و QR</strong><small>نفر اول هات‌اسپات را روشن کند، بقیه وصل شوند و بارکد را اسکن کنند.</small></span>
             <span class="roadmap-tag">آزمایشی</span>
           </div>
+          <div id="lan-menu-preflight" class="lan-preflight" aria-live="polite"></div>
           <div class="lan-actions">
-            <button id="lan-host-btn" class="secondary-button" type="button">میزبانی بازی</button>
-            <button id="lan-join-btn" class="secondary-button" type="button">پیوستن به میزبان</button>
+            <button id="lan-host-btn" class="secondary-button" type="button">میزبانی بازی (ساخت QR)</button>
+            <button id="lan-join-btn" class="secondary-button" type="button">پیوستن (اسکن QR یا IP)</button>
+            <button id="lan-menu-refresh-btn" class="secondary-button lan-refresh-btn" type="button">بررسی مجدد اتصال</button>
           </div>
         </section>
 
@@ -489,16 +498,23 @@
 
     <section id="lan-screen" class="overlay" style="display: none">
       <div class="panel lan-panel">
-        <span class="panel-kicker"><i></i> شبکهٔ محلی · آزمایشی</span>
+        <span class="panel-kicker"><i></i> شبکهٔ محلی · هات‌اسپات و QR</span>
         <h2>بازی گروهی</h2>
-        <p class="lan-intro">هر دو گوشی باید به یک وای‌فای وصل باشند؛ اینترنت لازم نیست.</p>
+        <p class="lan-intro">یک گوشی هات‌اسپات را روشن کند و بقیه به وای‌فایش وصل شوند؛ اینترنت لازم نیست.</p>
+        <div id="lan-lobby-preflight" class="lan-preflight" aria-live="polite"></div>
         <p id="lan-status" class="lan-status" role="status">در حال آماده‌سازی اتصال…</p>
 
         <div id="lan-host-setup" hidden>
-          <p class="lan-help">این نشانی را روی گوشی مهمان وارد کن:</p>
-          <div class="lan-address-row">
-            <code id="lan-address-value" dir="ltr">—</code>
-            <button id="lan-copy-address" class="secondary-button" type="button">کپی</button>
+          <div class="lan-qr-card">
+            <div id="lan-qr-box" class="lan-qr-box" hidden aria-label="کد QR اتصال میزبان"></div>
+            <div class="lan-qr-meta">
+              <p class="lan-help">بقیه به وای‌فای/هات‌اسپات تو وصل شوند و این بارکد را اسکن کنند (یا IP را بزنند):</p>
+              <div class="lan-address-row">
+                <code id="lan-address-value" dir="ltr">—</code>
+                <button id="lan-copy-address" class="secondary-button" type="button">کپی</button>
+              </div>
+              <button id="lan-host-refresh-btn" class="secondary-button lan-refresh-btn" type="button">به‌روزرسانی IP و QR</button>
+            </div>
           </div>
           <p class="lan-help">حالت بازی</p>
           <div class="lan-mode-picker" role="group" aria-label="حالت بازی شبکه‌ای">
@@ -510,8 +526,17 @@
         </div>
 
         <div id="lan-join-setup" hidden>
-          <label class="lan-input-label" for="lan-host-input">نشانی IP گوشی میزبان</label>
-          <input id="lan-host-input" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" dir="ltr" placeholder="مثلاً ۱۹۲.۱۶۸.۱.۱۰" />
+          <div class="lan-join-qr-actions">
+            <button id="lan-scan-qr-btn" class="primary-button" type="button">اسکن کیو‌آر کد میزبان</button>
+            <button id="lan-join-refresh-btn" class="secondary-button lan-refresh-btn" type="button">بررسی وای‌فای</button>
+          </div>
+          <div id="lan-scanner-wrap" class="lan-scanner-wrap" hidden>
+            <video id="lan-scanner-video" class="lan-scanner-video" playsinline muted></video>
+            <div class="lan-scanner-frame" aria-hidden="true"></div>
+            <button id="lan-scan-stop-btn" class="secondary-button lan-scan-stop" type="button">بستن دوربین</button>
+          </div>
+          <label class="lan-input-label" for="lan-host-input">یا نشانی IP گوشی میزبان را دستی وارد کن</label>
+          <input id="lan-host-input" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" dir="ltr" placeholder="مثلاً 192.168.43.1" />
           <button id="lan-connect-btn" class="primary-button" type="button">اتصال</button>
         </div>
 

@@ -261,12 +261,13 @@ export class PlayerBody {
     }
     const firing = this.fireHold > 0;
     let key = this.emoteId ? null : chooseBodyClip({ speed, sprint, crouch, onGround, aiming, firing, reloading, sliding });
-    if (key && back && puppet?.has('runBack') && (key === 'jog' || key === 'move' || key === 'sprint')) key = 'runBack';
-    if (key && key !== this.clip) { if (!this.actor.play(key, true, key === 'slide' ? .1 : .18)) this.actor.play('idle', true, .18); this.clip = key; }
+    if (key && back && puppet?.has('runBack') && ((key === 'walk' && speed > 1.2) || key === 'jog' || key === 'move' || key === 'sprint')) key = 'runBack';
+    else if (key === 'sprint' && back && !puppet?.has('runBack')) key = 'jog';
+    if (key && key !== this.clip) { if (!this.actor.play(key, true, key === 'slide' || key === 'jump' ? .12 : .18)) this.actor.play('idle', true, .18); this.clip = key; }
     if (key) {
-      const rev = back && ['walk', 'jog', 'move', 'sprint', 'crouchMove'].includes(key) && key !== 'runBack' ? -1 : 1;
+      const rev = key !== 'jump' && back && ['walk', 'jog', 'move', 'sprint', 'crouchMove'].includes(key) && key !== 'runBack' ? -1 : 1;
       const a = this.actor.actions.get(key);
-      if (a) a.timeScale = rev * (UAL_SPEEDS[key] ? speed / UAL_SPEEDS[key] : 1) || 1;
+      if (a) a.timeScale = key === 'jump' ? 1 : (rev * (UAL_SPEEDS[key] ? speed / UAL_SPEEDS[key] : 1) || 1);
       if (puppet) puppet.setRate(key, key === 'slide' || key === 'jump' ? null : speed, rev);
     }
     if (reloading && !this.wasReloading) this.rifle?.reload(reloadTime);

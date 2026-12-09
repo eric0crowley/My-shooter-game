@@ -88,13 +88,17 @@ export function updateMapCompatibility(container, maps, mode, lang = 'fa') {
     const selected = card.getAttribute('aria-pressed') === 'true';
     const unsupported = !mapSupportsMode(mode, map);
     const snd = mode === 'snd';
+    const brBest = mode === 'br' && !!map.br;
     const label = lang === 'en'
-      ? (snd ? (unsupported ? (selected ? 'Selected · no bomb sites' : 'No bomb sites') : (selected ? 'Selected · bomb sites' : 'Bomb sites')) : (selected ? 'Selected ✓' : 'Select map'))
-      : (snd ? (unsupported ? (selected ? 'انتخاب‌شده · بدون سایت بمب' : 'بدون سایت بمب') : (selected ? 'انتخاب‌شده · دارای سایت بمب' : 'دارای سایت بمب')) : (selected ? 'انتخاب شده ✓' : 'انتخاب نقشه'));
+      ? (snd ? (unsupported ? (selected ? 'Selected · no bomb sites' : 'No bomb sites') : (selected ? 'Selected · bomb sites' : 'Bomb sites'))
+        : brBest ? (selected ? 'Selected · BR map ✓' : 'BR main map') : (selected ? 'Selected ✓' : 'Select map'))
+      : (snd ? (unsupported ? (selected ? 'انتخاب‌شده · بدون سایت بمب' : 'بدون سایت بمب') : (selected ? 'انتخاب‌شده · دارای سایت بمب' : 'دارای سایت بمب'))
+        : brBest ? (selected ? 'انتخاب‌شده · نقشهٔ بتل رویال ✓' : 'نقشهٔ اصلی بتل رویال') : (selected ? 'انتخاب شده ✓' : 'انتخاب نقشه'));
     const state = card.querySelector('.map-state');
     if (state) state.textContent = label;
     card.classList.toggle('map-unsupported', unsupported);
     card.classList.toggle('map-snd', snd);
+    card.classList.toggle('map-br-featured', brBest);
   }
 }
 

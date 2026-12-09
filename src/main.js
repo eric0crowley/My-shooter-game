@@ -46,6 +46,7 @@ import { installDevMatchDemos } from './dev/DevProbes.js';
 import { createGamepadState, pickActiveGamepad, stepGamepad } from './player/GamepadInput.js';
 import { installBackHandler } from './ui/BackHandler.js';
 import { LanTransport, DEFAULT_PORT } from './net/LanTransport.js';
+import { createLanUiController, parseLanQrPayload, savePendingLanRejoin, takePendingLanRejoin } from './net/LanQrUi.js';
 import { NetworkPlayers } from './net/NetworkPlayers.js';
 import { announcerLine, SoundEffects, surfaceFor } from './audio/SoundEffects.js';
 import { ZombieAudio } from './audio/ZombieAudio.js';
@@ -1196,6 +1197,7 @@ function updateGunGame(dt) {
 }
 // ---------- v1.3 zone name under the radar (maps with named areas) ----------
 const zoneEl = document.getElementById('zone-label'), radarEl = document.getElementById('radar');
+radarEl?.addEventListener('click', (e) => { if (activeMode === 'br' && running && !gameOver) { e.preventDefault(); e.stopPropagation(); brRuntime.toggleMap({ requestLock: () => !isTouchDevice && requestGamePointerLock() }); } });
 const ambience = new Ambience(soundEffects); // v1.4 per-map ambient audio
 let ambiencePaused = false, matchAudioEpoch = 0;
 // Use the same match lifecycle token that protects delayed audio. A timeout
@@ -1824,14 +1826,17 @@ function openLanLobby(role) {
 async function startLanHost() {
   void soundEffects.unlock().catch(() => {});
   openLanLobby('host');
+  lanUi.updateHostQr('', DEFAULT_PORT);
+  await lanUi.refreshPreflight();
   if (!lanTransport.available) return;
   try {
     await lanListenersReady;
     const result = await lanTransport.startHost(DEFAULT_PORT);
     lanAddressValue.textContent = `${result.address}:${result.port}`;
+    lanUi.updateHostQr(result.address, result.port);
     setLanStatus(result.address === '127.0.0.1'
-      ? 'میزبان روشن شد، اما IP وای‌فای شناسایی نشد. به وای‌فای وصل شو و دوباره امتحان کن.'
-      : 'میزبان آماده است؛ گوشی دیگر باید همین نشانی را وارد کند.');
+      ? 'هات‌اسپات یا وای‌فای را روشن کن تا QR و IP ساخته شود.'
+      : 'میزبان آماده است؛ بقیه به هات‌اسپات وصل شوند و بارکد QR را اسکن کنند.');
   } catch (error) {
     setLanStatus(error?.message || 'شروع میزبان شبکهٔ محلی ناموفق بود.', true);
   }
@@ -1840,19 +1845,28 @@ async function startLanHost() {
 function openLanJoin() {
   void soundEffects.unlock().catch(() => {});
   openLanLobby('client');
+  void lanUi.refreshPreflight();
   if (lanTransport.available) lanHostInput.focus();
 }
 
-async function connectToLanHost() {
+async function connectToLanHost(scanned = null) {
   void soundEffects.unlock().catch(() => {});
   if (!lanTransport.available) {
     setLanStatus('اتصال LAN فقط از داخل APK اندروید ممکن است.', true);
     return;
   }
-  const host = toAsciiDigits(lanHostInput.value).trim();
+  const raw = scanned ? scanned.host : toAsciiDigits(lanHostInput.value).trim();
+  const parsed = scanned || parseLanQrPayload(raw);
+  const host = parsed?.host || raw;
+  const port = parsed?.port || DEFAULT_PORT;
   if (!host) {
-    setLanStatus('IP نمایان‌شده روی گوشی میزبان را وارد کن.', true);
+    setLanStatus('بارکد QR را اسکن کن یا IP میزبان را وارد کن.', true);
     lanHostInput.focus();
+    return;
+  }
+  if (parsed?.map && parsed.map !== currentMapId && MAPS.some(m => m.id === parsed.map)) {
+    savePendingLanRejoin(sessionStore, { host, port, map: parsed.map });
+    location.replace(matchReloadUrl(location.href, parsed.map, activeMode, sessionStore));
     return;
   }
   const button = document.getElementById('lan-connect-btn');
@@ -1860,7 +1874,7 @@ async function connectToLanHost() {
   setLanStatus('در حال اتصال به میزبان…');
   try {
     await lanListenersReady;
-    await lanTransport.connect(host, DEFAULT_PORT);
+    await lanTransport.connect(host, port);
     localPlayerName = 'مهمان';
     await lanTransport.send({ type: 'join', playerId: localLanId, name: localPlayerName });
     setLanStatus('وصل شدی؛ منتظر شروع بازی از سوی میزبان بمان.');
@@ -1868,31 +1882,20 @@ async function connectToLanHost() {
     if (lanTransport.role === 'client') {
       try { await lanTransport.close('client'); } catch {}
     }
-    setLanStatus(error?.message || 'اتصال انجام نشد؛ IP و وای‌فای هر دو گوشی را بررسی کن.', true);
+    setLanStatus(error?.message || 'اتصال انجام نشد؛ وای‌فای و IP میزبان را بررسی کن.', true);
   } finally {
     button.disabled = false;
   }
 }
 
 function makePlayerState(id, name, state) {
-  const x = Number(state?.x);
-  const y = Number(state?.y);
-  const z = Number(state?.z);
-  const yaw = Number(state?.yaw);
-  const pitch = Number(state?.pitch);
+  const x = Number(state?.x), y = Number(state?.y), z = Number(state?.z), yaw = Number(state?.yaw), pitch = Number(state?.pitch);
   if (![x, y, z, yaw, pitch].every(Number.isFinite)) return null;
   return {
-    id,
-    name: String(name || 'بازیکن').slice(0, 20),
-    x: THREE.MathUtils.clamp(x, -world.bounds + 0.5, world.bounds - 0.5),
-    y: THREE.MathUtils.clamp(y, 1.7, 5),
-    z: THREE.MathUtils.clamp(z, -world.bounds + 0.5, world.bounds - 0.5),
-    yaw,
-    pitch: THREE.MathUtils.clamp(pitch, -Math.PI / 2, Math.PI / 2),
-    health: THREE.MathUtils.clamp(Number(state.health) || 0, 0, player.maxHealth),
-    weapon: String(state.weapon || '').slice(0, 24),
-    alive: state.alive !== false,
-    crouch: state.crouch === true,
+    id, name: String(name || 'بازیکن').slice(0, 20),
+    x: THREE.MathUtils.clamp(x, -world.bounds + 0.5, world.bounds - 0.5), y: THREE.MathUtils.clamp(y, 1.7, 5), z: THREE.MathUtils.clamp(z, -world.bounds + 0.5, world.bounds - 0.5),
+    yaw, pitch: THREE.MathUtils.clamp(pitch, -Math.PI / 2, Math.PI / 2), health: THREE.MathUtils.clamp(Number(state.health) || 0, 0, player.maxHealth),
+    weapon: String(state.weapon || '').slice(0, 24), alive: state.alive !== false, crouch: state.crouch === true,
     shots: Math.max(0, Math.min(1e9, Math.floor(Number(state.shots) || 0))),
   };
 }
@@ -1957,6 +1960,7 @@ async function closeLanSession(notifyPeers = true) {
 }
 
 async function leaveLanLobby() {
+  lanUi.stopScanner();
   await closeLanSession();
   lanScreen.style.display = 'none';
   showMainMenu();
@@ -2078,6 +2082,16 @@ async function handleHostMessage(peerId, message) {
 // Host and guests must load the same map (colliders/spawns are static).
 function lanMapMismatch(hostMap) {
   if (!hostMap || hostMap === currentMapId) return false;
+  if (MAPS.some(m => m.id === hostMap)) {
+    const host = toAsciiDigits(lanHostInput.value).trim().split(':')[0];
+    if (host) {
+      savePendingLanRejoin(sessionStore, { host, port: DEFAULT_PORT, map: hostMap });
+      void closeLanSession(false).finally(() => {
+        location.replace(matchReloadUrl(location.href, hostMap, activeMode, sessionStore));
+      });
+      return true;
+    }
+  }
   const name = MAPS.find(m => m.id === hostMap)?.name || hostMap;
   setLanStatus(`میزبان روی نقشهٔ «${name}» است. از تب «بازی» همان نقشه را انتخاب کن و دوباره وصل شو.`, true);
   return true;
@@ -2166,27 +2180,19 @@ const lanListenersReady = Promise.all([
 // v1.9.8: progress recovery — the replacement for the cloud backup turned off in 1.9.6.
 installProgressTransfer({ document, storage: window.localStorage, clipboard: navigator.clipboard,
   confirmImport: s => window.confirm(`پیشرفت فعلی با ${s.matches} مسابقه و ${s.coins} سکهٔ این کد جایگزین می‌شود. ادامه؟`), onApplied: () => location.reload() });
-document.getElementById('lan-host-btn').addEventListener('click', startLanHost);
-document.getElementById('lan-join-btn').addEventListener('click', openLanJoin);
-document.getElementById('lan-connect-btn').addEventListener('click', connectToLanHost);
-document.getElementById('lan-start-match-btn').addEventListener('click', startHostedMatch);
-document.getElementById('lan-back-btn').addEventListener('click', leaveLanLobby);
-document.getElementById('lan-copy-address').addEventListener('click', async () => {
-  const address = lanAddressValue.textContent;
-  try {
-    await navigator.clipboard.writeText(address);
-    setLanStatus('نشانی کپی شد؛ آن را در گوشی مهمان وارد کن.');
-  } catch {
-    setLanStatus('نشانی را با نگه‌داشتن انگشت روی متن انتخاب و کپی کن.');
-  }
+const lanUi = createLanUiController({
+  document, lanTransport, getRole: () => lanRole, getMode: () => selectedLanMode, setMode: (m) => { selectedLanMode = m; },
+  getMapId: () => currentMapId, setHostInput: (val) => { lanHostInput.value = val; },
+  onHost: startLanHost, onJoin: openLanJoin, connectToHost: (parsed) => connectToLanHost(parsed),
+  onStartMatch: startHostedMatch, onBack: leaveLanLobby, setStatus: setLanStatus, addressEl: lanAddressValue,
 });
-for (const button of document.querySelectorAll('[data-lan-mode]')) {
-  button.addEventListener('click', () => {
-    selectedLanMode = button.dataset.lanMode === 'training' ? 'training' : 'zombie';
-    for (const choice of document.querySelectorAll('[data-lan-mode]')) {
-      choice.classList.toggle('selected', choice === button);
-    }
-  });
+{
+  const pendingLan = takePendingLanRejoin(sessionStore);
+  if (pendingLan && (!pendingLan.map || pendingLan.map === currentMapId)) {
+    openLanJoin();
+    lanHostInput.value = `${pendingLan.host}${pendingLan.port !== DEFAULT_PORT ? ':' + pendingLan.port : ''}`;
+    queueMicrotask(() => { void connectToLanHost(pendingLan); });
+  }
 }
 
 document.addEventListener('keydown', (event) => {
@@ -2893,6 +2899,7 @@ function updateLowHealth(dt) {
 
 function resetGame(mode = activeMode) {
   matchAudioEpoch++;
+  document.body.classList.toggle('br-mode', mode === 'br');
   try { currentMatchId = createMatchId(); } catch { currentMatchId = null; showError('شناسهٔ امن مسابقه ساخته نشد؛ ثبت جایزه ممکن نیست.'); }
   opticReticle?.classList.remove('on'); document.body.classList.remove('optic-ads');
   clearInput();
@@ -2980,6 +2987,7 @@ function resetGame(mode = activeMode) {
 
 function returnToMenu() {
   matchAudioEpoch++;
+  document.body.classList.remove('br-mode');
   postMatch.close();
   stopVote();
   ambience.stop();

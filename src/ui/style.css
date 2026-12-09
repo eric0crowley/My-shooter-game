@@ -2089,10 +2089,25 @@ body.playing #streak-btn:not([hidden]) { display: flex; }
 .main-menu .mode-grid::-webkit-scrollbar, .main-menu .map-grid::-webkit-scrollbar { display: none; }
 .main-menu .mode-grid { grid-auto-columns: clamp(150px, 15.5vw, 236px); margin-top: 0; }
 .main-menu .map-grid { grid-auto-columns: clamp(124px, 12.6vw, 182px); margin-bottom: 10px; }
-.row-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 30px; height: 52px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(10, 6, 7, .82); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; display: none; }
-.row-arrow.row-next { left: -6px; } .row-arrow.row-prev { right: -6px; }
+.row-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 28px; height: 48px; border: 1px solid rgba(255, 255, 255, .24); background: rgba(10, 6, 7, .82); color: #fff; font-size: 24px; line-height: 1; cursor: pointer; display: block; border-radius: 4px; }
+.row-arrow.row-next { left: -4px; } .row-arrow.row-prev { right: -4px; }
 .row-arrow[hidden] { display: none !important; }
-@media (hover: hover) and (pointer: fine) { .row-arrow { display: block; } }
+.br-spotlight { margin: 0 0 6px; }
+.br-quick-btn {
+  width: 100%; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 1px 8px;
+  align-items: center; text-align: start; padding: 6px 10px; border-radius: 5px; cursor: pointer; font: inherit; color: #fff;
+  background: linear-gradient(120deg, rgba(16, 72, 76, .88), rgba(14, 24, 28, .94));
+  border: 1px solid rgba(76, 230, 216, .48); box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+}
+.br-quick-btn .br-pill-badge {
+  grid-row: 1 / span 2; padding: 2px 6px; border-radius: 3px; font-size: 10px; font-weight: 900;
+  color: #08181a; background: #4ce6d8; letter-spacing: .02em;
+}
+.br-quick-btn strong { font-size: 12px; font-weight: 900; color: #aef8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.br-quick-btn small { font-size: 10px; color: rgba(235, 245, 244, .82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.br-quick-btn.active { border-color: var(--menu-red); background: linear-gradient(120deg, rgba(160, 18, 28, .85), rgba(20, 14, 16, .95)); box-shadow: 0 0 0 1px var(--menu-red) inset, 0 0 16px rgba(232, 32, 44, .35); }
+.map-card.map-br-featured { border-color: rgba(76, 230, 216, .65); box-shadow: 0 0 0 1px rgba(76, 230, 216, .35) inset; }
+.map-card.map-br-featured .map-state { color: #7ff5ea; }
 .card-row::after { content: ''; position: absolute; top: 0; bottom: 6px; left: 0; width: 36px; pointer-events: none; background: linear-gradient(to right, rgba(9, 6, 7, .85), transparent); transition: opacity .2s; }
 .card-row.at-end::after { opacity: 0; }
 /* mode card: title + tag + icon, artwork, action */
@@ -2615,7 +2630,7 @@ body.touch-device .touch-action[aria-pressed="true"] { border-color: rgba(130,23
 .progress-status[data-kind="error"] { color: #ff9a9a; }
 
 /* 1.7: Interactive Tactical Big-Map + BR Backpack/Armor Overlay */
-#radar { cursor: pointer; }
+body.br-mode #radar { pointer-events: auto; cursor: pointer; box-shadow: 0 0 0 1.5px rgba(76, 230, 216, .55); }
 .br-tactical-map {
   position: fixed; inset: 0; z-index: 90;
   display: flex; align-items: center; justify-content: center; padding: 14px;
@@ -2638,6 +2653,49 @@ body.touch-device .touch-action[aria-pressed="true"] { border-color: rgba(130,23
   background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 20px; line-height: 1; cursor: pointer;
 }
 .br-map-body { display: grid; grid-template-columns: minmax(220px, 1fr) 230px; gap: 12px; align-items: start; }
+/* v1.9.32: LAN preflight checklist, Host QR & camera QR scanner */
+.lan-preflight { display: grid; gap: 6px; margin: 8px 0 10px; }
+.lan-check-item {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px;
+  border-radius: 6px; font-size: 12px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(12, 18, 24, .75);
+}
+.lan-check-item.ok { border-color: rgba(110, 224, 150, .45); background: rgba(16, 44, 28, .45); }
+.lan-check-item.warn { border-color: rgba(255, 190, 90, .55); background: rgba(54, 34, 12, .52); }
+.lan-check-dot {
+  width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 11px; font-weight: 900; flex: 0 0 auto;
+}
+.lan-check-item.ok .lan-check-dot { background: #4cd480; color: #062111; }
+.lan-check-item.warn .lan-check-dot { background: #ffb84d; color: #2b1800; }
+.lan-check-text { flex: 1 1 170px; line-height: 1.4; }
+.lan-check-btn, .lan-refresh-btn { padding: 6px 10px; font-size: 11.5px; min-height: 32px; width: auto; margin: 0; }
+.lan-qr-card {
+  display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center;
+  padding: 10px; margin: 8px 0; border-radius: 8px; background: rgba(0, 0, 0, .32); border: 1px solid rgba(255, 255, 255, .12);
+}
+.lan-qr-box {
+  width: 148px; height: 148px; padding: 6px; border-radius: 6px; background: #fff;
+  display: grid; place-items: center; box-sizing: border-box;
+}
+.lan-qr-box svg { width: 100%; height: 100%; display: block; }
+.lan-qr-meta { display: grid; gap: 6px; min-width: 0; }
+.lan-join-qr-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.lan-join-qr-actions .primary-button { flex: 1 1 180px; margin: 0; }
+.lan-scanner-wrap {
+  position: relative; width: 100%; max-width: 320px; margin: 8px auto; border-radius: 8px;
+  overflow: hidden; border: 2px solid rgba(76, 230, 216, .65); background: #000;
+}
+.lan-scanner-video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.lan-scanner-frame {
+  position: absolute; inset: 16% 22%; border: 2px solid #4ce6d8; border-radius: 8px;
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); pointer-events: none;
+}
+.lan-scan-stop { position: relative; z-index: 2; width: 100%; margin: 0; border-radius: 0; }
+@media (max-width: 520px), (max-height: 430px) {
+  .lan-qr-card { grid-template-columns: 1fr; justify-items: center; }
+  .lan-qr-box { width: 126px; height: 126px; }
+  .lan-panel { max-height: 92vh; overflow-y: auto; }
+}
 .br-map-canvas {
   box-sizing: border-box;
   width: 100%; max-width: min(440px, 68vh); aspect-ratio: 1 / 1; justify-self: center;
