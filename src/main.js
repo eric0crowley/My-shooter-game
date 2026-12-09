@@ -271,6 +271,7 @@ const currentMapId = resolveMapId(location.search, mapStorage, sessionStore);
 const menuMapId = MENU_MAPS.some(m => m.id === currentMapId) ? currentMapId : savedMenuMap(mapStorage);
 bootDiagnostics.mark('world-building');
 const world = buildMap(currentMapId, scene, { assetUrl, renderer, tier: graphicsTier });
+const worldMaxY = Math.max(16, (world?.colliders?.reduce((m, c) => Math.max(m, Number.isFinite(c?.maxY) ? c.maxY : 0), 0) || 0) + 6);
 bootDiagnostics.mark('world-built');
 // v1.0 per-map sky colours + simple grading (exposure); KTX2 textures stream in.
 if (world.sky) setSkyColors(skyDome, world.sky);
@@ -520,7 +521,7 @@ const networkPlayers = new NetworkPlayers(scene, {
     body.actor.setOperatorSkin(getCatalog().testVisualsOnly ? 'soldier' : 'op-ranger', { team: 'ally', quality: graphicsTier, gear: graphicsTier !== 'low' });
     return body;
   },
-  lodBias: () => ({ low: 1.5, medium: 1.2, high: 1 })[graphicsTier] || 1,
+  lodBias: () => ({ low: 1.5, medium: 1.2, high: 1 })[graphicsTier] || 1, maxY: worldMaxY,
 });
 const soundEffects = new SoundEffects();
 // v0.8 audio: the first gesture on the menu unlocks audio and starts the menu track;
@@ -1895,30 +1896,27 @@ async function connectToLanHost(scanned = null) {
 function makePlayerState(id, name, state) {
   const x = Number(state?.x), y = Number(state?.y), z = Number(state?.z), yaw = Number(state?.yaw), pitch = Number(state?.pitch);
   if (![x, y, z, yaw, pitch].every(Number.isFinite)) return null;
+  const maxEyeY = typeof worldMaxY === 'number' && Number.isFinite(worldMaxY) ? worldMaxY : 24;
+  const clampedY = THREE.MathUtils.clamp(y, 0.5, maxEyeY);
+  const rawFeet = Number(state?.feetY);
+  const feetY = Number.isFinite(rawFeet) ? THREE.MathUtils.clamp(rawFeet, 0, maxEyeY - 0.5) : THREE.MathUtils.clamp(clampedY - (state.crouch === true ? 1.12 : 1.7), 0, maxEyeY - 0.5);
   return {
     id, name: String(name || 'بازیکن').slice(0, 20),
-    x: THREE.MathUtils.clamp(x, -world.bounds + 0.5, world.bounds - 0.5), y: THREE.MathUtils.clamp(y, 1.7, 5), z: THREE.MathUtils.clamp(z, -world.bounds + 0.5, world.bounds - 0.5),
+    x: THREE.MathUtils.clamp(x, -world.bounds + 0.5, world.bounds - 0.5), y: clampedY, feetY, z: THREE.MathUtils.clamp(z, -world.bounds + 0.5, world.bounds - 0.5),
     yaw, pitch: THREE.MathUtils.clamp(pitch, -Math.PI / 2, Math.PI / 2), health: THREE.MathUtils.clamp(Number(state.health) || 0, 0, player.maxHealth),
-    weapon: String(state.weapon || '').slice(0, 24), alive: state.alive !== false, crouch: state.crouch === true,
+    weapon: String(state.weapon || '').slice(0, 24), alive: state.alive !== false, crouch: state.crouch === true, onGround: state.onGround !== false,
     shots: Math.max(0, Math.min(1e9, Math.floor(Number(state.shots) || 0))),
   };
 }
 
 let localShotCount = 0;
 function getLocalPlayerState() {
+  const eye = typeof player.eyeNow === 'function' ? player.eyeNow() : (player.eyeHeight || 1.7);
   return {
-    id: localLanId,
-    name: localPlayerName,
-    x: player.camera.position.x,
-    y: player.camera.position.y,
-    z: player.camera.position.z,
-    yaw: player.camera.rotation.y,
-    pitch: player.camera.rotation.x,
-    health: player.health,
-    weapon: weapon.current.id,
-    alive: player.alive,
-    crouch: (player.crouchBlend || 0) > .5,
-    shots: localShotCount,
+    id: localLanId, name: localPlayerName,
+    x: player.camera.position.x, y: player.camera.position.y, feetY: Math.max(0, player.camera.position.y - eye), z: player.camera.position.z,
+    yaw: player.camera.rotation.y, pitch: player.camera.rotation.x, health: player.health, weapon: weapon.current.id,
+    alive: player.alive, crouch: (player.crouchBlend || 0) > .5, onGround: player.onGround !== false, shots: localShotCount,
   };
 }
 
@@ -2022,7 +2020,14 @@ async function handleHostMessage(peerId, message) {
     joinedPeer.joined = true;
     joinedPeer.name = String(message.name || 'مهمان').slice(0, 20);
     joinedPeer.playerId = typeof message.playerId === 'string' ? message.playerId.slice(0, 60) : peerId;
-    joinedPeer.spawnSlot = Math.min(4, Math.max(1, [...lanPeers.keys()].indexOf(peerId) + 1));
+    const usedSlots = new Set();
+    for (const [id, other] of lanPeers) if (id !== peerId && Number.isInteger(other?.spawnSlot)) usedSlots.add(other.spawnSlot);
+    let slot = joinedPeer.spawnSlot;
+    if (!Number.isInteger(slot) || slot < 1 || slot > 4 || usedSlots.has(slot)) {
+      slot = 1; while (slot <= 4 && usedSlots.has(slot)) slot++;
+      if (slot > 4) slot = Math.max(1, (lanPeers.size % 4) + 1);
+    }
+    joinedPeer.spawnSlot = slot;
     lanPeers.set(peerId, joinedPeer);
     renderLanPlayers();
     try {

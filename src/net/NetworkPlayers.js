@@ -12,11 +12,12 @@ function createMaterial(color) {
 
 export class NetworkPlayers {
   /** bodyFactory(): a rigged PlayerBody (same model as the TPP body) or null while loading. */
-  constructor(scene, { bodyFactory = null, lodBias = () => 1 } = {}) {
+  constructor(scene, { bodyFactory = null, lodBias = () => 1, maxY = 24 } = {}) {
     this.scene = scene;
     this.actors = new Map();
     this.bodyFactory = bodyFactory;
     this.lodBias = lodBias;
+    this.maxY = Number.isFinite(maxY) && maxY > 0 ? maxY : 24;
     this.cameraPosition = null;
     this._seen = new Set();
   }
@@ -87,7 +88,10 @@ export class NetworkPlayers {
       }
       actor.name = typeof state.name === 'string' ? state.name.slice(0, 20) : actor.name;
       const group = actor.group;
-      const target = _netTarget.set(x, Math.max(0, Math.min(3.5, y - 1.7)), z);
+      const rawFeetY = Number.isFinite(Number(state.feetY))
+        ? Number(state.feetY)
+        : y - (state.crouch === true ? 1.12 : 1.7);
+      const target = _netTarget.set(x, Math.max(0, Math.min(this.maxY, rawFeetY)), z);
       if (!actor.initialized) {
         group.position.copy(target);
         actor.initialized = true;
@@ -111,7 +115,7 @@ export class NetworkPlayers {
         const pitch = Number.isFinite(Number(state.pitch)) ? Number(state.pitch) : 0;
         actor.body.update(dt, {
           position: { x: 0, z: 0 }, feetY: 0, yaw, pitch, velocity: actor.vel,
-          sprint: actor.vel.length() > 4.6, crouch: state.crouch === true, onGround: true, aiming: false, reloading: false,
+          sprint: Math.hypot(actor.vel.x, actor.vel.z) > 4.6, crouch: state.crouch === true, onGround: state.onGround !== false, aiming: false, reloading: false,
         });
         actor.body.group.position.set(0, 0, 0);
         if (this.cameraPosition) updateCharacterLod(actor.body.group, this.cameraPosition, this.lodBias());
