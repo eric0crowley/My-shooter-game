@@ -61,12 +61,34 @@ export const PROP_LAYOUT = [
   ['old_tyre', 27.75, -27.65, 1.2, false, .40, Math.PI / 2],
 ];
 
+// v1.9.40: every prop declares what it is made of, so bullet penetration reads
+// the same surface the player sees.
+export const PROP_MATERIAL = {
+  covered_car: 'sheetmetal',
+  concrete_road_barrier: 'concrete',
+  metal_trash_can: 'sheetmetal',
+  utility_box_02: 'steel',
+  exterior_aircon_unit: 'steel',
+  rollershutter_door: 'sheetmetal',
+  large_iron_gate: 'sheetmetal',
+  cardboard_box_01: 'plywood',
+  plastic_crate_03: 'plywood',
+  metal_jerrycan_green: 'sheetmetal',
+  propane_tank: 'steel',
+  old_tyre: 'plywood',
+  trashbag: 'sandbag',
+};
+export const PROP_DEFAULT_MATERIAL = 'concrete';
+
 export function propCollider([id, x, z, rot, collide]) {
   if (!collide) return null;
   const [w, d, h] = PROP_SIZES[id];
   const quarter = Math.abs(Math.sin(rot)) > .7;
   const hw = (quarter ? d : w) / 2, hd = (quarter ? w : d) / 2;
-  return { minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, minY: 0, maxY: h };
+  return {
+    minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, minY: 0, maxY: h,
+    material: PROP_MATERIAL[id] || PROP_DEFAULT_MATERIAL,
+  };
 }
 
 // Small, non-colliding clutter is skipped on the low tier (≈8 draw calls).

@@ -87,4 +87,14 @@ export const IMPACT_FX = {
   water: { sparks: 0, debris: 7, debrisColor: [.8, .9, .95], puff: 2, puffColor: [.9, .95, 1], hole: -1, sound: 'water', splash: true },
   glass: { sparks: 2, debris: 6, debrisColor: [.8, .9, .92], puff: 0, puffColor: [.9, .9, .9], hole: 0, sound: 'metal' },
 };
-export const impactFx = (mat) => IMPACT_FX[mat] || IMPACT_FX.concrete;
+const PENETRATION_TO_IMPACT = {
+  sheetmetal: 'metal',
+  steel: 'metal',
+  fence: 'metal',
+  plywood: 'wood',
+  sandbag: 'dirt',
+  rock: 'stone',
+  terrain: 'dirt',
+};
+
+export const impactFx = (mat) => IMPACT_FX[PENETRATION_TO_IMPACT[mat] || mat] || IMPACT_FX.concrete;
