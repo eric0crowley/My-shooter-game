@@ -41,6 +41,10 @@ import { radarAllies } from './ui/RadarActors.js';
 import { bindHoldButton as bindHoldButtonRaw } from './ui/HoldButton.js';
 import { installProgressTransfer } from './ui/ProgressTransfer.js';
 import { createDevShot, installShotBindings } from './dev/ShotCapture.js';
+import { createDecalProbe } from './dev/DecalProbe.js';
+import { installDevMatchDemos } from './dev/DevProbes.js';
+import { createGamepadState, pickActiveGamepad, stepGamepad } from './player/GamepadInput.js';
+import { installBackHandler } from './ui/BackHandler.js';
 import { LanTransport, DEFAULT_PORT } from './net/LanTransport.js';
 import { NetworkPlayers } from './net/NetworkPlayers.js';
 import { announcerLine, SoundEffects, surfaceFor } from './audio/SoundEffects.js';
@@ -2577,70 +2581,14 @@ function startGame(mode = 'training', { requestPointer = true } = {}) {
     bootDiagnostics.mark('audio-ambience-return');
   }).catch(error => bootDiagnostics.failure('audio-start-failed', error, { fallbackReady: true }));
   bootDiagnostics.mark('match-prepared');
-  if (debugFlags.has('feeddemo')) runFeedDemo();
-  // Dev-only visual checks (safe in training mode).
-  // Dev-only: ?firedemo sprays in bursts (recoil / flash / tracers check),
-  // ?inspectdemo plays the weapon inspect, ?crouchdemo holds crouch.
-  if (debugFlags.has('firedemo')) {
-    const burst = () => { if (!running || gameOver) return; weapon.setTrigger(true); setTimeout(() => weapon.setTrigger(false), +(debugFlags.get('firedemo') || 1400)); };
-    setTimeout(burst, 1500); setInterval(burst, 3500);
-  }
-  if (debugFlags.has('inspectdemo')) setInterval(() => { if (running && !gameOver) weapon.inspect(); }, 3200);
-  if (debugFlags.has('crouchdemo')) input.crouch = true;
-  // ?tpp (dev): third-person view for this session only (not saved); ?slidedemo: sprint + slide every 3 s
-  if (debugFlags.has('tpp')) { viewMode.set('tpp'); ensurePlayerBody(); }
-  if (debugFlags.has('slidedemo')) setInterval(() => {
-    if (!running || gameOver) return;
-    movePointerId = 'demo'; input.moveX = 0; input.moveY = 1; moveStickMag = 1.3; input.sprint = true;
-    if (Math.floor(performance.now() / 250) % 12 === 0) input.crouch = true; else if (!player.sliding) input.crouch = false;
-  }, 50);
-  // ?emotedemo=danceFlare (dev): play that emote/dance clip 3 s into the match (and every 12 s)
-  if (debugFlags.has('emotedemo')) { const c = debugFlags.get('emotedemo') || 'taunt'; setInterval(() => { if (!running || gameOver || playerBodyCtl?.emoting) return; const e = emoteItem()?.emotes.find(x => x.clip === c || x.id === c); if (e) playMatchEmote(e); }, 3000); }
-  if (debugFlags.has('slowflash')) weapon.flashDur = .5;
-  if (debugFlags.has('slot')) setTimeout(() => weapon.switchTo(Math.max(0, (parseInt(debugFlags.get('slot'), 10) || 1) - 1)), 300);
-  if (debugFlags.has('aimdemo')) weapon.setAim(true);
-  // ?stickdemo=1.3 (dev): hold the left stick straight ahead at that magnitude (sprint-lock check).
-  // ?jumpdemo=2.5 (dev): hold jump for 0.6 s that many seconds after the match starts running (mantle check with ?stickdemo).
-  if (debugFlags.has('jumpdemo')) { const at = +(debugFlags.get('jumpdemo') || 2.5) * 1000; let t0 = 0; const iv = setInterval(() => { if (!running) return; if (!t0) t0 = performance.now(); const t = performance.now() - t0; if (t > at && t < at + 600) input.jump = true; else if (t >= at + 600) { input.jump = false; if (t > at + 4000) clearInterval(iv); } }, 16); }
-  // ?botfront=8 (dev): keep one live bot standing that far in front of the start view (simple-fire / aim-assist check).
-  if (debugFlags.has('botfront')) { let spot = null, ran = 0; setInterval(() => {
-    if (!running || gameOver) return;
-    if ((ran += 50) < 1500) return;
-    if (!spot) {
-      const yaw = camera.rotation.y, eye = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
-      for (let d = +(debugFlags.get('botfront') || 8); d >= 2.5 && !spot; d -= .5) {
-        const c = { x: eye.x - Math.sin(yaw) * d + Math.cos(yaw) * .25, y: 1.25, z: eye.z - Math.cos(yaw) * d - Math.sin(yaw) * .25 };
-        if (assistLos(eye, c) && assistLos(eye, { ...c, y: .3 })) spot = c;
-      }
-      if (!spot) return;
-    }
-    const e = enemyMgr.enemies.find(x => x.alive && x.team !== 'ally'); if (e) { e.group.position.set(spot.x, e.floorY || 0, spot.z); e.attackCooldown = 9; }
-  }, 50); }
-  if (debugFlags.has('stickdemo')) setInterval(() => { if (!running || gameOver) return; movePointerId = 'demo'; input.moveX = 0; input.moveY = 1; moveStickMag = +(debugFlags.get('stickdemo') || 1.3); }, 50);
-  // ?killfxdemo=gold|ice|burn|dissolve (dev): a bot steps in front of you and dies with that skin effect.
-  if (debugFlags.has('killfxdemo')) setInterval(() => {
-    if (!running || gameOver) return;
-    const e = enemyMgr.enemies.find(x => x.alive && x.group.visible); if (!e) return;
-    const yaw = camera.rotation.y; e.group.position.set(camera.position.x - Math.sin(yaw) * 5, 0, camera.position.z - Math.cos(yaw) * 5);
-    e.group.rotation.y = yaw; e.takeDamage(9999, { part: 'body', from: camera.position.clone() });
-    killFx.play(e, debugFlags.get('killfxdemo') || 'gold', 1.7);
-  }, 3000);
-  // ?streakdemo (dev): every selected killstreak is ready at once
-  if (debugFlags.has('streakdemo')) setTimeout(() => { streakTracker.ready = [...streakTracker.selected]; updateStreakButton(); }, 1500);
-  // ?camat=x,z,yawDeg[,pitchDeg] (dev): teleport the player and turn the view (map screenshots)
-  if (debugFlags.has('camat')) setTimeout(() => {
-    const [x, z, yaw = 0, pitch = 0] = String(debugFlags.get('camat')).split(',').map(Number);
-    player.reset(new THREE.Vector3(x, world.playerSpawn.y, z), 0); camera.rotation.set(pitch * Math.PI / 180, yaw * Math.PI / 180, 0, 'YXZ');
-  }, 400);
-  if (debugFlags.has('perkdemo')) setTimeout(() => { if (!gameOver) offerPerks(); }, 2500);
-  // ?endafter=N (dev): end the match after N s with the current result (to check the results screen)
-  if (debugFlags.has('endafter')) setTimeout(() => {
-    if (gameOver) return;
-    if (isTeamMode(activeMode)) endGame({ team: teamState.score.ally > teamState.score.enemy ? 'win' : teamState.score.ally < teamState.score.enemy ? 'lose' : 'draw' });
-    else if (activeMode === 'snd') endGame({ snd: snd.us >= snd.them ? 'win' : 'lose' });
-    else endGame();
-  }, 1000 * (+debugFlags.get('endafter') || 20));
-  if (debugFlags.has('lowhp')) setTimeout(() => { if (!gameOver) player.damage(80); player.sinceDamage = -30; }, 1500);
+  if (debugFlags.size) installDevMatchDemos({
+    debugFlags, isRunning: () => running, isGameOver: () => gameOver, getActiveMode: () => activeMode,
+    weapon, input, player, camera, world, enemyMgr, killFx, streakTracker, updateStreakButton,
+    viewMode, ensurePlayerBody, getPlayerBodyCtl: () => playerBodyCtl, emoteItem, playMatchEmote, assistLos,
+    offerPerks, endGame, isTeamMode, getTeamState: () => teamState, getSnd: () => snd,
+    setDemoStick: (x, y, mag) => { movePointerId = 'demo'; input.moveX = x; input.moveY = y; moveStickMag = mag; },
+    runFeedDemo, THREE,
+  });
   if (isTouchDevice) {
     enterGame();
     return;
@@ -2712,14 +2660,49 @@ function sndRadarMarks() {
   return out;
 }
 
-document.getElementById('resume-btn').addEventListener('click', () => {
+const resumeFromPause = () => {
   void soundEffects.unlock().catch(() => {});
   if (isTouchDevice) enterGame();
   else requestGamePointerLock();
+};
+const pauseRestartBtn = document.getElementById('pause-restart-btn');
+document.getElementById('resume-btn').addEventListener('click', resumeFromPause);
+pauseRestartBtn?.addEventListener('click', () => {
+  if (retryMatchReward || lanRole === 'client') return;
+  pauseScreen.style.display = 'none';
+  if (lanRole === 'host' && lanMatchStarted) { void startHostedMatch(); return; }
+  startGame(activeMode);
 });
 document.getElementById('pause-btn').addEventListener('click', pauseGame);
 document.getElementById('pause-menu-btn').addEventListener('click', returnToMenu);
 document.getElementById('game-over-menu-btn').addEventListener('click', returnToMenu);
+installBackHandler({
+  getState: () => ({
+    playerCardOpen: !document.getElementById('player-card')?.hidden,
+    bigMapOpen: brRuntime.isMapOpen(),
+    hudEditorOpen: document.body.classList.contains('hud-editing'),
+    emotePanelOpen: emoteUi.panel && emoteUi.panel.style.display !== 'none',
+    crateOddsOpen: !document.getElementById('crate-odds')?.hidden,
+    lanOpen: lanScreen.style.display !== 'none',
+    running, gameOver,
+    pauseOpen: pauseScreen.style.display !== 'none',
+    gameOverOpen: overScreen.style.display !== 'none',
+    menuOpen: startScreen.style.display !== 'none',
+    menuTab: startScreen.dataset.tab || 'play',
+  }),
+  handlers: {
+    'close-player-card': () => document.querySelector('[data-card-close]')?.click(),
+    'close-big-map': () => brRuntime.toggleMap(),
+    'close-hud-editor': () => document.querySelector('.hud-ed-done')?.click(),
+    'close-emote-panel': closeEmotePanel,
+    'close-crate-odds': () => { const el = document.getElementById('crate-odds'); if (el) el.hidden = true; },
+    'leave-lan': () => void leaveLanLobby(),
+    pause: pauseGame,
+    resume: resumeFromPause,
+    'return-menu': returnToMenu,
+    'menu-play-tab': () => mainMenu.showTab('play'),
+  },
+});
 // ---------- v1.3 end-of-match vote: 3 map + mode options, bots vote too ----------
 const mapVoteEl = document.getElementById('map-vote'), voteOptionsEl = document.getElementById('vote-options');
 const voteTimerEl = document.getElementById('vote-timer'), restartBtn = document.getElementById('restart-btn');
@@ -2817,6 +2800,7 @@ document.getElementById('restart-btn').addEventListener('click', () => {
 
 function pauseGame() {
   if (!running || gameOver) return;
+  if (pauseRestartBtn) pauseRestartBtn.hidden = lanRole === 'client';
   resetMobileAim();
   if (isTouchDevice) {
     clearInput();
@@ -3161,27 +3145,8 @@ function* blobShadowSources() {
 
 // World first, then the viewmodel over a cleared depth buffer (no wall clipping,
 // FOV independent). Shadow maps are not re-rendered for the second pass.
-// ?decalprobe: numeric A/B of the decal layer (pixel diff with/without), shown in the DOM.
-const decalProbe = debugFlags.has('decalprobe') ? {
-  n: 0,
-  grab() {
-    const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
-    const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px;
-  },
-  run() {
-    const target = decals.group.getObjectByName(debugFlags.get('decalprobe') || '') || decals.group;
-    const on = this.grab(); target.visible = false; renderer.render(scene, camera);
-    const off = this.grab(); target.visible = true; renderer.render(scene, camera);
-    let sum = 0, changed = 0, darker = 0, maxd = 0; const n = on.length / 4;
-    for (let i = 0; i < on.length; i += 4) {
-      const d = (off[i] + off[i + 1] + off[i + 2]) - (on[i] + on[i + 1] + on[i + 2]);
-      sum += Math.abs(d); if (Math.abs(d) > 9) changed++; if (d > 9) darker++; if (Math.abs(d) > maxd) maxd = Math.abs(d);
-    }
-    let el = document.getElementById('decal-probe');
-    if (!el) { el = document.createElement('div'); el.id = 'decal-probe'; el.style.cssText = 'position:fixed;z-index:999;top:4px;left:4px;color:#0f0;background:#000;font:12px monospace'; document.body.appendChild(el); }
-    el.textContent = `PROBE[${target.name}] mean=${(sum / n / 3).toFixed(2)} changed=${(100 * changed / n).toFixed(1)}% darker=${(100 * darker / n).toFixed(1)}% max=${maxd} counts=${JSON.stringify(decals.counts)}`;
-  },
-} : null;
+const decalProbe = createDecalProbe({ debugFlags, renderer, decals, scene, camera });
+const gamepadState = createGamepadState();
 // ?shots (dev): press P to POST the WebGL canvas to the preview server (tools/preview-server.py).
 const devShot = createDevShot(renderer);
 // ?layoutaudit (dev, with tools/preview-server.py): POST the boxes of every visible HUD/menu/touch element
@@ -3307,6 +3272,20 @@ function animateFrame(now) {
   { const paused = !running || gameOver; if (paused !== ambiencePaused) { ambiencePaused = paused; ambience.setPaused(paused); } if (!paused) ambience.update(elapsed); }
   // A static pause overlay needs one fresh world image, not continuous GPU work.
   if (!pauseFrameGate.tick(!running && !gameOver && pauseScreen.style.display !== 'none', window.innerWidth, window.innerHeight)) return;
+  if (typeof navigator !== 'undefined' && navigator.getGamepads) {
+    stepGamepad(gamepadState, pickActiveGamepad(navigator.getGamepads()), elapsed, {
+      running, gameOver, frozen: activeMode === 'snd' && snd && (snd.phase === 'prep' || (sndHold && sndActionOn)),
+      lookScale: preferences.lookSensitivity * aimSensitivityScale(), input,
+      onLook: (dy, dp) => player.alive !== false && rotateView(dy, dp),
+      onFire: (on) => weapon.setTrigger(on), onAim: (on) => weapon.setAim(on),
+      onCrouch: () => { crouchToggle = !crouchToggle; input.crouch = crouchToggle; },
+      onReload: () => weapon.startReload(), onSwitchNext: () => weapon.switchNext(),
+      onSwitchSlot: (i) => weapon.switchTo(i), onSprint: (on) => { sprintHeld = on; },
+      onGrenade: () => throwGrenade(),
+      onPauseToggle: () => { if (running) pauseGame(); else if (pauseScreen.style.display !== 'none') resumeFromPause(); },
+      onToggleMap: () => brRuntime.toggleMap({ requestLock: () => !isTouchDevice && requestGamePointerLock() }),
+    });
+  }
   playerAim.beginFrame();
   visualVelocity.set(0, 0, 0); let visualDt = 0;
   if (running && !gameOver) stepSimulation(elapsed, dt => {
