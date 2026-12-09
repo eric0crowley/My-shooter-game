@@ -109,6 +109,18 @@ export class CombatFeedView {
     this.later(() => row.classList.add('fade'), 3800);
     this.later(() => row.remove(), 4400);
   }
+  teammateDown(name = 'هم‌تیمی') {
+    if (!this.feed) return;
+    const row = document.createElement('div'); row.className = 'feed-row mate-down';
+    const who = document.createElement('b'); who.textContent = name || 'هم‌تیمی';
+    const icon = document.createElement('i'); icon.textContent = '✕';
+    const status = document.createElement('em'); status.textContent = 'زمین خورد';
+    row.append(who, icon, status);
+    this.feed.prepend(row);
+    while (this.feed.children.length > 5) this.feed.lastChild.remove();
+    this.later(() => row.classList.add('fade'), 3800);
+    this.later(() => row.remove(), 4400);
+  }
   /** v1.3 S&D: a kill the player did not make. killerAlly colours the killer blue, otherwise red. */
   botKill(killer, victim, { killerAlly = false, explosion = false } = {}) {
     if (!this.feed) return;

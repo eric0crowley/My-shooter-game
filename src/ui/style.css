@@ -1426,6 +1426,8 @@ body.radar-off #radar { display: none; }
 .stat-row i b { display: block; height: 100%; background: linear-gradient(to left, #ff8a3a, #ffc06b); transition: width .25s; }
 .stat-row small { color: var(--muted); text-align: left; direction: rtl; }
 .feed-row.mate { border-right-color: #34c6ff; opacity: .85; }
+.feed-row.mate-down { border-right-color: #ff9f43; opacity: .92; }
+.feed-row.mate-down b { color: #ffd38a; }
 
 /* ---------- v0.5 low health + difficulty ---------- */
 #low-health { --low: 0; position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: calc(var(--low) * .9);

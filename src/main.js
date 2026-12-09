@@ -523,6 +523,7 @@ const networkPlayers = new NetworkPlayers(scene, {
   },
   lodBias: () => ({ low: 1.5, medium: 1.2, high: 1 })[graphicsTier] || 1, maxY: worldMaxY,
   onShot: (actor, _s, to) => { soundEffects.enemyShot(actor.group.position, camera.position, camera, { colliders: world.colliders, indoor: currentIndoor }); enemyMgr.spawnTracer(actor.group.position, to, true, 0xffd27a); if (lanRole === 'host') enemyMgr.hearAt(actor.group.position, 'shot'); },
+  onDeath: (actor) => { soundEffects.bodyfall(actor.group.position, camera.position, camera); combatFeed.teammateDown?.(actor.name); },
 });
 const soundEffects = new SoundEffects();
 // v0.8 audio: the first gesture on the menu unlocks audio and starts the menu track;
@@ -1055,6 +1056,7 @@ weapon.onHit = (info) => {
 weapon.onShot = (id) => {
   player.breakShield(); // v1.9.4: shooting forfeits spawn protection
   soundEffects.shot(id, weapon.loadout?.[id]?.model, !!weapon.current?.quiet);
+  if (weapon.maxAmmo >= 6 && weapon.ammo > 0 && weapon.ammo <= 3) soundEffects.lowAmmoTick(weapon.ammo);
   // v1.8: the bots hear the player's gunfire from where it came from (suppressed carries less)
   enemyMgr.hearAt(camera.position, 'shot', { suppressed: !!weapon.current?.quiet });
   playerBodyCtl?.shot();

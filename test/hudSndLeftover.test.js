@@ -71,6 +71,53 @@ test('HUD toggles low-ammo, empty-ammo, and reloading state classes cleanly', as
   assert.equal(panel.classList.contains('empty-ammo'), false);
 });
 
+test('SoundEffects.lowAmmoTick triggers rising metallic clicks for last 3 rounds only', async () => {
+  const { SoundEffects } = await import('../src/audio/SoundEffects.js');
+  const sfx = new SoundEffects();
+  const calls = [];
+  sfx.tone = (freq, dur, type, vol, end) => calls.push({ freq, dur, type, vol, end });
+  sfx.lowAmmoTick(4);
+  sfx.lowAmmoTick(0);
+  assert.equal(calls.length, 0);
+  sfx.lowAmmoTick(3);
+  sfx.lowAmmoTick(2);
+  sfx.lowAmmoTick(1);
+  assert.equal(calls.length, 3);
+  assert.ok(calls[0].freq < calls[1].freq && calls[1].freq < calls[2].freq);
+});
+
+test('CombatFeedView.teammateDown renders mate-down alert row capped at 5 rows', async () => {
+  const { CombatFeedView } = await import('../src/ui/CombatFeed.js');
+  const feedRows = [];
+  const makeNode = (tag) => {
+    const node = {
+      tagName: tag, className: '', textContent: '', children: [],
+      classList: { add() {} },
+      append(...args) { this.children.push(...args); },
+      prepend(n) { feedRows.unshift(n); },
+      get lastChild() { return feedRows[feedRows.length - 1]; },
+      remove() { const i = feedRows.indexOf(this); if (i >= 0) feedRows.splice(i, 1); },
+      replaceChildren() {},
+    };
+    return node;
+  };
+  const feedEl = makeNode('div');
+  Object.defineProperty(feedEl, 'children', { get: () => feedRows });
+  const prevDoc = globalThis.document;
+  globalThis.document = { createElement: (t) => makeNode(t), body: { querySelector: () => null } };
+  try {
+    const view = new CombatFeedView({ querySelector: (sel) => (sel === '#kill-feed' ? feedEl : null) });
+    for (let i = 0; i < 6; i++) view.teammateDown(`P${i}`);
+    assert.equal(feedRows.length, 5);
+    assert.equal(feedRows[0].className, 'feed-row mate-down');
+    assert.equal(feedRows[0].children[0].textContent, 'P5');
+    assert.equal(feedRows[0].children[2].textContent, 'زمین خورد');
+    view.clear();
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
 test('leaving S&D for a team match keeps the shared score panel but drops S&D urgency', async () => {
   const { hud } = await makeHud();
   hud.update(player, weapon, sndStats);

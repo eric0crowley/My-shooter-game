@@ -331,6 +331,10 @@ export class SoundEffects {
   }
   jump() { this.hz('jump', { volume: .2, jitter: .04 }); }
   dryFire() { if (this.tp('no_ammo', { volume: .4, jitter: .02 })) return; this.hz('dryfire', { volume: .35, jitter: .02 }, () => this.tone(900, .03, 'square', .03, 600)); }
+  lowAmmoTick(remaining = 1) {
+    if (remaining < 1 || remaining > 3) return;
+    this.tone(2200 + (4 - remaining) * 280, 0.024, 'triangle', 0.032, 1350);
+  }
   pickup() { this.hz('pickup', { volume: .4 }, () => this.tone(740, .09, 'triangle', .06, 1100)); }
   matchStart() { this.hz('match_start', { volume: .42, jitter: 0 }); }
   crateOpen() { this.hz('crate_open', { volume: .45, jitter: 0 }); }

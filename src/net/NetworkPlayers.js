@@ -13,13 +13,14 @@ function createMaterial(color) {
 
 export class NetworkPlayers {
   /** bodyFactory(): a rigged PlayerBody (same model as the TPP body) or null while loading. */
-  constructor(scene, { bodyFactory = null, lodBias = () => 1, maxY = 24, onShot = null } = {}) {
+  constructor(scene, { bodyFactory = null, lodBias = () => 1, maxY = 24, onShot = null, onDeath = null } = {}) {
     this.scene = scene;
     this.actors = new Map();
     this.bodyFactory = bodyFactory;
     this.lodBias = lodBias;
     this.maxY = Number.isFinite(maxY) && maxY > 0 ? maxY : 24;
     this.onShot = typeof onShot === 'function' ? onShot : null;
+    this.onDeath = typeof onDeath === 'function' ? onDeath : null;
     this.cameraPosition = null;
     this._seen = new Set();
   }
@@ -95,8 +96,10 @@ export class NetworkPlayers {
         : y - (state.crouch === true ? 1.12 : 1.7);
       const target = _netTarget.set(x, Math.max(0, Math.min(this.maxY, rawFeetY)), z);
       const isAlive = state.alive !== false;
+      const wasAlive = actor.alive === true;
       const snapped = !actor.initialized || (actor.alive === false && isAlive);
       actor.alive = isAlive;
+      if (wasAlive && !isAlive) this.onDeath?.(actor, state);
       if (snapped) {
         group.position.copy(target);
         actor.initialized = true;

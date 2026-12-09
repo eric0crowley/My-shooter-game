@@ -368,3 +368,20 @@ test('LAN client weapon.onEnemyHit splits >75 sniper/headshot damage through sen
   ]);
 });
 
+test('NetworkPlayers fires onDeath only once per live->dead transition', () => {
+  const deaths = [];
+  const np = new NetworkPlayers(new THREE.Scene(), {
+    onDeath: (actor) => deaths.push({ id: actor.id, name: actor.name }),
+  });
+
+  // Initial dead packet does not fire onDeath
+  np.update([{ id: 'p2', name: 'علی', x: 0, y: 1.7, z: 0, yaw: 0, alive: false }], 'host', 1 / 30);
+  assert.equal(deaths.length, 0);
+
+  // Live -> dead fires once, repeat dead frames do not duplicate
+  np.update([{ id: 'p2', name: 'علی', x: 0, y: 1.7, z: 0, yaw: 0, alive: true }], 'host', 1 / 30);
+  np.update([{ id: 'p2', name: 'علی', x: 0, y: 1.7, z: 0, yaw: 0, alive: false }], 'host', 1 / 30);
+  np.update([{ id: 'p2', name: 'علی', x: 0, y: 1.7, z: 0, yaw: 0, alive: false }], 'host', 1 / 30);
+  assert.deepEqual(deaths, [{ id: 'p2', name: 'علی' }]);
+});
+
