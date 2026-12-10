@@ -111,9 +111,11 @@ export class HUD {
       ? `${isZombie ? 'بقا' : 'تمرینی'} · شبکهٔ محلی`
       : (isZombie ? 'بقا · آفلاین' : isGG ? 'گان‌گیم · آفلاین' : isSnd ? 'جست‌وجو و نابودی' : isFfa ? 'همه علیه همه · ۸ نفر' : isBr ? (stats.br?.squad ? 'بتل رویال · جوخه ۴ نفره' : 'بتل رویال · ۸ نفر') : isTeam ? (stats.mode === 'dom' ? 'تسلط · ۴ در ۴' : stats.mode === 'hp' ? 'هاردپوینت · ۴ در ۴' : 'نبرد تیمی · ۴ در ۴') : 'تمرینی · آفلاین'));
     if (this.armorRow) {
-      setDisplay(this.armorRow, isBr ? 'grid' : 'none');
-      if (isBr) {
-        const armor = Math.max(0, Math.round(stats.br?.armor || 0));
+      const zombieArmor = isZombie ? Math.max(0, Math.round(stats.zombie?.armor || 0)) : 0;
+      const showArmor = isBr || zombieArmor > 0;
+      setDisplay(this.armorRow, showArmor ? 'grid' : 'none');
+      if (showArmor) {
+        const armor = isBr ? Math.max(0, Math.round(stats.br?.armor || 0)) : zombieArmor;
         setWidth(this.armorFill, Math.min(100, armor));
         setText(this.armorValue, formatNumber(armor));
       }
@@ -136,10 +138,12 @@ export class HUD {
     }
     setDisplay(this.wavePanel, isZombie ? 'grid' : 'none');
     if (isZombie) {
-      setText(this.waveValue, formatNumber(stats.wave));
-      setText(this.waveHint, stats.waveIntermission > 0
+      const targetWaves = stats.zombie?.targetWaves || 5;
+      setText(this.waveValue, `${formatNumber(stats.wave)}/${formatNumber(targetWaves)}`);
+      const bonus = stats.zombie?.doublePointsLeft > 0 ? ` · ۲× (${formatNumber(Math.ceil(stats.zombie.doublePointsLeft))}ث)` : '';
+      setText(this.waveHint, (stats.waveIntermission > 0
         ? `موج بعدی تا ${formatNumber(Math.ceil(stats.waveIntermission))} ثانیه`
-        : `${formatNumber(stats.remainingCount)} زامبی باقی‌مانده`);
+        : `${formatNumber(stats.remainingCount)} زامبی باقی‌مانده`) + bonus);
     }
   }
 

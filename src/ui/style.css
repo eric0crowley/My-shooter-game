@@ -1460,6 +1460,25 @@ body.radar-off #radar { display: none; }
 @keyframes perkIn { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translateX(-50%); } }
 @media (max-width: 600px) { .perk-card { width: 31vw; padding: 9px 5px 8px; } .perk-card small { font-size: 10.5px; } #perk-picker { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 150px); } }
 
+/* ---------- C4-Z / Z1 zombie shop & mystery box ---------- */
+#zombie-shop-btn { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 168px); z-index: 6; display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255, 200, 92, .45); background: rgba(16, 18, 24, .92); color: #ffd34a; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; pointer-events: auto; direction: rtl; }
+#zombie-shop-btn[hidden] { display: none; }
+body.touch-device #zombie-shop-btn { right: auto; left: max(14px, env(safe-area-inset-left)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 160px); }
+#zombie-shop-modal { position: fixed; inset: 0; z-index: 12; display: grid; place-items: center; background: rgba(6, 8, 12, .72); pointer-events: auto; direction: rtl; }
+#zombie-shop-modal[hidden] { display: none; }
+.zshop-card { width: min(440px, 92vw); display: grid; gap: 10px; padding: 16px; border-radius: 14px; background: linear-gradient(170deg, #161b24, #0c0f14); border: 1px solid rgba(255, 200, 92, .32); color: #eef2f6; box-shadow: 0 18px 46px rgba(0, 0, 0, .65); }
+.zshop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.zshop-wallet { color: #ffd34a; font-size: 13px; }
+#zombie-shop-close { background: rgba(255, 255, 255, .1); color: #fff; border: 0; border-radius: 8px; padding: 4px 10px; cursor: pointer; font: inherit; }
+.zshop-status { margin: 0; font-size: 12.5px; color: #a8f0b8; }
+.zshop-status.warn { color: #ff8e8e; }
+.zshop-mystery { display: grid; gap: 2px; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(255, 200, 92, .55); background: linear-gradient(135deg, rgba(255, 178, 56, .22), rgba(24, 28, 38, .95)); color: #ffd970; text-align: right; cursor: pointer; font: inherit; }
+.zshop-mystery small { color: #dce3ec; font-size: 11.5px; }
+.zshop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.zshop-grid button { display: grid; gap: 2px; padding: 10px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .05); color: #fff; text-align: right; cursor: pointer; font: inherit; }
+.zshop-grid button small { color: #b7c0cc; font-size: 11px; }
+.zshop-mystery:disabled, .zshop-grid button:disabled { opacity: .45; cursor: not-allowed; }
+
 /* ---------- v0.7 crates ---------- */
 .menu-coins{display:flex;align-items:center;gap:.35rem;padding:.3rem .7rem;border:1px solid #ffd36a44;border-radius:999px;background:#1a1408aa;color:#ffd36a}
 .menu-coins b{font-size:1rem}.menu-coins small{color:#c9b98a;font-size:.68rem}

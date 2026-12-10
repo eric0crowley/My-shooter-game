@@ -88,6 +88,7 @@ export function createZombiePerkController({
     resetPerks,
     grantSkillPerks,
     isOpen: () => !!(perkPicker && !perkPicker.hidden),
+    getDamageMul: () => perkModifiers(ownedPerks).damageMul,
     getKillHeal: () => perkModifiers(ownedPerks).killHeal,
     getSpeedMul: () => perkSpeedMul,
   };

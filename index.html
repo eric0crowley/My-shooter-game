@@ -41,6 +41,26 @@
       <div class="perk-cards"></div>
       <p class="perk-hint"><span class="desktop-only">کلید Z / X / C</span><span class="touch-only">روی کارت بزن</span> · انتخاب خودکار بعد از <b class="perk-timer">۱۲</b> ثانیه</p>
     </div>
+    <div id="zombie-shop-modal" role="dialog" aria-label="جعبه شانس و فروشگاه بقا" hidden>
+      <div class="zshop-card">
+        <div class="zshop-head">
+          <strong>تدارکات بقا و جعبهٔ شانس</strong>
+          <span class="zshop-wallet">اعتبار: <b id="zombie-modal-credits">۳۰۰</b></span>
+          <button id="zombie-shop-close" type="button" aria-label="بستن">✕</button>
+        </div>
+        <p id="zombie-modal-status" class="zshop-status">از جعبهٔ شانس سلاح تازه بگیر یا تجهیزات بخر.</p>
+        <button id="zshop-mystery-btn" class="zshop-mystery" type="button">
+          <b>🎲 جعبهٔ شانس (Mystery Box)</b>
+          <small>سلاح رندوم + احتمال ارتقای +۲۵٪ آسیب · ۴۵۰ امتیاز</small>
+        </button>
+        <div class="zshop-grid">
+          <button type="button" data-zshop="ammo"><b>ماکس مهمات</b><small>پر کردن خشاب + ۱ نارنجک · ۲۰۰</small></button>
+          <button type="button" data-zshop="armor"><b>زره بقا</b><small>+۵۰ زره (جذب ۵۵٪ ضربه) · ۲۵۰</small></button>
+          <button type="button" data-zshop="medkit"><b>کمک‌اولیه</b><small>+۴۵ سلامتی فوری · ۲۲۰</small></button>
+          <button type="button" data-zshop="grenade"><b>بسته نارنجک</b><small>+۲ نارنجک تهاجمی · ۱۸۰</small></button>
+        </div>
+      </div>
+    </div>
 
     <div id="hud">
       <div id="crosshair" aria-hidden="true"><span></span><i class="blocked"></i></div>
@@ -60,6 +80,7 @@
     <button id="snd-action" type="button" aria-label="کاشتن یا خنثی کردن بمب"><span class="ring"></span><b>کاشتن</b><small>نگه دار</small></button>
     <div id="zone-label" aria-live="off"></div>
     <button id="streak-btn" type="button" hidden aria-label="استفاده از کیل‌استریک"><span>✈</span><small>حملهٔ هوایی</small></button>
+    <button id="zombie-shop-btn" type="button" hidden aria-label="فروشگاه بقا و جعبه شانس (کلید U)"><span>🎲</span><small>فروشگاه · <b id="zombie-credits-value">۳۰۰</b></small></button>
     <canvas id="radar" aria-label="رادار: دشمنان قرمز، هم‌تیمی‌ها آبی، بشکه‌ها نارنجی"></canvas>
 
       <button id="view-toggle" class="view-toggle" type="button" aria-pressed="false" aria-label="تغییر دید اول‌شخص / سوم‌شخص (کلید T)" title="دید اول‌شخص / سوم‌شخص (T)">

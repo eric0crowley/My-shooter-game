@@ -49,6 +49,7 @@ import { createPreferencesController } from './ui/PreferencesBinder.js';
 import { createEmoteController } from './player/EmoteController.js';
 import { createMapVoteController } from './ui/MapVoteController.js';
 import { createZombiePerkController } from './modes/ZombiePerks.js';
+import { createZombieSessionController } from './modes/ZombieSession.js';
 import { createGamepadState, pickActiveGamepad, stepGamepad } from './player/GamepadInput.js';
 import { installBackHandler } from './ui/BackHandler.js';
 import { LanTransport, DEFAULT_PORT } from './net/LanTransport.js';
@@ -869,6 +870,7 @@ function updateHud() {
     team: isTeamMode(activeMode) && teamState && enemyMgr.team ? teamHudStats() : null,
     ffa: activeMode === 'ffa' && ffaState && enemyMgr.ffa ? ffaState.stats('player') : null,
     br: activeMode === 'br' ? brRuntime.hudStats() : null,
+    zombie: activeMode === 'zombie' ? zombieSession.hudStats() : null,
     playerCount: lanRole === 'host' ? lanPeers.size + 1 : remotePlayerStates.size,
   });
   hud.updateTactical({ grenades: grenades.count, stamina: stamina.value, staminaLocked: stamina.locked, sprinting: stamina.sprinting });
@@ -1030,7 +1032,7 @@ function creditKill(enemy, { headshot = false, explosion = false } = {}) {
   matchStats.playerKill(statsActor(enemy), { points: result.points, headshot });
   combatFeed.kill(result, weapon.name, { headshot, explosion });
   if (usesStreaks(activeMode) && !lanRole) streakEarned(streakTracker.onKill(scoreKeeper.streak));
-  dailyEvent('kill'); if (headshot) dailyEvent('headshot'); if (enemy.kind === 'zombie') dailyEvent('zombie');
+  dailyEvent('kill'); if (headshot) dailyEvent('headshot'); if (enemy.kind === 'zombie') { dailyEvent('zombie'); zombieSession.onZombieKill(enemy, { headshot }); }
   dailyEvent('chain', scoreKeeper.streak);
   { const m = weapon.loadout?.[weapon.current?.id]?.model; if (m && !explosion) matchWeaponKills[m] = (matchWeaponKills[m] || 0) + 1; }
   combatFeed.setScore(scoreKeeper.score);
@@ -1560,7 +1562,8 @@ function runFeedDemo() {
     .forEach(([ms, fn]) => setTimeout(() => { if (!gameOver) fn(); }, ms));
 }
 enemyMgr.onWaveCleared = (wave) => {
-  if (activeMode === 'zombie' && lanRole !== 'client') offerPerks();
+  const zRes = activeMode === 'zombie' ? zombieSession.onWaveCleared(wave) : null;
+  if (activeMode === 'zombie' && lanRole !== 'client' && !zRes?.victory) offerPerks();
   const bonus = 100 * wave;
   scoreKeeper.score += bonus;
   combatFeed.setScore(scoreKeeper.score);
@@ -2099,10 +2102,8 @@ let lanRejoinBoot = false;
 }
 
 document.addEventListener('keydown', (event) => {
-  if (event.code === 'Escape' && isTouchDevice && running) {
-    pauseGame();
-    return;
-  }
+  if (event.code === 'Escape' && zombieSession.isShopOpen()) { zombieSession.closeShop(); return; }
+  if (event.code === 'Escape' && isTouchDevice && running) { pauseGame(); return; }
 
   const action = keyMap[event.code];
   if (action && running) {
@@ -2115,15 +2116,13 @@ document.addEventListener('keydown', (event) => {
   if (perkKey >= 0 && zombiePerks.isOpen() && !event.repeat) { choosePerk(perkKey); return; }
   if (event.code === 'KeyF' && !event.repeat) weapon.setAim(!weapon.aimHeld);
   if (event.code === 'KeyR') weapon.startReload();
-  if (event.code === 'Digit1') weapon.switchTo(0);
-  if (event.code === 'Digit2') weapon.switchTo(1);
-  if (event.code === 'Digit3') weapon.switchTo(2);
-  if (event.code === 'Digit4') weapon.switchTo(3);
+  if (event.code >= 'Digit1' && event.code <= 'Digit4') weapon.switchTo(Number(event.code[5]) - 1);
   if (event.code === 'KeyQ') weapon.switchNext();
   if (event.code === 'KeyG' && !event.repeat) throwGrenade();
   if (event.code === 'KeyV' && !event.repeat) weapon.inspect();
   if (event.code === 'KeyT' && !event.repeat) setViewMode(viewMode.mode === 'tpp' ? 'fpp' : 'tpp');
   if (event.code === 'KeyB' && !event.repeat) toggleEmotePanel();
+  if (event.code === 'KeyU' && activeMode === 'zombie' && !event.repeat) { zombieSession.toggleShop(); return; }
   if (event.code === 'KeyM' && !event.repeat) { brRuntime.toggleMap({ requestLock: () => !isTouchDevice && requestGamePointerLock() }); return; }
   if (event.code === 'KeyC' || event.code === 'ControlLeft') { input.crouch = true; if (event.code === 'ControlLeft') event.preventDefault(); }
   if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') sprintHeld = true;
@@ -2625,6 +2624,7 @@ document.getElementById('restart-btn').addEventListener('click', () => {
 
 function pauseGame() {
   if (!running || gameOver) return;
+  zombieSession.closeShop({ lock: false });
   if (pauseRestartBtn) pauseRestartBtn.hidden = lanRole === 'client';
   resetMobileAim();
   if (isTouchDevice) {
@@ -2639,12 +2639,9 @@ function pauseGame() {
 
 // ---------- Zombie perks (pick 1 of 3 after each cleared wave) ----------
 const BASE_GROUND_SPEED = player.groundSpeed;
-const zombiePerks = createZombiePerkController({
-  perkPicker: document.getElementById('perk-picker'),
-  REGEN, perkModifiers, rollPerks, renderPerkChoices,
-  getActiveMode: () => activeMode, player, weapon, combatFeed, soundEffects, numberFa, updateHud,
-});
+const zombiePerks = createZombiePerkController({ perkPicker: document.getElementById('perk-picker'), REGEN, perkModifiers, rollPerks, renderPerkChoices, getActiveMode: () => activeMode, player, weapon, combatFeed, soundEffects, numberFa, updateHud });
 const { regenConfig, offerPerks, choosePerk, updatePerkPicker, resetPerks } = zombiePerks;
+const zombieSession = createZombieSessionController({ scene, document, getActiveMode: () => activeMode, getLanRole: () => lanRole, getRunning: () => running, getGameOver: () => gameOver, isTouchDevice, requestGamePointerLock, controls, player, weapon, grenades, combatFeed, soundEffects, numberFa, updateHud, baseDamageMul: () => zombiePerks.getDamageMul(), endGame });
 
 // Low-health treatment: red/dark vignette that pulses with a heartbeat.
 const lowHealthEl = document.getElementById('low-health');
@@ -2657,7 +2654,7 @@ function showMainMenu() {
   heartbeatTimer = 0;
   document.getElementById('damage-vignette')?.classList.remove('active');
   document.getElementById('damage-direction')?.replaceChildren();
-  document.body.classList.remove('zombie-mode');
+  document.body.classList.remove('zombie-mode'); zombieSession.closeShop({ lock: false });
 }
 let heartbeatTimer = 0;
 function updateLowHealth(dt) {
@@ -2714,6 +2711,7 @@ function resetGame(mode = activeMode) {
   ggRespawn = 0;
   resetPerks();
   if (usesSkillCard(activeMode) && !lanRole) { zombiePerks.grantSkillPerks(skillPerks(streakPrefs.skill)); } // v1.4 skill card
+  if (typeof zombieSession !== 'undefined') zombieSession.reset();
   streakTracker.setSelected(streakPrefs.streaks); streakTracker.reset(); uavUntil = -1; strikeQueue = [];
   matchWeaponKills = {};
   player.health = player.maxHealth;
@@ -2793,9 +2791,10 @@ window.addEventListener('beforeunload', event => {
 });
 const publishMatchReward = (receipt) => publishMatchRewardUi(receipt, { wallet, preferenceStorage, playerCard, daily, numberFa, scoreKeeper, crateMenu, drawDaily });
 
-function endGame({ gg = null, snd: sndResult = null, team: teamResult = null, ffa: ffaResult = null, br: brResult = null } = {}) {
+function endGame({ gg = null, snd: sndResult = null, team: teamResult = null, ffa: ffaResult = null, br: brResult = null, zombie: zombieResult = null } = {}) {
   // Claim completion before UI; persistent settlement also deduplicates by match ID.
   if (gameOver) return;
+  if (typeof zombieSession !== 'undefined') zombieSession.closeShop({ lock: false });
   matchAudioEpoch++;
   gameOver = true;
   running = false;
@@ -2803,8 +2802,9 @@ function endGame({ gg = null, snd: sndResult = null, team: teamResult = null, ff
   scoreKeeper.died();
   // Persist before touching result-screen DOM or playing result audio.
   const previousBest = loadBest(preferenceStorage, activeMode);
-  const result = gg === 'win' || sndResult === 'win' || teamResult === 'win' || brResult?.won ? 'win'
-    : gg === 'lose' || sndResult === 'lose' || teamResult === 'lose' || (brResult && !brResult.won) ? 'lose' : teamResult === 'draw' ? 'draw' : null;
+  const zResult = zombieResult || (activeMode === 'zombie' ? 'lose' : null);
+  const result = gg === 'win' || sndResult === 'win' || teamResult === 'win' || brResult?.won || zResult === 'win' ? 'win'
+    : gg === 'lose' || sndResult === 'lose' || teamResult === 'lose' || zResult === 'lose' || (brResult && !brResult.won) ? 'lose' : teamResult === 'draw' ? 'draw' : null;
   const summary = Object.freeze({ mode: activeMode, kills: enemyMgr.kills, points: scoreKeeper.score,
     wave: activeMode === 'zombie' ? enemyMgr.wave : 0, bestStreak: scoreKeeper.bestStreak, headshots: scoreKeeper.headshots,
     result, sndResult, teamResult, teamBonus: teamResult ? teamMatchBonus(teamResult) : 0,
@@ -2829,7 +2829,7 @@ function endGame({ gg = null, snd: sndResult = null, team: teamResult = null, ff
   };
   attempt();
   opticReticle?.classList.remove('on'); document.body.classList.remove('optic-ads');
-  if ((!gg || gg === 'lose') && !sndResult && !teamResult && !brResult?.won) soundEffects.death();
+  if ((!gg || gg === 'lose') && !sndResult && !teamResult && !brResult?.won && zResult !== 'win') soundEffects.death();
   teamRespawn = 0; document.body.classList.remove('team-mode');
   ffaRespawn = 0; document.body.classList.remove('ffa-mode');
   document.body.classList.remove('br-mode', 'br-in-storm');
@@ -2852,11 +2852,12 @@ function endGame({ gg = null, snd: sndResult = null, team: teamResult = null, ff
         : teamResult ? `${teamResult === 'win' ? 'پیروزی' : teamResult === 'draw' ? 'مساوی' : 'شکست'} ${numberFa.format(teamState.score.ally)} : ${numberFa.format(teamState.score.enemy)}`
           : ffaResult?.length ? `${teamResult === 'win' ? 'برندهٔ میدان!' : 'باختی'} — ${ffaResult.map(r => `${numberFa.format(r.place)}. ${r.name} ${numberFa.format(r.kills)}`).join(' · ')}`
             : brResult ? (brResult.won ? `برندهٔ بتل رویال! رتبه ۱ از ${numberFa.format(brResult.total)}` : `رتبه ${numberFa.format(brResult.place)} از ${numberFa.format(brResult.total)}`)
-              : overTitle.dataset.default;
+              : zResult ? (zResult === 'win' ? 'پاک‌سازی کامل! موج ۵ دفع شد' : `سقوط در موج ${numberFa.format(enemyMgr.wave)}`)
+                : overTitle.dataset.default;
   }
   finalWaveRow.style.display = activeMode === 'zombie' ? 'block' : 'none';
   finalWave.textContent = numberFa.format(enemyMgr.wave);
-  soundEffects.music(gg === 'win' || sndResult === 'win' || teamResult === 'win' || brResult?.won || (gg !== 'lose' && sndResult !== 'lose' && teamResult !== 'lose' && !brResult && newBest && scoreKeeper.score > 0) ? 'win' : 'lose');
+  soundEffects.music(gg === 'win' || sndResult === 'win' || teamResult === 'win' || brResult?.won || zResult === 'win' || (gg !== 'lose' && sndResult !== 'lose' && teamResult !== 'lose' && !brResult && !zResult && newBest && scoreKeeper.score > 0) ? 'win' : 'lose');
   document.getElementById('final-points').textContent = numberFa.format(scoreKeeper.score);
   document.getElementById('final-headshots').textContent = numberFa.format(scoreKeeper.headshots);
   document.getElementById('final-streak').textContent = numberFa.format(scoreKeeper.bestStreak);
@@ -2941,7 +2942,7 @@ pendingAutoStart = lanRejoinBoot ? null : (debugFlags.get('autostart') || oneSho
 // Explicit QA delay remains opt-in, never the production default.
 const autoStartNotBefore = performance.now() + Math.max(0, Number(debugFlags.get('autodelay')) || 0);
 if (debugFlags.has('layoutaudit')) {
-  const SEL = '#hud *, #touch-controls *, #view-toggle, #radar, #kill-feed, #hud-editor, #start-screen .menu-topbar, #start-screen .menu-tab, #start-screen .menu-body, #start-screen .mode-card, #start-screen .map-card, #start-screen .menu-heading, #crosshair, #hit-marker, #streak-banner, #perk-picker';
+  const SEL = '#hud *, #touch-controls *, #view-toggle, #radar, #kill-feed, #hud-editor, #start-screen .menu-topbar, #start-screen .menu-tab, #start-screen .menu-body, #start-screen .mode-card, #start-screen .map-card, #start-screen .menu-heading, #crosshair, #hit-marker, #streak-banner, #perk-picker, #zombie-shop-btn';
   window.__rofAudit = (tag) => {
     const out = { tag, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, playing: document.body.classList.contains('playing'), boxes: [] };
     for (const el of document.querySelectorAll(SEL)) {
@@ -3144,6 +3145,7 @@ function animateFrame(now) {
     updateStrikes();
     player.regen(dt, regenConfig());
     updatePerkPicker(dt);
+    zombieSession.update(dt, enemyMgr.elapsed);
     updateLowHealth(dt);
     if (activeMode !== 'br') updatePickups(world.pickups, player, weapon, dt, restored => {
       if (lanRole === 'client') void lanTransport.send({ type: 'heal', amount: restored }).catch(() => {});
