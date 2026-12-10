@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { Enemy } from '../src/ai/EnemyManager.js';
 import { findEnemyFromObject, firstVisibleEnemyHit } from '../src/player/Weapon.js';
-import { AutoFire, pickAssistTarget, assistPull, assistSnap } from '../src/player/AimAssist.js';
+import { AutoFire, pickAssistTarget, assistPull, assistSnap, assistTargetForEnemy } from '../src/player/AimAssist.js';
 import { segmentBoxEntry } from '../src/core/collision.js';
 import { PlayerAim } from '../src/player/PlayerAim.js';
 import { ViewModeController } from '../src/player/ThirdPerson.js';
@@ -21,7 +21,7 @@ const targetsFn = excerpt('function assistTargets() {', '\nfunction rotateView('
 const mobileFn = excerpt('function updateMobileAim(dt, frozen) {', '\nsyncGyroListener();');
 const buildStep = new Function('ctx', `
   const { THREE, camera, player, weapon, world, enemyMgr, preferences, playerAim, autoFire,
-    assistEye, pickAssistTarget, assistPull, assistSnap, segmentBoxEntry, findEnemyFromObject } = ctx;
+    assistEye, pickAssistTarget, assistPull, assistSnap, assistTargetForEnemy, segmentBoxEntry, findEnemyFromObject } = ctx;
   let assistPick = null, assistLookT = 0, autoFiring = false, assistAimWas = false, fireHeld = false;
   let movePointerId = null, gameOver = false, gyroPending = { yaw: 0, pitch: 0 };
   const aimAssistOn = () => false, autoFireOn = () => true, aimSensitivityScale = () => 1;
@@ -47,7 +47,7 @@ function setup({colliders = [], mode = 'fpp'} = {}) {
     raycastTarget: (o,d,r,n) => firstVisibleEnemyHit(ray, [...enemyMgr.enemies.filter(e => e.alive && e.team !== 'ally').map(e => e.group), ...otherTargets], o,d,r,n) });
   const autoFire = new AutoFire();
   const ctx = { THREE, camera, player, weapon, world, enemyMgr, preferences: {gyro: 'off'}, playerAim, autoFire,
-    assistEye: {}, pickAssistTarget, assistPull, assistSnap, segmentBoxEntry, findEnemyFromObject };
+    assistEye: {}, pickAssistTarget, assistPull, assistSnap, assistTargetForEnemy, segmentBoxEntry, findEnemyFromObject };
   ctx.input = { sprint: false };
   // main uses input as a lexical variable; make it visible to the fixture factory.
   const step = new Function('ctx', 'input', `return (${buildStep.toString()})(ctx);`)(ctx, ctx.input);

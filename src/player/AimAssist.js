@@ -11,6 +11,15 @@
 // Angles follow three.js YXZ camera rotation: yaw = rotation.y (left +),
 // pitch = rotation.x (up +). Forward = (-sin yaw, 0, -cos yaw).
 
+export function assistTargetForEnemy(e, playerCrouching = false) {
+  const p = e?.group?.position || e;
+  if (!p) return null;
+  if (e?.brDowned) return { x: p.x, y: p.y || 0, z: p.z, chest: 0.45, height: 0.75 };
+  if (e?.slide?.active) return { x: p.x, y: p.y || 0, z: p.z, chest: 0.72, height: 1.15 };
+  if (e?.crouching) return { x: p.x, y: p.y || 0, z: p.z, chest: 0.88, height: 1.3 };
+  return { x: p.x, y: p.y || 0, z: p.z, chest: playerCrouching && e?.kind === 'zombie' ? 1.1 : 1.25 };
+}
+
 export const AIM_ASSIST = Object.freeze({
   maxRange: 55,          // metres
   coneHip: 0.9,          // metres around the chest that count as "near" (hip)

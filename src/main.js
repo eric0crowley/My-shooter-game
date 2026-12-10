@@ -28,7 +28,7 @@ import { KillFx } from './combat/KillFx.js';
 import { GunsmithStore } from './progression/Gunsmith.js';
 import { reactiveStage, stageReact } from './progression/SkinFx.js';
 import { resolveCircleBoxes, segmentBoxEntry } from './core/collision.js';
-import { pickAssistTarget, assistSlowdown, assistPull, assistSnap, AutoFire, gyroDelta } from './player/AimAssist.js';
+import { pickAssistTarget, assistSlowdown, assistPull, assistSnap, assistTargetForEnemy, AutoFire, gyroDelta } from './player/AimAssist.js';
 import { renderMapPicker, updateMapCompatibility, alignSelectedMap, selectionUrlForMap, drawMapPreview } from './ui/MapMenu.js';
 import { mapSupportsMode } from './maps/MapCompatibility.js';
 import { matchReloadUrl, consumeOneShotStart } from './core/MatchReload.js';
@@ -2263,11 +2263,10 @@ function assistLos(eye, p) {
   return true;
 }
 function assistTargets() {
-  const out = [];
+  const out = [], crouching = (player.crouchBlend || 0) > .5;
   for (const e of enemyMgr.enemies) {
     if (!e.alive || !e.group.visible || e.team === 'ally') continue;
-    const p = e.group.position;
-    out.push({ x: p.x, y: p.y, z: p.z, chest: (player.crouchBlend || 0) > .5 && e.kind === 'zombie' ? 1.1 : 1.25 });
+    out.push(assistTargetForEnemy(e, crouching));
   }
   return out;
 }
@@ -2317,7 +2316,7 @@ function updateMobileAim(dt, frozen) {
   assistAimWas = weapon.aimHeld;
   if (auto) {
     const w = weapon.current;
-    let blocked = !!(w?.reloading || weapon.busy || input.sprint || player.mantling);
+    let blocked = !!(w?.reloading || weapon.busy || input.sprint || weapon.sprintOut?.locked || player.mantling);
     let onTarget = !!assistPick?.onTarget;
     if ((onTarget || autoFiring) && !blocked) {
       // Check the nominal eye/shoulder shot even in release grace: a wall can
