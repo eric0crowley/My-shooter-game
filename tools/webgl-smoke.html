@@ -291,7 +291,7 @@ try {
     });
   }
 
-  for (const id of ['island', 'qayen', 'persepolis']) {
+  for (const id of ['island', 'qayen', 'persepolis', 'range', 'outpost', 'lenj', 'harbor']) {
     runCase(`Map:${id}:high-atmosphere`, ({ scene, camera, renderer, record }) => {
       const world = buildMap(id, scene, { tier: 'high' });
       if (world.atmosphere?.background !== undefined) scene.background = new THREE.Color(world.atmosphere.background);

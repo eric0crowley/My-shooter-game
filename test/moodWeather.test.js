@@ -150,7 +150,7 @@ test('W1: invalid mood and unsupported maps return false with zero side-effect',
   world.grassField?.dispose?.();
   world.ambientMotes?.dispose?.();
 
-  for (const mapId of ['yard', 'range', 'harbor', 'shahrak', 'bazaar', 'metro', 'lenj', 'outpost']) {
+  for (const mapId of ['yard', 'shahrak', 'bazaar', 'metro']) {
     const s = new THREE.Scene();
     const w = withCanvasMock(() => buildMap(mapId, s, { tier: 'medium' }));
     const fogBefore = w.atmosphere?.fog ? [...w.atmosphere.fog] : null;
@@ -158,6 +158,74 @@ test('W1: invalid mood and unsupported maps return false with zero side-effect',
     assert.equal(w.setMood('storm'), false, `${mapId} rejects setMood`);
     assert.equal(w.setMood('invalid'), false, `${mapId} rejects invalid mood`);
     if (fogBefore) assert.deepEqual(w.atmosphere.fog, fogBefore);
+  }
+});
+
+test('W2-a: range, outpost, lenj, and harbor atmosphere defaults, transitions, and unsupported mood rejection', () => {
+  const cases = [
+    ['range', 'sunny', 'storm', 'calm', false],
+    ['outpost', 'windy', 'goldenHour', 'calm', true],
+    ['lenj', 'goldenHour', 'windy', 'calm', false],
+    ['harbor', 'calm', 'storm', 'sunny', false],
+  ];
+
+  for (const [mapId, defMood, altMood, rejectedMood, expectsGrass] of cases) {
+    const { scene, sky, renderer, world } = setupMapWithAtmosphere(mapId, 'medium');
+    assert.ok(world.sky, `${mapId} defines sky config`);
+    assert.ok(world.mood, `${mapId} has mood controller`);
+    assert.equal(world.mood.getMood(), defMood, `${mapId} default mood`);
+    assert.equal(world.mood.getDefaultMood(), defMood);
+    assert.ok(world.ambientMotes && world.ambientMotes.points.visible, `${mapId} motes active on medium`);
+    assert.equal(Boolean(world.grassField), expectsGrass, `${mapId} grass expectation`);
+    if (expectsGrass) {
+      assert.ok(world.grassField.placed > 200, `${mapId} perimeter scrub placed (${world.grassField.placed})`);
+    }
+
+    const expHorizon = new THREE.Color().setHex(world.sky.horizon, THREE.LinearSRGBColorSpace);
+    const expBg = new THREE.Color(world.atmosphere.background);
+    const expFogNear = world.atmosphere.fog[1];
+    const expFogFar = world.atmosphere.fog[2];
+    const expExposure = (GRADES[world.grading || mapId] || GRADES.neutral).exposure;
+
+    assert.ok(sky.material.uniforms.horizon.value.equals(expHorizon), `${mapId} horizon baseline`);
+    assert.ok(scene.background.equals(expBg), `${mapId} background baseline`);
+    assert.equal(scene.fog.near, expFogNear);
+    assert.equal(scene.fog.far, expFogFar);
+    assert.equal(renderer.toneMappingExposure, expExposure);
+
+    // Unsupported mood for this specific map returns false with zero side-effects.
+    assert.equal(world.setMood(rejectedMood), false, `${mapId} rejects unsupported mood '${rejectedMood}'`);
+    assert.equal(world.mood.getMood(), defMood);
+    assert.equal(world.mood.isTransitioning(), false);
+    world.update(0.25, { x: 0, y: 1.7, z: 0 });
+    assert.ok(sky.material.uniforms.horizon.value.equals(expHorizon), `${mapId} sky unchanged after rejected mood`);
+    assert.equal(scene.fog.far, expFogFar, `${mapId} fog unchanged after rejected mood`);
+    assert.equal(renderer.toneMappingExposure, expExposure, `${mapId} exposure unchanged after rejected mood`);
+
+    // Supported mood transitions smoothly and restores baseline.
+    assert.equal(world.setMood(altMood), true, `${mapId} supports '${altMood}'`);
+    assert.equal(world.mood.isTransitioning(), true);
+    for (let i = 0; i < 40; i++) world.update(0.25, { x: 0, y: 1.7, z: 0 });
+    assert.equal(world.mood.isTransitioning(), false);
+    assert.ok(!sky.material.uniforms.horizon.value.equals(expHorizon), `${mapId} sky shifted in '${altMood}'`);
+
+    assert.equal(world.setMood(defMood), true);
+    for (let i = 0; i < 50; i++) world.update(0.25, { x: 0, y: 1.7, z: 0 });
+    assert.equal(world.mood.isTransitioning(), false);
+    assert.ok(Math.abs(scene.fog.far - expFogFar) < 1e-3, `${mapId} fog restored`);
+    assert.ok(Math.abs(renderer.toneMappingExposure - expExposure) < 1e-4, `${mapId} exposure restored`);
+
+    // Low tier disables motes (and grass if present) cleanly.
+    world.setTier('low');
+    assert.equal(world.ambientMotes.points.visible, false);
+    assert.equal(world.ambientMotes.points.geometry.drawRange.count, 0);
+    if (world.grassField) {
+      assert.equal(world.grassField.mesh.visible, false);
+      assert.equal(world.grassField.mesh.count, 0);
+    }
+
+    world.grassField?.dispose?.();
+    world.ambientMotes?.dispose?.();
   }
 });
 

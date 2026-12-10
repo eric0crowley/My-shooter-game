@@ -333,6 +333,8 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     playerSpawn: new THREE.Vector3(layout.playerSpawn.x, layout.playerSpawn.y, layout.playerSpawn.z),
     enemySpawns: layout.enemySpawns.map(s => new THREE.Vector3(s.x, 0, s.z)),
     atmosphere: { background: 0xa3b7c2, fog: [0xa3b7c2, 62, 185] },
+    sky: { horizon: 0xbacbd4, zenith: 0x5c7c92, sun: [20, 40, 10] },
+    grading: 'harbor',
     skyline: { skip: [1], seed: 19, minZ: -36 }, // no factories on the water side
     mapProps: false,
     ready,

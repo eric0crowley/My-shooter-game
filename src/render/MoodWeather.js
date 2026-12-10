@@ -162,13 +162,24 @@ export function createMoodController({
   baseWind = 0.13,
   baseTipGlow = 0.16,
   mood = 'sunny',
+  supportedMoods = null,
   scene = null,
   sky = null,
   renderer = null,
   baseExposure = null,
   transitionSpeed = 1.6,
 } = {}) {
-  const defaultMood = WEATHER_MOODS[mood] ? mood : 'sunny';
+  const validList = Array.isArray(supportedMoods)
+    ? supportedMoods.filter((id) => Boolean(WEATHER_MOODS[id]))
+    : [];
+  const defaultMood = WEATHER_MOODS[mood]
+    ? mood
+    : (validList.length ? validList[0] : 'sunny');
+  if (validList.length && !validList.includes(defaultMood)) {
+    validList.unshift(defaultMood);
+  }
+  const allowedMoods = validList.length ? Array.from(new Set(validList)) : Object.keys(WEATHER_MOODS);
+  const allowedSet = new Set(allowedMoods);
   const defCfg = WEATHER_MOODS[defaultMood];
   let currentMood = defaultMood;
   let clock = 0;
@@ -432,7 +443,7 @@ export function createMoodController({
   };
 
   const setMood = (nextMood, { immediate = false } = {}) => {
-    if (!WEATHER_MOODS[nextMood]) return false;
+    if (!WEATHER_MOODS[nextMood] || !allowedSet.has(nextMood)) return false;
     currentMood = nextMood;
     applyWindAndMotes();
     computeTargets();
@@ -464,6 +475,7 @@ export function createMoodController({
   return {
     getMood: () => currentMood,
     getDefaultMood: () => defaultMood,
+    getSupportedMoods: () => allowedMoods.slice(),
     isTransitioning: () => !converged,
     attachTargets,
     setMood,

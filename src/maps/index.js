@@ -76,7 +76,7 @@ export function pbrFor(options = {}) {
   return new PBRLibrary({ renderer: options.renderer, assetUrl: options.assetUrl, tier: options.tier });
 }
 
-function grassConfigFor(id) {
+function atmosphereConfigFor(id) {
   if (id === 'island') {
     return {
       bounds: 102,
@@ -113,33 +113,72 @@ function grassConfigFor(id) {
       motes: { color: 0xf5e0ad, radius: 18, height: 4.0, windSpeed: 1.05, opacity: 0.55 },
     };
   }
+  // W2-a: range, outpost, lenj, harbor
+  if (id === 'range') {
+    return {
+      windStrength: 0.13,
+      mood: 'sunny',
+      supportedMoods: ['sunny', 'windy', 'goldenHour', 'storm'],
+      motes: { color: 0xf4e3bd, radius: 18, height: 4.0, windSpeed: 1.35, opacity: 0.45 },
+    };
+  }
+  if (id === 'outpost') {
+    return {
+      bounds: 29.2,
+      species: 'fescue',
+      bladeHeight: 0.34,
+      windStrength: 0.12,
+      mood: 'windy',
+      supportedMoods: ['windy', 'sunny', 'goldenHour', 'storm'],
+      palette: [[0.36, 0.34, 0.16], [0.54, 0.48, 0.24]],
+      isGrass: (x, z) => outpostSurfaceAt(x, z) === 'gravel' && Math.abs(x) > 4.5 && (Math.abs(x) > 18 || Math.abs(z) > 18),
+      motes: { color: 0xeed4a6, radius: 19, height: 3.8, windSpeed: 1.65, opacity: 0.48 },
+    };
+  }
+  if (id === 'lenj') {
+    return {
+      windStrength: 0.11,
+      mood: 'goldenHour',
+      supportedMoods: ['goldenHour', 'sunny', 'windy', 'storm'],
+      motes: { color: 0xf5deb0, radius: 19, height: 4.2, windSpeed: 1.25, opacity: 0.50 },
+    };
+  }
+  if (id === 'harbor') {
+    return {
+      windStrength: 0.10,
+      mood: 'calm',
+      supportedMoods: ['calm', 'windy', 'storm'],
+      motes: { color: 0xc8dce6, radius: 18, height: 4.0, windSpeed: 1.10, opacity: 0.42 },
+    };
+  }
   return null;
 }
 
 export function buildMap(id, scene, options = {}) {
   const world = buildMapRaw(id, scene, options);
   world.zoneAt ??= zoneAtFor(world.id); // v1.3 zone name under the radar
-  const grassCfg = grassConfigFor(world.id);
+  const atmoCfg = atmosphereConfigFor(world.id);
   const resolvedHeightAt = typeof options.heightAt === 'function'
     ? options.heightAt
-    : (typeof world.heightAt === 'function' ? world.heightAt : grassCfg?.heightAt);
+    : (typeof world.heightAt === 'function' ? world.heightAt : atmoCfg?.heightAt);
   if (resolvedHeightAt) world.heightAt ??= resolvedHeightAt;
-  if (grassCfg) {
-    const ambientMotes = (grassCfg.motes && options.motes !== false)
-      ? createAmbientMotes(scene, { tier: options.tier || 'medium', ...grassCfg.motes })
+  if (atmoCfg) {
+    const ambientMotes = (atmoCfg.motes && options.motes !== false)
+      ? createAmbientMotes(scene, { tier: options.tier || 'medium', ...atmoCfg.motes })
       : null;
     if (ambientMotes) world.ambientMotes = ambientMotes;
 
-    const grassField = options.grass !== false
+    const grassField = (atmoCfg.species && options.grass !== false)
       ? createGrassField(scene, {
         tier: options.tier || 'medium',
-        species: grassCfg.species,
-        bounds: grassCfg.bounds,
+        species: atmoCfg.species,
+        bladeHeight: atmoCfg.bladeHeight ?? null,
+        bounds: atmoCfg.bounds,
         colliders: world.colliders || [],
-        isGrass: grassCfg.isGrass,
+        isGrass: atmoCfg.isGrass,
         heightAt: resolvedHeightAt,
-        palette: grassCfg.palette,
-        windStrength: grassCfg.windStrength,
+        palette: atmoCfg.palette,
+        windStrength: atmoCfg.windStrength,
         onTierChange: (nextTier) => ambientMotes?.setTier?.(nextTier),
       })
       : null;
@@ -149,9 +188,10 @@ export function buildMap(id, scene, options = {}) {
       grassField,
       ambientMotes,
       canopyWind: world.canopyWind || null,
-      baseWind: grassCfg.windStrength,
+      baseWind: atmoCfg.windStrength,
       baseTipGlow: grassField?.species?.tipGlow ?? 0.16,
-      mood: options.mood || grassCfg.mood || 'sunny',
+      mood: options.mood || atmoCfg.mood || 'sunny',
+      supportedMoods: atmoCfg.supportedMoods || null,
       scene,
       sky: options.sky || null,
       renderer: options.renderer || null,
