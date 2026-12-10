@@ -122,12 +122,22 @@ export class BrRuntime {
     return this.layout;
   }
 
-  spawnLootEntry(spot, colliders) {
-    const floorY = spawnFloorAt(spot.x, spot.z, colliders);
-    const entry = { x: spot.x, y: floorY, z: spot.z, item: spot.item, active: true, mesh: null };
+  spawnLootEntry(spot, colliders, nav = null) {
+    let lx = spot.x, lz = spot.z;
+    let floorY = spawnFloorAt(lx, lz, colliders);
+    const isBlocked = (x, y, z) => (colliders || []).some(b => !b.floor && !b.barrel && (b.minY || 0) <= y + 0.9 && (b.maxY ?? Infinity) > y + 0.3 && x >= b.minX - 0.35 && x <= b.maxX + 0.35 && z >= b.minZ - 0.35 && z <= b.maxZ + 0.35);
+    if ((floorY > 3.1 || isBlocked(lx, floorY, lz)) && nav && typeof nav.nearestOpen === 'function' && typeof nav.cell === 'function' && typeof nav.position === 'function') {
+      const pt = nav.nearestOpen(nav.cell({ x: lx, z: lz }), 0);
+      if (pt) {
+        const w = nav.position(pt.x, pt.z);
+        const ny = spawnFloorAt(w.x, w.z, colliders);
+        if (ny <= 3.1 && !isBlocked(w.x, ny, w.z)) { lx = w.x; lz = w.z; floorY = ny; }
+      }
+    }
+    const entry = { x: lx, y: floorY, z: lz, item: spot.item, active: true, mesh: null };
     if (this.lootGroup) {
       const root = new THREE.Group();
-      root.position.set(spot.x, floorY + 0.04, spot.z);
+      root.position.set(lx, floorY + 0.04, lz);
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(0.42, 0.56, 20),
         new THREE.MeshBasicMaterial({ color: spot.item.color || 0x5cc9ff, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false }),
@@ -181,7 +191,7 @@ export class BrRuntime {
       nav: enemyMgr.navigation,
       bounds: world.bounds,
     });
-    for (const spot of planned) this.spawnLootEntry(spot, world.colliders);
+    for (const spot of planned) this.spawnLootEntry(spot, world.colliders, enemyMgr.navigation);
 
     this.inventory = createBrInventory();
     this.allowedSlots.clear();
@@ -617,7 +627,12 @@ export class BrRuntime {
   }
 
   hudStats() {
-    const stats = this.state.stats('player', this.storm.snapshot(), this.inventory.armor?.value || 0);
+    const snap = this.storm.snapshot();
+    const stats = this.state.stats('player', snap, this.inventory.armor?.value || 0);
+    const camPos = this.boundPlayer?.camera?.position;
+    stats.outsideMeters = camPos && !this.drop.isPlayerAirborne()
+      ? Math.round(this.storm.outsideDistance(camPos.x, camPos.z))
+      : 0;
     stats.drop = this.drop.snapshot(this.boundPlayer?.camera, this.world?.colliders);
     return stats;
   }

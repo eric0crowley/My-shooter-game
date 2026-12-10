@@ -2851,7 +2851,7 @@ function endGame({ gg = null, snd: sndResult = null, team: teamResult = null, ff
       : sndResult ? `${sndResult === 'win' ? 'پیروزی' : 'شکست'} ${numberFa.format(snd.us)} : ${numberFa.format(snd.them)}`
         : teamResult ? `${teamResult === 'win' ? 'پیروزی' : teamResult === 'draw' ? 'مساوی' : 'شکست'} ${numberFa.format(teamState.score.ally)} : ${numberFa.format(teamState.score.enemy)}`
           : ffaResult?.length ? `${teamResult === 'win' ? 'برندهٔ میدان!' : 'باختی'} — ${ffaResult.map(r => `${numberFa.format(r.place)}. ${r.name} ${numberFa.format(r.kills)}`).join(' · ')}`
-            : brResult ? (brResult.won ? `برندهٔ بتل رویال! رتبه ۱ از ${numberFa.format(brResult.total)}` : `رتبه ${numberFa.format(brResult.place)} از ${numberFa.format(brResult.total)}`)
+            : brResult ? (brResult.won ? `برندهٔ ${brResult.squad ? 'جوخهٔ بتل رویال' : 'بتل رویال'}! رتبه ۱ از ${numberFa.format(brResult.total)}` : `رتبه ${brResult.squad ? 'تیم ' : ''}${numberFa.format(brResult.place)} از ${numberFa.format(brResult.total)}`)
               : zResult ? (zResult === 'win' ? 'پاک‌سازی کامل! موج ۵ دفع شد' : `سقوط در موج ${numberFa.format(enemyMgr.wave)}`)
                 : overTitle.dataset.default;
   }

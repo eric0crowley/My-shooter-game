@@ -187,12 +187,13 @@ export class HUD {
           ? `سقوط ${formatNumber(b.drop.altitude)}م · چتر: Space/E`
           : `چترباز · ارتفاع ${formatNumber(b.drop.altitude)}م`)
       : '';
+    const outM = Math.max(0, Math.round(b.outsideMeters || 0));
     const hint = b.downed
       ? `زمین‌خورده! احیا: ${formatNumber(Math.max(0, Math.ceil(b.bleedLeft || 0)))}ث`
       : dropHint || (b.phase === 'prep'
         ? `آماده‌باش ${formatNumber(Math.ceil(b.timer))}`
-        : `${s.state === 'shrink' ? 'کوچک‌شدن' : s.state === 'closed' ? 'طوفان کامل' : `حلقه ${formatNumber(s.phase)}`} · ${clock}`);
-    const key = ['br', b.squad ? 1 : 0, b.alive, b.teamAlive, b.enemyAlive, b.kills, hint, s.state, b.downed ? 1 : 0].join('|');
+        : `${outM > 0 ? `خارج حلقه · ${formatNumber(outM)}م` : s.state === 'shrink' ? 'کوچک‌شدن' : s.state === 'closed' ? 'طوفان کامل' : `حلقه ${formatNumber(s.phase)}`} · ${clock}`);
+    const key = ['br', b.squad ? 1 : 0, b.alive, b.teamAlive, b.enemyAlive, b.kills, hint, s.state, outM > 0 ? 1 : 0, b.downed ? 1 : 0].join('|');
     if (key === this.teamKey) return;
     this.teamKey = key; this.sndKey = '';
     this.sndRound.textContent = b.squad
@@ -202,7 +203,7 @@ export class HUD {
     this.sndThem.textContent = formatNumber(b.squad ? (b.enemyAlive ?? 0) : b.kills);
     this.sndHint.textContent = hint;
     this.sndPanel.classList.remove('planted');
-    this.sndPanel.classList.toggle('urgent', !!b.downed || s.state === 'shrink' || s.state === 'closed');
+    this.sndPanel.classList.toggle('urgent', !!b.downed || outM > 0 || s.state === 'shrink' || s.state === 'closed');
     if (b.squad && this.sndAlive?.children?.length >= 2) {
       const pips = (alive, total) => Array.from({ length: total }, (_, i) => `<i class="${i < alive ? 'on' : ''}"></i>`).join('');
       this.sndAlive.children[0].innerHTML = pips(b.teamAlive ?? 0, b.squadTotal || 4);

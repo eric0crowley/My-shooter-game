@@ -325,11 +325,11 @@ export class BrDirector extends SndDirector {
     if (this.storm) {
       const snap = this.storm.snapshot();
       const targetCenter = snap.state === 'shrink' ? snap.nextCenter : snap.center;
-      const safeRadius = Math.max(2, snap.radius * 0.78);
+      const safeRadius = snap.state === 'closed' ? 0.5 : Math.max(1.2, snap.radius * 0.72);
       const dist = Math.hypot(from.x - snap.center.x, from.z - snap.center.z);
       if (dist > safeRadius || !this.storm.contains(from.x, from.z)) {
         const angle = (bot.slot * 0.9) % (Math.PI * 2);
-        const inset = Math.min(4, safeRadius * 0.35);
+        const inset = snap.state === 'closed' ? 0 : Math.min(3.5, safeRadius * 0.3);
         return {
           x: targetCenter.x + Math.cos(angle) * inset,
           z: targetCenter.z + Math.sin(angle) * inset,

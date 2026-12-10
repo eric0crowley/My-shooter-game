@@ -151,20 +151,22 @@ export function planBrLootSpawns({ spawns = [], flags = [], pois = [], nav = nul
     placed.push({ ...cand, item });
   }
 
-  // 4. Roaming field loot across open ground.
+  // 4. Roaming field loot across open ground with a guaranteed minimum weapon ratio
+  // so landing squads/solos are never stranded without firearms.
   const targetTotal = pois.length
     ? Math.max(28, Math.min(48, spawns.length * 2 + pois.length * 2))
     : Math.max(18, Math.min(28, spawns.length * 2 + 12));
   const half = Math.max(12, bounds - 4);
-  for (let tries = 0; tries < 140 && placed.length < targetTotal; tries++) {
+  for (let tries = 0; tries < 160 && placed.length < targetTotal; tries++) {
     const rx = (rng() * 2 - 1) * half;
     const rz = (rng() * 2 - 1) * half;
     const cand = openPos(rx, rz);
     if (!cand || !farEnough(cand.x, cand.z, 4.5)) continue;
+    const weaponRatio = placed.length ? placed.filter(p => p.item.type === 'weapon').length / placed.length : 0;
     const roll = rng();
     const central = Math.hypot(cand.x, cand.z) < bounds * 0.45;
     let item;
-    if (roll < 0.36) item = pick(central ? midWeapons : tier1Weapons);
+    if (weaponRatio < 0.35 || roll < 0.4) item = pick(central ? midWeapons : tier1Weapons);
     else if (roll < 0.72) item = pick(ammoItems);
     else item = pick(central ? armorHigh : armorT1);
     placed.push({ ...cand, item });
