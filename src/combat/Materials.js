@@ -29,6 +29,9 @@ const TAG_MATERIAL = {
   dumpster: 'metal', pallet: 'wood',
   // generic
   container: 'metal', sandbag: 'dirt', wood: 'wood', pier: 'wood', metal: 'metal', glass: 'glass',
+  // G1: impact names for the newly tagged fixed cover. Existing tag mappings
+  // are deliberately left unchanged so this stays a cover-tagging pass.
+  concrete: 'concrete', steel: 'metal', brick: 'brick',
 };
 
 /** Material of an axis-aligned collider {minX..maxZ, maxY, minY?, tag?}. */

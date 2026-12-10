@@ -42,6 +42,10 @@ export const TAG_PENETRATION_MATERIAL = Object.freeze({
   brick: 'brick', lowwall: 'brick', planter: 'brick', mud: 'brick', hall: 'brick',
   steel: 'steel', container: 'steel', barrel: 'steel', buffer: 'steel', lamp: 'steel',
   rock: 'rock', terrain: 'terrain',
+  // G1: names used by the newly tagged fixed cover. These two are also used by
+  // existing Qayen/Island tags; both map to the same concrete value the
+  // conservative fallback already produced, so their ballistics do not change.
+  concrete: 'concrete', jersey: 'concrete',
 });
 
 /**

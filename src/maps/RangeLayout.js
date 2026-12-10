@@ -60,43 +60,46 @@ const HALF_BARRELS = [[-11.6, 20.2], [10.8, 10.8]];
 export const TARGET_LANE = { x: -27.6, fromZ: 22, distances: [10, 25, 50] };
 
 const round = v => Math.round(v * 1000) / 1000;
-export function box(minX, maxX, minZ, maxZ, h, minY = 0) {
-  return { minX: round(minX), maxX: round(maxX), minZ: round(minZ), maxZ: round(maxZ), minY, maxY: h };
+export function box(minX, maxX, minZ, maxZ, h, minY = 0, tag = null) {
+  const b = { minX: round(minX), maxX: round(maxX), minZ: round(minZ), maxZ: round(maxZ), minY, maxY: h };
+  if (tag) b.tag = tag;
+  return b;
 }
-const flip = b => box(-b.maxX, -b.minX, -b.maxZ, -b.minZ, b.maxY, b.minY);
+const flip = b => box(-b.maxX, -b.minX, -b.maxZ, -b.minZ, b.maxY, b.minY, b.tag);
 const mirrorAll = list => [...list, ...list.map(flip)];
 
 export function containerBox(c) {
   const along = Math.abs(Math.sin(c.rot)) > .7;
   const hx = (along ? CONTAINER.l : CONTAINER.w) / 2, hz = (along ? CONTAINER.w : CONTAINER.l) / 2;
-  return box(c.x - hx, c.x + hx, c.z - hz, c.z + hz, CONTAINER.h * c.stack);
+  return box(c.x - hx, c.x + hx, c.z - hz, c.z + hz, CONTAINER.h * c.stack, 0, 'container');
 }
-export function wallBox(w, h = LOW_H, depth = .75) {
+export function wallBox(w, h = LOW_H, depth = .75, tag = null) {
   const along = Math.abs(Math.sin(w.rot)) > .7;
   const hx = (along ? depth : w.len) / 2, hz = (along ? w.len : depth) / 2;
-  return box(w.x - hx, w.x + hx, w.z - hz, w.z + hz, h);
+  return box(w.x - hx, w.x + hx, w.z - hz, w.z + hz, h, 0, tag);
 }
-export function crateBox(c) { return box(c.x - .65, c.x + .65, c.z - .65, c.z + .65, 1.25 * c.layers); }
+export function crateBox(c) { return box(c.x - .65, c.x + .65, c.z - .65, c.z + .65, 1.25 * c.layers, 0, 'crate'); }
 
 function houseWalls() {
   const H = HOUSE, t = H.wallT, out = [];
   // west wall (solid)
-  out.push(box(H.minX, H.minX + t, H.minZ, H.maxZ, H.h));
+  out.push(box(H.minX, H.minX + t, H.minZ, H.maxZ, H.h, 0, 'brick'));
   // east wall with door
-  out.push(box(H.maxX - t, H.maxX, H.minZ, H.eastDoor[0], H.h), box(H.maxX - t, H.maxX, H.eastDoor[1], H.maxZ, H.h));
+  out.push(box(H.maxX - t, H.maxX, H.minZ, H.eastDoor[0], H.h, 0, 'brick'), box(H.maxX - t, H.maxX, H.eastDoor[1], H.maxZ, H.h, 0, 'brick'));
   // north wall with door
-  out.push(box(H.minX + t, H.northDoor[0], H.minZ, H.minZ + t, H.h), box(H.northDoor[1], H.maxX - t, H.minZ, H.minZ + t, H.h));
+  out.push(box(H.minX + t, H.northDoor[0], H.minZ, H.minZ + t, H.h, 0, 'brick'), box(H.northDoor[1], H.maxX - t, H.minZ, H.minZ + t, H.h, 0, 'brick'));
   // south wall with door
-  out.push(box(H.minX + t, H.southDoor[0], H.maxZ - t, H.maxZ, H.h), box(H.southDoor[1], H.maxX - t, H.maxZ - t, H.maxZ, H.h));
+  out.push(box(H.minX + t, H.southDoor[0], H.maxZ - t, H.maxZ, H.h, 0, 'brick'), box(H.southDoor[1], H.maxX - t, H.maxZ - t, H.maxZ, H.h, 0, 'brick'));
   const [tx, tz, tw, td, th] = H.table;
-  out.push(box(tx - tw / 2, tx + tw / 2, tz - td / 2, tz + td / 2, th));
+  out.push(box(tx - tw / 2, tx + tw / 2, tz - td / 2, tz + td / 2, th, 0, 'wood'));
   return out;
 }
 
 function shedBoxes() {
   const S = SHED, p = S.pillar / 2, out = [];
-  for (const x of [S.minX, S.maxX]) for (const z of [S.minZ, S.maxZ]) out.push(box(x - p, x + p, z - p, z + p, S.h));
-  for (const [x, z, w, d, h] of [S.table, S.weaponCrate]) out.push(box(x - w / 2, x + w / 2, z - d / 2, z + d / 2, h));
+  for (const x of [S.minX, S.maxX]) for (const z of [S.minZ, S.maxZ]) out.push(box(x - p, x + p, z - p, z + p, S.h, 0, 'steel'));
+  out.push(box(S.table[0] - S.table[2] / 2, S.table[0] + S.table[2] / 2, S.table[1] - S.table[3] / 2, S.table[1] + S.table[3] / 2, S.table[4], 0, 'wood'));
+  out.push(box(S.weaponCrate[0] - S.weaponCrate[2] / 2, S.weaponCrate[0] + S.weaponCrate[2] / 2, S.weaponCrate[1] - S.weaponCrate[3] / 2, S.weaponCrate[1] + S.weaponCrate[3] / 2, S.weaponCrate[4], 0, 'crate'));
   return out;
 }
 
@@ -118,7 +121,7 @@ export function rangeLayout() {
     containers, tyres, sandbags, crates, palms, pickups, barrelSpots,
     houseWalls: mirrorAll(houseWalls()),
     shed: mirrorAll(shedBoxes()),
-    tower: box(TOWER.x - TOWER.base / 2, TOWER.x + TOWER.base / 2, TOWER.z - TOWER.base / 2, TOWER.z + TOWER.base / 2, TOWER.top),
+    tower: box(TOWER.x - TOWER.base / 2, TOWER.x + TOWER.base / 2, TOWER.z - TOWER.base / 2, TOWER.z + TOWER.base / 2, TOWER.top, 0, 'steel'),
     playerSpawn: { x: -1.6, y: 1.7, z: 25.8 },
     enemySpawns: [
       { x: 1.6, z: -25.8 }, { x: -10.4, z: -26.6 }, { x: 12.2, z: -27 }, { x: 25.6, z: -27.2 },
@@ -131,17 +134,17 @@ export function rangeLayout() {
 export function rangeColliders(layout = rangeLayout()) {
   const H = RANGE_HALF, T = 1, W = RANGE_WALL_H;
   const out = [
-    box(-H - T / 2, H + T / 2, -H - T / 2, -H + T / 2, W),
-    box(-H - T / 2, H + T / 2, H - T / 2, H + T / 2, W),
-    box(-H - T / 2, -H + T / 2, -H - T / 2, H + T / 2, W),
-    box(H - T / 2, H + T / 2, -H - T / 2, H + T / 2, W),
+    box(-H - T / 2, H + T / 2, -H - T / 2, -H + T / 2, W, 0, 'concrete'),
+    box(-H - T / 2, H + T / 2, H - T / 2, H + T / 2, W, 0, 'concrete'),
+    box(-H - T / 2, -H + T / 2, -H - T / 2, H + T / 2, W, 0, 'concrete'),
+    box(H - T / 2, H + T / 2, -H - T / 2, H + T / 2, W, 0, 'concrete'),
   ];
   out.push(layout.tower);
   for (const c of layout.containers) out.push(containerBox(c));
-  for (const t of layout.tyres) out.push(wallBox(t, LOW_H, .78));
-  for (const s of layout.sandbags) out.push(wallBox(s, LOW_H, .7));
+  for (const t of layout.tyres) out.push(wallBox(t, LOW_H, .78, 'tires'));
+  for (const s of layout.sandbags) out.push(wallBox(s, LOW_H, .7, 'sandbag'));
   for (const c of layout.crates) out.push(crateBox(c));
-  for (const p of layout.palms) out.push(box(p.x - .25, p.x + .25, p.z - .25, p.z + .25, 6));
+  for (const p of layout.palms) out.push(box(p.x - .25, p.x + .25, p.z - .25, p.z + .25, 6, 0, 'tree'));
   out.push(...layout.houseWalls, ...layout.shed);
   return out;
 }

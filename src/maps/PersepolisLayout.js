@@ -130,8 +130,8 @@ export function persepolisLayout() {
 export function persepolisColliders(layout = persepolisLayout()) {
   const H = PERSEPOLIS_HALF, T = 1, W = PARAPET_H;
   const out = [
-    box(-H - T / 2, H + T / 2, -H - T / 2, -H + T / 2, W), box(-H - T / 2, H + T / 2, H - T / 2, H + T / 2, W),
-    box(-H - T / 2, -H + T / 2, -H - T / 2, H + T / 2, W), box(H - T / 2, H + T / 2, -H - T / 2, H + T / 2, W),
+    box(-H - T / 2, H + T / 2, -H - T / 2, -H + T / 2, W, 0, 'rock'), box(-H - T / 2, H + T / 2, H - T / 2, H + T / 2, W, 0, 'rock'),
+    box(-H - T / 2, -H + T / 2, -H - T / 2, H + T / 2, W, 0, 'rock'), box(H - T / 2, H + T / 2, -H - T / 2, H + T / 2, W, 0, 'rock'),
   ];
   for (const w of layout.walls) out.push(box(w.minX, w.maxX, w.minZ, w.maxZ, w.h, 0, w.tag));
   for (const c of layout.columns) out.push(box(c.x - .6, c.x + .6, c.z - .6, c.z + .6, c.h, 0, 'column'));

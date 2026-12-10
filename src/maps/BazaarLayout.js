@@ -131,8 +131,8 @@ export function bazaarLayout() {
 export function bazaarColliders(layout = bazaarLayout()) {
   const H = BAZAAR_HALF, T = 1, W = BAZAAR_WALL_H;
   const out = [
-    box(-H - T / 2, H + T / 2, -H - T / 2, -H + T / 2, W), box(-H - T / 2, H + T / 2, H - T / 2, H + T / 2, W),
-    box(-H - T / 2, -H + T / 2, -H - T / 2, H + T / 2, W), box(H - T / 2, H + T / 2, -H - T / 2, H + T / 2, W),
+    box(-H - T / 2, H + T / 2, -H - T / 2, -H + T / 2, W, 0, 'brick'), box(-H - T / 2, H + T / 2, H - T / 2, H + T / 2, W, 0, 'brick'),
+    box(-H - T / 2, -H + T / 2, -H - T / 2, H + T / 2, W, 0, 'brick'), box(H - T / 2, H + T / 2, -H - T / 2, H + T / 2, W, 0, 'brick'),
   ];
   out.push(...layout.blocks);
   for (const p of layout.props) out.push(box(p.x - p.w / 2, p.x + p.w / 2, p.z - p.d / 2, p.z + p.d / 2, p.h, 0, p.tag));

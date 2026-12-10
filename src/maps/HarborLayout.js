@@ -87,18 +87,18 @@ export function harborLayout() {
   const halfWalls = [];
   // west wall split by door gaps
   let z0 = W.minZ;
-  for (const [a, b] of W.westDoors) { if (a > z0) halfWalls.push(box(W.minX, W.minX + t, z0, a, W.h)); z0 = b; }
-  if (z0 < W.maxZ) halfWalls.push(box(W.minX, W.minX + t, z0, W.maxZ, W.h));
+  for (const [a, b] of W.westDoors) { if (a > z0) halfWalls.push(box(W.minX, W.minX + t, z0, a, W.h, 0, 'concrete')); z0 = b; }
+  if (z0 < W.maxZ) halfWalls.push(box(W.minX, W.minX + t, z0, W.maxZ, W.h, 0, 'concrete'));
   // north wall split by the roller door
-  halfWalls.push(box(W.minX + t, W.northDoor[0], W.minZ, W.minZ + t, W.h));
-  halfWalls.push(box(W.northDoor[1], W.maxX, W.minZ, W.minZ + t, W.h));
-  const racks = W.racks.map(([x, z, w, d, h]) => box(x - w / 2, x + w / 2, z - d / 2, z + d / 2, h));
+  halfWalls.push(box(W.minX + t, W.northDoor[0], W.minZ, W.minZ + t, W.h, 0, 'concrete'));
+  halfWalls.push(box(W.northDoor[1], W.maxX, W.minZ, W.minZ + t, W.h, 0, 'concrete'));
+  const racks = W.racks.map(([x, z, w, d, h]) => box(x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, 0, 'steel'));
   for (const [x, z, n] of W.crates) crates.push({ x, z, layers: n }), crates.push({ x: -x, z: -z, layers: n });
-  const flip = b => box(-b.maxX, -b.minX, -b.maxZ, -b.minZ, b.maxY);
+  const flip = b => box(-b.maxX, -b.minX, -b.maxZ, -b.minZ, b.maxY, b.minY, b.tag);
   const warehouseWalls = [...halfWalls, ...halfWalls.map(flip)];
   const rackBoxes = [...racks, ...racks.map(flip)];
 
-  const legs = CRANE.legs.map(([x, z]) => box(x - CRANE.leg / 2, x + CRANE.leg / 2, z - CRANE.leg / 2, z + CRANE.leg / 2, CRANE.h));
+  const legs = CRANE.legs.map(([x, z]) => box(x - CRANE.leg / 2, x + CRANE.leg / 2, z - CRANE.leg / 2, z + CRANE.leg / 2, CRANE.h, 0, 'steel'));
 
   const pickups = [];
   for (const p of HALF_PICKUPS) { pickups.push({ ...p }); pickups.push({ x: -p.x, z: -p.z, type: p.type === 'health' ? 'ammo' : 'health' }); }
@@ -115,33 +115,35 @@ export function harborLayout() {
   };
 }
 
-function box(minX, maxX, minZ, maxZ, h, minY = 0) {
-  return { minX: round(minX), maxX: round(maxX), minZ: round(minZ), maxZ: round(maxZ), minY, maxY: h };
+function box(minX, maxX, minZ, maxZ, h, minY = 0, tag = null) {
+  const b = { minX: round(minX), maxX: round(maxX), minZ: round(minZ), maxZ: round(maxZ), minY, maxY: h };
+  if (tag) b.tag = tag;
+  return b;
 }
 
 export function containerBox(c, level = c.stack - 1) {
   const along = Math.abs(Math.sin(c.rot)) > .7; // rotated 90° → long side on X
   const hx = (along ? CONTAINER.l : CONTAINER.w) / 2, hz = (along ? CONTAINER.w : CONTAINER.l) / 2;
-  return box(c.x - hx, c.x + hx, c.z - hz, c.z + hz, CONTAINER.h * (level + 1));
+  return box(c.x - hx, c.x + hx, c.z - hz, c.z + hz, CONTAINER.h * (level + 1), 0, 'container');
 }
 export function barrierBox(b) {
   const along = Math.abs(Math.sin(b.rot)) > .7;
   const hx = along ? .3 : 1, hz = along ? 1 : .3;
-  return box(b.x - hx, b.x + hx, b.z - hz, b.z + hz, LOW_COVER_H);
+  return box(b.x - hx, b.x + hx, b.z - hz, b.z + hz, LOW_COVER_H, 0, 'jersey');
 }
 export function crateBox(c) {
   const h = CRATE.s / 2;
-  return box(c.x - h, c.x + h, c.z - h, c.z + h, CRATE.h * c.layers);
+  return box(c.x - h, c.x + h, c.z - h, c.z + h, CRATE.h * c.layers, 0, 'crate');
 }
 
 /** All gameplay colliders (perimeter included). Quay edge on the north is low for bullets. */
 export function harborColliders(layout = harborLayout()) {
   const H = HARBOR_HALF, T = 1;
   const out = [
-    box(-H - T / 2, H + T / 2, -H - T / 2, -H + T / 2, 1.0), // north quay edge (water beyond)
-    box(-H - T / 2, H + T / 2, H - T / 2, H + T / 2, 5), // south wall
-    box(-H - T / 2, -H + T / 2, -H - T / 2, H + T / 2, 5), // west wall
-    box(H - T / 2, H + T / 2, -H - T / 2, H + T / 2, 5), // east wall
+    box(-H - T / 2, H + T / 2, -H - T / 2, -H + T / 2, 1.0, 0, 'concrete'), // north quay edge (water beyond)
+    box(-H - T / 2, H + T / 2, H - T / 2, H + T / 2, 5, 0, 'concrete'), // south wall
+    box(-H - T / 2, -H + T / 2, -H - T / 2, H + T / 2, 5, 0, 'concrete'), // west wall
+    box(H - T / 2, H + T / 2, -H - T / 2, H + T / 2, 5, 0, 'concrete'), // east wall
   ];
   for (const c of layout.containers) out.push(containerBox(c));
   for (const b of layout.barriers) out.push(barrierBox(b));

@@ -128,10 +128,10 @@ export function shahrakLayout() {
 export function shahrakColliders(layout = shahrakLayout()) {
   const H = SHAHRAK_HALF, T = 1, W = SHAHRAK_WALL_H;
   const out = [
-    box(-H - T / 2, H + T / 2, -H - T / 2, -H + T / 2, W),
-    box(-H - T / 2, H + T / 2, H - T / 2, H + T / 2, W),
-    box(-H - T / 2, -H + T / 2, -H - T / 2, H + T / 2, W),
-    box(H - T / 2, H + T / 2, -H - T / 2, H + T / 2, W),
+    box(-H - T / 2, H + T / 2, -H - T / 2, -H + T / 2, W, 0, 'concrete'),
+    box(-H - T / 2, H + T / 2, H - T / 2, H + T / 2, W, 0, 'concrete'),
+    box(-H - T / 2, -H + T / 2, -H - T / 2, H + T / 2, W, 0, 'concrete'),
+    box(H - T / 2, H + T / 2, -H - T / 2, H + T / 2, W, 0, 'concrete'),
   ];
   out.push(layout.bus);
   for (const c of layout.cars) out.push(carBox(c));
