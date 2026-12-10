@@ -11,7 +11,7 @@ import { addSky, setSkyColors } from '../src/render/Sky.js';
 test('H1: every map sky and mesh material is valid for rendering', () => withCanvasMock(() => {
   assert.equal(MAPS.length, 11, 'all 11 shipped maps must be covered');
   const cases = MAPS.map((map) => [map.id, 'low']);
-  for (const id of ['island', 'qayen', 'persepolis', 'range', 'outpost', 'lenj', 'harbor']) cases.push([id, 'high']);
+  for (const id of ['island', 'qayen', 'persepolis', 'range', 'outpost', 'lenj', 'harbor', 'shahrak', 'bazaar', 'metro']) cases.push([id, 'high']);
 
   for (const [id, tier] of cases) {
     const scene = new THREE.Scene();

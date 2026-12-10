@@ -151,6 +151,31 @@ function atmosphereConfigFor(id) {
       motes: { color: 0xc8dce6, radius: 18, height: 4.0, windSpeed: 1.10, opacity: 0.42 },
     };
   }
+  // W2-b: shahrak, bazaar, metro (complete coverage of all 10 active MENU_MAPS; yard remains trainingOnly baseline)
+  if (id === 'shahrak') {
+    return {
+      windStrength: 0.09,
+      mood: 'goldenHour',
+      supportedMoods: ['goldenHour', 'sunny', 'calm', 'windy', 'storm'],
+      motes: { color: 0xf3e4c2, radius: 17, height: 3.8, windSpeed: 0.85, opacity: 0.44 },
+    };
+  }
+  if (id === 'bazaar') {
+    return {
+      windStrength: 0.08,
+      mood: 'goldenHour',
+      supportedMoods: ['goldenHour', 'sunny', 'calm', 'windy', 'storm'],
+      motes: { color: 0xf2dab0, radius: 16, height: 3.6, windSpeed: 0.72, opacity: 0.45 },
+    };
+  }
+  if (id === 'metro') {
+    return {
+      windStrength: 0.04,
+      mood: 'calm',
+      supportedMoods: ['calm'],
+      motes: { color: 0xcfd6e0, radius: 14, height: 3.2, windSpeed: 0.45, opacity: 0.28 },
+    };
+  }
   return null;
 }
 

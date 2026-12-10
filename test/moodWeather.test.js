@@ -150,7 +150,7 @@ test('W1: invalid mood and unsupported maps return false with zero side-effect',
   world.grassField?.dispose?.();
   world.ambientMotes?.dispose?.();
 
-  for (const mapId of ['yard', 'shahrak', 'bazaar', 'metro']) {
+  for (const mapId of ['yard']) {
     const s = new THREE.Scene();
     const w = withCanvasMock(() => buildMap(mapId, s, { tier: 'medium' }));
     const fogBefore = w.atmosphere?.fog ? [...w.atmosphere.fog] : null;
@@ -158,6 +158,56 @@ test('W1: invalid mood and unsupported maps return false with zero side-effect',
     assert.equal(w.setMood('storm'), false, `${mapId} rejects setMood`);
     assert.equal(w.setMood('invalid'), false, `${mapId} rejects invalid mood`);
     if (fogBefore) assert.deepEqual(w.atmosphere.fog, fogBefore);
+  }
+});
+
+test('W2-b: shahrak, bazaar, and metro complete active map atmosphere coverage without changing navigation or modes', () => {
+  const cases = [
+    ['shahrak', 'goldenHour', 'storm', 'blizzard'],
+    ['bazaar', 'goldenHour', 'windy', 'blizzard'],
+    ['metro', 'calm', null, 'storm'],
+  ];
+
+  for (const [mapId, defMood, altMood, rejectedMood] of cases) {
+    const { scene, sky, renderer, world } = setupMapWithAtmosphere(mapId, 'medium');
+    assert.ok(world.sky, `${mapId} defines sky config`);
+    assert.ok(world.mood, `${mapId} has mood controller`);
+    assert.equal(world.mood.getMood(), defMood, `${mapId} default mood`);
+    assert.ok(world.ambientMotes && world.ambientMotes.points.visible, `${mapId} motes active on medium`);
+    assert.equal(world.grassField, undefined, `${mapId} keeps lanes/halls free of grass`);
+
+    const expHorizon = new THREE.Color().setHex(world.sky.horizon, THREE.LinearSRGBColorSpace);
+    const expFogFar = world.atmosphere.fog[2];
+    const expExposure = (GRADES[world.grading || mapId] || GRADES.neutral).exposure;
+
+    assert.equal(world.setMood(rejectedMood), false, `${mapId} rejects '${rejectedMood}'`);
+    assert.equal(world.mood.getMood(), defMood);
+    assert.equal(world.mood.isTransitioning(), false);
+    world.update(0.25, { x: 0, y: 1.7, z: 0 });
+    assert.ok(sky.material.uniforms.horizon.value.equals(expHorizon));
+    assert.equal(scene.fog.far, expFogFar);
+    assert.equal(renderer.toneMappingExposure, expExposure);
+
+    if (altMood) {
+      assert.equal(world.setMood(altMood), true, `${mapId} supports '${altMood}'`);
+      for (let i = 0; i < 40; i++) world.update(0.25, { x: 0, y: 1.7, z: 0 });
+      assert.equal(world.mood.isTransitioning(), false);
+      assert.ok(!sky.material.uniforms.horizon.value.equals(expHorizon), `${mapId} sky shifted in '${altMood}'`);
+
+      assert.equal(world.setMood(defMood), true);
+      for (let i = 0; i < 50; i++) world.update(0.25, { x: 0, y: 1.7, z: 0 });
+      assert.ok(Math.abs(scene.fog.far - expFogFar) < 1e-3);
+    } else {
+      for (const outdoor of ['sunny', 'goldenHour', 'windy']) {
+        assert.equal(world.setMood(outdoor), false, `${mapId} underground rejects outdoor '${outdoor}'`);
+      }
+      assert.equal(world.setMood('calm'), true);
+    }
+
+    world.setTier('low');
+    assert.equal(world.ambientMotes.points.visible, false);
+    assert.equal(world.ambientMotes.points.geometry.drawRange.count, 0);
+    world.ambientMotes.dispose();
   }
 });
 
