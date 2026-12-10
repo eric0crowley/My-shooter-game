@@ -705,7 +705,7 @@ body.touch-device.playing #touch-controls {
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 99;
+  z-index: 210;
   max-height: 180px;
   overflow: auto;
   padding: 10px 14px;
@@ -2509,9 +2509,10 @@ html[lang="en"] .menu-play .play-en { display: none !important; } /* "PLAY · PL
 body:not(.playing) .emote-panel { display: none !important; }
 
 /* C16: tips are optional; hiding them cannot bypass resource readiness. */
-.loading-cards[hidden], #loading-skip-tips[hidden], #loading-status[hidden] { display: none; }
+.loading-cards[hidden], #loading-skip-tips[hidden], #loading-status[hidden], #loading-safe-boot[hidden] { display: none; }
 #loading-skip-tips { align-self: end; min-height: 44px; padding: 8px 14px; color: #e9e5d8; background: #171c22; border: 1px solid #697581; border-radius: 4px; touch-action: manipulation; }
 #loading-status { margin: 0; font-size: 13px; color: #ffe1a4; }
+#loading-safe-boot { align-self: center; min-height: 44px; padding: 9px 18px; border-radius: 999px; border: 1px solid rgba(255, 210, 120, 0.55); background: rgba(24, 30, 40, 0.92); color: #ffe6b0; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
 
 /* DOM recovery UI stays available even when the WebGL canvas is unavailable. */
 #context-recovery { position: fixed; inset: 0; z-index: 200; background: #080c12ed; display: grid; place-items: center; padding: max(20px, env(safe-area-inset-top)) 20px; color: #eee; text-align: center; }

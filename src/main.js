@@ -119,7 +119,7 @@ import { initMenuV2, MODE_CARDS } from './ui/MenuV2.js';
 import { MatchStats, boardHtml } from './modes/MatchStats.js';
 import { SPAWN_SHIELD, armSpawnShield, shieldFraction } from './player/SpawnShield.js';
 import { StreakTracker, loadStreakPrefs, saveStreakPrefs, normalizeStreakPrefs, renderStreakMenu, getStreak, usesStreaks, usesSkillCard, skillPerks, airstrikePoints, shouldShowEnemyOnRadar } from './combat/Killstreaks.js';
-import { bootstrapSafeBoot, armBootSentinel, advanceBootSentinel, clearBootSentinel, shouldClearBootSentinel, bootRecoveryMessage } from './core/SafeBoot.js';
+import { bootstrapSafeBoot, armBootSentinel, advanceBootSentinel, clearBootSentinel, shouldClearBootSentinel, bootRecoveryMessage, recoverLoadingToSafeMenu, showSafeBootButton } from './core/SafeBoot.js';
 // C16: display tips while resources load; no forced reading time or blind timeout dismissal.
 const loadingScreen = document.getElementById('loading-screen');
 const loadingShownAt = performance.now();
@@ -159,37 +159,23 @@ const loadingTicker = setInterval(() => {
 }, 120);
 const loadingTipTicker = setInterval(() => { try { rotateTipCard(document, { lang: loadingLang }); } catch { /* optional */ } }, 4000);
 document.getElementById('loading-skip-tips')?.addEventListener('click', () => skipLoadingTips(document));
-// A slow load reports its state, but never pretends resources are ready.
-const loadingWatchdog = setTimeout(() => {
-  if (loadingDone) return;
-  loadingSlow = true; refreshLoadingStatus();
-}, 15000);
+function recoverToSafeMenu(reason = 'boot-stalled', err = null) {
+  loadingMatchRejected = true; pendingAutoStart = null; bootSentinelCleared = true;
+  recoverLoadingToSafeMenu({ loadingReadiness, storage: bootStorage, sessionStore: bootSession, hist: history, loc: location, mapId: resolveMapId(location.search, bootStorage, bootSession), mode: loadingMatch?.mode || null, reason, err, lang: loadingLang,
+    onRecovered: ({ message }) => { try { running = false; } catch { /* early boot */ } const ss = document.getElementById('start-screen'); if (ss) ss.style.display = 'flex'; hideLoadingScreen(); showError(err ? `${message} (${err.message || err})` : message); } });
+}
+const loadingWatchdog = setTimeout(() => { if (!loadingDone) { loadingSlow = true; refreshLoadingStatus(); showSafeBootButton(document, loadingLang, () => recoverToSafeMenu('loading-stalled')); } }, 15000);
 function hideLoadingScreen() {
   if (!loadingScreen || loadingDone || !loadingReadiness.canDismiss({ matchExpected: !!loadingMatch && !loadingMatchRejected, running, matchPrepared: loadingMatchPrepared })) return;
   loadingDone = true; clearInterval(loadingTicker); clearInterval(loadingTipTicker); clearTimeout(loadingWatchdog);
   setLoadingPercent(document, 100, loadingLang);
-  // The row may not have been laid out when the picker was built. Align only
-  // as loading finishes, before the player can interact with the menu.
   if (!loadingMatch) alignSelectedMap(document.getElementById('map-grid'));
-  loadingScreen.classList.add('done'); // immediately stops intercepting touches
-  setTimeout(() => loadingScreen.remove(), 450); // cosmetic fade only, no gameplay wait
+  loadingScreen.classList.add('done'); setTimeout(() => loadingScreen.remove(), 450);
 }
-
 const errorEl = document.getElementById('error');
-function showError(message) {
-  errorEl.style.display = 'block';
-  errorEl.textContent = message;
-}
-
-window.addEventListener('error', (event) => {
-  fatalBootFailure = true; bootDiagnostics.failure('unhandled-error', event.error || event.message);
-  showError(`Error: ${event.message || event.error || 'Unknown error'}`);
-});
-window.addEventListener('unhandledrejection', (event) => {
-  const reason = event.reason;
-  fatalBootFailure = true; bootDiagnostics.failure('unhandled-rejection', reason);
-  showError(`Promise Error: ${(reason && reason.message) || reason || 'Unknown error'}`);
-});
+const showError = (message) => { errorEl.style.display = 'block'; errorEl.textContent = message; };
+window.addEventListener('error', (event) => { fatalBootFailure = true; bootDiagnostics.failure('unhandled-error', event.error || event.message); if (!loadingDone) showSafeBootButton(document, loadingLang, () => recoverToSafeMenu('unhandled-error', event.error || event.message)); showError(`Error: ${event.message || event.error || 'Unknown error'}`); });
+window.addEventListener('unhandledrejection', (event) => { const reason = event.reason; fatalBootFailure = true; bootDiagnostics.failure('unhandled-rejection', reason); if (!loadingDone) showSafeBootButton(document, loadingLang, () => recoverToSafeMenu('unhandled-rejection', reason)); showError(`Promise Error: ${(reason && reason.message) || reason || 'Unknown error'}`); });
 
 const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
 // ?touch (dev): force the phone/touch UI on a desktop browser (layout audits at phone sizes).
@@ -3061,9 +3047,9 @@ function animateFrame(now) {
   if (pendingAutoStart && loadingReadiness.ready && now >= autoStartNotBefore) {
     const mode = pendingAutoStart; pendingAutoStart = null;
     try { startGame(mode, { requestPointer: false }); }
-    catch (err) { loadingMatchRejected = true; fatalBootFailure = true; throw err; }
-    if (!loadingMatchPrepared) loadingMatchRejected = true;
-    else advanceBootSentinel(bootStorage, 'match-reset');
+    catch (err) { recoverToSafeMenu('match-start-error', err); }
+    if (!loadingMatchRejected && !loadingMatchPrepared) recoverToSafeMenu('match-not-prepared');
+    else if (loadingMatchPrepared) advanceBootSentinel(bootStorage, 'match-reset');
     bootDiagnostics.mark('match-handoff-return');
   }
   if (loadingReadiness.canDismiss({ matchExpected: !!loadingMatch && !loadingMatchRejected, running, matchPrepared: loadingMatchPrepared })) hideLoadingScreen();

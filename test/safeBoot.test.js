@@ -14,6 +14,8 @@ import {
   shouldClearBootSentinel,
   bootRecoveryMessage,
   bootstrapSafeBoot,
+  recoverLoadingToSafeMenu,
+  showSafeBootButton,
 } from '../src/core/SafeBoot.js';
 import { LoadingReadiness } from '../src/core/LoadingReadiness.js';
 
@@ -134,11 +136,68 @@ test('P0 4.1 SafeBoot: bootstrapSafeBoot safely handles blocked storage and repl
   assert.equal(clearBootSentinel(null), false);
 });
 
-test('P0 4.1 wiring in main.js keeps LoadingReadiness authentic and rejects stalled autostart failures', () => {
+test('P0 4.1 SafeBoot: hung world.ready and matchPrepared=false recover visibly to safe menu without manual reload', () => {
+  const storage = makeStorage({ 'rof-map-v1': 'qayen' });
+  const session = makeStorage({ 'rof-autostart': 'br', 'rof-session-map': 'qayen' });
+  const readiness = new LoadingReadiness(['runtime', 'world', 'menu']);
+  readiness.complete('runtime');
+  readiness.complete('menu');
+  // world.ready hangs -> still pending
+  assert.equal(readiness.ready, false);
+
+  let clicked = null;
+  const btn = { hidden: true, textContent: '', dataset: {}, addEventListener(ev, fn) { if (ev === 'click') clicked = fn; } };
+  const doc = { getElementById: (id) => (id === 'loading-safe-boot' ? btn : null) };
+  let menuShown = false;
+  let shownMsg = '';
+  let replaced = null;
+
+  const shown = showSafeBootButton(doc, 'fa', () => {
+    recoverLoadingToSafeMenu({
+      loadingReadiness: readiness,
+      storage,
+      sessionStore: session,
+      hist: { state: null, replaceState(_s, _t, u) { replaced = u; } },
+      loc: { href: 'https://game.local/?map=qayen&autostart=br' },
+      mapId: 'qayen',
+      mode: 'br',
+      reason: 'loading-stalled',
+      lang: 'fa',
+      onRecovered: ({ message }) => { menuShown = true; shownMsg = message; },
+    });
+  });
+  assert.equal(shown, true);
+  assert.equal(btn.hidden, false);
+  assert.equal(typeof clicked, 'function');
+
+  // Re-binding does not duplicate listener
+  showSafeBootButton(doc, 'en', () => {});
+  assert.equal(btn.textContent, 'Return to Safe Menu');
+
+  // Clicking Safe Menu recovers without manual reload
+  clicked();
+  assert.equal(readiness.ready, true, 'pending world key failed cleanly into fallbackReady');
+  assert.equal(menuShown, true);
+  assert.match(shownMsg, /میدان تیر/);
+  assert.equal(storage.getItem('rof-map-v1'), 'range');
+  assert.equal(session.getItem('rof-autostart'), null);
+  assert.equal(replaced, 'https://game.local/');
+  assert.equal(readBootSentinel(storage), null);
+
+  // Subsequent boot does not trigger a recovery loop
+  assert.equal(evaluateBootRecovery({ storage, sessionStore: session, href: replaced }).recovered, false);
+});
+
+test('P0 4.1 wiring in main.js keeps LoadingReadiness authentic and recovers stalled/rejected autostart to menu', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /id="loading-safe-boot"/);
   assert.match(main, /bootstrapSafeBoot\(/);
   assert.match(main, /armBootSentinel\(/);
   assert.match(main, /shouldClearBootSentinel\(/);
-  assert.match(main, /if \(!loadingMatchPrepared\) loadingMatchRejected = true;/);
+  assert.match(main, /recoverLoadingToSafeMenu\(/);
+  assert.match(main, /showSafeBootButton\(/);
+  assert.match(main, /if \(!loadingMatchRejected && !loadingMatchPrepared\) recoverToSafeMenu\('match-not-prepared'\);/);
+  assert.match(main, /catch \(err\) \{ recoverToSafeMenu\('match-start-error', err\); \}/);
   assert.doesNotMatch(main, /setTimeout\(hideLoadingScreen/);
 });

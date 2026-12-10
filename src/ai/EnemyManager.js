@@ -336,6 +336,7 @@ export class Enemy {
     this.visualYaw = this.group.rotation.y;
     const spawnRoot = this.slideRoot();
     if (spawnRoot) { spawnRoot.rotation.x = 0; spawnRoot.rotation.y = 0; spawnRoot.position.y = 0; }
+    this.brDowned = false;
     this.animatedZombie?.reset();
     this.deathRemaining = 0;
     restoreKillFx(this); // v1.2 skin kill effects

@@ -321,6 +321,7 @@ export class RiggedActor {
         syncSoldierLobbyGun(this.botRifleStage);
       }
       p.play(this.currentKey || 'idle', true, 0);
+      p.update(0);
       if (this.botRifleStage) this.syncWeaponPose(0);
       this.onPuppet?.(p);
       return p;
@@ -355,6 +356,7 @@ export class RiggedActor {
     this.puppet?.mixer.stopAllAction(); if (this.puppet) { this.puppet.current = null; this.puppet.currentKey = null; }
     this.current = null;
     this.play('idle', true, 0);
+    this.puppet?.update(0);
     if (this.botRifleStage?.soldierLobbyRifle) this.botRifleStage.soldierLobbyRifle.weight = 1;
     this.syncWeaponPose(0);
   }

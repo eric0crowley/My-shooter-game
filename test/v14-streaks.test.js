@@ -63,9 +63,23 @@ test('P0 4.4: enemies are hidden on radar in all modes unless UAV is active (no 
   assert.equal(shouldShowEnemyOnRadar(enemy, true), true);
   assert.equal(shouldShowEnemyOnRadar(ally, true), false);
   assert.equal(shouldShowEnemyOnRadar(dead, true), false);
+
+  // Expiry boundary: active only while elapsed < uavUntil (never at elapsed >= uavUntil)
+  const uavUntil = 12.0;
+  assert.equal(shouldShowEnemyOnRadar(enemy, 11.99 < uavUntil), true);
+  assert.equal(shouldShowEnemyOnRadar(enemy, 12.0 < uavUntil), false);
+  assert.equal(shouldShowEnemyOnRadar(enemy, 12.5 < uavUntil), false);
+
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const radarBlock = main.slice(main.indexOf('const _fillRadarLists ='), main.indexOf('function animate('));
   assert.match(radarBlock, /shouldShowEnemyOnRadar\(e,\s*uavActive\)/);
   assert.doesNotMatch(radarBlock, /lastShotAt/);
   assert.doesNotMatch(radarBlock, /teamOrSnd/);
+
+  // Allies, storm, marks and waypoint remain wired in radar.update payload
+  const updateBlock = main.slice(main.indexOf('if (preferences.showRadar) radar.update('), main.indexOf('if (lanRole && lanMatchStarted'));
+  assert.match(updateBlock, /marks:/);
+  assert.match(updateBlock, /storm:/);
+  assert.match(updateBlock, /waypoint:/);
+  assert.match(updateBlock, /allies:\s*radarAllies/);
 });

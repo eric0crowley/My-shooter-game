@@ -50,6 +50,39 @@ export function clearBootQuarantine(storage) {
   try { storage?.removeItem?.(BOOT_QUARANTINE_KEY); return true; } catch { return false; }
 }
 
+export function cleanBootUrl(href = null, defaultMap = SAFE_MAP_ID) {
+  if (!href) return null;
+  try {
+    const url = new URL(href);
+    let changed = false;
+    if (url.searchParams.has('map') && url.searchParams.get('map') !== defaultMap) {
+      url.searchParams.delete('map');
+      changed = true;
+    }
+    if (url.searchParams.has('autostart')) { url.searchParams.delete('autostart'); changed = true; }
+    if (url.searchParams.has('rof-start-once')) { url.searchParams.delete('rof-start-once'); changed = true; }
+    return changed ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function quarantineBootTarget({ storage, sessionStore, hist = null, loc = null, mapId = null, mode = null, phase = 'unknown', defaultMap = SAFE_MAP_ID } = {}) {
+  clearBootSentinel(storage);
+  const quarantine = { mapId: mapId || null, mode: mode || null, phase: phase || 'unknown', recoveredAt: Date.now() };
+  try { storage?.setItem?.(BOOT_QUARANTINE_KEY, JSON.stringify(quarantine)); } catch { /* ignore */ }
+  try { storage?.setItem?.('rof-map-v1', defaultMap); } catch { /* ignore */ }
+  try {
+    sessionStore?.removeItem?.('rof-session-map');
+    sessionStore?.removeItem?.('rof-autostart');
+  } catch { /* private mode */ }
+  const cleanUrl = cleanBootUrl(loc?.href || null, defaultMap);
+  if (cleanUrl && hist?.replaceState) {
+    try { hist.replaceState(hist.state, '', cleanUrl); } catch { /* restricted */ }
+  }
+  return { recovered: true, mapId: defaultMap, failedMapId: quarantine.mapId, failedMode: quarantine.mode, failedPhase: quarantine.phase, cleanUrl };
+}
+
 /**
  * Inspect the previous boot sentinel. If the previous boot never reached a
  * healthy checkpoint, clear the sentinel (one-shot), quarantine the failing
@@ -59,45 +92,52 @@ export function clearBootQuarantine(storage) {
 export function evaluateBootRecovery({ storage, sessionStore, href = null, defaultMap = SAFE_MAP_ID } = {}) {
   const sentinel = readBootSentinel(storage);
   if (!sentinel) return { recovered: false, mapId: null, cleanUrl: null };
+  return quarantineBootTarget({
+    storage,
+    sessionStore,
+    loc: href ? { href } : null,
+    mapId: sentinel.mapId,
+    mode: sentinel.mode,
+    phase: sentinel.phase,
+    defaultMap,
+  });
+}
 
-  clearBootSentinel(storage);
-
-  const quarantine = {
-    mapId: sentinel.mapId || null,
-    mode: sentinel.mode || null,
-    phase: sentinel.phase || 'unknown',
-    recoveredAt: Date.now(),
-  };
-  try { storage?.setItem?.(BOOT_QUARANTINE_KEY, JSON.stringify(quarantine)); } catch { /* ignore */ }
-  try { storage?.setItem?.('rof-map-v1', defaultMap); } catch { /* ignore */ }
-  try {
-    sessionStore?.removeItem?.('rof-session-map');
-    sessionStore?.removeItem?.('rof-autostart');
-  } catch { /* private mode */ }
-
-  let cleanUrl = null;
-  if (href) {
-    try {
-      const url = new URL(href);
-      let changed = false;
-      if (url.searchParams.has('map') && url.searchParams.get('map') !== defaultMap) {
-        url.searchParams.delete('map');
-        changed = true;
-      }
-      if (url.searchParams.has('autostart')) { url.searchParams.delete('autostart'); changed = true; }
-      if (url.searchParams.has('rof-start-once')) { url.searchParams.delete('rof-start-once'); changed = true; }
-      if (changed) cleanUrl = url.toString();
-    } catch { /* invalid href */ }
+export function recoverLoadingToSafeMenu({
+  loadingReadiness = null,
+  storage = null,
+  sessionStore = null,
+  hist = null,
+  loc = null,
+  mapId = null,
+  mode = null,
+  reason = 'boot-stalled',
+  err = null,
+  lang = 'fa',
+  onRecovered = null,
+} = {}) {
+  const error = err instanceof Error ? err : new Error(String(err || reason));
+  if (loadingReadiness?.pending) {
+    for (const key of [...loadingReadiness.pending]) {
+      loadingReadiness.fail(key, error, { fallbackReady: true });
+    }
   }
+  const recovery = quarantineBootTarget({ storage, sessionStore, hist, loc, mapId, mode, phase: reason });
+  const message = bootRecoveryMessage(recovery, lang);
+  onRecovered?.({ recovery, message, error });
+  return { recovery, message, error };
+}
 
-  return {
-    recovered: true,
-    mapId: defaultMap,
-    failedMapId: quarantine.mapId,
-    failedMode: quarantine.mode,
-    failedPhase: quarantine.phase,
-    cleanUrl,
-  };
+export function showSafeBootButton(doc = null, lang = 'fa', onTrigger = null) {
+  const btn = doc?.getElementById?.('loading-safe-boot');
+  if (!btn) return false;
+  btn.textContent = lang === 'en' ? 'Return to Safe Menu' : 'بازگشت به منوی امن';
+  btn.hidden = false;
+  if (typeof onTrigger === 'function' && !btn.dataset?.safeBootBound) {
+    if (btn.dataset) btn.dataset.safeBootBound = '1';
+    btn.addEventListener?.('click', () => onTrigger());
+  }
+  return true;
 }
 
 export function shouldClearBootSentinel({
