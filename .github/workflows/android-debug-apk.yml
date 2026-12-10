@@ -115,6 +115,21 @@ jobs:
           fi
           ls -l app/build/outputs/apk/debug/
 
+      - name: Verify debug APK (zipalign + apksigner + aapt2)
+        id: verify_apk
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          BUILD_TOOLS="${ANDROID_HOME}/build-tools/36.0.0"
+          "${BUILD_TOOLS}/zipalign" -c -v 4 "$APK" | tail -n 5
+          VERIFY_OUT="$("${BUILD_TOOLS}/apksigner" verify --verbose --print-certs "$APK")"
+          echo "$VERIFY_OUT"
+          "${BUILD_TOOLS}/aapt2" dump badging "$APK" | head -n 25
+          SHA=$(sha256sum "$APK" | awk '{print $1}')
+          BYTES=$(stat -c%s "$APK")
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+          echo "APK SHA-256: $SHA ($BYTES bytes)"
+
       - name: Upload APK for testing
         uses: actions/upload-artifact@v7
         with:
@@ -133,6 +148,6 @@ jobs:
           gh release create "$tag" \
             android/app/build/outputs/apk/debug/app-debug.apk \
             --title "Rage of Fight ${ver} (build ${GITHUB_RUN_NUMBER})" \
-            --notes "Debug APK built from ${GITHUB_SHA} on ${GITHUB_REF_NAME}. Signed with the repo's fixed debug key, so it installs over the previous test build. Direct download: app-debug.apk" \
+            --notes "Debug APK built from ${GITHUB_SHA} on ${GITHUB_REF_NAME}. Signed with v1+v2+v3 debug key (valid 2020-2055) and verified with zipalign + apksigner + aapt2. Size: ${{ steps.verify_apk.outputs.bytes }} bytes. SHA-256: ${{ steps.verify_apk.outputs.sha256 }}." \
             --target "$GITHUB_SHA"
           echo "APK: $(gh release view "$tag" --json assets --jq '.assets[0].url')"
