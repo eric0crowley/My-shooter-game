@@ -1827,21 +1827,27 @@ function getLanPlayersSnapshot() {
 }
 
 function getEnemyTargets() {
-  if (lanRole !== 'host' || !lanMatchStarted) return [player];
-  const targets = [player];
+  const solo = getEnemyTargets._solo || (getEnemyTargets._solo = [player]);
+  if (lanRole !== 'host' || !lanMatchStarted) return solo;
+  const targets = getEnemyTargets._lan || (getEnemyTargets._lan = [player]), pool = getEnemyTargets._pool || (getEnemyTargets._pool = new Map());
+  targets.length = 1;
   for (const [peerId, state] of remotePlayerStates) {
     if (!state.alive) continue;
-    targets.push({
-      alive: true,
-      camera: { position: new THREE.Vector3(state.x, state.y, state.z) },
-      damage(amount, source) {
-        const current = remotePlayerStates.get(peerId);
-        if (!current?.alive || !lanPeers.get(peerId)?.joined) return;
-        current.health = Math.max(0, current.health - amount);
-        current.alive = current.health > 0;
-        const src = source && Number.isFinite(source.x) && Number.isFinite(source.z) ? { x: Math.round(source.x * 100) / 100, y: Math.round((source.y || 0) * 100) / 100, z: Math.round(source.z * 100) / 100 } : null; void lanTransport.sendTo(peerId, src ? { type: 'playerDamage', amount, source: src } : { type: 'playerDamage', amount }).catch(() => {});
-      },
-    });
+    let entry = pool.get(peerId);
+    if (!entry) {
+      entry = {
+        alive: true, camera: { position: new THREE.Vector3(state.x, state.y, state.z) },
+        damage(amount, source) {
+          const current = remotePlayerStates.get(peerId);
+          if (!current?.alive || !lanPeers.get(peerId)?.joined) return;
+          current.health = Math.max(0, current.health - amount); current.alive = current.health > 0;
+          const src = source && Number.isFinite(source.x) && Number.isFinite(source.z) ? { x: Math.round(source.x * 100) / 100, y: Math.round((source.y || 0) * 100) / 100, z: Math.round(source.z * 100) / 100 } : null;
+          void lanTransport.sendTo(peerId, src ? { type: 'playerDamage', amount, source: src } : { type: 'playerDamage', amount }).catch(() => {});
+        },
+      };
+      pool.set(peerId, entry);
+    } else entry.camera.position.set(state.x, state.y, state.z);
+    targets.push(entry);
   }
   return targets;
 }
@@ -3036,6 +3042,18 @@ const contextRecovery = new ContextRecovery(canvas, {
 // Cover a loss during top-level async boot, before these game listeners existed.
 if (renderer.getContext().isContextLost()) contextRecovery.onLost({ preventDefault() {} });
 let lastMenuVisible = null;
+const _isBarrelTrigger = (p) => (camera.position.x - p.x) ** 2 + (camera.position.z - p.z) ** 2 < 2.56 || enemyMgr.enemies.some(e => e.alive && (e.group.position.x - p.x) ** 2 + (e.group.position.z - p.z) ** 2 < 1.44);
+const _rEnemies = [], _rPickups = [], _rBarrels = [], _rGrenades = [];
+let _rLastBrS = null;
+const _fillRadarLists = () => {
+  _rEnemies.length = 0; _rBarrels.length = 0; _rGrenades.length = 0; _rPickups.length = 0;
+  const teamOrSnd = activeMode === 'snd' || isTeamMode(activeMode);
+  for (const e of enemyMgr.enemies) if (e.alive && e.team !== 'ally' && (!teamOrSnd || enemyMgr.elapsed < uavUntil || enemyMgr.elapsed - (e.lastShotAt ?? -9) < 1.6)) _rEnemies.push(e.group.position);
+  for (const b of barrels.barrels) if (b.alive) _rBarrels.push(b.position);
+  for (const g of grenades.live) _rGrenades.push(g.pos);
+  if (activeMode !== 'br') for (const p of world.pickups) if (p.active && p.type !== 'health') _rPickups.push({ position: p.mesh.position, color: '#ffc85c' });
+  return (_rLastBrS = activeMode === 'br' ? brRuntime.radarState() : null);
+};
 function animate(now = performance.now()) {
   requestAnimationFrame(animate);
   try { animateFrame(now); } catch (error) { contextRecovery.fail(error); }
@@ -3130,8 +3148,7 @@ function animateFrame(now) {
     fxClock += dt; killFx.update(dt, fxClock);
     shells.update(dt);
     grenades.update(dt);
-    barrels.update(dt, (p) => Math.hypot(camera.position.x - p.x, camera.position.z - p.z) < 1.6
-      || enemyMgr.enemies.some(e => e.alive && Math.hypot(e.group.position.x - p.x, e.group.position.z - p.z) < 1.2));
+    barrels.update(dt, _isBarrelTrigger);
     explosionFx.update(dt);
     cameraShake = Math.max(0, cameraShake - dt * 1.8);
     enemyMgr.update(dt, getEnemyTargets());
@@ -3154,35 +3171,18 @@ function animateFrame(now) {
     // The radar draw is throttled to 15 Hz inside Radar.update; hand it a builder so the
     // filters/maps below only run when a frame is actually drawn.
     if (preferences.showRadar) radar.update(dt, () => ({
-      position: camera.position,
-      yaw: camera.rotation.y,
-      enemies: enemyMgr.enemies.filter(e => e.alive && e.team !== 'ally' && ((activeMode !== 'snd' && !isTeamMode(activeMode)) || enemyMgr.elapsed < uavUntil || enemyMgr.elapsed - (e.lastShotAt ?? -9) < 1.6)).map(e => e.group.position),
+      _s: _fillRadarLists(),
+      position: camera.position, yaw: camera.rotation.y, enemies: _rEnemies, barrels: _rBarrels,
+      pickups: activeMode === 'br' ? brRuntime.radarExtra().lootPickups : _rPickups,
       marks: activeMode === 'snd' ? sndRadarMarks() : isTeamMode(activeMode) && (teamState?.mode === 'dom' || teamState?.mode === 'hp') ? teamRadarMarks() : [],
-      pickups: activeMode === 'br' ? brRuntime.radarExtra().lootPickups : world.pickups.filter(p => p.active && p.type !== 'health').map(p => ({ position: p.mesh.position, color: '#ffc85c' })),
-      ...(activeMode === 'br' ? brRuntime.radarState() : { storm: null, waypoint: null, flight: null }),
-      barrels: barrels.barrels.filter(b => b.alive).map(b => b.position),
-      allies: radarAllies(remotePlayerStates.values(), enemyMgr.enemies, activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br'),
-      grenades: grenades.live.map(g => g.pos),
+      storm: _rLastBrS?.storm || null, waypoint: _rLastBrS?.waypoint || null, flight: _rLastBrS?.flight || null,
+      allies: radarAllies(remotePlayerStates.values(), enemyMgr.enemies, activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br'), grenades: _rGrenades,
     }));
-    if (lanRole && lanMatchStarted) {
-      lanSendTimer += dt;
-      if (lanSendTimer >= 0.1) {
-        lanSendTimer %= 0.1;
-        if (lanRole === 'host') {
-          void lanTransport.send({
-            type: 'state',
-            game: enemyMgr.getNetworkState(),
-            players: getLanPlayersSnapshot(),
-          }).catch(() => {});
-        } else {
-          void lanTransport.send({
-            type: 'player',
-            playerId: localLanId,
-            name: localPlayerName,
-            state: getLocalPlayerState(),
-          }).catch(() => {});
-        }
-      }
+    if (lanRole && lanMatchStarted && (lanSendTimer += dt) >= 0.1) {
+      lanSendTimer %= 0.1;
+      void lanTransport.send(lanRole === 'host'
+        ? { type: 'state', game: enemyMgr.getNetworkState(), players: getLanPlayersSnapshot() }
+        : { type: 'player', playerId: localLanId, name: localPlayerName, state: getLocalPlayerState() }).catch(() => {});
     }
   });
   if (lanRole && lanMatchStarted) {

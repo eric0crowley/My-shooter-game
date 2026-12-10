@@ -314,6 +314,7 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
   const colliders = qayenColliders(layout);
   const root = new THREE.Group();
   root.name = 'qayen';
+  root.userData.batchable = true;
   scene.add(root);
 
   const concrete = pbr.material('concrete');
@@ -407,6 +408,7 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
     hiMesh.castShadow = hiMesh.receiveShadow = false;
     loMesh.castShadow = loMesh.receiveShadow = false;
     hiMesh.matrixAutoUpdate = loMesh.matrixAutoUpdate = false;
+    hiMesh.userData.noBatch = loMesh.userData.noBatch = true;
     loMesh.visible = false;
     root.add(hiMesh, loMesh);
     buildingTris += ch.hi.pos.length / 9;
@@ -473,8 +475,8 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
     canopyWind?.update(dt);
     const px = pos?.x || 0, pz = pos?.z || 0;
     for (const ch of chunks) {
-      const dist = Math.hypot(px - ch.cx, pz - ch.cz) - 56;
-      const near = dist < 105;
+      const dx = px - ch.cx, dz = pz - ch.cz;
+      const near = (dx * dx + dz * dz) < 25921; // (56 + 105)^2
       ch.hi.visible = near;
       ch.lo.visible = !near;
     }

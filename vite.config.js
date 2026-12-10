@@ -28,16 +28,23 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    // v0.8: three.js lives in its own long-lived vendor chunk (it changes far
-    // less often than game code, so web caches keep it between updates).
-    // Everything stays local/offline — no CDN.
-    chunkSizeWarningLimit: 700, // three vendor chunk ≈ 663 kB (173 kB gzip)
+    // v0.8 / D2: three.js core and jsm addons live in separate long-lived vendor
+    // chunks, while large game subsystems (maps, ai, modes, audio) split cleanly
+    // so no chunk exceeds the 700 kB warning limit. Everything stays local/offline.
+    chunkSizeWarningLimit: 700,
     rolldownOptions: {
       // review.html = owner's operator review page (not linked from the game)
       input: { main: 'index.html', review: 'review.html', cameraAudit: 'tools/camera-audit.html', aimAudit: 'tools/aim-audit.html', gripAudit: 'tools/grip-audit.html' },
       output: {
         codeSplitting: {
-          groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/, priority: 10 }],
+          groups: [
+            { name: 'three', test: /node_modules[\\/]three[\\/]build[\\/]/, priority: 20 },
+            { name: 'three-addons', test: /node_modules[\\/]three[\\/]examples[\\/]/, priority: 15 },
+            { name: 'maps', test: /src[\\/]maps[\\/]/, priority: 8 },
+            { name: 'ai', test: /src[\\/]ai[\\/]/, priority: 7 },
+            { name: 'modes', test: /src[\\/]modes[\\/]/, priority: 6 },
+            { name: 'audio', test: /src[\\/]audio[\\/]/, priority: 5 },
+          ],
         },
       },
     },

@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { segmentBoxEntry } from '../core/collision.js';
+import { segmentHitsBox3D } from '../core/collision.js';
+
+const _center = { x: 0, y: 0, z: 0 };
+const _corner = { x: 0, y: 0, z: 0 };
 
 // The detailed actors have many meshes whose individual skinned bounds can be
 // unreliable. Cull each visual as a conservative whole-body sphere instead;
@@ -29,18 +32,21 @@ export class EnemyVisualCuller {
 // actor AABB. Sampling corners of the enclosing box is conservative for convex
 // AABB occluders; it intentionally does not combine multiple occluders.
 export function fullyOccluded(origin, position, colliders) {
+  const px = position.x, py = position.y, pz = position.z;
+  _center.x = px; _center.y = py + 1.05; _center.z = pz;
   for (const box of colliders) {
+    // Convex AABB fast-reject: if the actor center ray clears this box, all 8 outer corners cannot all be blocked by it.
+    if (!segmentHitsBox3D(origin, _center, box, 0.9999)) continue;
     let covered = true;
-    for (const dx of [-1.25, 1.25]) {
-      for (const dz of [-1.25, 1.25]) {
-        for (const y of [-.2, 2.3]) {
-          const corner = { x:position.x+dx, y:position.y+y, z:position.z+dz };
-          const entry = segmentBoxEntry(origin, corner, box);
-          if (!entry || entry.t >= .9999) { covered = false; break; }
+    for (let xi = 0; xi < 2 && covered; xi++) {
+      _corner.x = px + (xi ? 1.25 : -1.25);
+      for (let zi = 0; zi < 2 && covered; zi++) {
+        _corner.z = pz + (zi ? 1.25 : -1.25);
+        for (let yi = 0; yi < 2; yi++) {
+          _corner.y = py + (yi ? 2.3 : -0.2);
+          if (!segmentHitsBox3D(origin, _corner, box, 0.9999)) { covered = false; break; }
         }
-        if (!covered) break;
       }
-      if (!covered) break;
     }
     if (covered) return true;
   }

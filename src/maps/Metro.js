@@ -105,7 +105,7 @@ export function buildMetro(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   const H = METRO_HALF, X = HALL_X;
   const layout = metroLayout();
   const colliders = metroColliders(layout);
-  const root = new THREE.Group(); root.name = 'metro'; scene.add(root);
+  const root = new THREE.Group(); root.name = 'metro'; root.userData.batchable = true; scene.add(root);
   const r = rng(1405);
 
   const worldTex = (canvas, metres, opts = {}) => {

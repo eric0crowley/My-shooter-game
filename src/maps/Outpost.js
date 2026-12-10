@@ -29,7 +29,7 @@ export function buildOutpost(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   const H = OUTPOST_HALF;
   const layout = outpostLayout();
   const colliders = outpostColliders(layout);
-  const root = new THREE.Group(); root.name = 'outpost'; scene.add(root);
+  const root = new THREE.Group(); root.name = 'outpost'; root.userData.batchable = true; scene.add(root);
   const r = rng(2611);
 
   const flat = (color, roughness = .85, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });

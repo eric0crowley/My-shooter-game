@@ -116,7 +116,7 @@ export function buildLenj(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   const H = LENJ_HALF;
   const layout = lenjLayout();
   const colliders = lenjColliders(layout);
-  const root = new THREE.Group(); root.name = 'lenj'; scene.add(root);
+  const root = new THREE.Group(); root.name = 'lenj'; root.userData.batchable = true; scene.add(root);
   const r = rng(1405);
 
   const flat = (color, roughness = .8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -154,7 +154,7 @@ export function buildLenj(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   }
   const waterTex = canvasTexture(waterCanvas(), true); waterTex.repeat.set(60, 80);
   const water = new THREE.Mesh(new THREE.PlaneGeometry(380, 500), new THREE.MeshStandardMaterial({ color: 0x9fd6d6, map: waterTex, roughness: .18, metalness: .2 }));
-  water.rotation.x = -Math.PI / 2; water.position.set(QUAY_X + 190, -1.05, 0); root.add(water);
+  water.rotation.x = -Math.PI / 2; water.position.set(QUAY_X + 190, -1.05, 0); water.userData.noBatch = true; root.add(water);
   batch.add(M.conc, QUAY_X + .5, -1.3, 0, 1, 2.6, 2 * H + 1, 0, 0xa8a090); // quay wall face
   batch.add(M.conc, (QUAY_X + H + .5) / 2, .12, 0, H + .5 - QUAY_X, .24, 2 * H, 0, 0xd8d0c0); // curb
   for (let z = -H + 3; z < H; z += 6) { batch.add(M.rust, QUAY_X + .45, .45, z, .4, .5, .4); batch.add(M.rust, QUAY_X + .45, .72, z, .55, .08, .55); } // bollards

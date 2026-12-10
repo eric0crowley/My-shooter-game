@@ -168,6 +168,32 @@ export function segmentIntersectsBox3D(start, end, box) {
   return segmentBoxEntry(start, end, box) !== null;
 }
 
+// Zero-allocation 3D finite-segment hit check for hot-path occlusion/culling.
+export function segmentHitsBox3D(start, end, box, maxT = 1) {
+  let enter = 0, exit = 1;
+  const dx = end.x - start.x, dy = end.y - start.y, dz = end.z - start.z;
+  if (Math.abs(dx) < 1e-10) { if (start.x < box.minX || start.x > box.maxX) return false; }
+  else {
+    let n = (box.minX - start.x) / dx, f = (box.maxX - start.x) / dx;
+    if (n > f) { const t = n; n = f; f = t; }
+    if (n > enter) enter = n; if (f < exit) exit = f; if (enter > exit) return false;
+  }
+  const minY = box.minY ?? -Infinity, maxY = box.maxY ?? Infinity;
+  if (Math.abs(dy) < 1e-10) { if (start.y < minY || start.y > maxY) return false; }
+  else {
+    let n = (minY - start.y) / dy, f = (maxY - start.y) / dy;
+    if (n > f) { const t = n; n = f; f = t; }
+    if (n > enter) enter = n; if (f < exit) exit = f; if (enter > exit) return false;
+  }
+  if (Math.abs(dz) < 1e-10) { if (start.z < box.minZ || start.z > box.maxZ) return false; }
+  else {
+    let n = (box.minZ - start.z) / dz, f = (box.maxZ - start.z) / dz;
+    if (n > f) { const t = n; n = f; f = t; }
+    if (n > enter) enter = n; if (f < exit) exit = f; if (enter > exit) return false;
+  }
+  return enter < maxT;
+}
+
 // v1.9.40 — slab test that also reports where the segment LEAVES the box,
 // so bullet penetration knows the real thickness crossed in metres.
 export function segmentBoxSpan(start, end, box) {

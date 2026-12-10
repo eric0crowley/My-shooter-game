@@ -266,6 +266,7 @@ export function buildIsland(scene, options = {}) {
   const colliders = islandColliders(layout);
   const root = new THREE.Group();
   root.name = 'island';
+  root.userData.batchable = true;
   scene.add(root);
 
   const H = ISLAND_HALF;
@@ -355,6 +356,7 @@ export function buildIsland(scene, options = {}) {
     hiMesh.castShadow = hiMesh.receiveShadow = false;
     loMesh.castShadow = loMesh.receiveShadow = false;
     hiMesh.matrixAutoUpdate = loMesh.matrixAutoUpdate = false;
+    hiMesh.userData.noBatch = loMesh.userData.noBatch = true;
     loMesh.visible = false;
     root.add(hiMesh, loMesh);
     buildingTris += ch.hi.pos.length / 9;
@@ -370,6 +372,7 @@ export function buildIsland(scene, options = {}) {
   const dishMat = M.metal.material.clone(); dishMat.color.setHex(M.metal.color);
   const dish = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8, 0, Math.PI, 0, Math.PI * 0.55), dishMat);
   dish.rotation.x = Math.PI * 0.35;
+  dish.userData.noBatch = true;
   radarPivot.add(dish);
   root.add(radarPivot);
 
@@ -436,8 +439,8 @@ export function buildIsland(scene, options = {}) {
     oceanMat.roughness = 0.25 + Math.sin(clock * 1.4) * 0.04;
     const px = pos?.x || 0, pz = pos?.z || 0;
     for (const ch of chunks) {
-      const dist = Math.hypot(px - ch.cx, pz - ch.cz) - 66;
-      const near = dist < 115;
+      const dx = px - ch.cx, dz = pz - ch.cz;
+      const near = (dx * dx + dz * dz) < 32761; // (66 + 115)^2
       ch.hi.visible = near;
       ch.lo.visible = !near;
     }
