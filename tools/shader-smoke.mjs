@@ -3,8 +3,8 @@
 // 1. Static GLSL expansion against Three.js r160 ShaderLib templates (no GPU/browser required).
 // 2. Uniform validity (finite numbers, vectors, colors, non-undefined shader snippets).
 // 3. Program cache key integrity (including chained hooks such as CanopyWind).
-// 4. Optional minimal 64x64 offscreen WebGL pass (--webgl) when Playwright is installed,
-//    with zero heavy full-page screenshots.
+// 4. Real 64x64 WebGL compile/link/render checks (--webgl) via the F4 runtime
+//    harness, including page/console/context-error and material/sky integrity checks.
 
 import * as THREE from 'three';
 import { pathToFileURL } from 'node:url';
@@ -19,6 +19,7 @@ import { skinMaterial } from '../src/progression/WeaponSkins.js';
 import { operatorMaterial } from '../src/characters/OperatorSkins.js';
 import { zombieMaterial } from '../src/characters/ZombieLook.js';
 import { buildMap } from '../src/maps/index.js';
+import { runWebglSmoke } from './webgl-smoke.mjs';
 
 function shaderLibFor(material) {
   if (material.isMeshStandardMaterial) return THREE.ShaderLib.standard;
@@ -204,40 +205,12 @@ export function runStaticShaderSmoke() {
   });
 }
 
-async function runOptionalWebglSmoke() {
-  let playwright;
-  try {
-    playwright = await import('playwright');
-  } catch {
-    return { mode: 'webgl', status: 'SKIPPED_NO_PLAYWRIGHT' };
-  }
-  const browser = await playwright.chromium.launch({
-    headless: true,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
-  });
-  try {
-    const page = await browser.newPage({ viewport: { width: 64, height: 64 } });
-    const consoleErrors = [];
-    page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
-    page.on('pageerror', err => consoleErrors.push(String(err)));
-
-    await page.setContent(`<!doctype html><canvas id="c" width="64" height="64"></canvas>`);
-    const result = await page.evaluate(async () => {
-      const gl = document.getElementById('c').getContext('webgl2') || document.getElementById('c').getContext('webgl');
-      return { hasWebgl: Boolean(gl), renderer: gl ? gl.getParameter(gl.RENDERER) : null };
-    });
-    return { mode: 'webgl', status: result.hasWebgl && !consoleErrors.length ? 'PASS' : 'FAIL', ...result, consoleErrors };
-  } finally {
-    await browser.close();
-  }
-}
-
 const isCli = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isCli) {
   const wantJson = process.argv.includes('--json');
   const wantWebgl = process.argv.includes('--webgl');
   const staticResult = runStaticShaderSmoke();
-  const webglResult = wantWebgl ? await runOptionalWebglSmoke() : null;
+  const webglResult = wantWebgl ? await runWebglSmoke() : null;
   const report = webglResult ? { static: staticResult, webgl: webglResult } : staticResult;
 
   if (wantJson) {
@@ -247,7 +220,10 @@ if (isCli) {
     if (staticResult.failed > 0) {
       for (const f of staticResult.failures) console.error(`FAIL ${f.name}: ${f.errors.join('; ')}`);
     }
-    if (webglResult) console.log(`WebGL smoke: ${webglResult.status}`);
+    if (webglResult) {
+      console.log(`WebGL smoke: ${webglResult.status}${webglResult.caseCount ? ` (${webglResult.caseCount} runtime cases)` : ''}`);
+      if (webglResult.status !== 'PASS') console.error(JSON.stringify(webglResult, null, 2));
+    }
   }
   if (staticResult.failed > 0 || (webglResult && webglResult.status === 'FAIL')) {
     process.exitCode = 1;

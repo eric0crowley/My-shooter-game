@@ -11,6 +11,7 @@
     "test": "node tools/run-tests.mjs",
     "lint": "eslint .",
     "smoke:shaders": "node tools/shader-smoke.mjs",
+    "smoke:shaders:webgl": "node tools/webgl-smoke.mjs",
     "android:sync": "bash tools/sync-android-assets.sh",
     "backup": "bash tools/backup-bundle.sh"
   },
@@ -19,6 +20,7 @@
     "@capacitor/core": "^8.6.2",
     "eslint": "^9.39.5",
     "globals": "^15.15.0",
+    "playwright": "1.63.0",
     "vite": "^8.3.8",
     "ws": "^8.23.1"
   },
