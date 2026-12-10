@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "node tools/run-tests.mjs",
     "lint": "eslint .",
+    "smoke:shaders": "node tools/shader-smoke.mjs",
     "android:sync": "bash tools/sync-android-assets.sh",
     "backup": "bash tools/backup-bundle.sh"
   },

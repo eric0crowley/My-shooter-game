@@ -34,6 +34,9 @@ jobs:
       - name: Lint the source
         run: npm run lint
 
+      - name: Run shader smoke harness (F4)
+        run: npm run smoke:shaders
+
       - name: Run the test suite
         run: npm test
 
