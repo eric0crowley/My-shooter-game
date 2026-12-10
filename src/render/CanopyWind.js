@@ -37,10 +37,18 @@ uniform float uWindStrength;`
       );
   };
   material.needsUpdate = true;
+  let active = true;
   return {
     uniforms,
     baseWind: windStrength,
+    isActive: () => active,
+    setTier(nextTier) {
+      active = nextTier !== 'low';
+      if (!active) uniforms.uWindStrength.value = 0;
+      else if (uniforms.uWindStrength.value === 0) uniforms.uWindStrength.value = windStrength;
+    },
     update(dt) {
+      if (!active) return;
       uniforms.uTime.value += Math.min(0.05, Math.max(0, dt || 0));
     },
   };

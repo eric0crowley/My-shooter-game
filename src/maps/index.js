@@ -152,9 +152,19 @@ export function buildMap(id, scene, options = {}) {
       baseWind: grassCfg.windStrength,
       baseTipGlow: grassField?.species?.tipGlow ?? 0.16,
       mood: options.mood || grassCfg.mood || 'sunny',
+      scene,
+      sky: options.sky || null,
+      renderer: options.renderer || null,
+      baseExposure: options.baseExposure ?? null,
     });
     world.mood = moodController;
-    world.setMood = (nextMood) => moodController.setMood(nextMood);
+    world.setMood = (nextMood, moodOpts) => moodController.setMood(nextMood, moodOpts);
+    world.setTier = (nextTier) => {
+      grassField?.setTier?.(nextTier);
+      ambientMotes?.setTier?.(nextTier);
+      world.canopyWind?.setTier?.(nextTier);
+    };
+    world.canopyWind?.setTier?.(options.tier || 'medium');
 
     const prevUpdate = world.update;
     world.update = (dt, pos) => {
@@ -162,6 +172,14 @@ export function buildMap(id, scene, options = {}) {
       moodController.update(dt);
       grassField?.update(dt, pos);
       ambientMotes?.update(dt, pos);
+    };
+  } else {
+    world.mood = null;
+    world.setMood = () => false;
+    world.setTier = (nextTier) => {
+      world.grassField?.setTier?.(nextTier);
+      world.ambientMotes?.setTier?.(nextTier);
+      world.canopyWind?.setTier?.(nextTier);
     };
   }
   return world;

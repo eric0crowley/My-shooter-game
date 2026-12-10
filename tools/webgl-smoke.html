@@ -294,14 +294,16 @@ try {
   for (const id of ['island', 'qayen', 'persepolis']) {
     runCase(`Map:${id}:high-atmosphere`, ({ scene, camera, renderer, record }) => {
       const world = buildMap(id, scene, { tier: 'high' });
-      world.setMood?.('storm');
-      world.update?.(0.016, { x: 0, y: 1.7, z: 0 });
       if (world.atmosphere?.background !== undefined) scene.background = new THREE.Color(world.atmosphere.background);
       if (world.atmosphere?.fog) scene.fog = new THREE.Fog(world.atmosphere.fog[0], world.atmosphere.fog[1], world.atmosphere.fog[2]);
+      let sky = null;
       if (world.sky) {
-        const sky = addSky(scene);
+        sky = addSky(scene);
         setSkyColors(sky, world.sky);
       }
+      world.mood?.attachTargets?.({ scene, sky, renderer, baseExposure: renderer.toneMappingExposure });
+      world.setMood?.('storm');
+      world.update?.(0.25, { x: 0, y: 1.7, z: 0 });
       renderPass(record, renderer, scene, camera, `map-${id}-high-atmosphere`);
     });
   }

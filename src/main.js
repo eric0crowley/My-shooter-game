@@ -319,6 +319,7 @@ if (world.atmosphere) {
   scene.background = new THREE.Color(world.atmosphere.background);
   scene.fog = new THREE.Fog(...world.atmosphere.fog);
 }
+world.mood?.attachTargets?.({ scene, sky: skyDome, renderer, baseExposure: renderer.toneMappingExposure });
 // v0.3 map dressing (Poly Haven CC0 props) + HDRI image-based lighting.
 if (world.mapProps !== false) addMapProps(scene, world.colliders, assetUrl, { visuals: !debugFlags.has('noprops'), clutter: tierPreset().clutter !== false });
 const skyline = addSkyline(scene, assetUrl, { ...(world.skyline || {}), enabled: world.skyline !== false && tierPreset().skyline && !debugFlags.has('noskyline') && !debugFlags.has('noprops') });
@@ -790,7 +791,7 @@ if (botDifficultySelect) {
 function applyGraphicsTier() {
   graphicsTier = resolveTier(preferences.graphics, { ...gpu, touch: gpu.touch || isTouchDevice });
   enemyMgr.graphicsTier = graphicsTier;
-  explosionFx.tier = graphicsTier; world.grassField?.setTier?.(graphicsTier);
+  explosionFx.tier = graphicsTier; world.setTier?.(graphicsTier);
   const p = tierPreset();
   dynamicRes.min = p.minScale; dynamicRes.reset();
   applyPixelRatio();
