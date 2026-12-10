@@ -265,13 +265,14 @@ export function createPickups(scene, defs) {
 
     const baseY = (def.y || 0) + 0.95; // v1.5: pickups on a raised floor
     group.position.set(def.x, baseY, def.z);
+    group.visible = false;
     scene.add(group);
     pickups.push({
       mesh: group,
       type: def.type,
       baseY,
       phase: Math.random() * Math.PI * 2,
-      active: true,
+      active: false,
       respawnRemaining: 0,
       bobTime: 0,
     });

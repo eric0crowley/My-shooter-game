@@ -118,23 +118,19 @@ import { Ambience, indoorLevel } from './audio/Ambience.js';
 import { initMenuV2, MODE_CARDS } from './ui/MenuV2.js';
 import { MatchStats, boardHtml } from './modes/MatchStats.js';
 import { SPAWN_SHIELD, armSpawnShield, shieldFraction } from './player/SpawnShield.js';
-import { StreakTracker, loadStreakPrefs, saveStreakPrefs, normalizeStreakPrefs, renderStreakMenu, getStreak, usesStreaks, usesSkillCard, skillPerks, airstrikePoints } from './combat/Killstreaks.js';
+import { StreakTracker, loadStreakPrefs, saveStreakPrefs, normalizeStreakPrefs, renderStreakMenu, getStreak, usesStreaks, usesSkillCard, skillPerks, airstrikePoints, shouldShowEnemyOnRadar } from './combat/Killstreaks.js';
+import { bootstrapSafeBoot, armBootSentinel, advanceBootSentinel, clearBootSentinel, shouldClearBootSentinel, bootRecoveryMessage } from './core/SafeBoot.js';
 // C16: display tips while resources load; no forced reading time or blind timeout dismissal.
 const loadingScreen = document.getElementById('loading-screen');
 const loadingShownAt = performance.now();
-let loadingMatchPrepared = false, loadingMatchRejected = false;
+let loadingMatchPrepared = false, loadingMatchRejected = false, fatalBootFailure = false, menuFrameRendered = false, bootSentinelCleared = false;
+const { storage: bootStorage, sessionStore: bootSession, recovery: bootRecovery } = bootstrapSafeBoot({ win: window, hist: history, loc: location });
 const loadingReadiness = new LoadingReadiness(['runtime', 'world', 'menu']);
 const bootDiagnostics = new BootDiagnostics();
 bootDiagnostics.mark('boot');
-// Opt-in QA access only; returns detached copies, with no storage/network writes.
-if (new URLSearchParams(location.search).has('boottrace')) {
-  window.__rofBootDiagnostics = () => bootDiagnostics.snapshot(loadingReadiness.pending);
-}
-try { showLoadingTip(document, loadSettings(window.localStorage).lang); } catch { showLoadingTip(document, 'fa', null); }
-// v1.6: a match load (map change reloads the page with a pending autostart) shows the map art, name and mode
-// and stays up until the match runs; a cold start shows the boot art. Both: two tip cards + a percent bar.
-const loadingLang = (() => { try { return loadSettings(window.localStorage).lang; } catch { return 'fa'; } })();
-// A storage-free map handoff is consumed once so later reloads do not restart it.
+if (new URLSearchParams(location.search).has('boottrace')) window.__rofBootDiagnostics = () => bootDiagnostics.snapshot(loadingReadiness.pending);
+try { showLoadingTip(document, loadSettings(bootStorage).lang); } catch { showLoadingTip(document, 'fa', null); }
+const loadingLang = (() => { try { return loadSettings(bootStorage).lang; } catch { return 'fa'; } })();
 const oneShotStart = consumeOneShotStart(location.href, url => history.replaceState(history.state, '', url), id => MODE_CARDS.some(m => m.id === id));
 const oneShotLanRejoin = consumeOneShotLanRejoin(location.href, url => history.replaceState(history.state, '', url), id => MAPS.some(m => m.id === id));
 const loadingMatch = (() => {
@@ -143,11 +139,12 @@ const loadingMatch = (() => {
   try { if (sessionStorage.getItem('rof-lan-autorejoin')) return null; mode = sessionStorage.getItem('rof-autostart'); } catch { /* private mode */ }
   mode = new URLSearchParams(location.search).get('autostart') || oneShotStart || mode;
   if (!mode) return null;
-  let id = null; try { id = resolveMapId(location.search, window.localStorage, sessionStorage); } catch { id = resolveMapId(location.search); }
+  let id = null; try { id = resolveMapId(location.search, bootStorage, bootSession); } catch { id = resolveMapId(location.search); }
   const map = MAPS.find(m => m.id === id), card = MODE_CARDS.find(m => m.id === mode);
   const en = loadingLang === 'en';
   return { mode, mapName: map ? (en ? map.en : map.name) : '', mapArt: map?.art || null, modeName: card ? (en ? card.en : card.fa) : '' };
 })();
+armBootSentinel(bootStorage, { mapId: resolveMapId(location.search, bootStorage, bootSession), mode: loadingMatch?.mode || null, phase: 'boot-start' });
 try { renderLoadingScreen(document, { lang: loadingLang, match: loadingMatch, mode: loadingMatch?.mode }); } catch (e) { console.warn('loading screen', e); }
 let loadingReal = 0, loadingDone = false;
 THREE.DefaultLoadingManager.onProgress = (_url, loaded, total) => { if (total > 0) loadingReal = Math.max(loadingReal, loaded / total); };
@@ -185,12 +182,12 @@ function showError(message) {
 }
 
 window.addEventListener('error', (event) => {
-  bootDiagnostics.failure('unhandled-error', event.error || event.message);
+  fatalBootFailure = true; bootDiagnostics.failure('unhandled-error', event.error || event.message);
   showError(`Error: ${event.message || event.error || 'Unknown error'}`);
 });
 window.addEventListener('unhandledrejection', (event) => {
   const reason = event.reason;
-  bootDiagnostics.failure('unhandled-rejection', reason);
+  fatalBootFailure = true; bootDiagnostics.failure('unhandled-rejection', reason);
   showError(`Promise Error: ${(reason && reason.message) || reason || 'Unknown error'}`);
 });
 
@@ -277,7 +274,10 @@ const currentMapId = resolveMapId(location.search, mapStorage, sessionStore);
 // the map on the menu card (when the training yard is loaded, the player's chosen map)
 const menuMapId = MENU_MAPS.some(m => m.id === currentMapId) ? currentMapId : savedMenuMap(mapStorage);
 bootDiagnostics.mark('world-building');
-const world = buildMap(currentMapId, scene, { assetUrl, renderer, tier: graphicsTier, onThunder: (d) => ambience?.triggerThunder?.(d), onMoodChange: (m) => ambience?.setWeatherMood?.(m) });
+let world;
+try { world = buildMap(currentMapId, scene, { assetUrl, renderer, tier: graphicsTier, onThunder: (d) => ambience?.triggerThunder?.(d), onMoodChange: (m) => ambience?.setWeatherMood?.(m) }); }
+catch (error) { fatalBootFailure = true; loadingMatchRejected = true; if (loadingScreen) loadingScreen.style.display = 'none'; showError(`Error: ${error?.message || error}`); throw error; }
+advanceBootSentinel(bootStorage, 'world-built');
 const worldMaxY = Math.max(16, (world?.colliders?.reduce((m, c) => Math.max(m, Number.isFinite(c?.maxY) ? c.maxY : 0), 0) || 0) + 6);
 bootDiagnostics.mark('world-built');
 // v1.0 per-map sky colours + simple grading (exposure); KTX2 textures stream in.
@@ -777,6 +777,7 @@ if (debugFlags.has('firemode')) { const v = debugFlags.get('firemode') === 'manu
 if (debugFlags.has('lang')) { const v = debugFlags.get('lang') === 'en' ? 'en' : 'fa'; devOverrides.lang = { dev: v, stored: preferences.lang }; preferences.lang = v; } // dev: ?lang=en (not saved)
 if (debugFlags.has('colorblind')) { const v = debugFlags.get('colorblind') || 'deutan'; devOverrides.colorblind = { dev: v, stored: preferences.colorblind }; preferences.colorblind = v; applyPalette(); }
 translatePage(document, preferences.lang);
+if (bootRecovery.recovered) showError(bootRecoveryMessage(bootRecovery, preferences.lang));
 if (preferences.lang === 'en') { const l = document.getElementById('map-current-label'); if (l) l.textContent = '— ' + (MAPS.find(m => m.id === currentMapId)?.en || ''); }
 applyHighGraphics(tierPreset().hdri);
 const botDifficultySelect = document.getElementById('bot-difficulty');
@@ -2426,8 +2427,6 @@ function enterGame() {
 let wasCrouched = false;
 function startGame(mode = 'training', { requestPointer = true } = {}) {
   if (!contextRecovery.canRender || retryMatchReward) return;
-  // This is the final entry guard, also covering URL/session autostarts and
-  // post-match handoffs which do not pass through the menu's map picker.
   if ((mode === 'snd' || mode === 'br') && ((mode === 'snd' && !world.sites) || !mapSupportsMode(mode, MAPS.find(m => m.id === currentMapId)))) {
     loadingMatchRejected = true;
     showIncompatibleMapError(mode);
@@ -2745,7 +2744,7 @@ function resetGame(mode = activeMode) {
     // modes without their own placement helper (training / zombie / gun game) get the same window
     if (!isTeamMode(activeMode) && activeMode !== 'snd' && activeMode !== 'ffa') armPlayerShield();
     if (activeMode === 'gungame') { gunGame.reset(enemyMgr.enemies.filter(e => e.kind === 'bot').length); ggEquip(); }
-    resetPickups(world.pickups);
+    resetPickups(world.pickups, { enabled: false });
   }
   if (activeMode === 'br') teamFlagsFx?.clear();
   bootDiagnostics.mark('reset-hud');
@@ -3047,11 +3046,10 @@ const _rEnemies = [], _rPickups = [], _rBarrels = [], _rGrenades = [];
 let _rLastBrS = null;
 const _fillRadarLists = () => {
   _rEnemies.length = 0; _rBarrels.length = 0; _rGrenades.length = 0; _rPickups.length = 0;
-  const teamOrSnd = activeMode === 'snd' || isTeamMode(activeMode);
-  for (const e of enemyMgr.enemies) if (e.alive && e.team !== 'ally' && (!teamOrSnd || enemyMgr.elapsed < uavUntil || enemyMgr.elapsed - (e.lastShotAt ?? -9) < 1.6)) _rEnemies.push(e.group.position);
+  const uavActive = enemyMgr.elapsed < uavUntil;
+  for (const e of enemyMgr.enemies) if (shouldShowEnemyOnRadar(e, uavActive)) _rEnemies.push(e.group.position);
   for (const b of barrels.barrels) if (b.alive) _rBarrels.push(b.position);
   for (const g of grenades.live) _rGrenades.push(g.pos);
-  if (activeMode !== 'br') for (const p of world.pickups) if (p.active && p.type !== 'health') _rPickups.push({ position: p.mesh.position, color: '#ffc85c' });
   return (_rLastBrS = activeMode === 'br' ? brRuntime.radarState() : null);
 };
 function animate(now = performance.now()) {
@@ -3062,8 +3060,10 @@ function animateFrame(now) {
   if (!contextRecovery.canRender) { clock.getDelta(); return; }
   if (pendingAutoStart && loadingReadiness.ready && now >= autoStartNotBefore) {
     const mode = pendingAutoStart; pendingAutoStart = null;
-    // A map reload/rAF does not carry the original desktop click's activation.
-    startGame(mode, { requestPointer: false });
+    try { startGame(mode, { requestPointer: false }); }
+    catch (err) { loadingMatchRejected = true; fatalBootFailure = true; throw err; }
+    if (!loadingMatchPrepared) loadingMatchRejected = true;
+    else advanceBootSentinel(bootStorage, 'match-reset');
     bootDiagnostics.mark('match-handoff-return');
   }
   if (loadingReadiness.canDismiss({ matchExpected: !!loadingMatch && !loadingMatchRejected, running, matchPrepared: loadingMatchPrepared })) hideLoadingScreen();
@@ -3164,9 +3164,7 @@ function animateFrame(now) {
     updatePerkPicker(dt);
     zombieSession.update(dt, enemyMgr.elapsed);
     updateLowHealth(dt);
-    if (activeMode !== 'br') updatePickups(world.pickups, player, weapon, dt, restored => {
-      if (lanRole === 'client') void lanTransport.send({ type: 'heal', amount: restored }).catch(() => {});
-    }, grenades, () => soundEffects.pickup());
+    updatePickups(world.pickups, player, weapon, dt, null, grenades, null, { enabled: false });
     updateZoneLabel(dt);
     // The radar draw is throttled to 15 Hz inside Radar.update; hand it a builder so the
     // filters/maps below only run when a frame is actually drawn.
@@ -3302,8 +3300,9 @@ function animateFrame(now) {
   // v1.5 menu 3: the Play tab is a painted poster (home-bg + hero) that covers
   // the canvas, so the 3D operator only renders on the other tabs — the lobby
   // costs the phone almost nothing while it sits on Play.
-  if (menuVisible && menuStage) { renderer.info.reset(); if (postVisible || !menuPoster()) menuStage.render(); }
+  if (menuVisible && menuStage) { renderer.info.reset(); if (postVisible || !menuPoster()) menuStage.render(); menuFrameRendered = true; }
   else renderWorldAndViewmodel();
+  if (!bootSentinelCleared && shouldClearBootSentinel({ readinessReady: loadingReadiness.ready, loadingDone, loadingMatch: !!loadingMatch, loadingMatchPrepared, loadingMatchRejected, firstWorldFramePending, menuFrameRendered, fatalFailure: fatalBootFailure, contextLost: renderer.getContext()?.isContextLost?.() })) { bootSentinelCleared = true; clearBootSentinel(bootStorage); }
   if (devShot.pending) devShot.capture();
   camera.position.sub(renderSafetyOffset);
   camera.position.sub(shakeOffset);

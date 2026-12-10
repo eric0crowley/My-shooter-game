@@ -27,6 +27,9 @@ export const SKILL_CARDS = Object.freeze([
 export const STREAK_MODES = ['training', 'tdm', 'dom', 'hp'];
 export const usesStreaks = (mode) => STREAK_MODES.includes(mode);
 export const usesSkillCard = (mode) => mode !== 'zombie';
+export function shouldShowEnemyOnRadar(enemy, uavActive) {
+  return Boolean(uavActive && enemy && enemy.alive && enemy.team !== 'ally');
+}
 
 export function defaultStreakPrefs() { return { streaks: ['resupply', 'uav', 'airstrike'], skill: 'hands' }; }
 

@@ -1,12 +1,9 @@
 // C4-Z / Z1 — Runtime controller for Zombie Mystery Box, Supply Shop,
-// pooled 3D kill-drop orbs (zero per-frame allocations), armor mitigation,
-// and Wave-5 Extraction victory.
+// armor mitigation, and Wave-5 Extraction victory (4.5: ground drop orbs removed outside BR).
 
-import * as THREE from 'three';
-import { ZombieMysteryBoxState, ZOMBIE_COSTS, ZOMBIE_MAX_DROPS, ZOMBIE_TARGET_WAVES } from './ZombieMysteryBox.js';
+import { ZombieMysteryBoxState, ZOMBIE_COSTS, ZOMBIE_TARGET_WAVES } from './ZombieMysteryBox.js';
 
 export function createZombieSessionController({
-  scene,
   document,
   getActiveMode,
   getLanRole,
@@ -33,46 +30,6 @@ export function createZombieSessionController({
   const modalStatusEl = document.getElementById('zombie-modal-status');
   const spinBtn = document.getElementById('zshop-mystery-btn');
   const closeBtn = document.getElementById('zombie-shop-close');
-
-  // Pooled 3D drop orbs (pre-allocated geometry + 4 materials = 0 runtime allocs).
-  let orbGeo = null;
-  let orbMats = null;
-  const orbPool = [];
-
-  function ensureOrbs() {
-    if (orbGeo || !scene) return;
-    orbGeo = new THREE.OctahedronGeometry(0.28, 0);
-    orbMats = {
-      ammo: new THREE.MeshBasicMaterial({ color: 0xffc85c }),
-      armor: new THREE.MeshBasicMaterial({ color: 0x5cc4ff }),
-      heal: new THREE.MeshBasicMaterial({ color: 0x5ee68a }),
-      double: new THREE.MeshBasicMaterial({ color: 0xc878ff }),
-    };
-    for (let i = 0; i < ZOMBIE_MAX_DROPS; i++) {
-      const mesh = new THREE.Mesh(orbGeo, orbMats.ammo);
-      mesh.visible = false;
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-      orbPool.push(mesh);
-    }
-  }
-
-  function syncOrbs(elapsed = 0) {
-    if (!orbPool.length) return;
-    const isZombie = getActiveMode() === 'zombie';
-    for (let i = 0; i < orbPool.length; i++) {
-      const mesh = orbPool[i];
-      const drop = isZombie ? state.drops[i] : null;
-      if (!drop) {
-        mesh.visible = false;
-        continue;
-      }
-      mesh.visible = true;
-      mesh.material = orbMats[drop.type] || orbMats.ammo;
-      mesh.position.set(drop.x, drop.y + 0.55 + Math.sin(elapsed * 3.2 + drop.id) * 0.12, drop.z);
-      mesh.rotation.y = elapsed * 2.1 + drop.id;
-    }
-  }
 
   function syncDamageMul() {
     const slot = weapon.current?.id;
@@ -191,27 +148,17 @@ export function createZombieSessionController({
   function reset() {
     state.reset();
     if (getActiveMode() === 'zombie') {
-      ensureOrbs();
       player.armorFilter = (amount) => state.absorbDamage(amount);
     } else {
       player.armorFilter = null;
     }
     closeShop({ lock: false });
-    syncOrbs(0);
     syncShopUi();
   }
 
   function onZombieKill(enemy, { headshot = false } = {}) {
     if (getActiveMode() !== 'zombie' || !enemy || enemy.kind !== 'zombie') return;
     state.earnKill({ role: enemy.role, headshot });
-    if (getLanRole() !== 'client' && enemy.group?.position) {
-      state.maybeSpawnDrop({
-        role: enemy.role,
-        x: enemy.group.position.x,
-        y: enemy.group.position.y,
-        z: enemy.group.position.z,
-      });
-    }
     syncShopUi();
   }
 
@@ -227,26 +174,12 @@ export function createZombieSessionController({
     return { victory: false };
   }
 
-  function update(dt, elapsed) {
+  function update(dt) {
     if (getActiveMode() !== 'zombie') {
-      syncOrbs(elapsed);
       return;
     }
-    ensureOrbs();
-    state.step(dt, player.camera?.position, {
-      alive: player.alive,
-      health: player.health,
-      maxHealth: player.maxHealth,
-    }, (res) => {
-      if (res.refillAmmo) weapon.refill();
-      if (res.addGrenades && grenades.count < grenades.max) grenades.add(res.addGrenades);
-      if (res.heal) player.health = Math.min(player.maxHealth, player.health + res.heal);
-      combatFeed.showBanner('غنایم میدان', res.label, 'streak');
-      soundEffects.pickup?.();
-      syncShopUi();
-      updateHud();
-    });
-    syncOrbs(elapsed);
+    state.drops.length = 0;
+    if (state.doublePointsLeft > 0) state.doublePointsLeft = Math.max(0, state.doublePointsLeft - (Number.isFinite(dt) && dt > 0 ? dt : 0));
     syncDamageMul();
     syncShopUi();
   }

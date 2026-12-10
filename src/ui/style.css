@@ -2128,20 +2128,6 @@ body.playing #streak-btn:not([hidden]) { display: flex; }
 .row-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 28px; height: 48px; border: 1px solid rgba(255, 255, 255, .24); background: rgba(10, 6, 7, .82); color: #fff; font-size: 24px; line-height: 1; cursor: pointer; display: block; border-radius: 4px; }
 .row-arrow.row-next { left: -4px; } .row-arrow.row-prev { right: -4px; }
 .row-arrow[hidden] { display: none !important; }
-.br-spotlight { margin: 0 0 6px; }
-.br-quick-btn {
-  width: 100%; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 1px 8px;
-  align-items: center; text-align: start; padding: 6px 10px; border-radius: 5px; cursor: pointer; font: inherit; color: #fff;
-  background: linear-gradient(120deg, rgba(16, 72, 76, .88), rgba(14, 24, 28, .94));
-  border: 1px solid rgba(76, 230, 216, .48); box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
-}
-.br-quick-btn .br-pill-badge {
-  grid-row: 1 / span 2; padding: 2px 6px; border-radius: 3px; font-size: 10px; font-weight: 900;
-  color: #08181a; background: #4ce6d8; letter-spacing: .02em;
-}
-.br-quick-btn strong { font-size: 12px; font-weight: 900; color: #aef8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.br-quick-btn small { font-size: 10px; color: rgba(235, 245, 244, .82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.br-quick-btn.active { border-color: var(--menu-red); background: linear-gradient(120deg, rgba(160, 18, 28, .85), rgba(20, 14, 16, .95)); box-shadow: 0 0 0 1px var(--menu-red) inset, 0 0 16px rgba(232, 32, 44, .35); }
 .map-card.map-br-featured { border-color: rgba(76, 230, 216, .65); box-shadow: 0 0 0 1px rgba(76, 230, 216, .35) inset; }
 .map-card.map-br-featured .map-state { color: #7ff5ea; }
 .card-row::after { content: ''; position: absolute; top: 0; bottom: 6px; left: 0; width: 36px; pointer-events: none; background: linear-gradient(to right, rgba(9, 6, 7, .85), transparent); transition: opacity .2s; }

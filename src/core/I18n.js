@@ -25,7 +25,6 @@ export const EN = [
   ['#start-hp-btn strong', 'Hardpoint'], ['#start-hp-btn small', '4v4: one zone that moves every minute. Hold it alone to score a point per second; first team to 150.'], ['#start-hp-btn .mode-action', 'Start Hardpoint '],
   ['#start-ffa-btn strong', 'Free-for-all'], ['#start-ffa-btn small', 'Seven bots and you, every fighter for themselves. First to 30 kills wins; everyone respawns.'], ['#start-ffa-btn .mode-action', 'Start match '],
   ['#start-br-btn strong', 'Battle Royale'], ['#start-br-btn small', 'Drop unarmed, scavenge weapons and armor, outrun the storm ring and be the last survivor.'], ['#start-br-btn .mode-action', 'Start survival '],
-  ['#br-quick-btn strong', '◎ Battle Royale — Island & Qayen (8P)'], ['#br-quick-btn small', 'Parachute drop, loot, storm ring & tactical map'], ['#br-quick-btn .br-pill-badge', 'NEW'],
   ['#map-label-row', 'Maps — choose your area of operations '],
   ['#menu-play-btn strong', 'PLAY'],
   ['.season-text small', 'Season 0'], ['.season-text strong', 'Beta'], ['.coins-label', 'coins'],

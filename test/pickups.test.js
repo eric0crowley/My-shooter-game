@@ -26,6 +26,13 @@ test('pickup respawns only as simulation updates and reset restores visibility',
   pickup.active=false;pickup.mesh.visible=false;resetPickups([pickup]);
   assert.equal(pickup.active,true);assert.equal(pickup.mesh.visible,true);assert.equal(pickup.respawnRemaining,0);
 });
+test('disabled arena pickups ignore active flags and keep meshes hidden',()=>{
+  const {pickup,player,gun}=setup('ammo');gun.weapons[0].ammo=1;
+  updatePickups([pickup],player,gun,.1,()=>{},null,null,{enabled:false});
+  assert.equal(pickup.active,false);assert.equal(pickup.mesh.visible,false);assert.equal(gun.weapons[0].ammo,1);
+  resetPickups([pickup],{enabled:false});
+  assert.equal(pickup.active,false);assert.equal(pickup.mesh.visible,false);
+});
 test('player reset restores grounded jump state',()=>{
   const p=new Player(new THREE.PerspectiveCamera(),[],new THREE.Vector3());p.onGround=false;p.reset(new THREE.Vector3());
   p.update(.016,{jump:true},100);assert.equal(p.onGround,false);assert.ok(p.vel.y>0);

@@ -1,7 +1,9 @@
 // Pickup timers follow simulation time, so pausing the game freezes respawns.
-export function resetPickups(pickups) {
+// P0-DEVICE-FIX (4.5): Non-BR arena matches pass `{ enabled: false }` so no
+// ground pickups appear or can be collected outside Battle Royale.
+export function resetPickups(pickups, { enabled = true } = {}) {
   for (const pickup of pickups) {
-    if (pickup.type === 'health') {
+    if (!enabled || pickup.type === 'health') {
       pickup.active = false;
       pickup.mesh.visible = false;
       pickup.respawnRemaining = 0;
@@ -18,10 +20,10 @@ export function resetPickups(pickups) {
 
 // grenades (optional): GrenadeSystem-like { count, max, add(n) }. Ammo crates
 // also return one grenade, so a crate is useful when only grenades are low.
-export function updatePickups(pickups, player, weapon, dt, onHeal = () => {}, grenades = null, onPickup = null) {
+export function updatePickups(pickups, player, weapon, dt, onHeal = () => {}, grenades = null, onPickup = null, { enabled = true } = {}) {
   for (const pickup of pickups) {
-    // Fail closed for old objects as well as newly generated maps.
-    if (pickup.type === 'health') {
+    // Fail closed when arena pickups are disabled or for legacy health markers.
+    if (!enabled || pickup.type === 'health') {
       pickup.active = false;
       pickup.mesh.visible = false;
       pickup.respawnRemaining = 0;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { StreakTracker, KILLSTREAKS, SKILL_CARDS, MAX_STREAKS, normalizeStreakPrefs, toggleStreak, defaultStreakPrefs, loadStreakPrefs, saveStreakPrefs, skillPerks, airstrikePoints, usesStreaks, usesSkillCard } from '../src/combat/Killstreaks.js';
+import { StreakTracker, KILLSTREAKS, SKILL_CARDS, MAX_STREAKS, normalizeStreakPrefs, toggleStreak, defaultStreakPrefs, loadStreakPrefs, saveStreakPrefs, skillPerks, airstrikePoints, usesStreaks, usesSkillCard, shouldShowEnemyOnRadar } from '../src/combat/Killstreaks.js';
 import { PERKS } from '../src/combat/Perks.js';
 
 const mem = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
@@ -53,4 +53,19 @@ test('airstrike: five points on the aim line centred on the target; wiring prese
   assert.match(main, /selfDamage: false/);
   assert.match(main, /enemyMgr\.elapsed < uavUntil/);
   assert.match(html, /id="streak-btn"/); assert.match(html, /id="streak-menu"/);
+});
+
+test('P0 4.4: enemies are hidden on radar in all modes unless UAV is active (no firing reveal)', () => {
+  const enemy = { alive: true, team: 'enemy', lastShotAt: 9.9 };
+  const ally = { alive: true, team: 'ally', lastShotAt: 9.9 };
+  const dead = { alive: false, team: 'enemy', lastShotAt: 9.9 };
+  assert.equal(shouldShowEnemyOnRadar(enemy, false), false);
+  assert.equal(shouldShowEnemyOnRadar(enemy, true), true);
+  assert.equal(shouldShowEnemyOnRadar(ally, true), false);
+  assert.equal(shouldShowEnemyOnRadar(dead, true), false);
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const radarBlock = main.slice(main.indexOf('const _fillRadarLists ='), main.indexOf('function animate('));
+  assert.match(radarBlock, /shouldShowEnemyOnRadar\(e,\s*uavActive\)/);
+  assert.doesNotMatch(radarBlock, /lastShotAt/);
+  assert.doesNotMatch(radarBlock, /teamOrSnd/);
 });

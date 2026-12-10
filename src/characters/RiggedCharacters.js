@@ -251,7 +251,13 @@ export class RiggedActor {
       if (this.flash) this.flash.visible = this.flashRemaining > 0;
     }
     this.mixer.update(dt); this.puppet?.update(dt);
-    if (this.botRifleStage) { this.botRifleStage.foldedArms = this.dead; updateSoldierLobbyGun(this.botRifleStage, dt); }
+    this.syncWeaponPose(dt);
+  }
+  syncWeaponPose(dt = 0) {
+    if (!this.botRifleStage) return;
+    this.botRifleStage.foldedArms = this.dead || !!this.downed;
+    this.botRifleStage.mode = this.currentKey === 'sprint' ? 'sprint' : (this.aimHold > 0 ? 'aim' : 'ready');
+    updateSoldierLobbyGun(this.botRifleStage, dt);
   }
   /** The skeleton the player actually sees (the puppet's for own-rig operators). */
   get visualModel() { return this.puppet?.model || this.model; }
@@ -262,6 +268,7 @@ export class RiggedActor {
   shot() {
     this.aimHold = 1.2;
     if (this.flash) { this.flash.visible = true; this.flashRemaining = .06; }
+    this.botRifleStage?.soldierLobbyRifle?.shot();
     if (!this.botRifleStage && this.oneShotRemaining === 0 && this.actions.has('shoot')) this.play('shoot', false, .06);
   }
   hitReact(part = 'body') {
@@ -306,13 +313,15 @@ export class RiggedActor {
       this.group.add(p.model);
       // hide the soldier's skinned parts (not the gun under the hand)
       this.model.traverse((o) => { if (o.isSkinnedMesh && o.visible) { o.visible = false; o.userData.hiddenByOwnRig = true; } });
-      if (this.gunTemplateUsed && this.gun && !opts.keepGun) this.gun.visible = !!opts.showGun;
+      const ownRifleEligible = !!opts.botRifle && (item.operatorId === 'soldier' || item.operatorId === 'immortal') && !!this.gun;
+      if (this.gunTemplateUsed && this.gun && !opts.keepGun && !ownRifleEligible) this.gun.visible = !!opts.showGun;
       this.puppet = p;
-      if (opts.botRifle && item.operatorId === 'soldier' && this.gun) {
-        this.botRifleStage = { actor: this, foldedArms: false };
+      if (ownRifleEligible) {
+        this.botRifleStage = { actor: this, foldedArms: this.dead || !!this.downed, mode: 'ready' };
         syncSoldierLobbyGun(this.botRifleStage);
       }
       p.play(this.currentKey || 'idle', true, 0);
+      if (this.botRifleStage) this.syncWeaponPose(0);
       this.onPuppet?.(p);
       return p;
     }).catch((e) => { console.warn('Own-rig operator skipped.', e); if (this.puppetKey === key) this.puppetKey = null; return null; });
@@ -339,12 +348,15 @@ export class RiggedActor {
   }
   reset() {
     this.dead = false;
+    this.downed = false;
     this.oneShotRemaining = 0;
     this.aimHold = 0;
     this.mixer.stopAllAction();
     this.puppet?.mixer.stopAllAction(); if (this.puppet) { this.puppet.current = null; this.puppet.currentKey = null; }
     this.current = null;
     this.play('idle', true, 0);
+    if (this.botRifleStage?.soldierLobbyRifle) this.botRifleStage.soldierLobbyRifle.weight = 1;
+    this.syncWeaponPose(0);
   }
   dispose() { this.detachOwnRig(); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.model); }
 }

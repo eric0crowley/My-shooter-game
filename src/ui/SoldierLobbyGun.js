@@ -45,11 +45,14 @@ export function syncSoldierLobbyGun(stage) {
   }
 }
 
+const _lobbyFacing = new THREE.Vector3();
+const _lobbyQuat = new THREE.Quaternion();
+
 export function updateSoldierLobbyGun(stage, dt) {
   const rig = stage.soldierLobbyRifle, actor = stage.actor;
   if (!rig || !actor?.puppet) return;
   actor.group.updateWorldMatrix(true, false);
-  const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(actor.group.getWorldQuaternion(new THREE.Quaternion()));
-  const yaw = Math.atan2(-facing.x, -facing.z);
-  rig.update(dt, { yaw, pitch: 0, mode: 'ready', weight: actor.puppet.locked || stage.foldedArms ? 0 : 1 });
+  _lobbyFacing.set(0, 0, 1).applyQuaternion(actor.group.getWorldQuaternion(_lobbyQuat));
+  const yaw = Math.atan2(-_lobbyFacing.x, -_lobbyFacing.z);
+  rig.update(dt, { yaw, pitch: 0, mode: stage.mode || 'ready', weight: actor.puppet.locked || stage.foldedArms ? 0 : 1 });
 }

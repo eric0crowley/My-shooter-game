@@ -57,7 +57,6 @@ export function initMenuV2(root, { storage, launch, visible = () => true, lang =
   const cards = MODE_CARDS.map(m => ({ ...m, el: root.querySelector('#' + m.btn) })).filter(m => m.el);
   const playBtn = root.querySelector('#menu-play-btn');
   const playLabel = root.querySelector('[data-play-mode]');
-  const brQuickBtn = root.querySelector('#br-quick-btn');
   const state = { selected: loadSelectedMode(storage, cards.map(c => c.id)) };
 
   function paint() {
@@ -65,11 +64,6 @@ export function initMenuV2(root, { storage, launch, visible = () => true, lang =
       const on = c.id === state.selected;
       c.el.classList.toggle('selected', on);
       c.el.setAttribute('aria-pressed', String(on));
-    }
-    if (brQuickBtn) {
-      const brOn = state.selected === 'br';
-      brQuickBtn.classList.toggle('active', brOn);
-      brQuickBtn.setAttribute('aria-pressed', String(brOn));
     }
     const cur = cards.find(c => c.id === state.selected);
     if (playLabel && cur) playLabel.textContent = lang === 'en' ? cur.en : cur.fa;
@@ -91,11 +85,6 @@ export function initMenuV2(root, { storage, launch, visible = () => true, lang =
     });
   }
   playBtn?.addEventListener('click', () => launch(state.selected));
-  brQuickBtn?.addEventListener('click', () => {
-    const t = tapMode(state.selected, 'br');
-    select('br', { scroll: true });
-    if (t.start) launch('br');
-  });
   addEventListener('keydown', (e) => {
     if (e.code !== 'Enter' || !visible() || e.repeat) return;
     const tag = e.target?.tagName;

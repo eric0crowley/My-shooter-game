@@ -1457,3 +1457,25 @@ npm run dev -- --host 0.0.0.0
 ### آزمون‌ها
 افزودن تست‌های `test/gamepadInput.test.js` و `test/backHandler.test.js` و استخراج `src/dev/DecalProbe.js` و `src/dev/DevProbes.js` برای نگه‌داشتن `src/main.js` روی **۳٬۵۴۴** خط (زیر سقف `3566`).
 
+## P0-DEVICE-FIX (`R0`, `۴٫۱` تا `۴٫۵`) — رفع ایرادهای دستگاه واقعی پس از `apk-1.9.45-r104`
+
+- **`R0` امضاگر رسمی APK (`android/keystore/README.md`):**
+  - قفل کردن امضاگر `r104` (`android/keystore/rof-debug.keystore`, X.509 v3، SHA-256 `e80eeebb4d3951aab52e832bebc37aff6b936b371d5ec087e02d967575abf9bb`) به عنوان امضاگر رسمی تمام نسخه‌های بعدی (`r105+`) و ثبت راهنمای مهاجرت از `r102/r103` (`efcd8bf5...`).
+- **`۴٫۱` Safe-Boot و جلوگیری از قفل ۹۶٪ (`src/core/SafeBoot.js`, `src/main.js`, `test/safeBoot.test.js`):**
+  - افزودن boot sentinel (`rof-boot-sentinel-v1`) و قرنطینهٔ یک‌بارمصرف (`rof-boot-quarantine-v1`) که بدون دورزدن `LoadingReadiness` یا تایمر اجباری، در صورت ناتمام‌ماندن بوت قبلی، در اجرای بعدی خودکار به نقشهٔ امن `range` برمی‌گردد، `rof-autostart` و پارامترهای URL را پاک می‌کند و اعلان بازیابی نشان می‌دهد.
+  - مدیریت خطای `buildMap` و شکست `startGame` در `pendingAutoStart` با علامت‌گذاری `loadingMatchRejected = true` تا صفحهٔ بارگذاری در ۹۶٪ قفل نماند.
+- **`۴٫۲` حذف بنر فیروزه‌ای بتل رویال (`index.html`, `src/ui/MenuV2.js`, `src/core/I18n.js`, `src/ui/style.css`, `test/brVisibility.test.js`):**
+  - حذف `div.br-spotlight > button#br-quick-btn` («جدید») در بالای انتخاب حالت، با حفظ کارت `#start-br-btn` در `.mode-grid` و تمام عملکردهای بتل رویال.
+- **`۴٫۳` گرفتن سلاح در دست ربات‌ها (`src/characters/RiggedCharacters.js`, `src/ui/SoldierLobbyGun.js`, `src/ai/EnemyManager.js`, `test/temporaryFreeOperators.test.js`):**
+  - پشتیبانی `RifleRig` برای هر دو اپراتور `soldier` و `immortal` از فریم ۰، همگام‌سازی موقعیت سلاح پس از `poseSlide` و `smoothTurn` حتی در فریم‌های اسکلتِ throttled، اعمال لگد `shot()` و بازگرداندن خودکار اسلحه در `reset()` پس از مرگ/تولد دوباره؛ ۶ فایل محافظت‌شده بدون تغییر SHA-256 ماندند.
+- **`۴٫۴` رادار فقط با پهپاد UAV (`src/combat/Killstreaks.js`, `src/main.js`, `test/v14-streaks.test.js`):**
+  - اعمال `shouldShowEnemyOnRadar` در تمام مودها و حذف شرط `!teamOrSnd` و افشای `1.6s` شلیک (`lastShotAt`) در `_fillRadarLists`.
+- **`۴٫۵` لوت زمینی فقط در بتل رویال (`src/world/World.js`, `src/world/Pickups.js`, `src/modes/ZombieSession.js`, `src/main.js`, `test/{noArenaGroundLoot,pickups,z1-zombie-session}.test.js`):**
+  - غیرفعال کردن `world.pickups` در کل مودهای غیربتل‌رویال و حذف ساخت/نمایش گوی‌های لوت زمینی (`state.drops`) در حالت زامبی با حفظ کامل جعبهٔ شانس، فروشگاه تدارکات، زره و استخراج موج ۵.
+
+### آزمون‌ها
+- `npm run lint`: بدون خطا و هشدار.
+- `npm test`: ۱٬۳۴۲/۱٬۳۴۲ تست موفق (شامل تست‌های جدید `test/safeBoot.test.js` با تزریق خطا و رگرسیون‌های `۴٫۱`–`۴٫۵`).
+- `npm run build`: موفق (بدون هشدار chunk).
+- `src/main.js`: **۳٬۳۲۸** خط (زیر سقف `3330`)؛ تمام ۶ فایل محافظت‌شده با SHA-256 یکسان تأیید شدند.
+

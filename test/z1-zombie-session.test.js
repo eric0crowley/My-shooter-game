@@ -159,7 +159,7 @@ describe('C4-Z / Z1 — Session Controller, Match Settlement Idempotency, & Wiri
     assert.ok(Math.abs(baseMul * 1.25 - (1.3 * 1.25)) < 1e-6);
   });
 
-  it('controller binds modal DOM, pools 3 orbs cleanly, and triggers extraction win on wave 5', () => {
+  it('controller binds modal DOM, disables zombie ground drop orbs (4.5), keeps Mystery Box/Supply Shop & triggers extraction win on wave 5', () => {
     const added = [];
     const scene = { add(m) { added.push(m); } };
     const buttons = new Map();
@@ -208,15 +208,17 @@ describe('C4-Z / Z1 — Session Controller, Match Settlement Idempotency, & Wiri
     });
 
     ctrl.reset();
-    assert.equal(added.length, 3);
+    assert.equal(added.length, 0);
+    ctrl.onZombieKill({ kind: 'zombie', role: 'breaker', group: { position: { x: 1, y: 0, z: 2 } } }, { headshot: true });
+    assert.equal(ctrl.state.drops.length, 0);
     assert.equal(ctrl.hudStats().targetWaves, 5);
-    assert.equal(ctrl.hudStats().credits, 300);
+    assert.equal(ctrl.hudStats().credits, 300 + 165);
 
     ctrl.openShop();
     assert.equal(doc.getElementById('zombie-shop-modal').hidden, false);
     shopItems.find(b => b.dataset.zshop === 'armor').click();
     assert.equal(ctrl.hudStats().armor, 50);
-    assert.equal(ctrl.hudStats().credits, 50);
+    assert.equal(ctrl.hudStats().credits, 300 + 165 - ZOMBIE_COSTS.armor);
 
     // Repeating wave 1-4 does not end match; wave 5 triggers extraction victory
     assert.equal(ctrl.onWaveCleared(1).victory, false);

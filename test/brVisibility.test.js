@@ -8,8 +8,9 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../src/ui/style.css', import.meta.url), 'utf8');
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 
-test('Battle Royale is prominently surfaced in Play tab and touch row arrows stay visible', () => {
-  assert.match(html, /id="br-quick-btn"/);
+test('Battle Royale is prominently surfaced in Play tab without top spotlight banner, and touch row arrows stay visible', () => {
+  assert.doesNotMatch(html, /id="br-quick-btn"/, 'P0 4.2: spotlight banner removed');
+  assert.doesNotMatch(html, /class="br-spotlight"/, 'P0 4.2: spotlight wrapper removed');
   const grid = html.slice(html.indexOf('<div class="mode-grid"'), html.indexOf('id="map-label-row"'));
   const brPos = grid.indexOf('id="start-br-btn"');
   const domPos = grid.indexOf('id="start-dom-btn"');

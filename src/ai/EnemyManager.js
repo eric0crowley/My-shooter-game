@@ -647,6 +647,12 @@ export class Enemy {
     }
     if (this.kind === 'bot') this.poseSlide(dt);
     this.smoothTurn(dt);
+    if (this.animatedZombie) {
+      this.animatedZombie.downed = !!this.brDowned;
+      if (this.animatedZombie.botRifleStage && this.group.visible && (this.animDistance ?? Infinity) < 70) {
+        this.animatedZombie.syncWeaponPose(lod.update ? 0 : dt);
+      }
+    }
     if (this.kind === 'zombie' && this.leftArm) {
       this.leftArm.rotation.z = -0.75 + Math.sin(this.animationTime * 5.2) * 0.14;
       this.rightArm.rotation.z = 0.75 + Math.sin(this.animationTime * 5.2 + 1.2) * 0.14;
