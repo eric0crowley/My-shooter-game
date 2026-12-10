@@ -43,6 +43,12 @@ import { installProgressTransfer } from './ui/ProgressTransfer.js';
 import { createDevShot, installShotBindings } from './dev/ShotCapture.js';
 import { createDecalProbe } from './dev/DecalProbe.js';
 import { installDevMatchDemos } from './dev/DevProbes.js';
+import { installDevConsoleLoggers, computePerfBreakdown } from './core/PerfBreakdown.js';
+import { buildPerfContext, createPerfTelemetry } from './core/PerfTelemetry.js';
+import { createPreferencesController } from './ui/PreferencesBinder.js';
+import { createEmoteController } from './player/EmoteController.js';
+import { createMapVoteController } from './ui/MapVoteController.js';
+import { createZombiePerkController } from './modes/ZombiePerks.js';
 import { createGamepadState, pickActiveGamepad, stepGamepad } from './player/GamepadInput.js';
 import { installBackHandler } from './ui/BackHandler.js';
 import { LanTransport, DEFAULT_PORT } from './net/LanTransport.js';
@@ -375,38 +381,9 @@ if (world.playerSpawnYaw) camera.rotation.set(0, world.playerSpawnYaw, 0);
 // ---------- v0.9 first/third person ----------
 const viewMode = new ViewModeController(earlyPrefs.cameraMode);
 let playerBody = null, playerBodyCtl = null, playerBodyLoading = false;
-// ?perfdebug: which objects cost the most triangles / draw calls.
-const debugErrors = [];
-// ?jslog (dev): console warnings/errors in a corner box (phones and the headless checks have no console)
-if (location.search.includes('jslog')) {
-  const box = document.createElement('pre');
-  box.id = 'jslog'; box.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:99999;max-width:60vw;max-height:40vh;overflow:auto;margin:0;padding:4px;font:11px monospace;color:#ffd;background:#000a;pointer-events:none;white-space:pre-wrap';
-  const add = (t) => { box.textContent = (box.textContent + '\n' + t).slice(-3000); if (!box.isConnected) document.body?.appendChild(box); };
-  addEventListener('error', (e) => add('ERR ' + e.message));
-  addEventListener('unhandledrejection', (e) => add('PROMISE ' + (e.reason?.stack || e.reason)));
-  for (const k of ['error', 'warn']) { const f = console[k].bind(console); console[k] = (...a) => { add(k.toUpperCase() + ' ' + a.map(x => x?.stack || String(x)).join(' ').slice(0, 400)); f(...a); }; }
-}
-if (location.search.includes('perfdebug')) {
-  addEventListener('error', (e) => debugErrors.push(String(e.message).slice(0, 80)));
-  addEventListener('unhandledrejection', (e) => debugErrors.push('promise: ' + String(e.reason?.message || e.reason).slice(0, 70)));
-  const ce = console.error.bind(console), cw = console.warn.bind(console);
-  console.error = (...a) => { debugErrors.push('E ' + a.map(String).join(' ').slice(0, 80)); ce(...a); };
-  console.warn = (...a) => { debugErrors.push('W ' + a.map(String).join(' ').slice(0, 80)); cw(...a); };
-}
-function perfBreakdown() {
-  const rows = new Map();
-  const add = (key, t, d) => { const r = rows.get(key) || [0, 0]; r[0] += t; r[1] += d; rows.set(key, r); };
-  scene.traverseVisible((o) => {
-    if (!o.isMesh) return;
-    const g = o.geometry; let t = g.index ? g.index.count / 3 : (g.attributes.position?.count || 0) / 3;
-    if (o.isInstancedMesh) t *= o.count;
-    const d = Array.isArray(o.material) ? Math.max(1, g.groups.length) : 1;
-    let top = o; while (top.parent && top.parent !== scene && top.parent !== camera) top = top.parent;
-    add((top.parent === camera ? 'cam:' : '') + (top.name || top.type) + (top.name ? '' : '/' + (o.name || o.material?.name || o.geometry.type).slice(0, 18)) + (o.isSkinnedMesh ? '*' : ''), t, d);
-  });
-  const lods = enemyMgr.enemies.filter(e => e.alive).map(e => { const m = e.group.__lodMeshes; return Math.round(e.group.position.distanceTo(camera.position)) + 'm:' + (m ? m.length + '/' + (m[0] ? m[0].geometry.index.count / 3 : '-') : 'none') + (e.group.visible ? '' : 'h'); }).join(' ');
-  return 'errors ' + debugErrors.length + (debugErrors.length ? ': ' + debugErrors.slice(-3).join(' | ') : '') + '\nbots ' + lods + '\n' + [...rows].sort((a, b) => b[1][1] - a[1][1] || b[1][0] - a[1][0]).slice(0, 22).map(([k, [t, d]]) => `${k}: ${Math.round(t / 1000)}k/${d}`).join('\n');
-}
+// ?perfdebug / ?jslog (dev): corner log box and visible-mesh triangle/draw breakdown.
+const debugErrors = installDevConsoleLoggers({ search: location.search, addEventListener, document });
+function perfBreakdown() { return computePerfBreakdown({ scene, camera, enemyMgr, debugErrors }); }
 const tppOffset = new THREE.Vector3();
 // v1.8 first person = the operator's own arms (SkinViewArms), rebuilt whenever the third-person look changes.
 // ?stockarms (dev) keeps the old view-model arms.
@@ -744,118 +721,32 @@ if (menuStage) {
 }
 const postMatch = new PostMatchScreen(document.getElementById('post-match'), menuStage, { lang: () => preferences.lang, sound: () => soundEffects.ui('choose'), seconds: debugFlags.has('pmhold') ? 1e9 : undefined });
 menuStage?.setWeapon('rifle', mainMenu.loadout.rifle.model, mainMenu.loadout.rifle.skin, mainMenu.loadout.rifle);
-const lookSlider = document.getElementById('look-sensitivity');
-const lookLabel = document.getElementById('sensitivity-value');
-const reduceMotion = document.getElementById('reduce-motion');
-const showStats = document.getElementById('show-stats');
-const showRadar = document.getElementById('show-radar');
-const graphicsSelect = document.getElementById('graphics-quality');
-const fpsCapSelect = document.getElementById('fps-cap');
-const dynamicResToggle = document.getElementById('dynamic-resolution');
 const perfStats = document.getElementById('perf-stats');
 const performanceMeter = new PerformanceMeter();
 // v1.9: a rolling frame-time history, so a player can send real numbers instead of "it is laggy"
 const perfReport = new PerfReport();
-/** Everything a maintainer needs besides the frame times themselves. */
-function perfContext() {
-  let device = '';
-  try {
-    const render = String(gpu?.renderer || '').slice(0, 60);
-    device = [render, `DPR ${(window.devicePixelRatio || 1).toFixed(2)}`, `cores ${navigator.hardwareConcurrency || 0}`].filter(Boolean).join(' · ');
-  } catch { device = ''; }
-  return {
-    mode: (() => { try { return MODE_CARDS.find((m) => m.id === activeMode)?.fa || activeMode; } catch { return ''; } })(),
-    bots: (() => { try { return enemyMgr.enemies.filter((e) => e.alive).length; } catch { return null; } })(),
+const perfTelemetry = createPerfTelemetry({
+  perfStats,
+  perfReport,
+  getContext: () => buildPerfContext({
+    modeName: (() => { try { return MODE_CARDS.find((m) => m.id === activeMode)?.fa || activeMode; } catch { return ''; } })(),
+    aliveBots: (() => { try { return enemyMgr.enemies.filter((e) => e.alive).length; } catch { return null; } })(),
     tier: (() => { try { return graphicsTier; } catch { return ''; } })(),
-    calls: (() => { try { return renderer.info.render.calls; } catch { return null; } })(),
-    triangles: (() => { try { return renderer.info.render.triangles; } catch { return null; } })(),
-    pixelRatio: (() => { try { return renderer.getPixelRatio(); } catch { return null; } })(),
-    resolution: `${window.innerWidth}×${window.innerHeight}`,
-    device,
-  };
-}
-let perfHold = 0, copyTimer = 0;
-perfStats?.addEventListener('click', async () => {
-  const text = perfReport.text(perfContext());
-  let copied = false;
-  try { await navigator.clipboard?.writeText(text); copied = true; } catch { copied = false; }
-  perfStats.dataset.copied = copied ? '1' : '0';
-  clearTimeout(copyTimer);
-  // the ticker below rewrites this box once a second; keep the confirmation on screen while it means something
-  copyTimer = setTimeout(() => { perfStats.dataset.copied = '0'; }, 3000);
-  if (!copied) { // no clipboard permission (some browsers): show it so it can be read off the screen
-    perfHold = performance.now() + 12000;
-    perfStats.textContent = text;
-    perfStats.style.whiteSpace = 'normal';
-    perfStats.style.maxWidth = '92vw';
-    perfStats.style.pointerEvents = 'auto';
-  }
+    renderer,
+    gpu,
+  }),
 });
-const touchScaleSlider = document.getElementById('touch-scale'), touchScaleLabel = document.getElementById('touch-scale-value');
+perfStats?.addEventListener('click', () => perfTelemetry.onCopyClick(async (text) => { await navigator.clipboard?.writeText(text); }));
 const optimizeButton = document.getElementById('optimize-btn'), optimizeNote = document.getElementById('optimize-note');
-// v1.3 settings: ADS sensitivity, FOV, colour-blind palette, language
-const adsSlider = document.getElementById('ads-sensitivity'), adsLabel = document.getElementById('ads-sensitivity-value');
-const fovSlider = document.getElementById('fov-setting'), fovLabel = document.getElementById('fov-value');
-const colorblindSelect = document.getElementById('colorblind-mode'), langSelect = document.getElementById('lang-select');
-// v1.7 mobile aiming settings
-const aimAssistToggle = document.getElementById('aim-assist'), fireModeSelect = document.getElementById('fire-mode');
-const gyroSelect = document.getElementById('gyro-mode'), gyroSlider = document.getElementById('gyro-sensitivity'), gyroLabel = document.getElementById('gyro-sensitivity-value');
-aimAssistToggle?.addEventListener('change', () => { preferences.aimAssist = aimAssistToggle.checked; saveSettings(preferenceStorage, preferences); });
-fireModeSelect?.addEventListener('change', () => { preferences.fireMode = fireModeSelect.value; saveSettings(preferenceStorage, preferences); });
-gyroSelect?.addEventListener('change', () => { preferences.gyro = gyroSelect.value; saveSettings(preferenceStorage, preferences); syncGyroListener(); displayPreferences(); });
-gyroSlider?.addEventListener('input', () => { preferences.gyroSensitivity = Number(gyroSlider.value) / 100; saveSettings(preferenceStorage, preferences); displayPreferences(); });
-function applyFov() {
-  weapon.baseFov = worldVerticalFov(camera.aspect, preferences.fov);
-  if (!weapon.aimBlend) { camera.fov = weapon.baseFov; camera.updateProjectionMatrix(); }
-}
-function applyPalette() {
-  const pal = PALETTES[preferences.colorblind] || PALETTES.off;
-  const st = document.documentElement.style;
-  st.setProperty('--enemy', pal.enemy); st.setProperty('--ally', pal.ally); st.setProperty('--kill', pal.kill);
-  document.body.dataset.colorblind = preferences.colorblind;
-  applyAccessibility(preferences, document);
-  if (radar) { radar.enemyColor = pal.enemy; radar.allyColor = pal.ally; }
-}
-adsSlider?.addEventListener('input', () => {
-  preferences.adsSensitivity = Number(adsSlider.value) / 100; saveSettings(preferenceStorage, preferences); displayPreferences();
+const prefsController = createPreferencesController({
+  document, preferences, storage: preferenceStorage, saveSettings, PALETTES,
+  applyAccessibility, bindAccessibilityControls, bindMutatorControls, numberFa,
+  weapon, camera, worldVerticalFov, getRadar: () => radar, syncGyroListener,
+  getGraphicsTier: () => graphicsTier, applyHudLayout,
 });
-fovSlider?.addEventListener('input', () => {
-  preferences.fov = Number(fovSlider.value); saveSettings(preferenceStorage, preferences); applyFov(); displayPreferences();
-});
-colorblindSelect?.addEventListener('change', () => {
-  preferences.colorblind = colorblindSelect.value; saveSettings(preferenceStorage, preferences); applyPalette();
-});
-langSelect?.addEventListener('change', () => {
-  preferences.lang = langSelect.value; saveSettings(preferenceStorage, preferences);
-  location.reload(); // the static texts are translated once at boot
-});
-function displayPreferences() {
-  if (adsSlider) { adsSlider.value = String(Math.round(preferences.adsSensitivity * 100)); adsLabel.textContent = `${numberFa.format(preferences.adsSensitivity * 100)}٪`; }
-  if (fovSlider) { fovSlider.value = String(preferences.fov); fovLabel.textContent = `${numberFa.format(preferences.fov)}°`; }
-  if (colorblindSelect) colorblindSelect.value = preferences.colorblind;
-  if (langSelect) langSelect.value = preferences.lang;
-  if (aimAssistToggle) aimAssistToggle.checked = preferences.aimAssist;
-  if (fireModeSelect) fireModeSelect.value = preferences.fireMode;
-  if (gyroSelect) gyroSelect.value = preferences.gyro;
-  if (gyroSlider) { gyroSlider.value = String(Math.round(preferences.gyroSensitivity * 100)); gyroLabel.textContent = `${numberFa.format(preferences.gyroSensitivity * 100)}٪`; gyroSlider.closest('label').style.display = preferences.gyro === 'off' ? 'none' : ''; }
-  lookSlider.value = String(Math.round(preferences.lookSensitivity * 100));
-  lookLabel.textContent = `${numberFa.format(preferences.lookSensitivity * 100)}٪`;
-  reduceMotion.checked = preferences.reduceMotion;
-  showStats.checked = preferences.showStats;
-  showRadar.checked = preferences.showRadar;
-  if (graphicsSelect) graphicsSelect.value = preferences.graphics;
-  if (fpsCapSelect) fpsCapSelect.value = String(preferences.fpsCap);
-  if (dynamicResToggle) dynamicResToggle.checked = preferences.dynamicResolution;
-  if (touchScaleSlider) { touchScaleSlider.value = String(Math.round(preferences.touchScale * 100)); touchScaleLabel.textContent = `${numberFa.format(Math.round(preferences.touchScale * 100))}٪`; }
-  const detected = document.getElementById('graphics-detected');
-  if (detected) detected.textContent = '· ' + ({ low: 'کم', medium: 'متوسط', high: 'زیاد' })[graphicsTier];
-  document.body.classList.toggle('radar-off', !preferences.showRadar);
-  syncAccessibility();
-  syncMutators?.();
-}
-const syncAccessibility = bindAccessibilityControls({ preferences, storage: preferenceStorage, saveSettings, doc: document, numberFa });
-const syncMutators = bindMutatorControls({ preferences, storage: preferenceStorage, saveSettings, doc: document });
-touchScaleSlider?.addEventListener('input', () => { preferences.touchScale = Number(touchScaleSlider.value) / 100; saveSettings(preferenceStorage, preferences); displayPreferences(); applyHudLayout(); });
+const { applyFov, applyPalette, displayPreferences } = prefsController;
+const { lookSlider, reduceMotion, showStats, showRadar, graphicsSelect, fpsCapSelect, dynamicResToggle, touchScaleSlider } = prefsController.elements;
+touchScaleSlider?.addEventListener('input', () => prefsController.onTouchScaleInput(touchScaleSlider.value));
 /**
  * v1.9: one button for a player who does not want to know what "dynamic resolution" means. It picks
  * the safe side of every performance setting at once and says what it did, in plain words.
@@ -1642,7 +1533,7 @@ enemyMgr.onKillEvent = (enemy) => {
   }
   if (enemy.kind === 'zombie' && enemy.group) soundEffects.zombieDie(enemy.group.position, camera.position, camera);
   if (enemy.group) soundEffects.bodyfall(enemy.group.position, camera.position, camera);
-  const heal = perkModifiers(ownedPerks).killHeal;
+  const heal = zombiePerks.getKillHeal();
   if (heal && player.alive && lanRole !== 'client' && !remoteDamage) player.health = Math.min(player.maxHealth, player.health + heal);
   if (lanRole === 'client') return;
   if (remoteDamage) { combatFeed.teammateKill?.(enemy); return; }
@@ -2222,7 +2113,7 @@ document.addEventListener('keydown', (event) => {
   if (!running) return;
 
   const perkKey = PERK_KEYS.indexOf(event.code);
-  if (perkKey >= 0 && perkPicker && !perkPicker.hidden && !event.repeat) { choosePerk(perkKey); return; }
+  if (perkKey >= 0 && zombiePerks.isOpen() && !event.repeat) { choosePerk(perkKey); return; }
   if (event.code === 'KeyF' && !event.repeat) weapon.setAim(!weapon.aimHeld);
   if (event.code === 'KeyR') weapon.startReload();
   if (event.code === 'Digit1') weapon.switchTo(0);
@@ -2476,50 +2367,12 @@ onTap(document.getElementById('touch-grenade'), () => throwGrenade());
   setViewMode(viewMode.mode);
 }
 // v1.8 emotes in a match (own-rig operators). FPP switches to TPP for the emote and back afterwards.
-const emoteUi = { btn: document.getElementById('emote-btn'), panel: document.getElementById('emote-panel'), item: null, back: null };
-function emoteItem() { const it = getOperatorSkin(operatorMenu.skinId)?.item; return it?.rig === 'own' && it.emotes?.length ? it : null; }
-function refreshEmoteButton() {
-  const it = emoteItem();
-  if (emoteUi.btn) emoteUi.btn.hidden = !it;
-  if (!it) { closeEmotePanel(); return; }
-  if (emoteUi.item === it) return;
-  emoteUi.item = it;
-  const groups = [['emote', 'حرکت‌ها'], ['dance', 'رقص‌ها']];
-  emoteUi.panel.replaceChildren(...groups.flatMap(([k, t]) => {
-    const list = it.emotes.filter(e => (e.kind === 'dance') === (k === 'dance'));
-    if (!list.length) return [];
-    const h = document.createElement('h4'); h.textContent = t;
-    const row = document.createElement('div'); row.className = 'row';
-    for (const e of list) {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = e.name || e.id; if (k === 'dance') b.className = 'dance';
-      b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); });
-      b.addEventListener('click', (ev) => { ev.stopPropagation(); playMatchEmote(e); });
-      row.append(b);
-    }
-    return [h, row];
-  }));
-}
-function closeEmotePanel() { if (emoteUi.panel) emoteUi.panel.style.display = 'none'; }
-function toggleEmotePanel() {
-  if (!running || !emoteItem()) return;
-  const open = emoteUi.panel.style.display === 'none';
-  emoteUi.panel.style.display = open ? 'block' : 'none';
-  if (open && document.pointerLockElement) document.exitPointerLock?.();
-}
-async function playMatchEmote(e) {
-  closeEmotePanel();
-  const it = emoteItem(); if (!it || !running || player.alive === false) return;
-  if (viewMode.mode !== 'tpp') { emoteUi.back = 'fpp'; setViewMode('tpp'); }
-  ensurePlayerBody();
-  try {
-    const puppet = await playerBodyCtl?.actor?.puppetReady;
-    if (!puppet) return;
-    if (!puppet.has(e.clip)) puppet.addClips(await loadOwnRigPack(it, 'lobby', assetUrl));
-    playerBodyCtl.emote(e.clip, { loop: !!e.loop, duration: e.kind === 'dance' ? 10 : 6 });
-  } catch (err) { console.warn('Emote failed.', err); }
-}
-emoteUi.btn?.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); });
-emoteUi.btn?.addEventListener('click', (ev) => { ev.stopPropagation(); toggleEmotePanel(); });
+const emoteCtl = createEmoteController({
+  document, getOperatorSkin, getSkinId: () => operatorMenu.skinId, loadOwnRigPack, assetUrl,
+  isRunning: () => running, isPlayerAlive: () => player.alive, getViewMode: () => viewMode.mode, setViewMode,
+  ensurePlayerBody, getPlayerBodyCtl: () => playerBodyCtl,
+});
+const { emoteItem, refreshEmoteButton, closeEmotePanel, toggleEmotePanel, playMatchEmote } = emoteCtl;
 onTap(document.getElementById('touch-crouch'), (event) => {
   if (!running) return;
   crouchToggle = !crouchToggle; input.crouch = crouchToggle;
@@ -2700,7 +2553,7 @@ installBackHandler({
     playerCardOpen: !document.getElementById('player-card')?.hidden,
     bigMapOpen: brRuntime.isMapOpen(),
     hudEditorOpen: document.body.classList.contains('hud-editing'),
-    emotePanelOpen: emoteUi.panel && emoteUi.panel.style.display !== 'none',
+    emotePanelOpen: emoteCtl.isPanelOpen(),
     crateOddsOpen: !document.getElementById('crate-odds')?.hidden,
     lanOpen: lanScreen.style.display !== 'none',
     running, gameOver,
@@ -2723,64 +2576,15 @@ installBackHandler({
   },
 });
 // ---------- v1.3 end-of-match vote: 3 map + mode options, bots vote too ----------
-const mapVoteEl = document.getElementById('map-vote'), voteOptionsEl = document.getElementById('vote-options');
-const voteTimerEl = document.getElementById('vote-timer'), restartBtn = document.getElementById('restart-btn');
+const mapVoteCtl = createMapVoteController({
+  document, MAPS, VOTE_SECONDS, VOTE_MODES, VOTE_MODES_EN,
+  mapPreview, drawMapPreview, getVoteOptions: () => voteOptions(MENU_MAPS, currentMapId, activeMode), tallyVotes, isTeamMode, numberFa, soundEffects,
+  getLang: () => preferences.lang, getLanRole: () => lanRole, getActiveMode: () => activeMode,
+});
 let vote = null;
-function stopVote() {
-  if (vote?.timer) clearInterval(vote.timer);
-  vote = null;
-  if (mapVoteEl) mapVoteEl.hidden = true;
-  if (restartBtn) restartBtn.textContent = RESTART_TEXT();
-}
-// v1.4: vote texts follow the interface language
-const voteEn = () => preferences.lang === 'en';
-const voteMapName = (id) => { const m = MAPS.find(x => x.id === id); return (voteEn() ? m?.en : m?.name) || id; };
-const voteModeName = (mode) => (voteEn() ? VOTE_MODES_EN : VOTE_MODES)[mode] || mode;
-const voteNum = (n) => (voteEn() ? String(n) : numberFa.format(n));
-const RESTART_TEXT = () => (voteEn() ? 'Play again' : 'شروع دوباره');
-const nextMatchText = (o) => (voteEn() ? `Next match: ${voteLabel(o)}` : `بازی بعدی: ${voteLabel(o)}`);
-function voteLabel(o) { return `${voteMapName(o.map)} — ${voteModeName(o.mode)}`; }
-function startVote() {
-  stopVote();
-  if (lanRole || !mapVoteEl || !voteOptionsEl) return;
-  const options = voteOptions(MENU_MAPS, currentMapId, activeMode);
-  vote = { options, choice: -1, left: VOTE_SECONDS, result: null, timer: 0, cards: [] };
-  voteOptionsEl.textContent = '';
-  options.forEach((o, i) => {
-    const card = document.createElement('button'); card.type = 'button'; card.className = 'vote-card';
-    const c = document.createElement('canvas'); c.width = c.height = 64; drawMapPreview(c, mapPreview(o.map));
-    const name = document.createElement('strong'); name.textContent = voteMapName(o.map);
-    const mode = document.createElement('small'); mode.textContent = voteModeName(o.mode);
-    const count = document.createElement('em'); count.className = 'vote-count';
-    card.append(c, name, mode, count);
-    card.addEventListener('click', () => {
-      if (!vote || vote.result) return;
-      vote.choice = i;
-      vote.cards.forEach((k, j) => k.classList.toggle('mine', j === i));
-      restartBtn.textContent = nextMatchText(o);
-      soundEffects.tone(720, .06, 'triangle', .05, 900);
-    });
-    vote.cards.push(card); voteOptionsEl.append(card);
-  });
-  voteTimerEl.textContent = voteNum(vote.left);
-  mapVoteEl.hidden = false;
-  vote.timer = setInterval(() => {
-    if (!vote) return;
-    vote.left--; voteTimerEl.textContent = voteNum(Math.max(0, vote.left));
-    if (vote.left <= 0) resolveVote();
-  }, 1000);
-}
-function resolveVote() {
-  if (!vote) return null;
-  if (vote.result) return vote.result;
-  clearInterval(vote.timer);
-  const r = tallyVotes(vote.options, vote.choice, activeMode === 'snd' || isTeamMode(activeMode) ? 7 : 6);
-  vote.result = r;
-  vote.cards.forEach((card, i) => { card.classList.toggle('won', i === r.winner); card.querySelector('.vote-count').textContent = voteEn() ? `${r.counts[i]} vote${r.counts[i] === 1 ? '' : 's'}` : `${numberFa.format(r.counts[i])} رأی`; });
-  voteTimerEl.textContent = '';
-  restartBtn.textContent = nextMatchText(vote.options[r.winner]);
-  return r;
-}
+function stopVote() { vote = mapVoteCtl.stopVote(); }
+function startVote() { vote = mapVoteCtl.startVote(); }
+function resolveVote() { return mapVoteCtl.resolveVote(); }
 function playVoteWinner() {
   if (retryMatchReward) return false;
   const r = resolveVote(); if (!r) return false;
@@ -2833,56 +2637,12 @@ function pauseGame() {
 
 // ---------- Zombie perks (pick 1 of 3 after each cleared wave) ----------
 const BASE_GROUND_SPEED = player.groundSpeed;
-let perkSpeedMul = 1; // × Gunsmith mobility, applied every frame
-const perkPicker = document.getElementById('perk-picker');
-let ownedPerks = {};
-let perkChoices = [];
-let perkTimer = 0;
-function regenConfig() {
-  const base = REGEN[activeMode] || REGEN.training;
-  const cut = perkModifiers(ownedPerks).regenDelayCut;
-  return cut ? { ...base, delay: Math.max(2, base.delay - cut) } : base;
-}
-function applyPerks() {
-  const m = perkModifiers(ownedPerks);
-  const oldMax = player.maxHealth;
-  player.maxHealth = 100 + m.maxHealthBonus;
-  if (player.maxHealth > oldMax) player.health += player.maxHealth - oldMax;
-  player.health = Math.min(player.health, player.maxHealth);
-  perkSpeedMul = m.speedMul;
-  weapon.reloadSpeed = m.reloadSpeed;
-  weapon.damageMul = m.damageMul;
-}
-function offerPerks() {
-  perkChoices = rollPerks(ownedPerks);
-  if (!perkChoices.length || !perkPicker) return;
-  const cards = perkPicker.querySelector('.perk-cards');
-  renderPerkChoices(cards, perkChoices, { owned: ownedPerks, format: numberFa.format, onChoose: choosePerk });
-  perkTimer = 12;
-  perkPicker.hidden = false;
-}
-function choosePerk(i) {
-  const perk = perkChoices[i];
-  if (!perk || perkPicker.hidden) return;
-  ownedPerks[perk.id] = (ownedPerks[perk.id] || 0) + 1;
-  applyPerks();
-  perkPicker.hidden = true; perkChoices = [];
-  combatFeed.showBanner(perk.name, perk.text, 'streak');
-  soundEffects.tone(660, .12, 'triangle', .07, 990);
-  updateHud();
-}
-function updatePerkPicker(dt) {
-  if (!perkPicker || perkPicker.hidden) return;
-  perkTimer -= dt;
-  const t = perkPicker.querySelector('.perk-timer');
-  if (t) t.textContent = numberFa.format(Math.max(0, Math.ceil(perkTimer)));
-  if (perkTimer <= 0) choosePerk(0);
-}
-function resetPerks() {
-  ownedPerks = {}; perkChoices = [];
-  if (perkPicker) perkPicker.hidden = true;
-  applyPerks();
-}
+const zombiePerks = createZombiePerkController({
+  perkPicker: document.getElementById('perk-picker'),
+  REGEN, perkModifiers, rollPerks, renderPerkChoices,
+  getActiveMode: () => activeMode, player, weapon, combatFeed, soundEffects, numberFa, updateHud,
+});
+const { regenConfig, offerPerks, choosePerk, updatePerkPicker, resetPerks } = zombiePerks;
 
 // Low-health treatment: red/dark vignette that pulses with a heartbeat.
 const lowHealthEl = document.getElementById('low-health');
@@ -2951,7 +2711,7 @@ function resetGame(mode = activeMode) {
   weapon.reset();
   ggRespawn = 0;
   resetPerks();
-  if (usesSkillCard(activeMode) && !lanRole) { Object.assign(ownedPerks, skillPerks(streakPrefs.skill)); applyPerks(); } // v1.4 skill card
+  if (usesSkillCard(activeMode) && !lanRole) { zombiePerks.grantSkillPerks(skillPerks(streakPrefs.skill)); } // v1.4 skill card
   streakTracker.setSelected(streakPrefs.streaks); streakTracker.reset(); uavUntil = -1; strikeQueue = [];
   matchWeaponKills = {};
   player.health = player.maxHealth;
@@ -3448,13 +3208,13 @@ function animateFrame(now) {
       }
     } else if (viewMode.mode === 'tpp') ensurePlayerBody();
     updateFppArms(elapsed);
-    if (emoteUi.back && playerBodyCtl && !playerBodyCtl.emoting && playerBodyCtl.actor?.puppet && !playerBodyCtl.actor.puppet.locked) { emoteUi.back = null; setViewMode('fpp'); }
+    emoteCtl.syncReturnToFpp();
   }
   if (running && !gameOver) {
     controls.pointerSpeed = preferences.lookSensitivity * aimSensitivityScale();
     // Sniper scope: reticle overlay, viewmodel hidden behind the lens.
     const scoped = weapon.scoped;
-    player.groundSpeed = BASE_GROUND_SPEED * perkSpeedMul * (weapon.current?.mobility || 1);
+    player.groundSpeed = BASE_GROUND_SPEED * zombiePerks.getSpeedMul() * (weapon.current?.mobility || 1);
     // v1.2 Gunsmith optic: red dot / holo / ACOG reticle while aiming
     const optic = weapon.current?.optic, opticOn = !!optic && !scoped && weapon.aimBlend > .6 && !viewMode.thirdPerson;
     if (opticOn !== opticReticle?.classList.contains('on') || (optic && opticReticle?.dataset.kind !== optic.reticle)) {
@@ -3552,7 +3312,7 @@ function animateFrame(now) {
     perfStats.style.display = 'block';
     perfReport.push(wallElapsed);
     const sample = performanceMeter.frame(wallElapsed, renderer.info.render);
-    if (sample && performance.now() >= perfHold) {
+    if (sample && !perfTelemetry.isHeld()) {
       const stats = perfReport.summary();
       perfStats.textContent = `${sample.fps} FPS · میانگین ${stats.fps} · بدترین ۱٪ ${stats.low} · ${sample.calls} draws · ${Math.round(sample.triangles / 1000)}k tris · ${graphicsTier} ×${renderer.getPixelRatio().toFixed(2)}`
         + '\n' + 'برای فرستادن گزارش، همین کادر را بزن';

@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = p => readFileSync(root + p, 'utf8');
-const CAP = 3566;
+const CAP = 3330;
 const lines = read('src/main.js').split('\n').length;
 
 test(`main.js stays under the ${CAP}-line cap (currently ${lines - 1} code lines)`, () => {
