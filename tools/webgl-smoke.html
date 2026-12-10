@@ -27,6 +27,7 @@ import { ShotEffects } from '/src/player/ShotEffects.js';
 import { createGrassField } from '/src/render/GrassField.js';
 import { createAmbientMotes } from '/src/render/AmbientMotes.js';
 import { createMoodController } from '/src/render/MoodWeather.js';
+import { createStormWeather } from '/src/render/StormWeather.js';
 import { applyCanopyWind } from '/src/render/CanopyWind.js';
 import { applyWorldProjection } from '/src/render/PBR.js';
 import { addDecals, decalPlan } from '/src/render/Decals.js';
@@ -213,6 +214,23 @@ try {
       record.error = `low tier did not disable atmosphere draws (calls=${low.calls})`;
     }
     if (high.calls < 1) record.error = 'high tier rendered no grass/mote draw calls';
+  });
+
+  runCase('StormWeather-rain-lightning-high-low', ({ scene, camera, renderer, record }) => {
+    const storm = createStormWeather(scene, { tier: 'high' });
+    const sky = addSky(scene);
+    const mood = createMoodController({ stormWeather: storm, scene, sky, renderer, mood: 'sunny' });
+    mood.setMood('storm');
+    storm.triggerLightning();
+    storm.update(0.016, { x: 0, y: 1.7, z: 0 });
+    mood.update(0.016);
+    const high = renderPass(record, renderer, scene, camera, 'storm-high');
+    storm.setTier('low');
+    storm.update(0.016, { x: 0, y: 1.7, z: 0 });
+    if (storm.lines.visible || storm.getState().drawCount !== 0) {
+      record.error = 'low tier did not disable storm rain streaks';
+    }
+    if (high.calls < 1) record.error = 'storm high tier rendered zero draw calls';
   });
 
   runCase('CanopyWind-chained-instanced', ({ scene, camera, renderer, record }) => {

@@ -18,11 +18,14 @@ export function createPreferencesController({
   syncGyroListener,
   getGraphicsTier,
   applyHudLayout,
+  onWeatherChange = null,
   reload = () => location.reload(),
 }) {
   const lookSlider = doc.getElementById('look-sensitivity');
   const lookLabel = doc.getElementById('sensitivity-value');
   const reduceMotion = doc.getElementById('reduce-motion');
+  const ambienceVolumeSlider = doc.getElementById('ambience-volume');
+  const ambienceVolumeLabel = doc.getElementById('ambience-volume-value');
   const showStats = doc.getElementById('show-stats');
   const showRadar = doc.getElementById('show-radar');
   const graphicsSelect = doc.getElementById('graphics-quality');
@@ -85,6 +88,11 @@ export function createPreferencesController({
     lookSlider.value = String(Math.round(preferences.lookSensitivity * 100));
     lookLabel.textContent = `${numberFa.format(preferences.lookSensitivity * 100)}٪`;
     reduceMotion.checked = preferences.reduceMotion;
+    if (ambienceVolumeSlider) {
+      const vol = Number.isFinite(preferences.ambienceVolume) ? preferences.ambienceVolume : 1;
+      ambienceVolumeSlider.value = String(Math.round(vol * 100));
+      if (ambienceVolumeLabel) ambienceVolumeLabel.textContent = `${numberFa.format(Math.round(vol * 100))}٪`;
+    }
     showStats.checked = preferences.showStats;
     showRadar.checked = preferences.showRadar;
     if (graphicsSelect) graphicsSelect.value = preferences.graphics;
@@ -107,8 +115,15 @@ export function createPreferencesController({
   colorblindSelect?.addEventListener('change', () => { preferences.colorblind = colorblindSelect.value; saveSettings(storage, preferences); applyPalette(); });
   langSelect?.addEventListener('change', () => { preferences.lang = langSelect.value; saveSettings(storage, preferences); reload(); });
 
-  syncAccessibility = bindAccessibilityControls({ preferences, storage, saveSettings, doc, numberFa });
+  syncAccessibility = bindAccessibilityControls({ preferences, storage, saveSettings, doc, numberFa, onChange: () => onWeatherChange?.(preferences) });
   syncMutators = bindMutatorControls({ preferences, storage, saveSettings, doc });
+
+  ambienceVolumeSlider?.addEventListener('input', () => {
+    preferences.ambienceVolume = Math.max(0, Math.min(1, Number(ambienceVolumeSlider.value) / 100));
+    saveSettings(storage, preferences);
+    displayPreferences();
+    onWeatherChange?.(preferences);
+  });
 
   function onTouchScaleInput(value) {
     preferences.touchScale = Number(value) / 100;

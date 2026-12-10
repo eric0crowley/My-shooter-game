@@ -11,17 +11,19 @@ export function clampHudScale(value) {
 }
 
 export function applyAccessibility(preferences = {}, doc = typeof document !== 'undefined' ? document : null) {
-  if (!doc) return { hudScale: 1, highContrast: false, reduceMotion: false };
+  if (!doc) return { hudScale: 1, highContrast: false, reduceMotion: false, reduceFlash: false };
   const hudScale = clampHudScale(preferences.hudScale ?? 1);
   const highContrast = preferences.highContrast === true;
   const reduceMotion = preferences.reduceMotion === true;
+  const reduceFlash = preferences.reduceFlash === true;
 
   doc.documentElement?.style?.setProperty('--hud-scale', String(hudScale));
   if (doc.body?.dataset) {
     doc.body.dataset.highContrast = highContrast ? 'true' : 'false';
     doc.body.dataset.reduceMotion = reduceMotion ? 'true' : 'false';
+    doc.body.dataset.reduceFlash = reduceFlash ? 'true' : 'false';
   }
-  return { hudScale, highContrast, reduceMotion };
+  return { hudScale, highContrast, reduceMotion, reduceFlash };
 }
 
 export function bindAccessibilityControls({
@@ -30,16 +32,20 @@ export function bindAccessibilityControls({
   saveSettings,
   doc = typeof document !== 'undefined' ? document : null,
   numberFa = { format: (v) => String(v) },
+  onChange = null,
 } = {}) {
   const slider = doc?.getElementById('hud-scale') || null;
   const label = doc?.getElementById('hud-scale-value') || null;
   const contrastToggle = doc?.getElementById('high-contrast') || null;
+  const reduceFlashToggle = doc?.getElementById('reduce-flash') || null;
 
   const sync = () => {
     const state = applyAccessibility(preferences, doc);
     if (slider) slider.value = String(Math.round(state.hudScale * 100));
     if (label) label.textContent = `${numberFa.format(Math.round(state.hudScale * 100))}٪`;
     if (contrastToggle) contrastToggle.checked = state.highContrast;
+    if (reduceFlashToggle) reduceFlashToggle.checked = state.reduceFlash;
+    onChange?.(state);
   };
 
   slider?.addEventListener('input', () => {
@@ -50,6 +56,12 @@ export function bindAccessibilityControls({
 
   contrastToggle?.addEventListener('change', () => {
     preferences.highContrast = !!contrastToggle.checked;
+    saveSettings?.(storage, preferences);
+    sync();
+  });
+
+  reduceFlashToggle?.addEventListener('change', () => {
+    preferences.reduceFlash = !!reduceFlashToggle.checked;
     saveSettings?.(storage, preferences);
     sync();
   });

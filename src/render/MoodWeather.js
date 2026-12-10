@@ -159,6 +159,7 @@ export function createMoodController({
   grassField = null,
   ambientMotes = null,
   canopyWind = null,
+  stormWeather = null,
   baseWind = 0.13,
   baseTipGlow = 0.16,
   mood = 'sunny',
@@ -184,6 +185,7 @@ export function createMoodController({
   let currentMood = defaultMood;
   let clock = 0;
   let converged = true;
+  let lastFlash = 0;
 
   // Atmosphere targets (attached once; updated in-place with zero per-frame allocs).
   let targetScene = null;
@@ -194,6 +196,9 @@ export function createMoodController({
   const baseHorizon = new THREE.Color();
   const baseZenith = new THREE.Color();
   const baseSunDir = new THREE.Vector3(0, 1, 0);
+  const curHorizon = new THREE.Color();
+  const curZenith = new THREE.Color();
+  const curSunDir = new THREE.Vector3(0, 1, 0);
   const tgtHorizon = new THREE.Color();
   const tgtZenith = new THREE.Color();
   const tgtSunDir = new THREE.Vector3(0, 1, 0);
@@ -212,6 +217,7 @@ export function createMoodController({
 
   let hasExposure = false;
   let baseExp = 1.05;
+  let curExp = 1.05;
   let tgtExp = 1.05;
 
   const hemiLights = [];
@@ -265,6 +271,10 @@ export function createMoodController({
   };
 
   const snapAtmosphereToTargets = () => {
+    curHorizon.copy(tgtHorizon);
+    curZenith.copy(tgtZenith);
+    curSunDir.copy(tgtSunDir);
+    curExp = tgtExp;
     const u = targetSky?.material?.uniforms;
     if (hasSky && u) {
       u.horizon?.value?.copy(tgtHorizon);
@@ -284,12 +294,14 @@ export function createMoodController({
     }
     for (let i = 0; i < hemiLights.length; i++) {
       const entry = hemiLights[i];
+      entry.curIntensity = entry.tgtIntensity;
       entry.light.color.copy(entry.tgtSky);
       entry.light.groundColor.copy(entry.tgtGround);
       entry.light.intensity = entry.tgtIntensity;
     }
     for (let i = 0; i < dirLights.length; i++) {
       const entry = dirLights[i];
+      entry.curIntensity = entry.tgtIntensity;
       entry.light.color.copy(entry.tgtColor);
       entry.light.intensity = entry.tgtIntensity;
     }
@@ -301,16 +313,19 @@ export function createMoodController({
     const u = targetSky?.material?.uniforms;
     if (hasSky && u) {
       if (u.horizon?.value) {
-        u.horizon.value.lerp(tgtHorizon, alpha);
-        maxDiff = Math.max(maxDiff, colorDiff(u.horizon.value, tgtHorizon));
+        curHorizon.lerp(tgtHorizon, alpha);
+        u.horizon.value.copy(curHorizon);
+        maxDiff = Math.max(maxDiff, colorDiff(curHorizon, tgtHorizon));
       }
       if (u.zenith?.value) {
-        u.zenith.value.lerp(tgtZenith, alpha);
-        maxDiff = Math.max(maxDiff, colorDiff(u.zenith.value, tgtZenith));
+        curZenith.lerp(tgtZenith, alpha);
+        u.zenith.value.copy(curZenith);
+        maxDiff = Math.max(maxDiff, colorDiff(curZenith, tgtZenith));
       }
       if (u.sunDirection?.value) {
-        u.sunDirection.value.lerp(tgtSunDir, alpha).normalize();
-        maxDiff = Math.max(maxDiff, u.sunDirection.value.distanceTo(tgtSunDir));
+        curSunDir.lerp(tgtSunDir, alpha).normalize();
+        u.sunDirection.value.copy(curSunDir);
+        maxDiff = Math.max(maxDiff, curSunDir.distanceTo(tgtSunDir));
       }
     }
     if (hasBg && targetScene?.background?.isColor) {
@@ -332,33 +347,59 @@ export function createMoodController({
       }
     }
     if (hasExposure && targetRenderer) {
-      targetRenderer.toneMappingExposure += (tgtExp - targetRenderer.toneMappingExposure) * alpha;
-      maxDiff = Math.max(maxDiff, Math.abs(targetRenderer.toneMappingExposure - tgtExp));
+      curExp += (tgtExp - curExp) * alpha;
+      targetRenderer.toneMappingExposure = curExp;
+      maxDiff = Math.max(maxDiff, Math.abs(curExp - tgtExp));
     }
     for (let i = 0; i < hemiLights.length; i++) {
       const entry = hemiLights[i];
       entry.light.color.lerp(entry.tgtSky, alpha);
       entry.light.groundColor.lerp(entry.tgtGround, alpha);
-      entry.light.intensity += (entry.tgtIntensity - entry.light.intensity) * alpha;
+      entry.curIntensity += (entry.tgtIntensity - entry.curIntensity) * alpha;
+      entry.light.intensity = entry.curIntensity;
       maxDiff = Math.max(
         maxDiff,
         colorDiff(entry.light.color, entry.tgtSky),
         colorDiff(entry.light.groundColor, entry.tgtGround),
-        Math.abs(entry.light.intensity - entry.tgtIntensity),
+        Math.abs(entry.curIntensity - entry.tgtIntensity),
       );
     }
     for (let i = 0; i < dirLights.length; i++) {
       const entry = dirLights[i];
       entry.light.color.lerp(entry.tgtColor, alpha);
-      entry.light.intensity += (entry.tgtIntensity - entry.light.intensity) * alpha;
+      entry.curIntensity += (entry.tgtIntensity - entry.curIntensity) * alpha;
+      entry.light.intensity = entry.curIntensity;
       maxDiff = Math.max(
         maxDiff,
         colorDiff(entry.light.color, entry.tgtColor),
-        Math.abs(entry.light.intensity - entry.tgtIntensity),
+        Math.abs(entry.curIntensity - entry.tgtIntensity),
       );
     }
     if (maxDiff < 1e-4) {
       snapAtmosphereToTargets();
+    }
+  };
+
+  const applyFlashOverlay = (flash) => {
+    const f = clamp(flash, 0, 1);
+    if (f <= 0 && lastFlash <= 0) return;
+    lastFlash = f;
+    const u = targetSky?.material?.uniforms;
+    if (hasSky && u) {
+      _scratchTint.setRGB(0.84, 0.90, 1.0);
+      if (u.horizon?.value) u.horizon.value.copy(curHorizon).lerp(_scratchTint, f * 0.42);
+      if (u.zenith?.value) u.zenith.value.copy(curZenith).lerp(_scratchTint, f * 0.55);
+    }
+    if (hasExposure && targetRenderer) {
+      targetRenderer.toneMappingExposure = clamp(curExp + f * 0.28, 0.55, 1.75);
+    }
+    for (let i = 0; i < hemiLights.length; i++) {
+      const entry = hemiLights[i];
+      entry.light.intensity = entry.curIntensity * (1 + f * 0.75);
+    }
+    for (let i = 0; i < dirLights.length; i++) {
+      const entry = dirLights[i];
+      entry.light.intensity = entry.curIntensity * (1 + f * 1.15);
     }
   };
 
@@ -407,6 +448,7 @@ export function createMoodController({
             tgtSky: o.color.clone(),
             tgtGround: o.groundColor.clone(),
             baseIntensity: o.intensity,
+            curIntensity: o.intensity,
             tgtIntensity: o.intensity,
           });
         } else if (o.isDirectionalLight) {
@@ -415,6 +457,7 @@ export function createMoodController({
             baseColor: o.color.clone(),
             tgtColor: o.color.clone(),
             baseIntensity: o.intensity,
+            curIntensity: o.intensity,
             tgtIntensity: o.intensity,
           });
         }
@@ -445,6 +488,7 @@ export function createMoodController({
   const setMood = (nextMood, { immediate = false } = {}) => {
     if (!WEATHER_MOODS[nextMood] || !allowedSet.has(nextMood)) return false;
     currentMood = nextMood;
+    stormWeather?.setStorm?.(currentMood === 'storm');
     applyWindAndMotes();
     computeTargets();
     if (immediate) {
@@ -465,11 +509,14 @@ export function createMoodController({
       const alpha = 1 - Math.exp(-rate * step);
       stepAtmosphere(alpha);
     }
+    const flash = stormWeather?.getFlashIntensity ? stormWeather.getFlashIntensity() : 0;
+    applyFlashOverlay(flash);
   };
 
   if (scene || sky || renderer || baseExposure !== null) {
     attachTargets({ scene, sky, renderer, baseExposure });
   }
+  stormWeather?.setStorm?.(currentMood === 'storm');
   applyWindAndMotes();
 
   return {

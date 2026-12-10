@@ -18,6 +18,7 @@ function makeFakeDoc() {
     ['hud-scale', makeEl()],
     ['hud-scale-value', makeEl()],
     ['high-contrast', makeEl()],
+    ['reduce-flash', makeEl()],
   ]);
   return {
     vars,
@@ -62,11 +63,15 @@ test('roadmap 0.5: applyAccessibility and bindAccessibilityControls sync CSS var
   doc.elements.get('hud-scale').trigger('input');
   doc.elements.get('high-contrast').checked = true;
   doc.elements.get('high-contrast').trigger('change');
+  doc.elements.get('reduce-flash').checked = true;
+  doc.elements.get('reduce-flash').trigger('change');
   assert.equal(prefs.hudScale, 1.3);
   assert.equal(prefs.highContrast, true);
-  assert.equal(saved, 2);
+  assert.equal(prefs.reduceFlash, true);
+  assert.equal(saved, 3);
   assert.equal(doc.vars.get('--hud-scale'), '1.3');
   assert.equal(doc.body.dataset.highContrast, 'true');
+  assert.equal(doc.body.dataset.reduceFlash, 'true');
 
   prefs.reduceMotion = false;
   sync();

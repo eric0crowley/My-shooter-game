@@ -31,8 +31,35 @@ export const AMBIENT_PROFILES = {
 export const ambientProfile = (mapId) => AMBIENT_PROFILES[mapId] || AMBIENT_PROFILES.yard;
 
 export class Ambience {
-  constructor(sound) { this.sound = sound; this.nodes = []; this.bus = null; this.on = false; this.timers = {}; this.indoor = 0; this.level = .2; }
+  constructor(sound) {
+    this.sound = sound;
+    this.nodes = [];
+    this.rainNodes = [];
+    this.bus = null;
+    this.on = false;
+    this.paused = false;
+    this.timers = {};
+    this.indoor = 0;
+    this.level = .2;
+    this.volumeScale = 1;
+    this.weatherMood = 'calm';
+    this.lastThunderAt = -10;
+  }
   get ctx() { return this.sound?.context || null; }
+
+  effectiveLevel() {
+    if (this.paused) return 0;
+    return this.level * this.volumeScale * (1 - this.indoor * .45);
+  }
+
+  setVolume(v) {
+    const n = Number(v);
+    this.volumeScale = Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1;
+    if (this.on && this.bus) {
+      this.bus.gain.setTargetAtTime(this.effectiveLevel(), this.ctx.currentTime, .12);
+    }
+    return this.volumeScale;
+  }
 
   noise(seconds = 3, brown = false) {
     const ctx = this.ctx, n = Math.floor(ctx.sampleRate * seconds), buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
@@ -73,7 +100,72 @@ export class Ambience {
     if (p.traffic) this.bed(p.traffic, { type: 'lowpass', freq: 220, q: .4, lfo: .05, depth: .6, brown: true });
     this.on = true;
     this.timers = { birds: this.nextIn(p.birds), gulls: this.nextIn(p.gulls), gunfire: this.nextIn(p.gunfire), trains: this.nextIn(p.trains) };
-    this.bus.gain.setTargetAtTime(this.level, ctx.currentTime, 1.2); // fade in
+    this.paused = false;
+    this.bus.gain.setTargetAtTime(this.effectiveLevel(), ctx.currentTime, 1.2); // fade in
+    if (this.weatherMood === 'storm') this.startRainBed();
+    return true;
+  }
+
+  startRainBed() {
+    this.stopRainBed();
+    const ctx = this.ctx; if (!this.on || !ctx || !this.bus) return;
+    const makeRain = (gain, freq, q, brown = false) => {
+      const src = ctx.createBufferSource();
+      src.buffer = brown ? (this.brownBuf ||= this.noise(4, true)) : (this.whiteBuf ||= this.noise(3));
+      src.loop = true;
+      src.loopStart = Math.random();
+      const f = ctx.createBiquadFilter(); f.type = brown ? 'lowpass' : 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+      const g = ctx.createGain(); g.gain.value = gain;
+      src.connect(f); f.connect(g); g.connect(this.bus);
+      src.start(0, src.loopStart);
+      this.rainNodes.push(src, f, g);
+    };
+    makeRain(.52, 2200, .45, false);
+    makeRain(.45, 550, .4, true);
+  }
+
+  stopRainBed() {
+    for (const n of this.rainNodes) { try { n.stop?.(); } catch { /* not started */ } try { n.disconnect(); } catch { /* already */ } }
+    this.rainNodes = [];
+  }
+
+  setWeatherMood(mood = 'calm') {
+    const next = String(mood || 'calm');
+    if (next === this.weatherMood && (next !== 'storm' || this.rainNodes.length > 0)) return;
+    this.weatherMood = next;
+    if (!this.on) return;
+    if (next === 'storm') this.startRainBed();
+    else this.stopRainBed();
+  }
+
+  triggerThunder(distance = .5) {
+    const ctx = this.ctx;
+    if (!this.on || !ctx || !this.bus || this.paused || this.volumeScale <= 0) return false;
+    const t = ctx.currentTime || 0;
+    if (t - this.lastThunderAt < 2) return false;
+    this.lastThunderAt = t;
+    const dist = Math.max(.1, Math.min(1, Number(distance) || .5));
+    const dur = 2.4 + dist * 1.6;
+    const src = ctx.createBufferSource();
+    src.buffer = this.brownBuf ||= this.noise(4, true);
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(520 - dist * 260, t);
+    f.frequency.exponentialRampToValueAtTime(85, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(.0001, t);
+    g.gain.linearRampToValueAtTime(.95 - dist * .35, t + .09);
+    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    let out = g;
+    if (ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = (Math.random() - .5) * .9;
+      g.connect(p);
+      out = p;
+    }
+    src.connect(f); f.connect(g); out.connect(this.bus);
+    src.start(t); src.stop(t + dur + .05);
     return true;
   }
 
@@ -84,7 +176,7 @@ export class Ambience {
     this.indoor = v;
     const t = this.ctx.currentTime;
     this.filter.frequency.setTargetAtTime(18000 - v * 17200, t, .25);
-    this.bus.gain.setTargetAtTime(this.level * (1 - v * .45), t, .25);
+    this.bus.gain.setTargetAtTime(this.effectiveLevel(), t, .25);
   }
 
   /** dt in seconds while the match runs. */
@@ -146,12 +238,16 @@ export class Ambience {
   }
 
   /** Pause/resume follows the match (the context keeps running for UI sounds). */
-  setPaused(paused) { if (this.on && this.bus) this.bus.gain.setTargetAtTime(paused ? 0 : this.level * (1 - this.indoor * .45), this.ctx.currentTime, .3); }
+  setPaused(paused) {
+    this.paused = !!paused;
+    if (this.on && this.bus) this.bus.gain.setTargetAtTime(this.effectiveLevel(), this.ctx.currentTime, .3);
+  }
 
   stop() {
+    this.stopRainBed();
     for (const n of this.nodes) { try { n.stop?.(); } catch { /* not started */ } try { n.disconnect(); } catch { /* already */ } }
     this.nodes = [];
     if (this.bus) { try { this.bus.disconnect(); this.filter.disconnect(); } catch { /* already */ } }
-    this.bus = null; this.on = false; this.indoor = 0;
+    this.bus = null; this.on = false; this.paused = false; this.indoor = 0;
   }
 }

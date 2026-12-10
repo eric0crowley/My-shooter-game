@@ -46,6 +46,9 @@ export function normalizeSettings(data = {}) {
     // Roadmap 0.5: basic accessibility (HUD text scale + high-contrast markers)
     hudScale: clampNum(data.hudScale, .85, 1.35, 1, .05),
     highContrast: data.highContrast === true,
+    // B5/W3: storm/lightning accessibility + ambient weather volume
+    reduceFlash: data.reduceFlash === true,
+    ambienceVolume: clampNum(data.ambienceVolume, 0, 1, 1, .05),
     // Roadmap 2.4: custom match mutators
     mutators: normalizeMutators(data.mutators),
   };

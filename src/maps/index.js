@@ -24,6 +24,7 @@ import { islandColliders, ISLAND_HALF, islandSurfaceAt, islandHeightAt } from '.
 import { createGrassField } from '../render/GrassField.js';
 import { createAmbientMotes } from '../render/AmbientMotes.js';
 import { createMoodController } from '../render/MoodWeather.js';
+import { createStormWeather } from '../render/StormWeather.js';
 
 // v0.8 map registry. The map is chosen before the scene is built (menu choice
 // is stored and the page reloads), so every system keeps its static colliders.
@@ -209,10 +210,22 @@ export function buildMap(id, scene, options = {}) {
       : null;
     if (grassField) world.grassField = grassField;
 
+    const supportsStorm = !atmoCfg.supportedMoods || atmoCfg.supportedMoods.includes('storm');
+    const stormWeather = (supportsStorm && options.storm !== false)
+      ? createStormWeather(scene, {
+        tier: options.tier || 'medium',
+        reduceMotion: options.reduceMotion === true,
+        reduceFlash: options.reduceFlash === true,
+        onThunder: options.onThunder || null,
+      })
+      : null;
+    if (stormWeather) world.stormWeather = stormWeather;
+
     const moodController = createMoodController({
       grassField,
       ambientMotes,
       canopyWind: world.canopyWind || null,
+      stormWeather,
       baseWind: atmoCfg.windStrength,
       baseTipGlow: grassField?.species?.tipGlow ?? 0.16,
       mood: options.mood || atmoCfg.mood || 'sunny',
@@ -223,17 +236,23 @@ export function buildMap(id, scene, options = {}) {
       baseExposure: options.baseExposure ?? null,
     });
     world.mood = moodController;
-    world.setMood = (nextMood, moodOpts) => moodController.setMood(nextMood, moodOpts);
+    world.setMood = (nextMood, moodOpts) => {
+      const ok = moodController.setMood(nextMood, moodOpts);
+      if (ok) options.onMoodChange?.(nextMood);
+      return ok;
+    };
     world.setTier = (nextTier) => {
       grassField?.setTier?.(nextTier);
       ambientMotes?.setTier?.(nextTier);
       world.canopyWind?.setTier?.(nextTier);
+      stormWeather?.setTier?.(nextTier);
     };
     world.canopyWind?.setTier?.(options.tier || 'medium');
 
     const prevUpdate = world.update;
     world.update = (dt, pos) => {
       prevUpdate?.(dt, pos);
+      stormWeather?.update(dt, pos);
       moodController.update(dt);
       grassField?.update(dt, pos);
       ambientMotes?.update(dt, pos);

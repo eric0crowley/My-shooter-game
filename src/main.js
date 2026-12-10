@@ -267,7 +267,7 @@ applyVersionLabel(); // v1.8.4: menu/footer show the version the build actually 
 let assistPick = null, assistLookT = 0, fireHeld = false, autoFiring = false, assistAimWas = false;
 const autoFire = new AutoFire();
 const assistEye = { x: 0, y: 0, z: 0 };
-let gyroPending = { yaw: 0, pitch: 0 }, gyroLastT = 0, gyroListening = false;
+let gyroPending = { yaw: 0, pitch: 0 }, gyroLastT = 0, gyroListening = false, ambience = null;
 // v0.8: map registry (training yard / harbor). Chosen in the Play tab.
 let mapStorage = null;
 try { mapStorage = window.localStorage; } catch { /* storage blocked */ }
@@ -276,7 +276,7 @@ const currentMapId = resolveMapId(location.search, mapStorage, sessionStore);
 // the map on the menu card (when the training yard is loaded, the player's chosen map)
 const menuMapId = MENU_MAPS.some(m => m.id === currentMapId) ? currentMapId : savedMenuMap(mapStorage);
 bootDiagnostics.mark('world-building');
-const world = buildMap(currentMapId, scene, { assetUrl, renderer, tier: graphicsTier });
+const world = buildMap(currentMapId, scene, { assetUrl, renderer, tier: graphicsTier, onThunder: (d) => ambience?.triggerThunder?.(d), onMoodChange: (m) => ambience?.setWeatherMood?.(m) });
 const worldMaxY = Math.max(16, (world?.colliders?.reduce((m, c) => Math.max(m, Number.isFinite(c?.maxY) ? c.maxY : 0), 0) || 0) + 6);
 bootDiagnostics.mark('world-built');
 // v1.0 per-map sky colours + simple grading (exposure); KTX2 textures stream in.
@@ -743,7 +743,7 @@ const prefsController = createPreferencesController({
   document, preferences, storage: preferenceStorage, saveSettings, PALETTES,
   applyAccessibility, bindAccessibilityControls, bindMutatorControls, numberFa,
   weapon, camera, worldVerticalFov, getRadar: () => radar, syncGyroListener,
-  getGraphicsTier: () => graphicsTier, applyHudLayout,
+  getGraphicsTier: () => graphicsTier, applyHudLayout, onWeatherChange: (p) => { ambience?.setVolume?.(p.ambienceVolume); world.stormWeather?.setAccessibility?.(p); },
 });
 const { applyFov, applyPalette, displayPreferences } = prefsController;
 const { lookSlider, reduceMotion, showStats, showRadar, graphicsSelect, fpsCapSelect, dynamicResToggle, touchScaleSlider } = prefsController.elements;
@@ -823,7 +823,7 @@ lookSlider.addEventListener('input', () => {
   preferences.lookSensitivity = Math.max(.5, Math.min(1.8, Number(lookSlider.value) / 100));
   displayPreferences(); saveSettings(preferenceStorage, preferences);
 });
-reduceMotion.addEventListener('change', () => { preferences.reduceMotion = reduceMotion.checked; saveSettings(preferenceStorage, preferences); applyAccessibility(preferences, document); });
+reduceMotion.addEventListener('change', () => { preferences.reduceMotion = reduceMotion.checked; saveSettings(preferenceStorage, preferences); applyAccessibility(preferences, document); world.stormWeather?.setAccessibility?.(preferences); });
 showRadar.addEventListener('change', () => {
   preferences.showRadar = showRadar.checked; saveSettings(preferenceStorage, preferences);
   displayPreferences();
@@ -1096,7 +1096,8 @@ function updateGunGame(dt) {
 // ---------- v1.3 zone name under the radar (maps with named areas) ----------
 const zoneEl = document.getElementById('zone-label'), radarEl = document.getElementById('radar');
 radarEl?.addEventListener('click', (e) => { if (activeMode === 'br' && running && !gameOver) { e.preventDefault(); e.stopPropagation(); brRuntime.toggleMap({ requestLock: () => !isTouchDevice && requestGamePointerLock() }); } });
-const ambience = new Ambience(soundEffects); // v1.4 per-map ambient audio
+ambience = new Ambience(soundEffects); // v1.4 per-map ambient audio
+ambience.setVolume(preferences.ambienceVolume); ambience.setWeatherMood(world.mood?.getMood?.() || 'calm');
 let ambiencePaused = false, matchAudioEpoch = 0;
 // Use the same match lifecycle token that protects delayed audio. A timeout
 // from an abandoned match must never announce inside its replacement.
@@ -1112,7 +1113,7 @@ function updateZoneLabel(dt) {
   if (!zoneEl || !world.zoneAt) return;
   zoneTimer -= dt; if (zoneTimer > 0) return;
   zoneTimer = .25;
-  { const v = world.indoor ?? indoorLevel(world.zoneAt(camera.position.x, camera.position.z)); currentIndoor = v; soundEffects.setIndoor(v); ambience.setIndoor(v); } // v1.4 reverb + muffled ambience
+  { const v = world.indoor ?? indoorLevel(world.zoneAt(camera.position.x, camera.position.z)); currentIndoor = v; soundEffects.setIndoor(v); ambience.setIndoor(v); world.stormWeather?.setIndoor?.(v); } // v1.4 reverb + muffled ambience
   const name = preferences.showRadar ? world.zoneAt(camera.position.x, camera.position.z) : null;
   if (name !== zoneName) { zoneName = name; zoneEl.textContent = name || ''; zoneEl.classList.toggle('on', !!name); }
   if (name && radarEl) { // follow the radar (it can be moved in the HUD editor)
