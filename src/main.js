@@ -1865,26 +1865,23 @@ async function leaveLanLobby() {
 }
 
 function startLanMatch(mode) {
-  if (!contextRecovery.canRender || retryMatchReward) return;
-  if (!recoverDailyProgress()) return;
-  const role = lanRole;
-  if (!role) return;
+  if (!contextRecovery.canRender || retryMatchReward || !recoverDailyProgress()) return;
+  const role = lanRole; if (!role) return;
   activeMode = mode === 'zombie' ? 'zombie' : 'training';
-  lanMatchStarted = true;
-  resetGame(activeMode);
-  loadingMatchPrepared = true;
-  enemyMgr.networkClient = role === 'client';
+  lanMatchStarted = true; localShotCount = 0; pauseScreen.style.display = 'none';
+  if (typeof postMatch !== 'undefined') postMatch.close();
+  if (typeof overScreen !== 'undefined') overScreen.style.display = 'none';
+  for (const st of remotePlayerStates.values()) { st.health = player.maxHealth; st.alive = true; }
+  for (const peer of lanPeers.values()) peer.lastHealAt = -9;
+  resetGame(activeMode); loadingMatchPrepared = true; enemyMgr.networkClient = role === 'client';
   if (role === 'client') {
-    const angle = localSpawnSlot * (Math.PI * 2 / 5);
-    const spawn = world.playerSpawn.clone();
-    spawn.x += Math.sin(angle) * 3;
-    spawn.z -= Math.cos(angle) * 3;
+    const angle = localSpawnSlot * (Math.PI * 2 / 5), spawn = world.playerSpawn.clone();
+    spawn.x += Math.sin(angle) * 3; spawn.z -= Math.cos(angle) * 3;
     [spawn.x, spawn.z] = resolveCircleBoxes(spawn.x, spawn.z, 0.45, world.colliders);
     player.reset(spawn);
   }
   lanScreen.style.display = 'none';
-  if (isTouchDevice) enterGame();
-  else requestGamePointerLock();
+  if (isTouchDevice) enterGame(); else requestGamePointerLock();
   updateHud();
 }
 
@@ -1974,10 +1971,10 @@ async function handleHostMessage(peerId, message) {
   }
 
   if (message.type === 'heal' && lanMatchStarted && peer?.joined) {
-    const amount = Number(message.amount);
+    const amount = Number(message.amount), now = Number.isFinite(enemyMgr?.elapsed) ? enemyMgr.elapsed : Date.now() / 1000;
     const remotePlayer = remotePlayerStates.get(peerId);
-    if (!remotePlayer?.alive || !Number.isFinite(amount) || amount <= 0 || amount > 30) return;
-    remotePlayer.health = Math.min(player.maxHealth, remotePlayer.health + amount);
+    if (!remotePlayer?.alive || !Number.isFinite(amount) || amount <= 0 || amount > 30 || now - (peer.lastHealAt ?? -9) < 1.5) return;
+    peer.lastHealAt = now; remotePlayer.health = Math.min(player.maxHealth, remotePlayer.health + amount);
     return;
   }
 
@@ -2027,7 +2024,7 @@ function handleClientMessage(message) {
       }
     }
     updateHud();
-  } else if (message.type === 'end') { if (running && !gameOver) endGame();
+  } else if (message.type === 'end') { if (lanMatchStarted && !gameOver) { if (typeof pauseScreen !== 'undefined') pauseScreen.style.display = 'none'; endGame(); }
   } else if (message.type === 'roomFull') { void handleLanDisconnected('اتاق شبکهٔ محلی پر است (حداکثر ۵ بازیکن).');
   } else if (message.type === 'roomClosed') { void handleLanDisconnected('میزبان بازی را بست.'); }
 }
@@ -2426,9 +2423,9 @@ function startGame(mode = 'training', { requestPointer = true } = {}) {
   if (!contextRecovery.canRender || retryMatchReward) return;
   // This is the final entry guard, also covering URL/session autostarts and
   // post-match handoffs which do not pass through the menu's map picker.
-  if (mode === 'snd' && (!world.sites || !mapSupportsMode(mode, MAPS.find(m => m.id === currentMapId)))) {
+  if ((mode === 'snd' || mode === 'br') && ((mode === 'snd' && !world.sites) || !mapSupportsMode(mode, MAPS.find(m => m.id === currentMapId)))) {
     loadingMatchRejected = true;
-    showIncompatibleMapError();
+    showIncompatibleMapError(mode);
     return;
   }
   bootDiagnostics.mark('match-requested');
@@ -2484,16 +2481,17 @@ controls.addEventListener('unlock', () => {
   }
 });
 
-function showIncompatibleMapError() {
+function showIncompatibleMapError(mode = 'snd') {
+  const br = mode === 'br';
   showError(preferences.lang === 'en'
-    ? 'This map is not ready for Search & Destroy; select a map with bomb sites.'
-    : 'این نقشه برای جست‌وجو و نابودی آماده نیست؛ نقشه‌ای با سایت بمب انتخاب کنید.');
+    ? (br ? 'Battle Royale requires Island or Qayen; select one of those maps.' : 'This map is not ready for Search & Destroy; select a map with bomb sites.')
+    : (br ? 'این نقشه برای بتل رویال آماده نیست؛ جزیره یا قاین را انتخاب کنید.' : 'این نقشه برای جست‌وجو و نابودی آماده نیست؛ نقشه‌ای با سایت بمب انتخاب کنید.'));
 }
 // v1.5 menu 2: a card tap selects the mode, a second tap / PLAY / Enter starts it.
 function launchMode(mode) {
-  // Never silently replace the selected map. S&D needs authored bomb sites.
+  // Never silently replace the selected map. S&D needs authored bomb sites; BR needs Island/Qayen.
   if (!mapSupportsMode(mode, MAPS.find(m => m.id === menuMapId))) {
-    showIncompatibleMapError();
+    showIncompatibleMapError(mode);
     return;
   }
   // All modes, including bot training, use the player's chosen map.
@@ -2506,12 +2504,15 @@ function launchMode(mode) {
   }
   startGame(mode);
 }
+const syncMenuPlayCompat = (mode) => {
+  updateMapCompatibility(document.getElementById('map-grid'), MENU_MAPS, mode, preferences.lang);
+  const btn = document.getElementById('menu-play-btn'); if (btn) btn.disabled = !mapSupportsMode(mode, MAPS.find(m => m.id === menuMapId));
+};
 const menuV2 = initMenuV2(startScreen, {
-  storage: mapStorage, launch: launchMode, lang: preferences.lang,
-  onSelect: mode => updateMapCompatibility(document.getElementById('map-grid'), MENU_MAPS, mode, preferences.lang),
+  storage: mapStorage, launch: launchMode, lang: preferences.lang, onSelect: syncMenuPlayCompat,
   visible: () => startScreen.style.display !== 'none' && !document.getElementById('player-card')?.offsetParent,
 });
-updateMapCompatibility(document.getElementById('map-grid'), MENU_MAPS, menuV2?.selected, preferences.lang);
+syncMenuPlayCompat(menuV2?.selected);
 { // footer: season + the same version string as the top bar
   const v = document.querySelector('#start-screen .brand-version')?.textContent || '';
   for (const el of document.querySelectorAll('[data-footer-version]')) el.textContent = v;
