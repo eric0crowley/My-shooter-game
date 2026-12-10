@@ -104,8 +104,14 @@ export class FfaDirector extends SndDirector {
   }
 
   watchPoint(bot) {
-    const opp = this.opponentsOf(bot, null)[0];
-    return opp ? { x: opp.pos.x, z: opp.pos.z } : this.centre;
+    const now = Number.isFinite(this.m?.elapsed) ? this.m.elapsed : 0;
+    if (bot.lastKnownPlayer && now - (bot.lastKnownPlayer.at ?? -99) < 8) {
+      return { x: bot.lastKnownPlayer.x, z: bot.lastKnownPlayer.z };
+    }
+    if (bot.heard && now - (bot.heard.at ?? -99) < 5) {
+      return { x: bot.heard.x, z: bot.heard.z };
+    }
+    return this.centre;
   }
 
   /** Kills are credited to the leaderboard; the victim respawns on a timer. */

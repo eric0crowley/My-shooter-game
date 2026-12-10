@@ -94,12 +94,16 @@ export class TeamDirector extends SndDirector {
     return open[0];
   }
 
-  /** TDM: roam between flag spots and the enemy spawn area; enemies sometimes hunt the player. */
-  pickRoam(bot, player, random = Math.random) {
+  /** TDM: roam between flag spots and the enemy spawn area; enemies only hunt seen/heard memory. */
+  pickRoam(bot, _player, random = Math.random) {
     const enemyHalf = this.spawns[bot.team === 'ally' ? 'enemy' : 'ally'];
     const pts = [...this.flags, ...enemyHalf.slice(0, 3)];
-    if (bot.team === 'enemy' && player && player.alive !== false && player.camera && random() < .35) {
-      const p = player.camera.position; return { x: p.x + (random() - .5) * 6, z: p.z + (random() - .5) * 6 };
+    const now = Number.isFinite(this.m?.elapsed) ? this.m.elapsed : 0;
+    const clue = (bot.lastKnownPlayer && now - (bot.lastKnownPlayer.at ?? -99) < 10)
+      ? bot.lastKnownPlayer
+      : ((bot.heard && now - (bot.heard.at ?? -99) < 6) ? bot.heard : null);
+    if (bot.team === 'enemy' && clue && random() < .35) {
+      return { x: clue.x + (random() - .5) * 6, z: clue.z + (random() - .5) * 6 };
     }
     const allies = this.teamBots(bot.team).filter(b => b.alive && b !== bot);
     if (allies.length && random() < .3) { const a = allies[Math.floor(random() * allies.length)].group.position; return { x: a.x, z: a.z }; } // regroup

@@ -449,16 +449,33 @@ export class SndDirector {
       return;
     }
     loseBotContact(bot, dt);
+    if ((bot.motion?.blocked || 0) >= 0.34) {
+      bot.stuckElapsed = (bot.stuckElapsed || 0) + dt;
+      if (bot.stuckElapsed > 1.2) {
+        bot.goal = null;
+        bot.cover = null;
+        bot.heard = null;
+        bot.squadAssist = null;
+        bot.path = [];
+        bot.pathTimer = 0;
+        bot.stuckElapsed = 0;
+      }
+    } else {
+      bot.stuckElapsed = 0;
+    }
     // --- objective ---
     const goal = this.goalFor(bot, player);
     const assist = !goal.action ? activeSquadAssist(bot, this.m.elapsed) : null;
     if (assist) {
       const ad = Math.hypot(assist.x - from.x, assist.z - from.z);
       if (ad > 3.5) {
+        const before = { x: from.x, z: from.z };
         const speed = bot.speed; bot.speed = speed * .92;
         bot.navigateToward(assist, dt, colliders, bounds, ad, false);
         bot.speed = speed;
         bot.botMoving = true;
+        const mx = from.x - before.x, mz = from.z - before.z;
+        if (Math.abs(mx) + Math.abs(mz) > 1e-4) bot.group.rotation.y = Math.atan2(mx, mz);
         return;
       }
       bot.squadAssist = null;
@@ -467,11 +484,14 @@ export class SndDirector {
     if (this.investigateHeard && bot.heard && !goal.action && this.m.elapsed - bot.heard.at < 5) {
       const hx = bot.heard.x - from.x, hz = bot.heard.z - from.z, hd = Math.hypot(hx, hz);
       if (hd > 2.5) {
+        const before = { x: from.x, z: from.z };
         const speed = bot.speed;
         bot.speed = speed * .9;
         bot.navigateToward({ x: bot.heard.x, z: bot.heard.z }, dt, colliders, bounds, hd, false);
         bot.speed = speed;
         bot.botMoving = true;
+        const mx = from.x - before.x, mz = from.z - before.z;
+        if (Math.abs(mx) + Math.abs(mz) > 1e-4) bot.group.rotation.y = Math.atan2(mx, mz);
         return;
       }
       bot.heard = null;

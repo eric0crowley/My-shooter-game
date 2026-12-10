@@ -784,11 +784,12 @@ export class Enemy {
 
     const dx = target.x - from.x;
     const dz = target.z - from.z;
-    this.group.rotation.y = Math.atan2(dx, dz);
+    if (this.kind !== 'bot') this.group.rotation.y = Math.atan2(dx, dz);
     if (distance > this.detectRange) { if (this.kind === 'bot') loseBotContact(this, dt); return; }
 
     const canSeeTarget = this.hasLineOfSight(target, colliders);
     if (this.kind === 'bot') {
+      if (canSeeTarget) this.group.rotation.y = Math.atan2(dx, dz);
       // Track target speed (for accuracy) and contact time (for reaction).
       const prev = this.lastTargetPos;
       const rawSpeed = prev && dt > 0 ? Math.hypot(target.x - prev.x, target.z - prev.z) / dt : 0;
@@ -802,9 +803,14 @@ export class Enemy {
       } else loseBotContact(this, dt);
       if (this.reactionLeft > 0) this.reactionLeft = Math.max(0, this.reactionLeft - dt);
       if (distance > this.shootRange || !canSeeTarget) {
+        const beforeX = from.x, beforeZ = from.z;
         const feet = target.y - (targetPlayer.eyeNow?.() ?? 1.7);
         if (!(this.manager.climbable && !canSeeTarget && feet - (this.floorY || 0) > STEP_UP - 0.1 && this.climbToward(target, feet, dt, colliders, bounds)))
           this.navigateToward(target, dt, colliders, bounds, distance, canSeeTarget, feet);
+        if (!canSeeTarget) {
+          const mx = from.x - beforeX, mz = from.z - beforeZ;
+          if (Math.abs(mx) + Math.abs(mz) > 1e-4) this.group.rotation.y = Math.atan2(mx, mz);
+        }
         if (this.climb) return;
       }
       const shotDistance = Math.hypot(target.x - from.x, target.z - from.z);
