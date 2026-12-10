@@ -236,7 +236,8 @@ export function buildShahrak(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     inst.castShadow = true; inst.computeBoundingSphere(); root.add(inst);
     const tanks = trees.filter(t => t.cyl);
     const tg = new THREE.CylinderGeometry(.42, .42, .95, 12);
-    const ti = new THREE.InstancedMesh(tg, M.tank, tanks.length);
+    const tankMat = M.tank.material.clone(); tankMat.color.setHex(M.tank.color);
+    const ti = new THREE.InstancedMesh(tg, tankMat, tanks.length);
     tanks.forEach((t, i) => { o.position.set(t.x, HOUSE.h + .66, t.z); o.scale.set(1, 1, 1); o.rotation.set(0, 0, 0); o.updateMatrix(); ti.setMatrixAt(i, o.matrix); });
     ti.castShadow = true; ti.computeBoundingSphere(); root.add(ti);
   }

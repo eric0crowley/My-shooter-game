@@ -337,7 +337,8 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
   };
 
   // ---------- Ground + Mosque Plaza + Dry Qanat Channel ----------
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(540, 540), M.earth);
+  const groundMat = M.earth.material.clone(); groundMat.color.setHex(M.earth.color);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(540, 540), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   root.add(ground);
@@ -495,7 +496,7 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
     mapProps: false,
     skyline: false,
     grading: 'qayen',
-    sky: { zenith: 0x3b6ca8, horizon: 0xdbcbb0, sun: 0xffe4b3 },
+    sky: { zenith: 0x3b6ca8, horizon: 0xdbcbb0, sun: [35, 30, -20] },
     atmosphere: { background: 0xd9cbb2, fog: [0xd9cbb2, 130, 380] },
     stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length },
     canopyWind,

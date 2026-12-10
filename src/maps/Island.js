@@ -367,7 +367,8 @@ export function buildIsland(scene, options = {}) {
 
   const radarPivot = new THREE.Group();
   radarPivot.position.set(16, 11.4, -94);
-  const dish = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8, 0, Math.PI, 0, Math.PI * 0.55), M.metal);
+  const dishMat = M.metal.material.clone(); dishMat.color.setHex(M.metal.color);
+  const dish = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8, 0, Math.PI, 0, Math.PI * 0.55), dishMat);
   dish.rotation.x = Math.PI * 0.35;
   radarPivot.add(dish);
   root.add(radarPivot);
@@ -458,7 +459,7 @@ export function buildIsland(scene, options = {}) {
     mapProps: false,
     skyline: false,
     grading: 'island',
-    sky: { zenith: 0x2665a8, horizon: 0xaedcf2, sun: 0xfff0c8 },
+    sky: { zenith: 0x2665a8, horizon: 0xaedcf2, sun: [30, 45, 20] },
     atmosphere: { background: 0x9bd2ec, fog: [0xaedcf2, 140, 440] },
     stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length },
     canopyWind,
