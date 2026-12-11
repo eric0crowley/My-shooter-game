@@ -39,10 +39,10 @@ function dirStats(dir) {
 test('the shipped payload stays inside its budget', () => {
   const { bytes, files } = dirStats(path.join(root, 'public'));
   const mb = bytes / 1048576;
-  // v1.9.45 adds the three requested, Meshopt-compressed test characters (7.0 MB total).
-  // Measured payload is 80.71 MB in 383 files; keep a small, explicit headroom for packaging
-  // noise without allowing another large unreviewed asset to slip in (docs/PAYLOAD-FA.md).
-  assert.ok(mb < 81.5, `public/ is ${mb.toFixed(2)} MB (budget 81.5)`);
+  // v1.9.45 adds the three Meshopt-compressed test characters (6.97 MB) and then runs
+  // tools/compress-glb-meshopt.mjs across non-protected GLBs (saving 4.38 MB).
+  // Measured payload is 76.19 MB in 383 files; keep tight headroom (77.5 MB).
+  assert.ok(mb < 77.5, `public/ is ${mb.toFixed(2)} MB (budget 77.5)`);
   assert.ok(files < 400, `public/ has ${files} files (budget 400)`);
   assert.ok(mb > 60, 'the scan actually walked the payload');
 });

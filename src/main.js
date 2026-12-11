@@ -52,7 +52,7 @@ import { createZombiePerkController } from './modes/ZombiePerks.js';
 import { createZombieSessionController } from './modes/ZombieSession.js';
 import { createGamepadState, pickActiveGamepad, stepGamepad } from './player/GamepadInput.js';
 import { installBackHandler } from './ui/BackHandler.js';
-import { LanTransport, DEFAULT_PORT } from './net/LanTransport.js';
+import { SessionTransport, DEFAULT_PORT, loadSavedRelayUrl, bindRelayUrlInput, runRelayLobbyAction } from './net/SessionTransport.js';
 import { createLanUiController, parseLanQrPayload, takePendingLanRejoin, lanLobbyReloadUrl, consumeOneShotLanRejoin } from './net/LanQrUi.js';
 import { NetworkPlayers } from './net/NetworkPlayers.js';
 import { announcerLine, SoundEffects, surfaceFor } from './audio/SoundEffects.js';
@@ -96,6 +96,9 @@ import { useDetailedBotModels, getOperatorSkin, armTint } from './characters/Ope
 import { ScoreKeeper, CombatFeedView, loadBest } from './ui/CombatFeed.js';
 import { REGEN, lowHealthLevel } from './player/Vitals.js';
 import { CameraFeel, RECOIL_PROFILES } from './player/WeaponFeel.js';
+import { applyWeaponBalance } from './combat/WeaponBalance.js';
+import { SecondaryFireController } from './combat/SecondaryFire.js';
+import { filterViewPunch, stabilizeReduceMotionFov } from './player/CameraComfort.js';
 import { PERK_KEYS, rollPerks, perkModifiers } from './combat/Perks.js';
 import { addMapProps } from './world/MapProps.js';
 import { batchStaticMeshes } from './render/StaticBatcher.js';
@@ -429,6 +432,25 @@ function setViewMode(mode) {
   if (viewMode.mode === 'tpp') ensurePlayerBody();
 }
 const weapon = new Weapon(camera, scene, () => [...enemyMgr.getMeshes(), ...barrels.getMeshes()], world.colliders);
+const secondaryFire = new SecondaryFireController(weapon);
+function syncTouchAltFireButton() {
+  const btn = document.getElementById('touch-altfire');
+  if (!btn) return;
+  const info = secondaryFire.modeInfo(weapon.current?.id, preferences.lang);
+  btn.disabled = !info.hasSecondary;
+  btn.setAttribute('aria-pressed', String(info.secondaryActive));
+}
+weapon.onConfigSync = () => { applyWeaponBalance(weapon); secondaryFire.syncAll(); syncTouchAltFireButton(); };
+weapon.onResetModes = () => { secondaryFire.resetModes(); syncTouchAltFireButton(); };
+weapon.onConfigSync();
+function toggleFireMode() {
+  if (!running || gameOver) return;
+  const res = secondaryFire.toggle();
+  if (!res.changed) return;
+  soundEffects.ui('choose');
+  syncTouchAltFireButton();
+  updateHud();
+}
 weapon.viewLayer = VIEW_LAYER; weapon.viewCamera = viewCamera; weapon.viewFov = VIEWMODEL_FOV;
 weapon.applyViewLayer();
 shareLightsWithViewmodel(scene);
@@ -473,7 +495,8 @@ const enemyMgr = new EnemyManager(
 );
 enemyMgr.graphicsTier = graphicsTier;
 const hud = new HUD();
-const lanTransport = new LanTransport();
+const lanTransport = new SessionTransport({ relayUrl: loadSavedRelayUrl(preferenceStorage) });
+bindRelayUrlInput(document, preferenceStorage, lanTransport);
 const networkPlayers = new NetworkPlayers(scene, {
   bodyFactory: () => {
     if (!enemyMgr.riggedLibrary) { enemyMgr.loadRigged(); return null; }
@@ -633,12 +656,12 @@ const mainMenu = new MainMenu(document.getElementById('start-screen'), {
   gunsmith: { store: gunsmithStore, onChange: () => weapon.setBuilds(gunsmithStore.builds) },
   onLoadoutChange: (loadout, slot) => {
     weapon.setFxLevels(wallet.levels);
-    weapon.setLoadout(loadout);
+    weapon.setLoadout(loadout); weapon.onConfigSync?.();
     menuStage?.setWeapon(slot, loadout[slot].model, loadout[slot].skin, loadout[slot]);
   },
 });
 weapon.setFxLevels(wallet.levels);
-weapon.setLoadout(mainMenu.loadout);
+weapon.setLoadout(mainMenu.loadout); weapon.onConfigSync?.();
 // Skins equipped before v0.7 stay unlocked (no one loses what they had).
 for (const entry of Object.values(mainMenu.loadout)) if (entry?.skin) wallet.owned.add(entry.skin);
 wallet.save();
@@ -847,6 +870,7 @@ function updateHud() {
     remainingCount: enemyMgr.remainingCount,
     waveIntermission: enemyMgr.waveIntermission,
     online: lanRole !== null,
+    relay: lanTransport.isRelay,
     gg: activeMode === 'gungame' ? { level: gunGame.level, levels: GUN_LADDER.length, tierKills: gunGame.tierKills, tierNeed: gunGame.tier.kills, leader: gunGame.leader } : null,
     snd: activeMode === 'snd' && snd && enemyMgr.snd ? sndHudStats() : null,
     team: isTeamMode(activeMode) && teamState && enemyMgr.team ? teamHudStats() : null,
@@ -854,6 +878,7 @@ function updateHud() {
     br: activeMode === 'br' ? brRuntime.hudStats() : null,
     zombie: activeMode === 'zombie' ? zombieSession.hudStats() : null,
     playerCount: lanRole === 'host' ? lanPeers.size + 1 : remotePlayerStates.size,
+    fireMode: secondaryFire.modeInfo(weapon.current?.id, preferences.lang),
   });
   hud.updateTactical({ grenades: grenades.count, stamina: stamina.value, staminaLocked: stamina.locked, sprinting: stamina.sprinting });
 }
@@ -931,6 +956,7 @@ weapon.onHit = (info) => {
 };
 weapon.onShot = (id) => {
   player.breakShield(); // v1.9.4: shooting forfeits spawn protection
+  secondaryFire.onShot(id);
   soundEffects.shot(id, weapon.loadout?.[id]?.model, !!weapon.current?.quiet);
   if (weapon.maxAmmo >= 6 && weapon.ammo > 0 && weapon.ammo <= 3) soundEffects.lowAmmoTick(weapon.ammo);
   // v1.8: the bots hear the player's gunfire from where it came from (suppressed carries less)
@@ -953,7 +979,7 @@ weapon.onImpact = (point, normal, box) => {
 };
 weapon.onReload = (id) => soundEffects.reload(id, weapon.current?.reload, weapon.loadout?.[id]?.model);
 // v1.1.2 template handling sounds: draw/ready on switch, sights up/down on ADS.
-weapon.onSwitch = (id) => { if (running) soundEffects.ready(id, weapon.loadout?.[id]?.model); };
+weapon.onSwitch = (id) => { secondaryFire.cancelBurst(); syncTouchAltFireButton(); if (running) soundEffects.ready(id, weapon.loadout?.[id]?.model); };
 let lastAimHeld = false, staminaWasLocked = false;
 // v1.1.2: footstep / landing surface from the map and what the player stands on.
 const groundSurface = () => surfaceAt(currentMapId, camera.position.x, camera.position.z) || surfaceFor(currentMapId, camera.position.y - player.eyeHeight);
@@ -1033,7 +1059,7 @@ function creditKill(enemy, { headshot = false, explosion = false } = {}) {
 function ggTierName(tier) { return getModelSpec(tier.slot, tier.model)?.name || tier.model; }
 function ggEquip() {
   const tier = gunGame.tier;
-  weapon.setGunGameTier(tierLoadout(mainMenu.loadout, tier), tier.slot);
+  weapon.setGunGameTier(tierLoadout(mainMenu.loadout, tier), tier.slot); weapon.onConfigSync?.();
   syncTouchAimButton();
   updateHud();
 }
@@ -1264,7 +1290,7 @@ function teamRespawnPlayer() {
   for (const p of teamLayout.ally) { const d = threats.length ? Math.min(...threats.map(t => Math.hypot(t.x - p.x, t.z - p.z))) : 99; if (d > bd) { bd = d; best = p; } }
   teamPlacePlayer(best);
   // A team respawn must use the player's saved selection, not transient state.
-  weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true });
+  weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); weapon.onConfigSync?.();
   weapon.reset(); weapon.setTrigger(false); grenades.reset();
 }
 function teamHudStats() {
@@ -1354,7 +1380,7 @@ function ffaPlayerDied() {
 function ffaRespawnPlayer() {
   const spot = pickFfaSpawn(ensureFfaLayout().spawns, ffaThreats(), { fallback: { x: 0, z: 0 } });
   ffaPlacePlayer(spot);
-  weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true });
+  weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); weapon.onConfigSync?.();
   weapon.reset(); weapon.setTrigger(false); grenades.reset();
 }
 function ffaAnnounce() {
@@ -1391,7 +1417,7 @@ function sndPlacePlayer() {
   player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), side === 'att' ? 0 : Math.PI);
   player.health = player.maxHealth;
   armPlayerShield();
-  weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true });
+  weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); weapon.onConfigSync?.();
   weapon.reset(); weapon.setTrigger(false);
   grenades.reset();
   bootDiagnostics.mark('reset-hud');
@@ -1707,6 +1733,7 @@ function openLanLobby(role) {
 
 async function startLanHost() {
   void soundEffects.unlock().catch(() => {});
+  lanTransport.setMode('lan');
   openLanLobby('host');
   lanUi.updateHostQr('', DEFAULT_PORT);
   await lanUi.refreshPreflight();
@@ -1726,6 +1753,7 @@ async function startLanHost() {
 
 function openLanJoin() {
   void soundEffects.unlock().catch(() => {});
+  lanTransport.setMode('lan');
   openLanLobby('client');
   void lanUi.refreshPreflight();
   if (lanTransport.available) lanHostInput.focus();
@@ -2071,10 +2099,14 @@ const lanListenersReady = Promise.all([
 // v1.9.8: progress recovery — the replacement for the cloud backup turned off in 1.9.6.
 installProgressTransfer({ document, storage: window.localStorage, clipboard: navigator.clipboard,
   confirmImport: s => window.confirm(`پیشرفت فعلی با ${s.matches} مسابقه و ${s.coins} سکهٔ این کد جایگزین می‌شود. ادامه؟`), onApplied: () => location.reload() });
+const startRelayLobby = (isHost) => runRelayLobbyAction({
+  isHost, document, storage: preferenceStorage, lanTransport, soundEffects, openLanLobby, lanListenersReady, lanUi, setLanStatus,
+  addressEl: lanAddressValue, getLocalId: () => localLanId, getPlayerName: () => localPlayerName,
+});
 const lanUi = createLanUiController({
   document, lanTransport, getRole: () => lanRole, getMode: () => selectedLanMode, setMode: (m) => { selectedLanMode = m; },
   getMapId: () => currentMapId, setHostInput: (val) => { lanHostInput.value = val; },
-  onHost: startLanHost, onJoin: openLanJoin, connectToHost: (parsed) => connectToLanHost(parsed),
+  onHost: startLanHost, onJoin: openLanJoin, onRelayHost: () => { void startRelayLobby(true); }, onRelayJoin: () => { void startRelayLobby(false); }, connectToHost: (parsed) => connectToLanHost(parsed),
   onStartMatch: startHostedMatch, onBack: leaveLanLobby, setStatus: setLanStatus, addressEl: lanAddressValue,
 });
 let lanRejoinBoot = false;
@@ -2107,6 +2139,7 @@ document.addEventListener('keydown', (event) => {
   if (event.code >= 'Digit1' && event.code <= 'Digit4') weapon.switchTo(Number(event.code[5]) - 1);
   if (event.code === 'KeyQ') weapon.switchNext();
   if (event.code === 'KeyG' && !event.repeat) throwGrenade();
+  if (event.code === 'KeyH' && !event.repeat) toggleFireMode();
   if (event.code === 'KeyV' && !event.repeat) weapon.inspect();
   if (event.code === 'KeyT' && !event.repeat) setViewMode(viewMode.mode === 'tpp' ? 'fpp' : 'tpp');
   if (event.code === 'KeyB' && !event.repeat) toggleEmotePanel();
@@ -2344,6 +2377,7 @@ onTap(document.getElementById('touch-reload'), () => {
 onTap(document.getElementById('touch-switch'), () => {
   if (running) weapon.switchNext();
 });
+onTap(document.getElementById('touch-altfire'), () => toggleFireMode());
 onTap(document.getElementById('touch-grenade'), () => throwGrenade());
 {
   const viewBtn = document.getElementById('view-toggle');
@@ -2692,8 +2726,8 @@ function resetGame(mode = activeMode) {
   player.reset(world.playerSpawn, world.playerSpawnYaw || 0);
   // Ordinary arena modes start from the player's selected loadout. Gun Game
   // intentionally uses the ladder, equipped later after this reset.
-  if (activeMode !== 'gungame') { weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); }
-  weapon.reset();
+  if (activeMode !== 'gungame') { weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); weapon.onConfigSync?.(); }
+  weapon.reset(); weapon.onResetModes?.();
   ggRespawn = 0;
   resetPerks();
   if (usesSkillCard(activeMode) && !lanRole) { zombiePerks.grantSkillPerks(skillPerks(streakPrefs.skill)); } // v1.4 skill card
@@ -3072,6 +3106,8 @@ function animateFrame(now) {
     }
     weapon.setKillCount(scoreKeeper.kills || 0); // legendary wrist counter (redraws only on change)
     weapon.update(dt, { speed: Math.min(13, moveSpeed), grounded: player.onGround || player.mantling, reduceMotion: preferences.reduceMotion, sprinting: (input.sprint && !player.sliding) || player.mantling, crouching: player.crouchBlend > .5, holdBreath: sprintHeld || touchHoldBreath });
+    secondaryFire.update(dt);
+    stabilizeReduceMotionFov(weapon, { reduceMotion: preferences.reduceMotion });
     stepInfiniteAmmo(weapon, grenades, lanRole ? null : preferences.mutators);
     { const c = (player.crouchBlend || 0) > .5; if (c !== wasCrouched) { wasCrouched = c; soundEffects.crouch(); } }
     {
@@ -3212,7 +3248,7 @@ function animateFrame(now) {
   // plus landing dip / strafe roll / trauma. Removed again after rendering, so
   // gameplay aim, movement and networking never see them.
   const feelOn = running && !gameOver;
-  const punch = feelOn ? weapon.viewPunch : { pitch: 0, yaw: 0 };
+  const punch = feelOn ? filterViewPunch(weapon.viewPunch, { reduceMotion: preferences.reduceMotion }) : { pitch: 0, yaw: 0 };
   const feel = feelOn ? cameraFeel.out : { pitch: 0, yaw: 0, roll: 0, y: 0 };
   const viewDX = punch.pitch + feel.pitch, viewDY = punch.yaw + feel.yaw, viewDZ = feel.roll, viewDYPos = feel.y;
   camera.rotation.x += viewDX; camera.rotation.y += viewDY; camera.rotation.z += viewDZ; camera.position.y += viewDYPos;

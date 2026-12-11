@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createGltfLoader } from '../core/GltfLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 
@@ -102,7 +102,7 @@ export function addMapProps(scene, colliders, assetUrl, { visuals = true, clutte
     const box = propCollider(def);
     if (box) colliders.push(box);
   }
-  const loader = new GLTFLoader();
+  const loader = createGltfLoader();
   const group = new THREE.Group();
   group.name = 'map-props';
   scene.add(group);

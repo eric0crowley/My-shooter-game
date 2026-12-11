@@ -2,7 +2,7 @@ import { buildLods, LOD_TABLE } from '../characters/CharacterOptimizer.js';
 import { getBotDifficulty, botHitChance, botDamage, reactionTime, DEFAULT_BOT_DIFFICULTY } from './BotDifficulty.js';
 import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createGltfLoader } from '../core/GltfLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { RealZombie } from '../characters/RealZombie.js';
 import { AnimatedZombie } from '../characters/AnimatedZombie.js';
@@ -993,7 +993,7 @@ export class EnemyManager {
   loadRigged() {
     if (this.riggedLibrary || this.riggedLoading || typeof document === 'undefined') return this.riggedLoading;
     if (typeof location !== 'undefined' && location.search.includes('norig')) return null;
-    const loader = new GLTFLoader();
+    const loader = createGltfLoader();
     this.riggedLoading = Promise.all([
       RiggedLibrary.load(loader, assetUrl),
       loader.loadAsync(assetUrl('third-party/cc0-guns/bot_rifle.glb')).catch(() => null),
@@ -1022,7 +1022,7 @@ export class EnemyManager {
 
   async loadOperator() {
     try {
-      const loader = new GLTFLoader();
+      const loader = createGltfLoader();
       const [operator, gun] = await Promise.allSettled([
         loader.loadAsync(assetUrl('openstrike/characters/operator.glb')),
         loader.loadAsync(assetUrl('openstrike/weapons/carbine.glb')),
@@ -1081,7 +1081,7 @@ export class EnemyManager {
   }
 
   async loadAnimatedZombies() {
-    const loader = new GLTFLoader();
+    const loader = createGltfLoader();
     const urls = ['zombie_a.glb','zombie_b.glb','zombie_c.glb'];
     const results = await Promise.allSettled(urls.map(file =>
       loader.loadAsync(assetUrl(`third-party/quaternius/${file}`))));

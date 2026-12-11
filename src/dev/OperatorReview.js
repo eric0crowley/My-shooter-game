@@ -3,7 +3,7 @@
 // lobby, the third-person body and the bots draw it. Not linked from the game.
 //   review.html?op=immortal  (default)   &compare=soldier
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createGltfLoader } from '../core/GltfLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RiggedLibrary, RiggedActor } from '../characters/RiggedCharacters.js';
 import { PLAYER_BODY_CLIPS } from '../player/ThirdPerson.js';
@@ -230,7 +230,7 @@ export function bootOperatorReview() {
     document.documentElement.style.setProperty('--rar', RARITY_COLORS[item.rarity]);
     const look = lookOf(OP);
     $('#status').textContent = 'در حال بارگذاری اسکلت و انیمیشن‌های بازی…';
-    const loader = new GLTFLoader();
+    const loader = createGltfLoader();
     const [lib, g] = await Promise.all([
       RiggedLibrary.load(loader, assetUrl),
       loader.loadAsync(assetUrl('third-party/cc0-guns/bot_rifle.glb')).catch(() => null),

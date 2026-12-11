@@ -319,6 +319,8 @@ export function createLanUiController({
   setHostInput,
   onHost,
   onJoin,
+  onRelayHost,
+  onRelayJoin,
   connectToHost,
   onStartMatch,
   onBack,
@@ -366,6 +368,10 @@ export function createLanUiController({
     const role = getRole?.();
     const menuEval = evaluateLanPreflight(info, 'menu');
     renderPreflightList(menuPreflightEl, menuEval.items, handleAction);
+    if (lanTransport.isRelay && (role === 'host' || role === 'client')) {
+      renderPreflightList(lobbyPreflightEl, [], handleAction);
+      return info;
+    }
     if (role === 'host' || role === 'client') {
       const lobbyEval = evaluateLanPreflight(info, role);
       renderPreflightList(lobbyPreflightEl, lobbyEval.items, handleAction);
@@ -421,6 +427,8 @@ export function createLanUiController({
 
   document.getElementById('lan-host-btn')?.addEventListener('click', () => onHost?.());
   document.getElementById('lan-join-btn')?.addEventListener('click', () => onJoin?.());
+  document.getElementById('relay-host-btn')?.addEventListener('click', () => onRelayHost?.());
+  document.getElementById('relay-join-btn')?.addEventListener('click', () => onRelayJoin?.());
   document.getElementById('lan-connect-btn')?.addEventListener('click', () => { void connectToHost?.(); });
   document.getElementById('lan-start-match-btn')?.addEventListener('click', () => onStartMatch?.());
   document.getElementById('lan-back-btn')?.addEventListener('click', () => onBack?.());

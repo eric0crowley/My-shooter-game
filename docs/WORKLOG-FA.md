@@ -1509,3 +1509,14 @@ npm run dev -- --host 0.0.0.0
   - `Outpost.js`: افزودن کادر کامل سایت‌های `A` و `B`، سایه‌بان چوبی/آهنی ایوان فروشگاه، حاشیهٔ مسیر جاده و دو برجک دیده‌بانی/رادیویی با چراغ دکل در افق بیرونی درون `BoxBatch` (`۱۳` draw call کل آفلاین).
   - `World.js` (`yard`): افزودن `sky` و `atmosphere` متعادل، خط‌کشی مسافت `10/20/30m` در همان `InstancedMesh` و ۴ برجک روشنایی حاشیهٔ دیوار بدون تغییر `colliders`.
 - **آزمون‌ها:** `npm run lint`, `npm test`, `npm run build`, `git diff --check`, `wc -l src/main.js` (زیر `3330`) و چک SHA-256 هر ۶ فایل محافظت‌شده همگی پاس شدند.
+
+## اپراتورهای `Trooper / Heavy / Sniper` + `2.1/2.2` + `D4/E3` + `3.1 گام ۱` + `3.2/3.3/3.6`
+
+- **اپراتورهای جدید (`Trooper`, `Heavy`, `Sniper`):** تبدیل 4-weight با `Meshopt` (`6.97 MB`)، قابل انتخاب در منو (`test_visuals_only: true`), اسپاون دشمنان با نسبت قطعی **۸۰٪ `trooper` / ۱۰٪ `heavy` / ۱۰٪ `sniper`** در `ENEMY_OPERATOR_MIX` و نگهداشتن هم‌تیمی‌های AI روی `soldier` (`test/rodinCharacters.test.js`, `test/temporaryFreeOperators.test.js`).
+- **گام ۱ تقسیم `src/main.js` (`3.1`):** استخراج کامل پراب‌های `?memlog`, `?layoutaudit`, `?shots` به `src/dev/DevProbes.js` (`test/devProbes.test.js`).
+- **بالانس TTK و آتش دوم (`2.1`, `2.2`):** افزودن `src/combat/WeaponBalance.js` (تپانچه `0.76s` در دور، شات‌گان متمرکز تا `10m`) و `src/combat/SecondaryFire.js` (تفنگ `burst3` سه‌تیره، شات‌گان `slug` تک‌گلوله، تپانچه `double` دوتیر سریع؛ سوئیچ با کلید `H` و دکمهٔ لمسی `#touch-altfire` و نشان `#fire-mode-badge` در HUD) — بدون دست‌زدن به فایل محافظت‌شدهٔ `Weapon.js`.
+- **راحتی دید و کلمپ TPP (`D4`, `E3`):** افزودن `src/player/CameraComfort.js` برای صفرکردن کامل `viewPunch` و حذف FOV kick دویدن هنگام فعال‌بودن `reduceMotion`، و کلمپ چرخش ستون فقرات/سر (`twist`/`pitch` در `[-0.85, 0.85]`) در `src/player/ThirdPerson.js` (`test/combatBalanceAndComfort.test.js`).
+- **فشرده‌سازی `meshopt` (`3.2`), منوی آنلاین Relay (`3.3`), رگرسیون خودکار نقشه‌ها (`3.6`):**
+  - افزودن `src/core/GltfLoader.js` (`MeshoptDecoder`) در لودرهای غیرمحافظت‌شده و اجرای `tools/compress-glb-meshopt.mjs` روی ۸ فایل GLB بزرگ غیرمحافظت‌شده که حجم `public/` را **۴٫۳۸ MB** پایین آورد (`80.71 MB` ← **`76.19 MB`** در `۳۸۳` فایل؛ سقف `test/packaging.test.js` به `77.5 MB` کاهش یافت).
+  - اتصال `RelayTransport` به تب شبکهٔ منو از طریق `src/net/SessionTransport.js` و `src/net/LanQrUi.js` با ساخت و ورود اتاق با کد و ذخیرهٔ نشانی سرور Relay (`test/sessionTransport.test.js`).
+  - افزودن `test/mapVisualRegression.test.js` برای بررسی خودکار همهٔ ۱۱ نقشه (بودجهٔ مثلث، رئوس متناهی، کولایدرها و تصاویر کارت منو).

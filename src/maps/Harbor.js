@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createGltfLoader } from '../core/GltfLoader.js';
 import { createPickups } from '../world/World.js';
 import { CONTAINER_SCALE } from '../render/Skyline.js';
 import { BoxBatch } from './BoxBatch.js';
@@ -310,7 +310,7 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   farBatch.build(root, { castShadow: false });
 
   const tintOf = (p, i) => CONTAINER_TINTS[(i * 7 + Math.round(Math.abs(p.x * 3 + p.z))) % CONTAINER_TINTS.length];
-  const ready = assetUrl ? Promise.all(CONTAINER_IDS.map(id => new GLTFLoader().loadAsync(assetUrl(KENNEY_DIR + id + '.glb')).then(g => g.scene)))
+  const ready = assetUrl ? Promise.all(CONTAINER_IDS.map(id => createGltfLoader().loadAsync(assetUrl(KENNEY_DIR + id + '.glb')).then(g => g.scene)))
     .then(models => { addContainerInstances(root, models, placements, tintOf); return root; })
     .catch((error) => { console.warn('Harbor containers fallback.', error); addFallbackContainers(root, placements); return root; })
     : Promise.resolve(addFallbackContainers(root, placements));

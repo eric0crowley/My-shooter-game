@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createGltfLoader } from '../core/GltfLoader.js';
 
 // v0.7 industrial skyline around the training arena (Kenney "City Kit
 // (Industrial)" 2.0, CC0). Pure scenery: everything sits outside the 60 m
@@ -69,7 +69,7 @@ export function addSkyline(scene, assetUrl, { enabled = true, half = 30, skip = 
   const blades = [];
   if (!enabled) return { group, ready: Promise.resolve(group), update() {} };
   const layout = skylineLayout({ half, skip, seed, minZ });
-  const loader = new GLTFLoader();
+  const loader = createGltfLoader();
   const ids = [...new Set(layout.map(l => l[0]))];
   const ready = Promise.all(ids.map(id => loader.loadAsync(assetUrl(SKYLINE_DIR + id + '.glb')).then(g => [id, g.scene]).catch(() => [id, null])))
     .then((entries) => {

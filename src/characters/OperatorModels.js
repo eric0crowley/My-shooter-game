@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createGltfLoader } from '../core/GltfLoader.js';
 
 // v1.6.1 — operator bodies from Sketchfab (CC BY 4.0, credited in CREDITS.md and
 // public/third-party/sketchfab/NOTICE.md). tools/sketchfab-retarget.mjs moved each
@@ -26,7 +26,7 @@ export function loadOperatorBody(id, url = (p) => p, opts = {}) {
   const key = `${file}|${opts.map || ''}|${opts.shading || ''}`;
   if (!cache.has(key)) {
     const mapP = opts.map ? texLoader().loadAsync(url(opts.map)).then((t) => { t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; return t; }) : Promise.resolve(null);
-    const p = Promise.all([new GLTFLoader().loadAsync(url(file)), mapP]).then(([gltf, map]) => {
+    const p = Promise.all([createGltfLoader().loadAsync(url(file)), mapP]).then(([gltf, map]) => {
       const parts = [];
       gltf.scene.traverse((o) => {
         if (!o.isMesh || !o.geometry.attributes.skinIndex) return;

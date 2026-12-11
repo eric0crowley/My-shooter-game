@@ -1699,7 +1699,17 @@ body.touch-device #touch-jump { right: 46px; bottom: 170px; }
 body.touch-device #touch-reload { right: 112px; bottom: 160px; }
 body.touch-device #touch-grenade { right: 178px; bottom: 146px; }
 body.touch-device #touch-crouch { right: 134px; bottom: 26px; }
+body.touch-device #touch-altfire { width: 42px; height: 42px; right: 82px; bottom: 24px; }
+body.touch-device #touch-altfire[aria-pressed="true"] { background: rgba(45, 165, 150, 0.72); border-color: rgba(135, 255, 238, 0.78); }
+body.touch-device #touch-altfire[disabled] { opacity: 0.35; }
 body.touch-device #touch-switch { right: 30px; bottom: 26px; }
+.fire-mode-badge { display: inline-block; margin-inline-start: 6px; padding: 1px 6px; border-radius: 6px; font-size: 9.5px; letter-spacing: 0.02em; background: rgba(255,255,255,0.12); color: #cde8e4; }
+.fire-mode-badge.alt { background: rgba(42, 200, 178, 0.28); color: #9effef; border: 1px solid rgba(110, 245, 224, 0.45); }
+.relay-roadmap { margin-top: 16px; }
+.relay-controls { display: grid; grid-template-columns: 1.5fr 1fr; gap: 10px; margin: 10px 0 8px; }
+.relay-field { display: grid; gap: 4px; font-size: 12px; color: #b9d1cd; }
+.relay-field input { padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(170,220,214,0.22); background: rgba(7, 17, 22, 0.72); color: #f2fbfa; font: inherit; }
+@media (max-width: 640px) { .relay-controls { grid-template-columns: 1fr; } }
 /* sprint sits with the movement stick (CODM puts sprint lock above the stick) */
 body.touch-device #touch-sprint { position: absolute; width: 46px; height: 46px;
   left: calc(max(14px, env(safe-area-inset-left)) + 150px); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 104px); }

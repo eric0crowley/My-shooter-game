@@ -136,7 +136,7 @@
 
       <section id="bottom-right" class="hud-panel" aria-label="وضعیت سلاح">
         <div class="weapon-copy">
-          <span class="hud-eyebrow">سلاح فعال</span>
+          <span class="hud-eyebrow">سلاح فعال <b id="fire-mode-badge" class="fire-mode-badge">خودکار</b></span>
           <strong id="weapon-name">تفنگ تهاجمی</strong>
         </div>
         <div class="ammo-copy">
@@ -147,7 +147,7 @@
           <span class="grenade-icon" aria-hidden="true"></span>
           <strong id="grenade-count">۲</strong>
         </div>
-        <span class="weapon-hint">R شارژ · G نارنجک · Shift دویدن · C نشستن · V بازدید سلاح · T دید سوم‌شخص · ۱ تا ۴ سلاح</span>
+        <span class="weapon-hint">R شارژ · H حالت آتش · G نارنجک · Shift دویدن · C نشستن · V بازدید سلاح · T دید سوم‌شخص · ۱ تا ۴ سلاح</span>
       </section>
     </div>
 
@@ -179,6 +179,9 @@
         <div class="action-row action-row-secondary">
           <button id="touch-crouch" class="touch-action" type="button" aria-label="نشستن یا ایستادن" aria-pressed="false">
             <span>⌄</span><small>نشستن</small>
+          </button>
+          <button id="touch-altfire" class="touch-action" type="button" aria-label="تغییر حالت آتش دوم" aria-pressed="false">
+            <span>❖</span><small>حالت</small>
           </button>
           <button id="touch-grenade" class="touch-action grenade-action" type="button" aria-label="پرتاب نارنجک">
             <span>✹</span><small>نارنجک</small>
@@ -354,6 +357,26 @@
             <button id="lan-join-btn" class="secondary-button" type="button">پیوستن (اسکن QR یا IP)</button>
             <button id="lan-menu-refresh-btn" class="secondary-button lan-refresh-btn" type="button">بررسی مجدد اتصال</button>
           </div>
+          <div class="lan-roadmap relay-roadmap" aria-label="بازی آنلاین اینترنتی">
+            <span class="lan-mark" aria-hidden="true">◎</span>
+            <span><strong>آنلاین اینترنتی (سرور Relay و کد اتاق)</strong><small>برای بازی از راه دور بدون هات‌اسپات؛ یک نفر اتاق می‌سازد و کد ۴ حرفی را به بقیه می‌دهد.</small></span>
+            <span class="roadmap-tag">آنلاین</span>
+          </div>
+          <div class="relay-controls">
+            <label class="relay-field" for="relay-url-input">
+              <span>نشانی سرور Relay (WebSocket)</span>
+              <input id="relay-url-input" dir="ltr" type="url" autocomplete="off" spellcheck="false" placeholder="wss://relay.example.com" />
+            </label>
+            <label class="relay-field relay-room-field" for="relay-room-input">
+              <span>کد اتاق (برای پیوستن)</span>
+              <input id="relay-room-input" dir="ltr" type="text" maxlength="8" autocomplete="off" spellcheck="false" placeholder="ABCD" />
+            </label>
+          </div>
+          <p id="relay-menu-status" class="lan-status" role="status"></p>
+          <div class="lan-actions">
+            <button id="relay-host-btn" class="secondary-button" type="button">ساخت اتاق آنلاین</button>
+            <button id="relay-join-btn" class="secondary-button" type="button">پیوستن با کد اتاق</button>
+          </div>
         </section>
 
         <section class="menu-page" data-menu-page="settings" role="tabpanel" hidden>
@@ -456,7 +479,7 @@
           </div>
           <ul class="controls">
             <li class="desktop-only">WASD حرکت · ماوس نشانه‌گیری · کلیک چپ شلیک · کلیک راست یا F نشانه‌گیری دقیق</li>
-            <li class="desktop-only">Space پرش · R تعویض خشاب · ۱ تا ۴ تعویض سلاح (۴ = تک‌تیر، کلیک راست = دوربین) · Shift دویدن · C یا Ctrl نشستن · V بازدید سلاح (اسکین) · G نارنجک</li>
+            <li class="desktop-only">Space پرش · R تعویض خشاب · H تغییر حالت آتش · ۱ تا ۴ تعویض سلاح (۴ = تک‌تیر، کلیک راست = دوربین) · Shift دویدن · C یا Ctrl نشستن · V بازدید سلاح (اسکین) · G نارنجک</li>
             <li class="touch-only">جوی‌استیک چپ برای حرکت · سمت راست صفحه را بکش تا نشانه بگیری</li>
             <li class="touch-only">دکمهٔ شلیک را نگه‌دار · «نشانه» برای هدف‌گیری دقیق · دکمه‌های خشاب، سلاح و پرش</li>
             <li>اگر چند ثانیه آسیب نبینی، سلامتی خودش پر می‌شود · جعبهٔ سبز سلامتی و جعبهٔ زرد مهمات می‌دهد · به بشکه‌های قرمز شلیک کن تا منفجر شوند</li>

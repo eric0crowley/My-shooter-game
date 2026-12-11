@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createGltfLoader } from '../core/GltfLoader.js';
 
 // v1.5 Sketchfab props (public/third-party/sketchfab, CC BY 4.0 — see NOTICE.md).
 // Every model is loaded once, normalised (bottom-centre pivot, fitted to a
@@ -72,7 +72,7 @@ export function instanceModel(parent, model, placements, { fit = 1, castShadow =
  * Resolves to { key: meshes[] | 'fallback' }.
  */
 export function loadModelProps(parent, assetUrl, specs) {
-  const loader = assetUrl ? new GLTFLoader() : null;
+  const loader = assetUrl ? createGltfLoader() : null;
   const entries = Object.entries(specs).filter(([, s]) => s.placements.length);
   return Promise.all(entries.map(([key, s]) => {
     const fallback = () => { s.fallback?.(); return [key, 'fallback']; };

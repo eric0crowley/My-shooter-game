@@ -35,6 +35,7 @@ export class HUD {
     this.armorValue = document.getElementById('armor-value');
     this.ammoEl = document.getElementById('ammo');
     this.weaponEl = document.getElementById('weapon-name');
+    this.fireModeEl = document.getElementById('fire-mode-badge');
     this.scoreEl = document.getElementById('score');
     this.modeEl = document.getElementById('mode-label');
     this.wavePanel = document.getElementById('wave-panel');
@@ -104,11 +105,15 @@ export class HUD {
       ? 'خشاب‌گذاری'
       : `${formatNumber(weapon.ammo)} <small>/ ${formatNumber(ammoRight)}</small>`);
     setText(this.weaponEl, weapon.name);
+    if (this.fireModeEl && stats.fireMode) {
+      setText(this.fireModeEl, stats.fireMode.label || '');
+      toggleClass(this.fireModeEl, 'alt', !!stats.fireMode.secondaryActive);
+    }
     setText(this.scoreEl, formatNumber(stats.kills));
 
     const isZombie = stats.mode === 'zombie', isGG = stats.mode === 'gungame', isSnd = stats.mode === 'snd', isTeam = stats.mode === 'tdm' || stats.mode === 'dom' || stats.mode === 'hp', isFfa = stats.mode === 'ffa', isBr = stats.mode === 'br';
     setText(this.modeEl, stats.online
-      ? `${isZombie ? 'بقا' : 'تمرینی'} · شبکهٔ محلی`
+      ? `${isZombie ? 'بقا' : 'تمرینی'} · ${stats.relay ? 'آنلاین اینترنتی' : 'شبکهٔ محلی'}`
       : (isZombie ? 'بقا · آفلاین' : isGG ? 'گان‌گیم · آفلاین' : isSnd ? 'جست‌وجو و نابودی' : isFfa ? 'همه علیه همه · ۸ نفر' : isBr ? (stats.br?.squad ? 'بتل رویال · جوخه ۴ نفره' : 'بتل رویال · ۸ نفر') : isTeam ? (stats.mode === 'dom' ? 'تسلط · ۴ در ۴' : stats.mode === 'hp' ? 'هاردپوینت · ۴ در ۴' : 'نبرد تیمی · ۴ در ۴') : 'تمرینی · آفلاین'));
     if (this.armorRow) {
       const zombieArmor = isZombie ? Math.max(0, Math.round(stats.zombie?.armor || 0)) : 0;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createGltfLoader } from '../core/GltfLoader.js';
 import { RiggedLibrary, RiggedActor } from '../characters/RiggedCharacters.js';
 import { loadOwnRigPack } from '../characters/OwnRig.js';
 import { getModelSpec } from '../progression/Loadout.js';
@@ -173,7 +173,7 @@ export class MenuStage {
   async load() {
     if (this.loading) return this.loading;
     this.loading = (async () => {
-      const loader = new GLTFLoader();
+      const loader = createGltfLoader();
       this.library = await RiggedLibrary.load(loader, assetUrl);
       this.actor = new RiggedActor(this.library, 'bot', 'soldier', null);
       this.actor.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
@@ -193,7 +193,7 @@ export class MenuStage {
     if (this.templates.has(key)) return this.templates.get(key);
     const info = spec?.file ? { file: spec.file, offset: [0, 0, 0], length: spec.muzzle || .5 } : BUILTIN[key];
     if (!info) return null;
-    const gltf = await new GLTFLoader().loadAsync(assetUrl(info.file));
+    const gltf = await createGltfLoader().loadAsync(assetUrl(info.file));
     const root = new THREE.Group();
     const inner = gltf.scene;
     inner.traverse((o) => { if (o.isMesh && /arm|hand/i.test(o.name + (o.parent?.name || ''))) o.visible = false; });
