@@ -9,6 +9,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { ClipPoseLayer } from './RifleRig.js';
+import { buildLods, LOD_TABLE } from './CharacterOptimizer.js';
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 // Actor/PlayerBody state → clip id in the operator's packs (catalogue `body_clips` overrides).
 export const OWN_BODY_CLIPS = {
@@ -23,6 +26,7 @@ export const OWN_HOLD = { crouchIdle: .25 };
 export const OWN_ONCE = new Set(['slide', 'roll', 'hit', 'hitHead', 'death']);
 
 const cache = new Map();
+const createGltfLoader = () => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // The soldier's many texture skins use the same body. Parse its base GLB once,
 // then clone skeleton nodes while sharing immutable geometry/embedded images.
 // Other operators keep their existing loading path unchanged.
@@ -46,13 +50,21 @@ export function loadOwnRig(item, url = (p) => p, { detail = 'game', packs = ['co
   const texturePaths = item.type === 'texture' ? item.textures || {} : {};
   const key = JSON.stringify([item.id, file, packFiles, item.shading, Object.entries(texturePaths).sort()]);
   if (!cache.has(key)) {
-    const loader = new GLTFLoader();
+    const loader = createGltfLoader();
     const isSoldier = item.operatorId === 'soldier';
     const model = isSoldier ? loadSoldierBase(loader, url(file)) : loader.loadAsync(url(file));
-    const p = Promise.all([model, loadOwnRigTextures(texturePaths, url), ...packFiles.map(f => loadPack(loader, url(f)))]).then(([gltf, textures, ...pcks]) => {
+    const p = Promise.all([model, loadOwnRigTextures(texturePaths, url), ...packFiles.map(f => loadPack(loader, url(f)))]).then(async ([gltf, textures, ...pcks]) => {
       const clips = new Map();
       for (const pk of pcks) for (const c of pk) clips.set(c.name, c);
       const scene = isSoldier ? cloneSkeleton(gltf.scene) : gltf.scene;
+      const lodMeshes = [];
+      if (['trooper', 'heavy', 'sniper'].includes(item.operatorId)) {
+        scene.traverse((o) => { if (o.isSkinnedMesh && o.geometry?.index && o.geometry.index.count > 60000) lodMeshes.push(o.geometry); });
+      }
+      if (lodMeshes.length) {
+        await MeshoptSimplifier.ready;
+        for (const geometry of new Set(lodMeshes)) if (!LOD_TABLE.has(geometry)) buildLods(geometry);
+      }
       scene.traverse((o) => {
         if (!o.isMesh) return;
         const material = m => applyOwnRigTextureMaps(bodyMaterial(m, item.shading), textures, item.shading);
@@ -79,7 +91,7 @@ function loadPack(loader, file) {
 /** Extra clip pack (e.g. 'lobby' emotes) for an already-loaded own-rig operator. */
 export function loadOwnRigPack(item, pack, url = (p) => p) {
   const f = item.clips?.[pack];
-  return f ? loadPack(new GLTFLoader(), url(f)) : Promise.resolve([]);
+  return f ? loadPack(createGltfLoader(), url(f)) : Promise.resolve([]);
 }
 
 // Texture skins reuse the operator's own rig and UVs. glTF textures are not

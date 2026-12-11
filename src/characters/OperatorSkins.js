@@ -133,9 +133,20 @@ export function useDetailedBotModels(lightweight) {
   return (hasCatalog() && getCatalog().testVisualsOnly) || !lightweight;
 }
 
+const ENEMY_OPERATOR_MIX = [
+  'trooper', 'heavy', 'trooper', 'trooper', 'trooper',
+  'sniper', 'trooper', 'trooper', 'trooper', 'trooper',
+];
+
 /** Deterministic bot look: variety without randomness per frame. Harder bots wear higher tiers. */
 export function botOperatorSkin(index, difficulty = 'normal') {
-  if (hasCatalog() && getCatalog().testVisualsOnly && getItem('soldier')?.status === 'ready') return 'soldier';
+  if (hasCatalog() && getCatalog().testVisualsOnly) {
+    if (getItem('trooper')?.status === 'ready' && getItem('heavy')?.status === 'ready' && getItem('sniper')?.status === 'ready') {
+      const slot = (((index | 0) % ENEMY_OPERATOR_MIX.length) + ENEMY_OPERATOR_MIX.length) % ENEMY_OPERATOR_MIX.length;
+      return ENEMY_OPERATOR_MIX[slot];
+    }
+    if (getItem('soldier')?.status === 'ready') return 'soldier';
+  }
   const tiers = difficulty === 'hard' ? ['epic', 'legendary'] : difficulty === 'easy' ? ['common', 'rare'] : ['common', 'rare', 'epic'];
   if (hasCatalog()) {
     // bots never wear mythic, review or GLB-body looks (draw-call budget on phones)

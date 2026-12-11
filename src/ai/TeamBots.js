@@ -35,7 +35,7 @@ export class TeamDirector extends SndDirector {
     const allyCount = TEAM.size - 1, enemyCount = TEAM.size;
     for (let i = 0; i < allyCount + enemyCount; i++) {
       const team = i < allyCount ? 'ally' : 'enemy';
-      const bot = this.m.registerEnemy(new EnemyClass(scene, new THREE.Vector3(0, 0, 0), this.m, 'bot'));
+      const bot = this.m.registerEnemy(new EnemyClass(scene, new THREE.Vector3(0, 0, 0), this.m, 'bot', { team }));
       bot.slot = i; bot.team = team;
       bot.sndName = team === 'ally' ? SND_NAMES.ally[i % SND_NAMES.ally.length] : SND_NAMES.enemy[(i - allyCount) % SND_NAMES.enemy.length];
       bot.group.userData.team = team;

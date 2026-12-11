@@ -337,7 +337,7 @@ export class RiggedActor {
       this.group.add(p.model);
       // hide the soldier's skinned parts (not the gun under the hand)
       this.model.traverse((o) => { if (o.isSkinnedMesh && o.visible) { o.visible = false; o.userData.hiddenByOwnRig = true; } });
-      const ownRifleEligible = !!opts.botRifle && (item.operatorId === 'soldier' || item.operatorId === 'immortal') && !!this.gun;
+      const ownRifleEligible = !!opts.botRifle && item.rig === 'own' && !!item.clips?.core && !!this.gun;
       if (this.gunTemplateUsed && this.gun && !opts.keepGun && !ownRifleEligible) this.gun.visible = !!opts.showGun;
       this.puppet = p;
       if (ownRifleEligible) {

@@ -52,7 +52,7 @@ export function normalizeCatalog(raw) {
     if (!idOk(op?.id)) { errors.push(`bad operator id ${op?.id}`); continue; }
     const status = STATUS[op.status] || STATUS.ready;
     const base = {
-      id: op.id, kind: 'operator', operatorId: op.id, name: str(op.name_fa, op.id), nameEn: str(op.name_en),
+      id: op.id, kind: 'operator', operatorId: op.id, name: str(op.name_fa, op.id), nameEn: str(op.name_en), testOnly: op.test_only === true,
       rarity: normalizeRarity(op.rarity), unlock: str(op.unlock, 'tbd'), status,
       model: resolvePath(op.id, op.model), rig: str(op.rig, 'ual'), type: 'model',
       textures: null, placeholder: normPlaceholder(op.id, op.placeholder),
@@ -77,7 +77,7 @@ export function normalizeCatalog(raw) {
         ? Object.fromEntries(Object.entries(s.textures).filter(([k, v]) => /^(map|normalMap|roughnessMap|emissiveMap)$/.test(k) && str(v)).map(([k, v]) => [k, resolvePath(op.id, v)]))
         : null;
       const item = {
-        id: s.id, kind: 'skin', operatorId: op.id, name: str(s.name_fa, s.id), nameEn: str(s.name_en),
+        id: s.id, kind: 'skin', operatorId: op.id, name: str(s.name_fa, s.id), nameEn: str(s.name_en), testOnly: s.test_only === true,
         rarity: normalizeRarity(s.rarity), unlock: str(s.unlock, 'tbd'), status: STATUS[s.status] || STATUS.ready,
         type, model: type === 'model' ? resolvePath(op.id, s.model) : (base.rig === 'own' ? base.model : null), rig: str(s.rig, base.rig), textures,
         placeholder: normPlaceholder(op.id, s.placeholder), icon: s.icon ? resolvePath(op.id, s.icon) : null,
@@ -177,6 +177,7 @@ export function isUnlocked(item, ctx = {}) {
   if (!item || !isVisible(item) || (catalog.testVisualsOnly && item.status === STATUS.pending)) return false;
   const owns = typeof ctx.owned === 'function' ? ctx.owned : (id) => !!ctx.owned?.has?.(id);
   if (owns(item.id)) return true;
+  if (catalog.testVisualsOnly && item.testOnly) return true;
   const r = unlockRule(item, ctx.rules);
   if (r.type === 'owned') return true;
   if (r.type === 'level') return (ctx.level || 1) >= (r.level || 1);

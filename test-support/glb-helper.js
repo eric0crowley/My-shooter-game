@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 globalThis.self ??= globalThis;
 // In Node remove only texture references from JSON, preserving actual meshes,
@@ -22,6 +23,7 @@ export async function loadWithoutImages(file) {
   out.writeUInt32LE(jsonPadded.length,12);out.write('JSON',16);jsonPadded.copy(out,20);
   let pos=20+jsonPadded.length;out.writeUInt32LE(bin.length,pos);out.write('BIN\0',pos+4);bin.copy(out,pos+8);
   const arr=out.buffer.slice(out.byteOffset,out.byteOffset+out.byteLength);
-  return new Promise((resolve,reject)=>new GLTFLoader().parse(arr,'',resolve,reject));
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  return new Promise((resolve,reject)=>loader.parse(arr,'',resolve,reject));
 }
 

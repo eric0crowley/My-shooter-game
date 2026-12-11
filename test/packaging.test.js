@@ -39,9 +39,10 @@ function dirStats(dir) {
 test('the shipped payload stays inside its budget', () => {
   const { bytes, files } = dirStats(path.join(root, 'public'));
   const mb = bytes / 1048576;
-  // Measured at v1.9.6: 73.85 MB in 379 files. Anything that needs more than this has to
-  // replace something or earn its own version (docs/PAYLOAD-FA.md).
-  assert.ok(mb < 74.2, `public/ is ${mb.toFixed(2)} MB (budget 74.2)`);
+  // v1.9.45 adds the three requested, Meshopt-compressed test characters (7.0 MB total).
+  // Measured payload is 80.71 MB in 383 files; keep a small, explicit headroom for packaging
+  // noise without allowing another large unreviewed asset to slip in (docs/PAYLOAD-FA.md).
+  assert.ok(mb < 81.5, `public/ is ${mb.toFixed(2)} MB (budget 81.5)`);
   assert.ok(files < 400, `public/ has ${files} files (budget 400)`);
   assert.ok(mb > 60, 'the scan actually walked the payload');
 });

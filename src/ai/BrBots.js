@@ -62,9 +62,10 @@ export class BrDirector extends SndDirector {
     const allyCount = this.squad ? BR_SQUAD.teamSize - 1 : 0;
     for (let i = 0; i < count; i++) {
       const isAlly = this.squad && i < allyCount;
-      const bot = this.m.registerEnemy(new EnemyClass(scene, new THREE.Vector3(0, 0, 0), this.m, 'bot'));
+      const team = this.squad ? (isAlly ? 'ally' : 'enemy') : `solo${i}`;
+      const bot = this.m.registerEnemy(new EnemyClass(scene, new THREE.Vector3(0, 0, 0), this.m, 'bot', { team }));
       bot.slot = i;
-      bot.team = this.squad ? (isAlly ? 'ally' : 'enemy') : `solo${i}`;
+      bot.team = team;
       bot.brId = isAlly ? `ally${i}` : `bot${i}`;
       bot.sndName = isAlly
         ? BR_ALLY_NAMES[i % BR_ALLY_NAMES.length]

@@ -42,7 +42,7 @@ import { bindHoldButton as bindHoldButtonRaw } from './ui/HoldButton.js';
 import { installProgressTransfer } from './ui/ProgressTransfer.js';
 import { createDevShot, installShotBindings } from './dev/ShotCapture.js';
 import { createDecalProbe } from './dev/DecalProbe.js';
-import { installDevMatchDemos } from './dev/DevProbes.js';
+import { installDevMatchDemos, installMemLogProbe, installLayoutProbe, installShotProbes } from './dev/DevProbes.js';
 import { installDevConsoleLoggers, computePerfBreakdown } from './core/PerfBreakdown.js';
 import { buildPerfContext, createPerfTelemetry } from './core/PerfTelemetry.js';
 import { createPreferencesController } from './ui/PreferencesBinder.js';
@@ -406,19 +406,7 @@ function updateFppArms(dt) {
   if (fppArms) fppArms.group.visible = vis.showFppSkinArms;
   if (vis.showFppSkinArms) fppArms?.update(weapon.viewInstance, weapon.viewInstance?.userData.handTargets, dt);
 }
-// ?memlog (dev): memory snapshot every 2 s -> preview server /__log (readable even when the tab hangs)
-if (location.search.includes('memlog')) {
-  const t0 = performance.now();
-  const texBytes = (root) => { const seen = new Set(); let b = 0; root?.traverse?.(o => { for (const m of [].concat(o.material || [])) for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) { const t = m[k], im = t?.image; if (t && !seen.has(t) && im?.width) { seen.add(t); b += im.width * im.height * 4 * 1.33; } } }); return [seen.size, Math.round(b / 1048576)]; };
-  setInterval(() => {
-    const mem = performance.memory, inf = renderer.info;
-    let skinned = 0, own = 0; scene.traverse(o => { if (o.isSkinnedMesh) skinned++; if (o.name === 'own-rig-body') own++; });
-    const res = performance.getEntriesByType('resource').filter(r => /\.(glb|ktx2|webp|png|jpg|bin)/.test(r.name)).sort((x, y) => y.decodedBodySize - x.decodedBodySize).slice(0, 6).map(r => r.name.split('/').slice(-2).join('/') + ':' + Math.round(r.decodedBodySize / 1024) + 'K');
-    const ms = menuStage?.scene ? texBytes(menuStage.scene) : null;
-    fetch('/__log', { method: 'POST', body: JSON.stringify({ t: Math.round((performance.now() - t0) / 1000), running, heapMB: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null, heapTotMB: mem ? Math.round(mem.totalJSHeapSize / 1048576) : null,
-      geo: inf.memory.geometries, tex: inf.memory.textures, progs: inf.programs?.length, tris: inf.render.triangles, calls: inf.render.calls, skinned, own, sceneTex: texBytes(scene), menuTex: ms, emote: playerBodyCtl?.emoteId || null, res }) }).catch(() => {});
-  }, 2000);
-}
+installMemLogProbe({ search: location.search, renderer, scene, getMenuStage: () => menuStage, getRunning: () => running, getPlayerBodyCtl: () => playerBodyCtl });
 const devBodyYaw = +(new URLSearchParams(location.search).get('bodyyaw') || 0); // dev: turn the TPP body to see it in profile
 function ensurePlayerBody() {
   if (playerBodyCtl || playerBodyLoading) return;
@@ -2939,48 +2927,8 @@ try { pendingAutoStart = sessionStorage.getItem('rof-autostart'); sessionStorage
 pendingAutoStart = lanRejoinBoot ? null : (debugFlags.get('autostart') || oneShotStart || pendingAutoStart);
 // Explicit QA delay remains opt-in, never the production default.
 const autoStartNotBefore = performance.now() + Math.max(0, Number(debugFlags.get('autodelay')) || 0);
-if (debugFlags.has('layoutaudit')) {
-  const SEL = '#hud *, #touch-controls *, #view-toggle, #radar, #kill-feed, #hud-editor, #start-screen .menu-topbar, #start-screen .menu-tab, #start-screen .menu-body, #start-screen .mode-card, #start-screen .map-card, #start-screen .menu-heading, #crosshair, #hit-marker, #streak-banner, #perk-picker, #zombie-shop-btn';
-  window.__rofAudit = (tag) => {
-    const out = { tag, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, playing: document.body.classList.contains('playing'), boxes: [] };
-    for (const el of document.querySelectorAll(SEL)) {
-      const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2 || cs.visibility === 'hidden' || cs.display === 'none') continue;
-      let op = 1; for (let e = el; e && e !== document.body; e = e.parentElement) { const c = getComputedStyle(e); op *= +c.opacity; if (c.display === 'none' || c.visibility === 'hidden') { op = 0; break; } }
-      if (op < .05) continue;
-      const txt = (el.children.length ? '' : (el.textContent || '').trim().slice(0, 24));
-      out.boxes.push({ id: el.id || '', cls: String(el.className?.baseVal ?? el.className ?? '').split(' ').slice(0, 2).join('.'), tag: el.tagName.toLowerCase(), x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), txt, op: +op.toFixed(2), z: cs.zIndex });
-    }
-    fetch('/__log', { method: 'POST', body: JSON.stringify(out) }).catch(() => {});
-    try { devShot.pending = 'audit-' + tag; } catch { /* shots off */ }
-    return out;
-  };
-  setTimeout(() => window.__rofAudit('menu'), 3000);
-  if (debugFlags.has('autostart')) setTimeout(() => window.__rofAudit('game'), +(debugFlags.get('autodelay') || 0) + 5000);
-}
-if (debugFlags.has('shots')) {
-  // dev: L dumps the menu operator's gear vs body (world space) to the preview server log
-  window.__rofLog = (o) => fetch('/__log', { method: 'POST', body: typeof o === 'string' ? o : JSON.stringify(o) });
-  addEventListener('keydown', (e) => {
-    if (e.code === 'KeyB') { // blood probe: a kill burst 3 m ahead, on the floor
-      const d = new THREE.Vector3(); camera.getWorldDirection(d); d.y = 0; d.normalize();
-      const pt = camera.position.clone().addScaledVector(d, 3); pt.y = Math.max(.9, camera.position.y - .5);
-      for (let k = 0; k < 3; k++) shotEffects.bloodHit(pt, d, { gore: preferences.gore, headshot: k === 0, kill: true, floorY: 0 });
-      return;
-    }
-    if (e.code === 'KeyK') { const g = menuStage?.actor?.model?.getObjectByName('operator-gear'); if (g) g.material = new THREE.MeshBasicMaterial({ color: 0x00ff00 }); return; }
-    if (e.code === 'KeyJ') { menuStage?.actor?.model?.traverse(o => { if (o.isSkinnedMesh && o.name !== 'operator-gear') o.visible = !o.visible; }); return; }
-    if (e.code !== 'KeyL') return;
-    const model = menuStage?.actor?.model; if (!model) return;
-    model.updateMatrixWorld(true);
-    const out = { meshes: [] }; const v = new THREE.Vector3();
-    model.traverse(o => { if (o.isSkinnedMesh) {
-      const p = []; for (const i of [0, 30, 100]) { if (i >= o.geometry.attributes.position.count) continue; v.fromBufferAttribute(o.geometry.attributes.position, i); const b = v.toArray(); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); p.push({ i, bind: b.map(x => +x.toFixed(3)), world: v.toArray().map(x => +x.toFixed(3)) }); }
-      out.meshes.push({ name: o.name, bindMode: o.bindMode, bindMatrix: o.bindMatrix.elements.map(x => +x.toFixed(3)), matrixWorld: o.matrixWorld.elements.map(x => +x.toFixed(3)), parent: o.parent?.name, sameSkel: o.skeleton === model.getObjectByName('operator-gear')?.skeleton, p });
-    } });
-    window.__rofLog(out);
-  });
-}
+installLayoutProbe({ debugFlags, devShot });
+installShotProbes({ debugFlags, camera, getMenuStage: () => menuStage, shotEffects, preferences, THREE });
 // ?autoshot=<ms> (dev, with tools/preview-server.py): a canvas shot every <ms> while a match runs
 installShotBindings({ devShot, debugFlags, isRunning: () => running });
 let firstWorldFramePending = true;

@@ -42,20 +42,20 @@ test('v1.9.4: no DOM lookup or layout read in the per-frame path', async () => {
 
 test('v1.9.4: every dev logging hook sits inside its query flag', async () => {
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  const devProbes = await readFile(new URL('../src/dev/DevProbes.js', import.meta.url), 'utf8');
+  assert.equal([...main.matchAll(/fetch\('\/__log'/g)].length, 0, 'main.js delegates dev /__log probes to DevProbes.js');
   const guards = [
-    { flag: "location.search.includes('memlog')", label: '?memlog' },
-    { flag: "debugFlags.has('layoutaudit')", label: '?layoutaudit' },
-    { flag: "debugFlags.has('shots')", label: '?shots' },
+    { flag: "String(search).includes('memlog')", label: '?memlog' },
+    { flag: "debugFlags?.has?.('layoutaudit')", label: '?layoutaudit' },
+    { flag: "debugFlags?.has?.('shots')", label: '?shots' },
   ];
   for (const guard of guards) {
-    assert.ok(main.includes(guard.flag), `${guard.label} guard exists`);
+    assert.ok(devProbes.includes(guard.flag), `${guard.label} guard exists in DevProbes.js`);
   }
-  // Each /__log POST must have one of those guards somewhere above it (the 1.9.1 audit claimed these
-  // were unconditional; they are not, and this test now pins the real behaviour).
-  const sites = [...main.matchAll(/fetch\('\/__log'/g)].map(m => m.index);
-  assert.equal(sites.length, 3, `expected three dev log call sites, found ${sites.length}`);
+  const sites = [...devProbes.matchAll(/fetchFn\?\.\('\/__log'/g)].map(m => m.index);
+  assert.equal(sites.length, 3, `expected three dev log call sites in DevProbes.js, found ${sites.length}`);
   for (const site of sites) {
-    const before = main.slice(0, site);
+    const before = devProbes.slice(0, site);
     const nearest = Math.max(...guards.map(g => before.lastIndexOf(g.flag)));
     assert.ok(nearest > 0 && site - nearest < 3000, `a /__log call at ${site} is not behind a guard`);
   }

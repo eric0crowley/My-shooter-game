@@ -22,7 +22,7 @@ function restore(stage, actor) {
 
 export function syncSoldierLobbyGun(stage) {
   const actor = stage.actor, item = actor?.operatorSkin?.item, puppet = actor?.puppet, gun = actor?.gun;
-  const eligible = (item?.operatorId === 'soldier' || item?.operatorId === 'immortal') && item.rig === 'own' && !actor.operatorSkin.placeholder
+  const eligible = item?.rig === 'own' && !!item.clips?.core && !actor.operatorSkin.placeholder
     && puppet?.item?.id === item.id && !!puppet.model && !!gun;
   const old = stage.soldierLobbyRifle;
   if (!eligible) { restore(stage, actor); stage.soldierLobbyFailed = null; return; }

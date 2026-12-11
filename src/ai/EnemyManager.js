@@ -108,6 +108,7 @@ export class Enemy {
     this.scene = scene;
     this.manager = manager;
     this.kind = kind;
+    this.team = stats.team || null;
     this.netId = null;
     this.radius = kind === 'zombie' ? 0.48 : 0.5;
     this.alive = true;
@@ -226,7 +227,9 @@ export class Enemy {
       const actor = new RiggedActor(library, this.kind === 'zombie' ? 'zombie' : 'bot', this.role, this.manager.riggedGunTemplate);
       if (this.kind === 'bot') {
         const tier = this.manager.graphicsTier || 'medium';
-        actor.setOperatorSkin(botOperatorSkin(this.lookIndex, this.manager.botDifficulty), { team: 'enemy', quality: tier, gear: tier !== 'low', botRifle: true });
+        const friendly = this.team === 'ally';
+        const skin = friendly ? 'soldier' : botOperatorSkin(this.lookIndex, this.manager.botDifficulty);
+        actor.setOperatorSkin(skin, { team: friendly ? 'ally' : 'enemy', quality: tier, gear: tier !== 'low', botRifle: true });
       }
       if (this.animatedZombie) { this.animatedZombie.dispose(); this.group.remove(this.animatedZombie.group); }
       if (this.operator) { this.group.remove(this.operator.group); this.operator = null; }

@@ -49,9 +49,10 @@ export class FfaDirector extends SndDirector {
   createCombatants(EnemyClass, scene) {
     const count = FFA.size - 1;
     for (let i = 0; i < count; i++) {
-      const bot = this.m.registerEnemy(new EnemyClass(scene, new THREE.Vector3(0, 0, 0), this.m, 'bot'));
+      const team = `solo${i}`;
+      const bot = this.m.registerEnemy(new EnemyClass(scene, new THREE.Vector3(0, 0, 0), this.m, 'bot', { team }));
       bot.slot = i;
-      bot.team = `solo${i}`;
+      bot.team = team;
       bot.ffaId = `bot${i}`;
       bot.sndName = FFA_NAMES[i % FFA_NAMES.length];
       bot.group.userData.team = null;

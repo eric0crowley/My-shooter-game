@@ -13,7 +13,15 @@ test('shipped test mode gives both actual own rigs free without ?review, and res
  for(const id of ['soldier','immortal']){let item=getItem(id);assert.equal(item.status,'ready');assert.equal(item.rig,'own');assert.ok(isUnlocked(item,{rules,owned:new Set()}),id);assert.equal(lookOf(id).real,true);saveOperator(st,{skin:id});assert.equal(loadOperator(st).skin,id)}
  let w=new Wallet(memory());assert.ok(w.owns('soldier')&&w.owns('immortal'));
  for(const id of ['op-desert','commando_sentinel','soldier_night']){st.setItem(OPERATOR_KEY,JSON.stringify({skin:id}));assert.equal(loadOperator(st).skin,'soldier',id)}
- for(const difficulty of ['easy','normal','hard'])for(let i=0;i<20;i++)assert.equal(botOperatorSkin(i,difficulty),'soldier');
+ for(const difficulty of ['easy','normal','hard']){
+  const counts={trooper:0,heavy:0,sniper:0};
+  for(let i=0;i<20;i++){
+   const pick=botOperatorSkin(i,difficulty);
+   assert.ok(pick in counts,`${difficulty} enemy pick ${pick}`);
+   counts[pick]++;
+  }
+  assert.deepEqual(counts,{trooper:16,heavy:2,sniper:2},`${difficulty} enforces 80/10/10 trooper/heavy/sniper enemy mix`);
+ }
  for(const who of ['a','b','c'])assert.equal(mateSkin(who,'soldier'),'soldier');
  assert.deepEqual(crateItems(rules),[]);let c=getCrate('operator'),before=w.crateCount(c.id);assert.equal(w.open(c.id),null);assert.equal(w.crateCount(c.id),before);
 });

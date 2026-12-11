@@ -88,3 +88,142 @@ export function installDevMatchDemos({
   }, 1000 * (+debugFlags.get('endafter') || 20));
   if (debugFlags.has('lowhp')) setTimeout(() => { if (!isGameOver()) player.damage(80); player.sinceDamage = -30; }, 1500);
 }
+
+// ?memlog (dev): memory snapshot every 2 s -> preview server /__log (readable even when the tab hangs)
+export function installMemLogProbe({
+  search = '', renderer, scene, getMenuStage, getRunning, getPlayerBodyCtl,
+  fetchFn = globalThis.fetch, intervalMs = 2000, setIntervalFn = globalThis.setInterval,
+} = {}) {
+  if (!String(search).includes('memlog')) return false;
+  const t0 = performance.now();
+  const texBytes = (root) => {
+    const seen = new Set(); let b = 0;
+    root?.traverse?.(o => {
+      for (const m of [].concat(o.material || [])) {
+        for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) {
+          const t = m[k], im = t?.image;
+          if (t && !seen.has(t) && im?.width) { seen.add(t); b += im.width * im.height * 4 * 1.33; }
+        }
+      }
+    });
+    return [seen.size, Math.round(b / 1048576)];
+  };
+  setIntervalFn(() => {
+    const mem = performance.memory, inf = renderer?.info;
+    let skinned = 0, own = 0;
+    scene?.traverse?.(o => { if (o.isSkinnedMesh) skinned++; if (o.name === 'own-rig-body') own++; });
+    const res = (performance.getEntriesByType?.('resource') || [])
+      .filter(r => /\.(glb|ktx2|webp|png|jpg|bin)/.test(r.name))
+      .sort((x, y) => y.decodedBodySize - x.decodedBodySize).slice(0, 6)
+      .map(r => r.name.split('/').slice(-2).join('/') + ':' + Math.round(r.decodedBodySize / 1024) + 'K');
+    const ms = getMenuStage?.()?.scene ? texBytes(getMenuStage().scene) : null;
+    fetchFn?.('/__log', {
+      method: 'POST',
+      body: JSON.stringify({
+        t: Math.round((performance.now() - t0) / 1000),
+        running: !!getRunning?.(),
+        heapMB: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null,
+        heapTotMB: mem ? Math.round(mem.totalJSHeapSize / 1048576) : null,
+        geo: inf?.memory?.geometries, tex: inf?.memory?.textures, progs: inf?.programs?.length,
+        tris: inf?.render?.triangles, calls: inf?.render?.calls, skinned, own,
+        sceneTex: texBytes(scene), menuTex: ms, emote: getPlayerBodyCtl?.()?.emoteId || null, res,
+      }),
+    })?.catch?.(() => {});
+  }, intervalMs);
+  return true;
+}
+
+// ?layoutaudit (dev, with tools/preview-server.py): POST visible HUD/menu/touch element boxes to /__log.
+export function installLayoutProbe({
+  debugFlags, devShot, windowObj = globalThis.window, documentObj = globalThis.document,
+  fetchFn = globalThis.fetch, setTimeoutFn = globalThis.setTimeout, getComputedStyleFn = globalThis.getComputedStyle,
+} = {}) {
+  if (!debugFlags?.has?.('layoutaudit')) return false;
+  const SEL = '#hud *, #touch-controls *, #view-toggle, #radar, #kill-feed, #hud-editor, #start-screen .menu-topbar, #start-screen .menu-tab, #start-screen .menu-body, #start-screen .mode-card, #start-screen .map-card, #start-screen .menu-heading, #crosshair, #hit-marker, #streak-banner, #perk-picker, #zombie-shop-btn';
+  if (windowObj) {
+    windowObj.__rofAudit = (tag) => {
+      const out = {
+        tag,
+        w: windowObj.innerWidth,
+        h: windowObj.innerHeight,
+        dpr: windowObj.devicePixelRatio,
+        playing: documentObj.body.classList.contains('playing'),
+        boxes: [],
+      };
+      for (const el of documentObj.querySelectorAll(SEL)) {
+        const cs = getComputedStyleFn(el); const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2 || cs.visibility === 'hidden' || cs.display === 'none') continue;
+        let op = 1;
+        for (let e = el; e && e !== documentObj.body; e = e.parentElement) {
+          const c = getComputedStyleFn(e); op *= +c.opacity;
+          if (c.display === 'none' || c.visibility === 'hidden') { op = 0; break; }
+        }
+        if (op < .05) continue;
+        const txt = (el.children.length ? '' : (el.textContent || '').trim().slice(0, 24));
+        out.boxes.push({
+          id: el.id || '',
+          cls: String(el.className?.baseVal ?? el.className ?? '').split(' ').slice(0, 2).join('.'),
+          tag: el.tagName.toLowerCase(),
+          x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
+          txt, op: +op.toFixed(2), z: cs.zIndex,
+        });
+      }
+      fetchFn?.('/__log', { method: 'POST', body: JSON.stringify(out) })?.catch?.(() => {});
+      try { if (devShot) devShot.pending = 'audit-' + tag; } catch { /* shots off */ }
+      return out;
+    };
+    setTimeoutFn(() => windowObj.__rofAudit('menu'), 3000);
+    if (debugFlags.has('autostart')) setTimeoutFn(() => windowObj.__rofAudit('game'), +(debugFlags.get('autodelay') || 0) + 5000);
+  }
+  return true;
+}
+
+// ?shots (dev): L dumps menu operator gear vs body; K/J/B run blood and mesh visibility probes.
+export function installShotProbes({
+  debugFlags, camera, getMenuStage, shotEffects, preferences, THREE,
+  windowObj = globalThis.window, addEventListenerFn = globalThis.addEventListener, fetchFn = globalThis.fetch,
+} = {}) {
+  if (!debugFlags?.has?.('shots')) return false;
+  const logFn = (o) => fetchFn?.('/__log', { method: 'POST', body: typeof o === 'string' ? o : JSON.stringify(o) });
+  if (windowObj) windowObj.__rofLog = logFn;
+  addEventListenerFn?.('keydown', (e) => {
+    if (e.code === 'KeyB') {
+      const d = new THREE.Vector3(); camera.getWorldDirection(d); d.y = 0; d.normalize();
+      const pt = camera.position.clone().addScaledVector(d, 3); pt.y = Math.max(.9, camera.position.y - .5);
+      for (let k = 0; k < 3; k++) shotEffects.bloodHit(pt, d, { gore: preferences.gore, headshot: k === 0, kill: true, floorY: 0 });
+      return;
+    }
+    const menuStage = getMenuStage?.();
+    if (e.code === 'KeyK') { const g = menuStage?.actor?.model?.getObjectByName('operator-gear'); if (g) g.material = new THREE.MeshBasicMaterial({ color: 0x00ff00 }); return; }
+    if (e.code === 'KeyJ') { menuStage?.actor?.model?.traverse(o => { if (o.isSkinnedMesh && o.name !== 'operator-gear') o.visible = !o.visible; }); return; }
+    if (e.code !== 'KeyL') return;
+    const model = menuStage?.actor?.model; if (!model) return;
+    model.updateMatrixWorld(true);
+    const out = { meshes: [] }; const v = new THREE.Vector3();
+    model.traverse(o => {
+      if (o.isSkinnedMesh) {
+        const p = [];
+        for (const i of [0, 30, 100]) {
+          if (i >= o.geometry.attributes.position.count) continue;
+          v.fromBufferAttribute(o.geometry.attributes.position, i);
+          const b = v.toArray();
+          o.applyBoneTransform(i, v);
+          v.applyMatrix4(o.matrixWorld);
+          p.push({ i, bind: b.map(x => +x.toFixed(3)), world: v.toArray().map(x => +x.toFixed(3)) });
+        }
+        out.meshes.push({
+          name: o.name,
+          bindMode: o.bindMode,
+          bindMatrix: o.bindMatrix.elements.map(x => +x.toFixed(3)),
+          matrixWorld: o.matrixWorld.elements.map(x => +x.toFixed(3)),
+          parent: o.parent?.name,
+          sameSkel: o.skeleton === model.getObjectByName('operator-gear')?.skeleton,
+          p,
+        });
+      }
+    });
+    logFn(out);
+  });
+  return true;
+}
+
