@@ -1400,7 +1400,7 @@ function sndPlacePlayer() {
   weapon.reset(); weapon.setTrigger(false);
   grenades.reset();
   bootDiagnostics.mark('reset-hud');
-  resetPickups(world.pickups);
+  resetPickups(world.pickups, { enabled: false });
   document.body.classList.remove('gg-dead');
   sndHold = false;
 }

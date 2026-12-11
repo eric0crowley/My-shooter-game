@@ -15,7 +15,7 @@ import { advanceMotion, chooseOffset, createMotion, shortestAngle } from './BotL
 import { DIRECTOR_STATES, ZombieDirector } from './ZombieDirector.js';
 import { ZOMBIE_WANDER, ZOMBIE_MOB, chooseRearSpawn, hearingRangeFor, playerForwardXZ, stepWanderState } from './ZombieHorde.js';
 import { ZombieAas } from './ZombieAas.js';
-import { GAIT_SWING, gaitAmplitude, gaitPhase } from '../characters/Gait.js';
+import { GAIT_SWING, gaitAmplitude, gaitPhase, zombiePhase } from '../characters/Gait.js';
 
 import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact } from './BotCombat.js';
 // Preserve the public import used by diagnostics and existing consumers.
@@ -40,7 +40,8 @@ const SEPARATION_SLACK = 0.9;
 const SEPARATION_STEP = 0.12;
 // v1.9.3 — the body turns at this rate (rad/s) instead of snapping: half a turn in ~0.35 s, which is
 // still faster than a human pivots with a rifle up. Gameplay keeps using the exact `group.rotation.y`.
-const BOT_TURN_RATE = 9;
+const BOT_TURN_RATE = 7.8;
+const BOT_COMBAT_TURN_RATE = 9.0;
 const TAU = Math.PI * 2;
 const wrapAngle = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 
@@ -343,7 +344,9 @@ export class Enemy {
     // v1.5 multi-level maps: stand on the platform under the spawn (never a balcony / bridge)
     this.floorY = this.manager?.colliders ? spawnFloorAt(pos.x, pos.z, this.manager.colliders) : 0;
     this.group.position.set(pos.x, this.floorY, pos.z);
-    this.animationLastPos = { x: pos.x, z: pos.z }; this.actualMoveSpeed = 0;
+    this.animationLastPos = { x: pos.x, y: this.floorY, z: pos.z }; this.actualMoveSpeed = 0;
+    this.botCrouch = false;
+    this.zombieGaitPhase = 0;
     this.motion = createMotion(); // v1.9.9: a fresh body starts from rest, facing the spawn
     this.group.rotation.set(0, 0, 0);
     this.group.visible = true;
@@ -610,6 +613,13 @@ export class Enemy {
       this.pathTimer = 0.9 + Math.random() * 0.3;
     }
     while (this.path.length && Math.hypot(this.path[0].x - from.x, this.path[0].z - from.z) < 0.45) this.path.shift();
+    // Lookahead shortcut across open cells so grid paths curve smoothly like a real player.
+    let skips = 0;
+    while (this.path.length > 1 && skips < 3) {
+      if (!canWalkDirect(from, this.path[1], this.floorY || 0, this.floorY || 0, colliders, this.radius * 0.8)) break;
+      this.path.shift();
+      skips++;
+    }
     if (this.path.length === 1 && (targetFeet === null || Math.abs(targetFeet - (this.floorY || 0)) <= 0.6)) {
       const w = this.path[0];
       if (Math.hypot(target.x - w.x, target.z - w.z) >= distance - 0.3) this.path.shift();
@@ -633,11 +643,22 @@ export class Enemy {
     const mv = this.actualMoveVec;
     const yaw = this.group.rotation.y;
     const mvLen = mv ? Math.hypot(mv.x, mv.z) : 0;
-    const back = this.kind === 'bot' && mvLen > 0.01 && ((mv.x * Math.sin(yaw) + mv.z * Math.cos(yaw)) / mvLen) < -0.35;
+    const sinY = Math.sin(yaw), cosY = Math.cos(yaw);
+    const fwdDot = mvLen > 0.01 ? (mv.x * sinY + mv.z * cosY) / mvLen : 0;
+    const sideDot = mvLen > 0.01 ? (mv.x * cosY - mv.z * sinY) / mvLen : 0;
+    const back = this.kind === 'bot' && mvLen > 0.01 && fwdDot < -0.35;
+    const strafe = this.kind === 'bot' && !back && mvLen > 0.01 && Math.abs(sideDot) > 0.55 && Math.abs(fwdDot) < 0.65;
+    const strafeDir = sideDot >= 0 ? 1 : -1;
+    const slide = this.kind === 'bot' && !!this.slide?.active;
+    const crouch = this.kind === 'bot' && !!this.botCrouch && !slide && walkSpeed < 2.2;
     const onGround = this.kind !== 'bot' || this.climb || Math.abs((this.group.position.y || 0) - (this.floorY || 0)) <= 0.35;
     if (lod.update) {
       this.animationTime += lod.dt;
-      this.animatedZombie?.update(lod.dt, this.botMoving, walkSpeed, { back, onGround });
+      const animOpts = { back, onGround };
+      if (strafe) { animOpts.strafe = true; animOpts.strafeDir = strafeDir; }
+      if (slide) animOpts.slide = true;
+      if (crouch) animOpts.crouch = true;
+      this.animatedZombie?.update(lod.dt, this.botMoving, walkSpeed, animOpts);
       this.operator?.pose(lod.dt, this.botMoving, walkSpeed);
       if (this.kind === 'bot' && this.botLegL) {
         this.gaitPhase = gaitPhase(this.gaitPhase || 0, walkSpeed, lod.dt);
@@ -655,9 +676,12 @@ export class Enemy {
       }
     }
     if (this.kind === 'zombie' && this.leftArm) {
-      this.leftArm.rotation.z = -0.75 + Math.sin(this.animationTime * 5.2) * 0.14;
-      this.rightArm.rotation.z = 0.75 + Math.sin(this.animationTime * 5.2 + 1.2) * 0.14;
-      this.group.position.y = (this.floorY || 0) + Math.sin(this.animationTime * 5.2) * 0.025;
+      if (lod.update) this.zombieGaitPhase = zombiePhase(this.zombieGaitPhase || 0, walkSpeed, lod.dt);
+      const zAmp = gaitAmplitude(walkSpeed);
+      const zp = this.zombieGaitPhase || 0;
+      this.leftArm.rotation.z = -0.75 + Math.sin(zp) * 0.14 * zAmp;
+      this.rightArm.rotation.z = 0.75 + Math.sin(zp + 1.2) * 0.14 * zAmp;
+      this.group.position.y = (this.floorY || 0) + Math.sin(zp) * 0.025 * zAmp;
     }
   }
 
@@ -673,8 +697,16 @@ export class Enemy {
     const target = this.group.rotation.y;
     if (!Number.isFinite(this.visualYaw)) this.visualYaw = target;
     const delta = wrapAngle(target - this.visualYaw);
-    const step = BOT_TURN_RATE * (Number.isFinite(dt) && dt > 0 ? dt : 0);
-    this.visualYaw = wrapAngle(this.visualYaw + Math.max(-step, Math.min(step, delta)));
+    const dtSafe = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    if (dtSafe > 0) {
+      const ease = this.inContact ? 18 : 13;
+      const maxRate = this.inContact ? BOT_COMBAT_TURN_RATE : BOT_TURN_RATE;
+      const maxStep = maxRate * dtSafe;
+      const absD = Math.abs(delta);
+      const eased = absD * (1 - Math.exp(-ease * dtSafe));
+      const mag = Math.min(absD, Math.min(maxStep, Math.max(eased, maxStep * 0.45)));
+      this.visualYaw = wrapAngle(this.visualYaw + Math.sign(delta) * mag);
+    }
     root.rotation.y = wrapAngle(this.visualYaw - target);
   }
 
@@ -693,6 +725,11 @@ export class Enemy {
     this.slide = pose.state;
     const root = this.slideRoot();
     if (!root) return;
+    if (this.animatedZombie?.puppet?.has('slide')) {
+      root.rotation.x = 0;
+      root.position.y = 0;
+      return;
+    }
     root.rotation.x = pose.lean;
     root.position.y = -pose.drop;
     if (this.botLegL && pose.slide) {
@@ -729,12 +766,13 @@ export class Enemy {
     this.shoveX = 0; this.shoveZ = 0;
     const moveDx = prev ? p.x - prev.x - shoveX : 0;
     const moveDz = prev ? p.z - prev.z - shoveZ : 0;
-    const measured = prev && dt > 0 ? Math.hypot(moveDx, moveDz) / dt : 0;
+    const moveDy = prev && this.climb?.up && Number.isFinite(prev.y) ? Math.max(0, p.y - prev.y) : 0;
+    const measured = prev && dt > 0 ? Math.hypot(moveDx, moveDy, moveDz) / dt : 0;
     this.actualMoveSpeed = measured <= 20 ? measured : 0; // teleport/respawn is not a gait
     this.actualMoveVec = measured > 0.005 && measured <= 20 ? { x: moveDx, z: moveDz } : null;
     const camPos = (Array.isArray(player) ? player[0] : player)?.camera?.position;
     this.animDistance = camPos ? Math.hypot(camPos.x - p.x, camPos.z - p.z) : Infinity;
-    this.animationLastPos = { x: p.x, z: p.z };
+    this.animationLastPos = { x: p.x, y: p.y, z: p.z };
     // v1.8.13: audible footsteps, driven by real distance walked (see src/audio/BotSteps.js).
     // A bot stuck against a wall walks nothing, so it stays silent instead of tap-dancing.
     if (this.kind === 'bot' || this.kind === 'zombie') {

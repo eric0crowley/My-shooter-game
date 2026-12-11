@@ -351,7 +351,9 @@ export class SndDirector {
   stepBot(bot, dt, player, colliders, bounds) {
     const st = this.state;
     bot.botMoving = false;
+    bot.botCrouch = false;
     if (st.phase === 'prep' || st.phase === 'over') return;
+    const persona = bot.persona || (bot.persona = personaFor(bot.slot ?? 0));
     const from = bot.group.position;
     // v1.8.15: cooking someone out of cover — while the pin is out the bot stands still and stops
     // shooting, which is the player's cue to move.
@@ -399,9 +401,19 @@ export class SndDirector {
       bot.lastTargetPos = { x: tp.x, z: tp.z };
       if (bot.reactionLeft > 0) bot.reactionLeft = Math.max(0, bot.reactionLeft - dt);
       bot.attackCooldown -= dt;
-      // strafe while fighting (alternating side steps at half speed; never through cover)
-      bot.strafeT = (bot.strafeT ?? Math.random() * 2) - dt;
-      if (bot.strafeT <= 0) { bot.strafeT = .8 + Math.random() * .9; bot.strafeDir = Math.random() < .5 ? -1 : 1; }
+      // Natural combat footwork: vary strafe cadence by persona, add brief aiming pauses/crouches,
+      // and back off diagonally when an opponent gets too close.
+      bot.strafeT = (bot.strafeT ?? Math.random() * 1.4) - dt;
+      if (bot.strafeT <= 0) {
+        const pauseChance = persona.id === 'sniper' ? 0.36 : persona.id === 'cautious' ? 0.24 : 0.14;
+        if (bot.strafeDir && Math.random() < pauseChance) {
+          bot.strafeDir = 0;
+          bot.strafeT = 0.32 + Math.random() * 0.42;
+        } else {
+          bot.strafeDir = bot.strafeDir ? (Math.random() < 0.72 ? -bot.strafeDir : bot.strafeDir) : (Math.random() < 0.5 ? -1 : 1);
+          bot.strafeT = 0.6 + Math.random() * 0.85;
+        }
+      }
       // objective runners (bomb carrier, defuser, bomb pickup) keep walking while they shoot at range
       const goal = distance > 9 ? this.goalFor(bot, player) : null;
       if (goal && goal.action) {
@@ -423,10 +435,16 @@ export class SndDirector {
           bot.speed = speed;
           bot.group.rotation.y = Math.atan2(dx, dz);
         } else if (bot.strafeDir) {
-          const sx = from.x + Math.cos(bot.group.rotation.y) * bot.strafeDir * 2, sz = from.z - Math.sin(bot.group.rotation.y) * bot.strafeDir * 2;
-          const speed = bot.speed; bot.speed = speed * .45;
-          bot.moveToward({ x: sx, z: sz }, dt, colliders, bounds, 2, true);
+          const forwardBias = distance < 4.5 ? -0.55 : (distance > 16 ? 0.25 : 0);
+          const sx = from.x + Math.cos(bot.group.rotation.y) * bot.strafeDir * 2.2 + Math.sin(bot.group.rotation.y) * forwardBias * 1.4;
+          const sz = from.z - Math.sin(bot.group.rotation.y) * bot.strafeDir * 2.2 + Math.cos(bot.group.rotation.y) * forwardBias * 1.4;
+          const speed = bot.speed;
+          const strafeScale = Math.min(0.82, Math.max(0.42, 0.56 * (persona.strafe || 1)));
+          bot.speed = speed * strafeScale;
+          bot.moveToward({ x: sx, z: sz }, dt, colliders, bounds, 2.2, true);
           bot.speed = speed;
+        } else if (!bot.slide?.active && (persona.id === 'sniper' || persona.id === 'cautious' || distance > 9)) {
+          bot.botCrouch = true;
         }
       }
       if (bot.attackCooldown > 0 || bot.reactionLeft > 0
@@ -508,13 +526,20 @@ export class SndDirector {
       return;
     }
     if (goal.action === 'pickup' && gd < 1) return; // update() handles the pickup
-    if (gd < (goal.hold ? 1.1 : .5)) { // holding: watch the likely approach
+    if (gd < (goal.hold ? 1.1 : .5)) { // holding: watch the likely approach and crouch-hold cover
       const look = this.watchPoint(bot);
-      bot.group.rotation.y = Math.atan2(look.x - from.x, look.z - from.z) + Math.sin(this.m.elapsed * .7 + bot.slot) * .5;
+      const cycle = (Number.isFinite(this.m.elapsed) ? this.m.elapsed : 0) * 0.55 + (bot.slot || 0) * 1.7;
+      const sweep = Math.tanh(Math.sin(cycle) * 2.2) * 0.52;
+      bot.group.rotation.y = Math.atan2(look.x - from.x, look.z - from.z) + sweep;
+      if (!goal.action && (persona.id === 'sniper' || persona.id === 'cautious')) bot.botCrouch = true;
       return;
     }
     const before = { x: from.x, z: from.z };
+    const travelScale = (gd > 13 || (goal.action && gd > 6)) ? 1.32 : (gd < 3.2 ? 0.56 : 1);
+    const baseSpeed = bot.speed;
+    bot.speed = baseSpeed * travelScale;
     bot.navigateToward(goal, dt, colliders, bounds, gd, false);
+    bot.speed = baseSpeed;
     const mx = from.x - before.x, mz = from.z - before.z;
     if (Math.abs(mx) + Math.abs(mz) > 1e-4) bot.group.rotation.y = Math.atan2(mx, mz);
   }

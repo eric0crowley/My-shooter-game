@@ -1479,3 +1479,21 @@ npm run dev -- --host 0.0.0.0
 - `npm run build`: موفق (بدون هشدار chunk).
 - `src/main.js`: **۳٬۳۲۸** خط (زیر سقف `3330`)؛ تمام ۶ فایل محافظت‌شده با SHA-256 یکسان تأیید شدند.
 
+## P1-ANIM-AI (`۴٫۵` سخت‌سازی + `۴٫۶` هم‌ترازی سرعت انیمیشن + `۴٫۷` حرکت طبیعی ربات‌ها)
+
+- **سخت‌سازی `۴٫۵` در تغییر راند S&D (`src/main.js`, `test/p1AnimAi.test.js`):**
+  - ارسال `{ enabled: false }` به `resetPickups(world.pickups, { enabled: false })` درون `sndPlacePlayer` تا در تغییر راند S&D هم پیکاپ‌ها پیش از فریم رندر غیرفعال بمانند.
+- **`۴٫۶` هم‌ترازی سرعت انیمیشن با سرعت واقعی زمین (`src/characters/{OwnRig,RiggedCharacters}.js`, `src/player/ThirdPerson.js`, `src/ai/EnemyManager.js`):**
+  - کالیبراسیون `moveRefSpeed` برای نقش‌های زامبی (`walker: 2.55`, `stalker: 5.28`, `breaker: 3.06`, `caller: 5.17`) تا `Sprint_Loop` زامبی‌های `stalker`/`caller` با نرخ `~0.65–0.75×` هم‌قدم زمین بدود، و استفاده از `zombiePhase` + `gaitAmplitude` در زامبی‌های پروسیجرال به‌جای نوسان زمانی ثابت `5.2`.
+  - محاسبهٔ پویا و دقیق آستانهٔ `jog -> sprint` بر اساس `clip_speeds` واقعی اپراتور در `RiggedActor` و `PlayerBody` (`~3.95–4.0 m/s`) تا دویدنِ ربات‌ها (`4.16 m/s`) و اسپرینت/حرکت تند بازیکن در سوم‌شخص به سقف `2.2×` روی `jog` (`1.873`) قفل نشود؛ کلمپ ایمن `[0.35, 2.2]` برای مسیر UAL در `ThirdPerson.js`؛ و محاسبهٔ جابه‌جایی عمودی `stepClimb` در `Enemy.update`.
+- **`۴٫۷` طبیعی‌سازی حرکت و رفتار سربازهای دشمن (`src/characters/{OwnRig,RiggedCharacters}.js`, `src/ai/{EnemyManager,SndBots}.js`):**
+  - نگاشت و پخش کلیپ واقعی `strafe` (در `OwnRig` و `PlayerBody`) هنگام حرکت جانبیِ سرباز با جهت درست (`±1`)، فعال‌سازی حالت نشستهٔ تاکتیکی (`crouchIdle`/`crouchMove`) در کاور و نگهبانی بر اساس پرسونای `sniper`/`cautious`، و پخش کلیپ واقعی `slide` روی مدل‌های `own-rig` بدون کج‌شدنِ تخته‌ای `root.rotation.x`.
+  - هموارسازی مسیر A* با lookahead (`navigateToward`), چرخش نمایی-نرم `smoothTurn`, ریتم غیرپاندولیِ استریف با مکث هدف‌گیری و حفظ فاصله در درگیری نزدیک، سرعت دویدن/نزدیک‌شدن متناسب با فاصله در `SndDirector` (که `TeamDirector`, `FfaDirector` و `BrDirector` هم از آن ارث می‌برند) و پویش طبیعی سر در نگهبانی.
+
+### آزمون‌ها
+- `npm run lint`: بدون خطا و هشدار.
+- `npm test`: **۱٬۳۵۰/۱٬۳۵۰** تست موفق (شامل ۵ تست جدید `test/p1AnimAi.test.js` و سازگاری کامل با `animationFixes`, `botWalk`, `botSlide`, `v18-ownrig`, `v09-tpp` و `fieldReports26`).
+- `npm run build`: موفق (`235` ماژول).
+- `src/main.js`: **۳٬۳۱۴** خط (زیر سقف `3330`)؛ هر ۶ فایل محافظت‌شده با SHA-256 دست‌نخورده تأیید شدند.
+
+

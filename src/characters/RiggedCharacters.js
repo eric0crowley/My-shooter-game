@@ -23,24 +23,24 @@ export const RIG_ASSETS = {
 export const ZOMBIE_ROLES = {
   walker: {
     idle: 'Zombie_Idle_Loop', move: 'Zombie_Walk_Fwd_Loop', attack: 'Zombie_Scratch', hit: 'Hit_Chest', death: 'Death01',
-    moveRate: 1.05, scale: 1, tint: 0xffffff,
+    moveRate: 1.05, moveRefSpeed: 2.55, scale: 1, tint: 0xffffff,
     health: 1, speed: 1, damage: 1, attackRate: 1, windup: .5, reach: 1.55,
   },
   stalker: {
     idle: 'Zombie_Idle_Loop', move: 'Sprint_Loop', attack: 'Punch_Cross', hit: 'Hit_Head', death: 'Death01',
-    moveRate: .92, scale: .96, tint: 0xb8c4b0,
+    moveRate: .92, moveRefSpeed: 5.28, scale: .96, tint: 0xb8c4b0,
     health: .7, speed: 1.55, damage: .8, attackRate: .85, windup: .34, reach: 1.45,
   },
   breaker: {
     idle: 'Zombie_Idle_Loop', move: 'Zombie_Walk_Fwd_Loop', attack: 'Melee_Hook', hit: 'Hit_Knockback', death: 'Death01',
-    moveRate: .72, scale: 1.2, tint: 0xd7b7a6,
+    moveRate: .72, moveRefSpeed: 3.06, scale: 1.2, tint: 0xd7b7a6,
     health: 2.6, speed: .68, damage: 2.1, attackRate: 1.6, windup: .9, reach: 1.95,
   },
   // Roadmap 0.11 (docs/ZOMBIE-AI-FA.md): Caller (هجوم‌آور) — zero melee damage; rushes
   // inside call range, telegraphs a brief scream, summons a rear mob & wakes wanderers, then flees.
   caller: {
     idle: 'Zombie_Idle_Loop', move: 'Sprint_Loop', attack: 'Zombie_Scratch', hit: 'Hit_Head', death: 'Death01',
-    moveRate: .95, scale: .94, tint: 0x9ce07a,
+    moveRate: .95, moveRefSpeed: 5.17, scale: .94, tint: 0x9ce07a,
     health: .65, speed: 1.32, damage: 0, attackRate: 8, windup: .4, reach: 3.5,
   },
 };
@@ -201,12 +201,20 @@ export class RiggedActor {
     if (!loop) this.oneShotRemaining = action.getClip().duration / Math.max(.01, action.getEffectiveTimeScale() || 1);
     return true;
   }
-  setMoveRate(rate) {
+  setMoveRate(rate, calibrated = false) {
     const a = this.actions.get('move');
-    if (a) a.timeScale = rate * (this.spec?.moveRate ?? 1);
+    if (a) a.timeScale = calibrated ? rate : rate * (this.spec?.moveRate ?? 1);
   }
   update(dt, moving, speed = null, opts = null) {
-    if (speed !== null) this.setMoveRate(this.kind === 'zombie' ? speed / 2.6 : speed / 3.4);
+    if (speed !== null) {
+      if (this.kind === 'zombie') {
+        const zombieRef = this.spec?.moveRefSpeed || 2.6;
+        const rate = speed > 0.05 ? THREE.MathUtils.clamp(speed / zombieRef, 0.35, 2.2) : 0;
+        this.setMoveRate(rate, !!this.spec?.moveRefSpeed);
+      } else {
+        this.setMoveRate(speed / 3.4);
+      }
+    }
     this.aimHold = Math.max(0, this.aimHold - dt);
     if (this.oneShotRemaining > 0) this.oneShotRemaining = Math.max(0, this.oneShotRemaining - dt);
     if (this.oneShotRemaining === 0 && !this.dead) {
@@ -214,29 +222,45 @@ export class RiggedActor {
       const back = !!opts?.back;
       const airborne = opts?.onGround === false && this.kind === 'bot' && (this.actions.has('jump') || this.puppet?.has('jump'));
       const activeMove = moving && (actual === null || actual >= 0.18);
+      const slide = this.kind === 'bot' && !!opts?.slide && (this.puppet?.has('slide') || this.actions.has('slide'));
+      const crouch = this.kind === 'bot' && !airborne && !slide && !!opts?.crouch && (this.puppet?.has('crouchMove') || this.puppet?.has('crouchIdle'));
+      const strafe = this.kind === 'bot' && !airborne && !slide && !crouch && !back && !!opts?.strafe && activeMove && actual !== null && actual >= 0.45 && this.puppet?.has('strafe');
+      const jogRef = this.puppet?.speeds?.jog;
+      const sprintRef = this.puppet?.speeds?.sprint;
+      const sprintAt = jogRef && sprintRef ? (jogRef + sprintRef) * 0.5 : 4.8;
       let key;
       let rev = 1;
       if (airborne) {
         key = 'jump';
+      } else if (slide) {
+        key = 'slide';
+      } else if (crouch) {
+        key = activeMove ? 'crouchMove' : 'crouchIdle';
+        if (back && activeMove) rev = -1;
       } else if (this.kind === 'bot' && activeMove && actual !== null) {
         if (back && this.puppet?.has('runBack') && actual >= 1.2) {
           key = 'runBack';
+        } else if (strafe) {
+          key = 'strafe';
+          rev = opts?.strafeDir && opts.strafeDir < 0 ? -1 : 1;
         } else {
-          key = actual < 1.8 && this.actions.has('walk') ? 'walk'
-            : !back && actual > 4.8 && this.actions.has('sprint') ? 'sprint'
-              : this.actions.has('jog') ? 'jog' : 'move';
+          key = actual < 1.8 && (this.actions.has('walk') || this.puppet?.has('walk')) ? 'walk'
+            : !back && actual > sprintAt && (this.actions.has('sprint') || this.puppet?.has('sprint')) ? 'sprint'
+              : (this.actions.has('jog') || this.puppet?.has('jog')) ? 'jog' : 'move';
           if (back) rev = -1;
         }
       } else {
         key = activeMove ? 'move' : (this.aimHold > 0 && this.actions.has('aim') ? 'aim' : 'idle');
       }
       this.play(key, true);
-      if (key === 'jump') {
-        const action = this.actions.get('jump');
+      if (key === 'jump' || key === 'slide') {
+        const action = this.actions.get(key);
         if (action) action.timeScale = 1;
-        this.puppet?.setRate('jump', null, 1);
+        this.puppet?.setRate(key, null, 1);
+      } else if (key === 'crouchIdle') {
+        this.puppet?.setRate('crouchIdle', 0, 1);
       } else if (this.kind === 'bot' && activeMove && actual !== null) {
-        const refs = { walk: 1.6, jog: 3.4, move: 3.4, sprint: 5.5, runBack: 3.0 };
+        const refs = { walk: 1.6, jog: 3.4, move: 3.4, sprint: 5.5, runBack: 3.0, crouchMove: 1.35, strafe: 3.23 };
         const action = this.actions.get(key);
         if (action) action.timeScale = THREE.MathUtils.clamp(actual / (refs[key] || 3.4), .35, 2.2) * rev;
         this.puppet?.setRate(key, actual, rev);

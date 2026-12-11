@@ -138,7 +138,7 @@ export function chooseBodyClip({ speed = 0, sprint = false, crouch = false, onGr
 // Weight of the rifle upper-body layer per rifle mode; body clips that use the run hold, and the ground
 // speed (m/s) its cycle was made for.
 export const HOLD_WEIGHT = { ready: 1, aim: 1, reload: .85, slide: .35, sprint: 0 };
-const HOLD_RUN = new Set(['jog', 'move', 'runBack']);
+const HOLD_RUN = new Set(['jog', 'move', 'runBack', 'strafe']);
 const HOLD_RUN_SPEED = 3.4;
 
 /** RifleRig pose for a body state. */
@@ -243,11 +243,12 @@ export class PlayerBody {
     const speed = Math.hypot(vx, vz);
     const puppet = this.actor.puppet;
     // Face the camera yaw; lean the legs toward strafing (±50°), walk backwards reversed.
-    let bodyYaw = yaw, back = false;
+    let bodyYaw = yaw, back = false, strafeSign = 0;
     if (speed > .4) {
       const moveYaw = Math.atan2(-vx, -vz);
       let d = Math.atan2(Math.sin(moveYaw - yaw), Math.cos(moveYaw - yaw));
       if (Math.abs(d) > Math.PI * .6) { back = true; d = Math.atan2(Math.sin(d + Math.PI), Math.cos(d + Math.PI)); }
+      else if (Math.abs(d) > 0.72) { strafeSign = d >= 0 ? 1 : -1; }
       bodyYaw = yaw + THREE.MathUtils.clamp(d, -.9, .9);
     }
     const dy = Math.atan2(Math.sin(bodyYaw - this.yaw), Math.cos(bodyYaw - this.yaw));
@@ -263,11 +264,15 @@ export class PlayerBody {
     let key = this.emoteId ? null : chooseBodyClip({ speed, sprint, crouch, onGround, aiming, firing, reloading, sliding });
     if (key && back && puppet?.has('runBack') && ((key === 'walk' && speed > 1.2) || key === 'jog' || key === 'move' || key === 'sprint')) key = 'runBack';
     else if (key === 'sprint' && back && !puppet?.has('runBack')) key = 'jog';
+    else if (key && !back && strafeSign && !sprint && !crouch && onGround && speed > 0.6 && puppet?.has('strafe') && (key === 'walk' || key === 'jog' || key === 'move')) key = 'strafe';
+    else if (key === 'move' && puppet && !crouch && !back && speed > 4.0) key = 'sprint';
     if (key && key !== this.clip) { if (!this.actor.play(key, true, key === 'slide' || key === 'jump' ? .12 : .18)) this.actor.play('idle', true, .18); this.clip = key; }
     if (key) {
-      const rev = key !== 'jump' && back && ['walk', 'jog', 'move', 'sprint', 'crouchMove'].includes(key) && key !== 'runBack' ? -1 : 1;
+      const rev = key === 'strafe'
+        ? (strafeSign < 0 ? -1 : 1)
+        : (key !== 'jump' && back && ['walk', 'jog', 'move', 'sprint', 'crouchMove'].includes(key) && key !== 'runBack' ? -1 : 1);
       const a = this.actor.actions.get(key);
-      if (a) a.timeScale = key === 'jump' ? 1 : (rev * (UAL_SPEEDS[key] ? speed / UAL_SPEEDS[key] : 1) || 1);
+      if (a) a.timeScale = key === 'jump' || key === 'slide' ? 1 : (rev * (UAL_SPEEDS[key] ? THREE.MathUtils.clamp(speed / UAL_SPEEDS[key], .35, 2.2) : 1) || 1);
       if (puppet) puppet.setRate(key, key === 'slide' || key === 'jump' ? null : speed, rev);
     }
     if (reloading && !this.wasReloading) this.rifle?.reload(reloadTime);

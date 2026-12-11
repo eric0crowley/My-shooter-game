@@ -13,8 +13,8 @@ import { ClipPoseLayer } from './RifleRig.js';
 // Actor/PlayerBody state → clip id in the operator's packs (catalogue `body_clips` overrides).
 export const OWN_BODY_CLIPS = {
   idle: 'idle', aim: 'idle', shoot: 'idle', reload: 'idle',
-  walk: 'walk', move: 'jog', sprint: 'sprint', runBack: 'runBack',
-  crouchIdle: 'crouchWalk', crouchMove: 'crouchWalk', jump: 'jump', slide: 'slide', roll: 'roll',
+  walk: 'walk', move: 'jog', sprint: 'sprint', runBack: 'runBack', strafe: 'strafe',
+  crouchIdle: 'crouchWalk', crouchMove: 'crouchWalk', jump: 'jump', runJump: 'runJump', slide: 'slide', roll: 'roll',
   hit: 'hit', hitHead: 'hitHead', death: 'death',
 };
 // States whose clip is held on one frame instead of looping (no dedicated clip in the pack).
@@ -164,7 +164,7 @@ export class OwnRigPuppet {
   /** Ground speed (m/s) → playback rate, from the clip's measured root speed. */
   setRate(key, groundSpeed, fallback = 1) {
     if (!this.current || this.currentKey !== key || OWN_HOLD[key] != null) return;
-    if (key === 'jump') { this.current.timeScale = 1; return; }
+    if (key === 'jump' || key === 'runJump' || key === 'slide') { this.current.timeScale = 1; return; }
     const ref = this.speeds[this.map[key] || key];
     this.current.timeScale = ref && groundSpeed != null ? THREE.MathUtils.clamp(groundSpeed / ref, .35, 2.2) * Math.sign(fallback || 1) : fallback;
   }
