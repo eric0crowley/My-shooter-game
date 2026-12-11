@@ -139,8 +139,8 @@ test('v1.9.2: the shipped bot carries the new base damage and the HUD wiring sti
   assert.match(enemy, /targetPlayer\.damage\(botDamage\(difficulty, this\.damage\), from\)/);
   const snd = read('src/ai/SndBots.js');
   assert.match(snd, /t\.player\.damage\(botDamage\(difficulty, bot\.damage\), from\)/);
-  const main = read('src/main.js');
+  const frameLoop = read('src/match/FrameLoop.js');
   const frameHud = read('src/hud/FrameHud.js');
-  assert.match(main, /updateRadar\(dt\);/);
+  assert.match(frameLoop, /updateRadar\(dt\);/);
   assert.match(frameHud, /radar\.update\(dt, \(\) => \{/, 'the radar must get a builder, not a prebuilt object');
 });

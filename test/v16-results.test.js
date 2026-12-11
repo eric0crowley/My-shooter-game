@@ -69,9 +69,11 @@ test('results: scoreboard markup — both teams, scores, you + MVP rows, Persian
 test('results: wired into the game-over screen', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const lifecycle = readFileSync(new URL('../src/match/Lifecycle.js', import.meta.url), 'utf8');
+  const combined = main + '\n' + lifecycle;
   const css = readFileSync(new URL('../src/ui/style.css', import.meta.url), 'utf8');
   for (const id of ['final-acc', 'final-hsrate', 'final-winstreak', 'final-board']) assert.match(html, new RegExp(`id="${id}"`), id);
-  for (const hook of ['matchStats.shot()', 'matchStats.hit(', 'matchStats.playerKill(', 'matchStats.botKill(', 'matchStats.playerDied(', 'matchStats.reset(', 'settleMatch(', 'boardHtml(']) assert.ok(main.includes(hook), hook);
-  assert.equal((main.match(/matchStats\.playerDied\(/g) || []).length, 3, 'team, S&D and FFA deaths');
+  for (const hook of ['matchStats.shot()', 'matchStats.hit(', 'matchStats.playerKill(', 'matchStats.botKill(', 'matchStats.playerDied(', 'matchStats.reset(', 'settleMatch(', 'boardHtml(']) assert.ok(combined.includes(hook), hook);
+  assert.equal((combined.match(/matchStats\.playerDied\(/g) || []).length, 3, 'team, S&D and FFA deaths');
   assert.match(css, /#game-over\.has-board \.compact-panel \{ width: min\(100%, 860px\); display: grid;/);
 });

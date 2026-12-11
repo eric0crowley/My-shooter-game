@@ -118,9 +118,10 @@ test('menu 3 CSS: landscape-only layout with the mockup positions', () => {
 
 test('menu 3: the 3D operator does not render behind the Play poster; rows are tagged', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const frameLoop = readFileSync(new URL('../src/match/FrameLoop.js', import.meta.url), 'utf8');
   // v1.6: the post-match line-up uses the stage too; otherwise the Play poster still skips it
-  assert.match(main, /if \(postVisible \|\| !menuPoster\(\)\) menuStage\.render\(\);/);
-  assert.match(main, /const postVisible = postMatch\.open;/);
+  assert.match(frameLoop, /if \(postVisible \|\| !menuPoster\(\)\) menuStage\.render\(\);/);
+  assert.match(frameLoop, /const postVisible = postMatch\.open;/);
   assert.match(main, /const menuPoster = \(\) => \(startScreen\.dataset\.tab \|\| 'play'\) === 'play' && innerWidth > innerHeight;/);
   const mv2 = readFileSync(new URL('../src/ui/MenuV2.js', import.meta.url), 'utf8');
   assert.match(mv2, /'card-row card-row-' \+ \(row\.classList\.contains\('mode-grid'\) \? 'modes' : 'maps'\)/);

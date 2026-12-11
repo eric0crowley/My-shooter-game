@@ -44,7 +44,8 @@ test('prepared resource gates do not imply match startup has completed', () => {
 });
 test('main watchdog uses diagnostics but never dismisses by elapsed time',()=>{
   const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+  const lifecycle=readFileSync(new URL('../src/match/Lifecycle.js',import.meta.url),'utf8');
   assert.match(main,/loadingStatusText\(bootDiagnostics.snapshot\(loadingReadiness.pending\)/);
-  assert.match(main,/__rofBootDiagnostics/);assert.match(main,/bootDiagnostics.mark\('match-reset'\)/);
+  assert.match(main,/__rofBootDiagnostics/);assert.match(lifecycle,/bootDiagnostics.mark\('match-reset'\)/);
   assert.doesNotMatch(main,/setTimeout\(hideLoadingScreen/);
 });

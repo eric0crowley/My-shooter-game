@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const main = read('src/main.js');
+const lifecycle = read('src/match/Lifecycle.js');
+const frameLoop = read('src/match/FrameLoop.js');
 const hud = read('src/ui/HUD.js');
 const manager = read('src/ai/EnemyManager.js');
 const menu = read('src/ui/MenuV2.js');
@@ -14,10 +16,10 @@ test('free-for-all is a real mode: card, launch, setup, clock and respawn are al
   assert.match(html, /id="start-ffa-btn"/, 'card markup');
   assert.match(main, /import \{ FfaState, FFA, ffaRanking, pickFfaSpawn \}/, 'state imported');
   assert.match(main, /mode === 'ffa'/, 'normalizeMode accepts it');
-  assert.match(main, /activeMode === 'ffa' \? ffaStartOptions\(\) : null/, 'the manager gets the state + layout');
-  assert.match(main, /if \(activeMode === 'ffa'\) \{ updateFfa\(dt\);/, 'the match clock runs every frame');
+  assert.match(lifecycle, /nextMode === 'ffa' \? ffaStartOptions\(\) : null/, 'the manager gets the state + layout');
+  assert.match(frameLoop, /if \(state\.activeMode === 'ffa'\) \{ updateFfa\(dt\);/, 'the match clock runs every frame');
   assert.match(main, /activeMode === 'ffa' && !gameOver\) ffaPlayerDied\(\);/, 'player death respawns in FFA');
-  assert.match(main, /ffaState\.reset\(\[\{ id: 'player'/, 'the scoreboard is reset with the real bots');
+  assert.match(lifecycle, /ffaState\.reset\(\[\{ id: 'player'/, 'the scoreboard is reset with the real bots');
 });
 
 test('the enemy manager routes ffa mode and credits kills to the scoreboard', () => {

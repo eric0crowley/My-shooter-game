@@ -25,20 +25,24 @@ function animateFrameBody() {
   return lines.slice(start, end + 1).join('\n');
 }
 
-test('main.js: the frame body allocates no Vector3, and its velocity scratch is module scope', () => {
+test('main.js & FrameLoop.js: the frame body allocates no Vector3, and its velocity scratch is module scope', () => {
   const src = read('src/main.js');
+  const frameLoop = read('src/match/FrameLoop.js');
   assert.match(src, /^const visualVelocity = new THREE\.Vector3\(\);$/m, 'one shared scratch vector');
   const body = animateFrameBody();
-  assert.ok(!/new THREE\.Vector3\(/.test(body), 'frame body must not build vectors');
+  assert.ok(!/new THREE\.Vector3\(/.test(body), 'animateFrame must not build vectors');
+  assert.ok(!/new THREE\.Vector3\(/.test(frameLoop), 'FrameLoop must not build vectors');
   assert.match(body, /visualVelocity\.set\(0, 0, 0\)/, 'the scratch is reset every frame');
-  assert.match(body, /visualVelocity\.x \+= dxVisual/, 'still integrated from the sim');
+  assert.match(frameLoop, /visualVelocity\.x \+= dxVisual/, 'still integrated from the sim');
 });
 
-test('main.js & Glue.js: the LAN update gets the map iterator, not a cloned array', () => {
+test('main.js, FrameLoop.js & Glue.js: the LAN update gets the map iterator, not a cloned array', () => {
   const src = read('src/main.js');
+  const frameLoop = read('src/match/FrameLoop.js');
   const glue = read('src/lan/Glue.js');
-  assert.match(src, /networkPlayers\.update\(remotePlayerStates\.values\(\)/);
+  assert.match(frameLoop, /networkPlayers\.update\(remotePlayerStates\.values\(\)/);
   assert.ok(!/networkPlayers\.update\(\[\.\.\.remotePlayerStates/.test(src));
+  assert.ok(!/networkPlayers\.update\(\[\.\.\.remotePlayerStates/.test(frameLoop));
   assert.ok(!/\[getLocalPlayerState\(\), \.\.\.remotePlayerStates\.values\(\)\]/.test(src), 'roster is built without spreading the map');
   assert.ok(!/\[localState, \.\.\.remotePlayerStates\.values\(\)\]/.test(glue), 'Glue roster is built without spreading the map');
 });

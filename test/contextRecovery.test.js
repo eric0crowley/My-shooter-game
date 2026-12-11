@@ -30,14 +30,16 @@ test('C25 dispose unregisters listeners', () => {
 });
 import { readFileSync } from 'node:fs';
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+const lifecycle = readFileSync(new URL('../src/match/Lifecycle.js', import.meta.url), 'utf8');
 test('C25 game loop checks recovery before simulation/render and drops lost wall time', () => {
   const loop = main.slice(main.indexOf('function animate('));
   assert.ok(loop.indexOf('!contextRecovery.canRender') < loop.indexOf('stepSimulation('));
   assert.match(loop, /!contextRecovery.canRender[\s\S]*?clock.getDelta\(\);[\s\S]*?return;/);
 });
 test('C25 resume and start cannot enter a lost context', () => {
-  assert.match(main, /function enterGame\(\) \{\s*if \(!contextRecovery.canRender \|\| retryMatchReward\) return;/);
-  assert.match(main, /function startGame\([^\n]+\{\s*if \(!contextRecovery.canRender \|\| retryMatchReward\) return;/);
+  assert.match(lifecycle, /function enterGame\(\) \{\s*if \(!getContextRecovery\(\)\?\.canRender \|\| state\.retryMatchReward\) return;/);
+  assert.match(lifecycle, /function startGame\([^\n]+\{\s*if \(!getContextRecovery\(\)\?\.canRender \|\| state\.retryMatchReward\) return;/);
+  assert.match(main, /getContextRecovery: \(\) => contextRecovery/);
 });
 
 function timedRecovery(options = {}) {

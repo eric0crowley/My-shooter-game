@@ -46,8 +46,9 @@ test('C16 prepared desktop match exposes Resume even before pointer lock is gran
   assert.equal(g.canDismiss({ matchExpected: true, matchPrepared: true }), false);
   g.complete('world');
   assert.equal(g.canDismiss({ matchExpected: true, matchPrepared: true }), true);
-  const startFlow = main.slice(main.indexOf('function startGame('), main.indexOf("controls.addEventListener('lock'"));
-  assert.match(startFlow, /resetGame\(activeMode\);\s+loadingMatchPrepared = true/);
-  assert.match(startFlow, /pauseScreen.style.display = 'flex';\s+if \(requestPointer\) requestGamePointerLock\(\)/);
+  const lifecycle = readFileSync(new URL('../src/match/Lifecycle.js', import.meta.url), 'utf8');
+  const startFlow = lifecycle.slice(lifecycle.indexOf('function startGame('), lifecycle.indexOf('function returnToMenu('));
+  assert.match(startFlow, /resetGame\(state\.activeMode\);\s+state\.loadingMatchPrepared = true/);
+  assert.match(startFlow, /pauseScreen\.style\.display = 'flex';\s+if \(requestPointer\) requestGamePointerLock\(\)/);
   assert.match(main, /startGame\(mode, \{ requestPointer: false \}\)/); // startGame must validate the requested mode before normalization
 });

@@ -38,11 +38,13 @@ test('the HUD editor applies layouts with the same button size the player chose'
 
 test('main.js keeps the editor and the slider in sync, and clears the FPS history per match', () => {
   const main = read('src/main.js');
+  const lifecycle = read('src/match/Lifecycle.js');
   assert.match(main, /import \{[^}]*setTouchScale[^}]*\} from '\.\/ui\/HudLayout\.js';/);
   const wrapper = main.slice(main.indexOf('const applyHudLayout = () =>'), main.indexOf('applyHudLayout();'));
   assert.ok(wrapper.includes('setTouchScale(preferences.touchScale)'), 'the wrapper must publish the preference');
   assert.ok(wrapper.includes('applyLayout(hudLayouts.current, document'), 'and still apply the saved layout');
-  const reset = main.slice(main.indexOf('function resetGame('), main.indexOf('function resetGame(') + 4000);
+  assert.match(main, /createMatchLifecycle/);
+  const reset = lifecycle.slice(lifecycle.indexOf('function resetGame('), lifecycle.indexOf('function startGame('));
   assert.match(reset, /perfReport\.reset\(\)/, 'a new match must not average the previous match');
 });
 

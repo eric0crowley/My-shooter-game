@@ -95,8 +95,9 @@ test('skins 2.0 wiring: weapon applies tracer/flash colours, kills trigger the e
   const weapon = readFileSync(new URL('../src/player/Weapon.js', import.meta.url), 'utf8');
   assert.match(weapon, /tracers\?\.mesh\?\.material\?\.color\?\.setHex\(this\.skinFx\.tracer \?\? 0xffd28a\)/);
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const frameLoop = readFileSync(new URL('../src/match/FrameLoop.js', import.meta.url), 'utf8');
   assert.match(main, /killFx\.play\(enemy, weapon\.skinFx\.kill, weapon\.skinFx\.killPower\)/);
-  assert.match(main, /reactiveStage\(scoreKeeper\.streak/);
+  assert.match(frameLoop, /reactiveStage\(scoreKeeper\.streak/);
   assert.match(readFileSync(new URL('../index.html', import.meta.url), 'utf8'), /id="mythic-panel"/);
   assert.match(readFileSync(new URL('../src/ai/EnemyManager.js', import.meta.url), 'utf8'), /restoreKillFx\(this\)/);
 });

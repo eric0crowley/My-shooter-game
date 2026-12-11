@@ -125,6 +125,12 @@ export class NetworkPlayers {
       actor.shots = shots;
       this.tryUpgrade(actor);
       if (actor.body) {
+        if (state.operatorSkin && state.operatorSkin !== actor.operatorSkinId) {
+          actor.operatorSkinId = state.operatorSkin;
+          try {
+            actor.body.actor?.setOperatorSkin?.(state.operatorSkin, { team: 'enemy', quality: 'medium', gear: true });
+          } catch { /* catalog unavailable in minimal test harness */ }
+        }
         // Velocity from the smoothed position; the body handles strafe lean,
         // walk/run/sprint/crouch clips and spine pitch itself.
         if (!actor.prev) actor.prev = group.position.clone();
@@ -134,10 +140,12 @@ export class NetworkPlayers {
         if (snapped) actor.vel.set(0, 0, 0);
         else actor.vel.lerp(_netVel, Math.min(1, dt * 10));
         group.rotation.set(0, 0, 0);
+        const reloadTotal = Number(state.reloadTotal);
         actor.body.update(dt, {
           position: { x: 0, z: 0 }, feetY: 0, yaw, pitch, velocity: actor.vel,
           sprint: state.sprint === true || Math.hypot(actor.vel.x, actor.vel.z) > 4.6, crouch: state.crouch === true, onGround: state.onGround !== false,
           aiming: state.aiming === true, reloading: state.reloading === true, sliding: state.sliding === true,
+          reloadTime: Number.isFinite(reloadTotal) && reloadTotal > 0.05 ? reloadTotal : 1.4,
         });
         actor.body.group.position.set(0, 0, 0);
         if (this.cameraPosition) updateCharacterLod(actor.body.group, this.cameraPosition, this.lodBias());

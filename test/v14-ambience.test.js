@@ -51,5 +51,6 @@ test('indoor level: halls, warehouses and houses reverberate; streets do not; ma
   const sfx = readFileSync(new URL('../src/audio/SoundEffects.js', import.meta.url), 'utf8');
   assert.match(sfx, /createConvolver\(\)/); assert.match(sfx, /setIndoor\(v\)/);
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.match(main, /ambience\.start\(currentMapId\)/); assert.match(main, /soundEffects\.setIndoor\(v\)/);
+  const lifecycle = readFileSync(new URL('../src/match/Lifecycle.js', import.meta.url), 'utf8');
+  assert.match(lifecycle, /ambience\.start\(currentMapId\)/); assert.match(main, /soundEffects\.setIndoor\(v\)/);
 });

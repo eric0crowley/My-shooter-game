@@ -1,4 +1,7 @@
 // LAN & Relay lobby/session glue extracted from src/main.js (step 4 of docs/MAIN-SPLIT-FA.md).
+import { resolveReloadPhase } from '../player/ReloadHands.js';
+
+const VALID_RELOAD_PHASES = new Set(['idle', 'start', 'release', 'mag-out', 'mag-in', 'bolt', 'regrip']);
 
 export function toAsciiDigits(value) {
   return String(value).replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
@@ -33,14 +36,26 @@ export function makePlayerState(id, name, state, { worldBounds, maxHealth, world
     onGround: state.onGround !== false,
     aiming: state.aiming === true,
     reloading: state.reloading === true,
+    reloadPhase: VALID_RELOAD_PHASES.has(state.reloadPhase) ? state.reloadPhase : 'idle',
+    reloadProgress: Number.isFinite(Number(state.reloadProgress)) ? clamp(Number(state.reloadProgress), 0, 1) : 0,
+    reloadTotal: Number.isFinite(Number(state.reloadTotal)) && Number(state.reloadTotal) > 0.05 ? clamp(Number(state.reloadTotal), 0.1, 10) : 1.4,
+    operatorSkin: typeof state.operatorSkin === 'string' ? state.operatorSkin.slice(0, 32) : '',
     sliding: state.sliding === true,
     sprint: state.sprint === true,
     shots: Math.max(0, Math.min(1e9, Math.floor(Number(state.shots) || 0))),
   };
 }
 
-export function buildLocalPlayerState({ localLanId, localPlayerName, localShotCount, player, weapon, input }) {
+export function buildLocalPlayerState({ localLanId, localPlayerName, localShotCount, player, weapon, input, operatorSkin = '' }) {
   const eye = typeof player.eyeNow === 'function' ? player.eyeNow() : (player.eyeHeight || 1.7);
+  const cur = weapon.current || {};
+  const isReloading = !!(cur.reloading ?? weapon.reloading);
+  const reload = resolveReloadPhase({
+    reloading: isReloading,
+    reloadRemaining: cur.reloadRemaining,
+    reloadTotal: cur.reload,
+    weaponId: cur.id,
+  });
   return {
     id: localLanId,
     name: localPlayerName,
@@ -51,15 +66,19 @@ export function buildLocalPlayerState({ localLanId, localPlayerName, localShotCo
     yaw: player.camera.rotation.y,
     pitch: player.camera.rotation.x,
     health: player.health,
-    weapon: weapon.current.id,
+    weapon: cur.id || '',
     alive: player.alive,
     crouch: (player.crouchBlend || 0) > 0.5,
     onGround: player.onGround !== false,
     aiming: (weapon.aimBlend || 0) > 0.2 || !!weapon.triggerDown,
-    reloading: !!weapon.reloading,
+    reloading: isReloading,
+    reloadPhase: reload.phase,
+    reloadProgress: Number(reload.progress.toFixed(3)),
+    reloadTotal: Number.isFinite(cur.reload) && cur.reload > 0.05 ? cur.reload : 1.4,
+    operatorSkin: operatorSkin ? String(operatorSkin).slice(0, 32) : '',
+    shots: localShotCount,
     sliding: !!player.sliding,
     sprint: !!input.sprint,
-    shots: localShotCount,
   };
 }
 
@@ -460,6 +479,7 @@ export function createLanGlue(deps) {
     player,
     weapon,
     input,
+    operatorSkin: deps.getOperatorSkinId?.() || '',
   });
 
   const getLanPlayersSnapshot = () => buildLanPlayersSnapshot(getLocalPlayerState(), remotePlayerStates);

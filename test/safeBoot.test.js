@@ -190,11 +190,12 @@ test('P0 4.1 SafeBoot: hung world.ready and matchPrepared=false recover visibly 
 
 test('P0 4.1 wiring in main.js keeps LoadingReadiness authentic and recovers stalled/rejected autostart to menu', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const frameLoop = readFileSync(new URL('../src/match/FrameLoop.js', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /id="loading-safe-boot"/);
   assert.match(main, /bootstrapSafeBoot\(/);
   assert.match(main, /armBootSentinel\(/);
-  assert.match(main, /shouldClearBootSentinel\(/);
+  assert.match(frameLoop, /shouldClearBootSentinel\(/);
   assert.match(main, /recoverLoadingToSafeMenu\(/);
   assert.match(main, /showSafeBootButton\(/);
   assert.match(main, /if \(!loadingMatchRejected && !loadingMatchPrepared\) recoverToSafeMenu\('match-not-prepared'\);/);

@@ -232,6 +232,7 @@ describe('C4-Z / Z1 — Session Controller, Match Settlement Idempotency, & Wiri
     const html = fs.readFileSync('index.html', 'utf8');
     const hud = fs.readFileSync('src/ui/HUD.js', 'utf8');
     const main = fs.readFileSync('src/main.js', 'utf8');
+    const lifecycle = fs.readFileSync('src/match/Lifecycle.js', 'utf8');
     assert.match(html, /id="zombie-shop-modal"/);
     assert.match(html, /id="zombie-shop-btn"/);
     assert.match(html, /id="zshop-mystery-btn"/);
@@ -239,6 +240,6 @@ describe('C4-Z / Z1 — Session Controller, Match Settlement Idempotency, & Wiri
     assert.match(hud, /doublePointsLeft/);
     assert.match(main, /createZombieSessionController/);
     assert.match(main, /KeyU/);
-    assert.match(main, /const zResult = zombieResult \|\| \(activeMode === 'zombie' \? 'lose' : null\)/);
+    assert.match(lifecycle, /const zResult = zombieResult \|\| \(mode === 'zombie' \? 'lose' : null\)/);
   });
 });

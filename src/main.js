@@ -38,6 +38,10 @@ import { Weapon, firstVisibleEnemyHit, findEnemyFromObject } from './player/Weap
 import { EnemyManager } from './ai/EnemyManager.js';
 import { HUD } from './ui/HUD.js';
 import { buildHudUpdateState, createLowHealthController, createRadarUpdater, syncScopeAndOpticOverlay, updateAimBlockedState, updatePerfStatsOverlay } from './hud/FrameHud.js';
+import { createMatchLifecycle } from './match/Lifecycle.js';
+import { createFrameRunner } from './match/FrameLoop.js';
+import { createFppArmsController } from './player/FppArmsController.js';
+import { createFppBodySampleController } from './player/OwnerVisibility.js';
 import { radarAllies } from './ui/RadarActors.js';
 import { bindHoldButton as bindHoldButtonRaw } from './ui/HoldButton.js';
 import { installProgressTransfer } from './ui/ProgressTransfer.js';
@@ -378,38 +382,28 @@ let playerBody = null, playerBodyCtl = null, playerBodyLoading = false;
 const debugErrors = installDevConsoleLoggers({ search: location.search, addEventListener, document });
 function perfBreakdown() { return computePerfBreakdown({ scene, camera, enemyMgr, debugErrors }); }
 const tppOffset = new THREE.Vector3();
-// v1.8 first person = the operator's own arms (SkinViewArms), rebuilt whenever the third-person look changes.
-// ?stockarms (dev) keeps the old view-model arms.
-let fppArms = null, fppArmsSig = '';
+const fppBodyCtl = createFppBodySampleController();
+let fppArmsCtl = null;
 function viewPresentationState() {
   const playerDead = player.alive === false && (activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br');
   const bodyLoading = !!(playerBodyCtl && waitForOwnRigArms(playerBodyCtl.actor.operatorSkin, playerBodyCtl.actor.puppet));
-  return resolveViewPresentation({ running, thirdPerson: viewMode.thirdPerson, fppOpticReady: viewMode.fppOpticReady, weaponScoped: weapon.scoped, unarmed: weapon.unarmed, playerDead, hasSkinArms: !!fppArms, stockArmsFlag: debugFlags.has('stockarms'), bodyLoading });
+  return resolveViewPresentation({ running, thirdPerson: viewMode.thirdPerson, fppOpticReady: viewMode.fppOpticReady, weaponScoped: weapon.scoped, unarmed: weapon.unarmed, playerDead, hasSkinArms: !!fppArmsCtl?.hasArms(), stockArmsFlag: debugFlags.has('stockarms'), bodyLoading });
 }
 function updateFppArms(dt) {
-  const fpp = running && !viewMode.thirdPerson && !debugFlags.has('stockarms');
-  if (!fpp) { if (fppArms) fppArms.group.visible = false; return; }
-  if (!playerBodyCtl) { ensurePlayerBody(); return; }
-  const a = playerBodyCtl.actor;
-  if (waitForOwnRigArms(a.operatorSkin, a.puppet)) {
-    fppArmsSig = '';
-    fppArms?.dispose(); fppArms = null;
-    weapon.setSkinArms(false);
-    return;
+  if (!fppArmsCtl) {
+    fppArmsCtl = createFppArmsController({
+      camera, weapon, debugFlags, SkinViewArmsClass: SkinViewArms, waitForOwnRig: waitForOwnRigArms,
+    });
   }
-  const sig = `${a.operatorSkin?.id}|${a.model.userData.operatorBody || ''}|${a.puppet ? a.puppetKey : '-'}`;
-  if (sig !== fppArmsSig) {
-    fppArmsSig = sig;
-    fppArms?.dispose(); fppArms = null;
-    try {
-      const arms = new SkinViewArms(a.visualModel, { layer: VIEW_LAYER, isolateWeights: a.operatorSkin?.item?.operatorId === 'soldier', capCut: !debugFlags.has('armshell'), debugMaterial: debugFlags.get('armdebug'), isolation: debugFlags.get('armisolation') || 'arm', shoulderDepth: debugFlags.has('armdepth') && Number.isFinite(parseFloat(debugFlags.get('armdepth'))) ? parseFloat(debugFlags.get('armdepth')) : -0.5 });
-      if (arms.ok) { fppArms = arms; camera.add(arms.group); }
-    } catch (e) { console.warn('Operator arms unavailable; stock arms stay.', e); }
-    weapon.setSkinArms(!!fppArms);
-  }
-  const vis = viewPresentationState();
-  if (fppArms) fppArms.group.visible = vis.showFppSkinArms;
-  if (vis.showFppSkinArms) fppArms?.update(weapon.viewInstance, weapon.viewInstance?.userData.handTargets, dt);
+  fppArmsCtl.update(dt, {
+    running,
+    thirdPerson: viewMode.thirdPerson,
+    playerDead: player.alive === false,
+    reduceMotion: preferences.reduceMotion,
+    playerBodyCtl,
+    ensurePlayerBody,
+    viewPresentationState,
+  });
 }
 installMemLogProbe({ search: location.search, renderer, scene, getMenuStage: () => menuStage, getRunning: () => running, getPlayerBodyCtl: () => playerBodyCtl });
 const devBodyYaw = +(new URLSearchParams(location.search).get('bodyyaw') || 0); // dev: turn the TPP body to see it in profile
@@ -1687,6 +1681,7 @@ const lanGlue = createLanGlue({
   requestGamePointerLock: () => requestGamePointerLock(), updateHud: () => updateHud(),
   clearInput: () => clearInput(), showMainMenu: () => showMainMenu(), showError,
   endGame: (opts) => endGame(opts), getPostMatch: () => postMatch, isTouchDevice,
+  getOperatorSkinId: () => operatorMenu.skinId,
   lanPeers, remotePlayerStates,
   state: {
     get lanRole() { return lanRole; }, set lanRole(v) { lanRole = v; },
@@ -2017,72 +2012,12 @@ function requestGamePointerLock() {
   if (result === 'locked') enterGame();
 }
 
-function enterGame() {
-  if (!contextRecovery.canRender || retryMatchReward) return;
-  if (!recoverDailyProgress()) return;
-  startScreen.style.display = 'none';
-  pauseScreen.style.display = 'none';
-  overScreen.style.display = 'none';
-  running = true;
-  bootDiagnostics.mark('running');
-  gameOver = false;
-  document.body.classList.add('playing');
-  refreshEmoteButton();
-  pauseCopy.textContent = isTouchDevice
-    ? 'برای ادامه، دکمهٔ ادامه را بزن.'
-    : 'برای ادامه، دکمه را بزن یا روی صفحه کلیک کن.';
-}
-
+const enterGame = () => matchLifecycle.enterGame();
 let wasCrouched = false;
-function startGame(mode = 'training', { requestPointer = true } = {}) {
-  if (!contextRecovery.canRender || retryMatchReward) return;
-  if ((mode === 'snd' || mode === 'br') && ((mode === 'snd' && !world.sites) || !mapSupportsMode(mode, MAPS.find(m => m.id === currentMapId)))) {
-    loadingMatchRejected = true;
-    showIncompatibleMapError(mode);
-    return;
-  }
-  bootDiagnostics.mark('match-requested');
-  bootDiagnostics.mark('match-recovery');
-  if (!recoverDailyProgress()) { bootDiagnostics.mark('match-save-blocked'); return; }
-  soundEffects.music(null);
-  wasCrouched = false;
-  activeMode = normalizeMode(mode);
-  bootDiagnostics.mark('match-reset');
-  resetGame(activeMode);
-  loadingMatchPrepared = true;
-  bootDiagnostics.mark('match-audio');
-  const audioEpoch = matchAudioEpoch;
-  void soundEffects.unlock().then(() => {
-    bootDiagnostics.mark('audio-unlock-return');
-    if (audioEpoch !== matchAudioEpoch || gameOver) return;
-    if (running) soundEffects.matchStart();
-    if (!debugFlags.has('noambience')) {
-      ambience.start(currentMapId);
-      ambiencePaused = !running;
-      ambience.setPaused(ambiencePaused);
-    }
-    bootDiagnostics.mark('audio-ambience-return');
-  }).catch(error => bootDiagnostics.failure('audio-start-failed', error, { fallbackReady: true }));
-  bootDiagnostics.mark('match-prepared');
-  if (debugFlags.size) installDevMatchDemos({
-    debugFlags, isRunning: () => running, isGameOver: () => gameOver, getActiveMode: () => activeMode,
-    weapon, input, player, camera, world, enemyMgr, killFx, streakTracker, updateStreakButton,
-    viewMode, ensurePlayerBody, getPlayerBodyCtl: () => playerBodyCtl, emoteItem, playMatchEmote, assistLos,
-    offerPerks, endGame, isTeamMode, getTeamState: () => teamState, getSnd: () => snd,
-    setDemoStick: (x, y, mag) => { movePointerId = 'demo'; input.moveX = x; input.moveY = y; moveStickMag = mag; },
-    runFeedDemo, THREE,
-  });
-  if (isTouchDevice) {
-    enterGame();
-    return;
-  }
-  // Autostart after a map reload may not retain a desktop user gesture.
-  // Expose Resume while requesting pointer lock rather than trapping the user.
-  startScreen.style.display = 'none';
-  pauseScreen.style.display = 'flex';
-  if (requestPointer) requestGamePointerLock();
-  else bootDiagnostics.mark('pointer-lock-awaiting-gesture');
-}
+const startGame = (mode = 'training', opts = {}) => matchLifecycle.startGame(mode, opts);
+const resetGame = (mode = activeMode) => matchLifecycle.resetGame(mode);
+const returnToMenu = () => matchLifecycle.returnToMenu();
+const endGame = (opts = {}) => matchLifecycle.endGame(opts);
 
 controls.addEventListener('lock', enterGame);
 controls.addEventListener('unlock', () => {
@@ -2094,12 +2029,7 @@ controls.addEventListener('unlock', () => {
   }
 });
 
-function showIncompatibleMapError(mode = 'snd') {
-  const br = mode === 'br';
-  showError(preferences.lang === 'en'
-    ? (br ? 'Battle Royale requires Island or Qayen; select one of those maps.' : 'This map is not ready for Search & Destroy; select a map with bomb sites.')
-    : (br ? 'این نقشه برای بتل رویال آماده نیست؛ جزیره یا قاین را انتخاب کنید.' : 'این نقشه برای جست‌وجو و نابودی آماده نیست؛ نقشه‌ای با سایت بمب انتخاب کنید.'));
-}
+const showIncompatibleMapError = (mode = 'snd') => matchLifecycle.showIncompatibleMapError(mode);
 // v1.5 menu 2: a card tap selects the mode, a second tap / PLAY / Enter starts it.
 function launchMode(mode) {
   // Never silently replace the selected map. S&D needs authored bomb sites; BR needs Island/Qayen.
@@ -2271,116 +2201,6 @@ function showMainMenu() {
   document.body.classList.remove('zombie-mode'); zombieSession.closeShop({ lock: false });
 }
 
-function resetGame(mode = activeMode) {
-  matchAudioEpoch++;
-  document.body.classList.toggle('br-mode', mode === 'br');
-  try { currentMatchId = createMatchId(); } catch { currentMatchId = null; showError('شناسهٔ امن مسابقه ساخته نشد؛ ثبت جایزه ممکن نیست.'); }
-  opticReticle?.classList.remove('on'); document.body.classList.remove('optic-ads');
-  clearInput();
-  resetMobileAim();
-  bootDiagnostics.mark('reset-effects');
-  shotEffects.clear();
-  killFx.clear(); skinStage = 1;
-  explosionFx.clear();
-  shells.clear();
-  grenades.reset();
-  barrels.reset();
-  resetStamina(stamina);
-  cameraShake = 0;
-  cameraFeel.reset();
-  stepDistance = 0;
-  performanceMeter.reset();
-  perfReport.reset(); // a new match must not inherit the previous match's frame times
-  zombieAudio.reset();
-  enemyMgr.setStylizedZombies(document.getElementById('stylized-zombies').checked);
-  enemyMgr.setDetailedBots(useDetailedBotModels(document.getElementById('lightweight-bots').checked));
-  activeMode = normalizeMode(mode);
-  document.body.classList.toggle('zombie-mode', activeMode === 'zombie');
-  document.body.classList.toggle('gungame-mode', activeMode === 'gungame');
-  document.body.classList.toggle('snd-mode', activeMode === 'snd');
-  document.body.classList.toggle('team-mode', isTeamMode(activeMode));
-  document.body.classList.toggle('ffa-mode', activeMode === 'ffa');
-  document.body.classList.toggle('br-mode', activeMode === 'br');
-  document.body.classList.remove('gg-dead', 'br-in-storm');
-  if (activeMode !== 'br' && typeof brRuntime !== 'undefined') brRuntime.syncNonBr({ world, camera, weapon, mode: activeMode, onMapClose: () => !isTouchDevice && requestGamePointerLock() });
-  teamRespawn = 0;
-  bootDiagnostics.mark('reset-player-weapon');
-  player.reset(world.playerSpawn, world.playerSpawnYaw || 0);
-  // Ordinary arena modes start from the player's selected loadout. Gun Game
-  // intentionally uses the ladder, equipped later after this reset.
-  if (activeMode !== 'gungame') { weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); weapon.onConfigSync?.(); }
-  weapon.reset(); weapon.onResetModes?.();
-  ggRespawn = 0;
-  resetPerks();
-  if (usesSkillCard(activeMode) && !lanRole) { zombiePerks.grantSkillPerks(skillPerks(streakPrefs.skill)); } // v1.4 skill card
-  if (typeof zombieSession !== 'undefined') zombieSession.reset();
-  streakTracker.setSelected(streakPrefs.streaks); streakTracker.reset(); uavUntil = -1; strikeQueue = [];
-  matchWeaponKills = {};
-  player.health = player.maxHealth;
-  if (activeMode === 'snd') snd.reset();
-  if (isTeamMode(activeMode)) { ensureTeamLayout(); teamState ??= new TeamMatchState(activeMode, teamLayout.flags); teamState.hillSpots = teamLayout.hills; teamState.reset(activeMode); }
-  ffaRespawn = 0;
-  if (activeMode === 'ffa') { ensureFfaLayout(); ffaState ??= new FfaState(); }
-  bootDiagnostics.mark('reset-enemies');
-  if (activeMode === 'br') {
-    brRuntime.start({ world, scene, enemyMgr, player, weapon, grenades, combatFeed, soundEffects, teamSpawns, pickFlagSpots, armPlayerShield, scheduleMatchEffect, squad: document.getElementById('br-squad')?.checked !== false, onMapClose: () => !isTouchDevice && requestGamePointerLock() });
-  } else {
-    enemyMgr.start(activeMode, activeMode === 'snd' ? sndStartOptions() : isTeamMode(activeMode) ? teamStartOptions() : activeMode === 'ffa' ? ffaStartOptions() : null);
-    if (activeMode === 'ffa' && ffaState) {
-      // the scoreboard exists only once the bots do
-      ffaState.reset([{ id: 'player', name: 'تو' }, ...enemyMgr.enemies.filter(e => e.ffaId).map(e => ({ id: e.ffaId, name: e.sndName }))]);
-    }
-    if (isTeamMode(activeMode)) {
-      teamPlacePlayer();
-      teamFlagsFx ??= new DomFlags(scene);
-      if (activeMode === 'dom') teamFlagsFx.build(teamLayout.flags); else if (activeMode === 'hp') teamFlagsFx.build(teamState.flags); else teamFlagsFx.clear();
-      scheduleMatchEffect(() => { if (isTeamMode(activeMode)) teamAnnounce(); }, 400);
-    } else teamFlagsFx?.clear();
-    if (activeMode === 'snd') { sndPlacePlayer(); scheduleMatchEffect(() => { if (activeMode === 'snd') sndAnnounceRound(); }, 400); }
-    if (activeMode === 'ffa') { ffaPlacePlayer(pickFfaSpawn(ensureFfaLayout().spawns, ffaThreats(), { fallback: { x: 0, z: 0 } })); scheduleMatchEffect(() => { if (activeMode === 'ffa') ffaAnnounce(); }, 400); }
-    // modes without their own placement helper (training / zombie / gun game) get the same window
-    if (!isTeamMode(activeMode) && activeMode !== 'snd' && activeMode !== 'ffa') armPlayerShield();
-    if (activeMode === 'gungame') { gunGame.reset(enemyMgr.enemies.filter(e => e.kind === 'bot').length); ggEquip(); }
-    resetPickups(world.pickups, { enabled: false });
-  }
-  if (activeMode === 'br') teamFlagsFx?.clear();
-  bootDiagnostics.mark('reset-hud');
-  scoreKeeper.reset();
-  matchStats.reset(enemyMgr.enemies.filter(e => e.sndName).map(statsActor));
-  pendingKills = [];
-  combatFeed.clear();
-  lowHealthEl?.style.setProperty('--low', '0');
-  enemyMgr.botDifficulty = preferences.botDifficulty;
-  if (typeof applyMatchMutators === 'function') applyMatchMutators({ player, enemyMgr, mutators: lanRole ? null : preferences.mutators });
-  updateHud();
-  updateStreakButton();
-  gameOver = false;
-  overScreen.style.display = 'none';
-  postMatch.close();
-  stopVote();
-}
-
-function returnToMenu() {
-  matchAudioEpoch++;
-  document.body.classList.remove('br-mode');
-  postMatch.close();
-  stopVote();
-  ambience.stop();
-  brRuntime.clear();
-  document.body.classList.remove('br-mode', 'br-in-storm');
-  gameOver = true;
-  running = false;
-  soundEffects.music('menu');
-  if (lanRole) void closeLanSession();
-  clearInput();
-  document.body.classList.remove('playing');
-  if (controls.isLocked) controls.unlock();
-  lanScreen.style.display = 'none';
-  pauseScreen.style.display = 'none';
-  overScreen.style.display = 'none';
-  showMainMenu();
-}
-
 // C20: failure UI is DOM-based and remains available during a GPU interruption.
 const rewardSavePanel = document.getElementById('reward-save-error');
 document.getElementById('reward-save-retry')?.addEventListener('click', () => retryMatchReward?.());
@@ -2392,109 +2212,64 @@ window.addEventListener('beforeunload', event => {
   if (retryMatchReward || dailyJournal.volatile.length) { event.preventDefault(); event.returnValue = ''; }
 });
 const publishMatchReward = (receipt) => publishMatchRewardUi(receipt, { wallet, preferenceStorage, playerCard, daily, numberFa, scoreKeeper, crateMenu, drawDaily });
-
-function endGame({ gg = null, snd: sndResult = null, team: teamResult = null, ffa: ffaResult = null, br: brResult = null, zombie: zombieResult = null } = {}) {
-  // Claim completion before UI; persistent settlement also deduplicates by match ID.
-  if (gameOver) return;
-  if (typeof zombieSession !== 'undefined') zombieSession.closeShop({ lock: false });
-  matchAudioEpoch++;
-  gameOver = true;
-  running = false;
-  flushPendingKills();
-  scoreKeeper.died();
-  // Persist before touching result-screen DOM or playing result audio.
-  const previousBest = loadBest(preferenceStorage, activeMode);
-  const zResult = zombieResult || (activeMode === 'zombie' ? 'lose' : null);
-  const result = gg === 'win' || sndResult === 'win' || teamResult === 'win' || brResult?.won || zResult === 'win' ? 'win'
-    : gg === 'lose' || sndResult === 'lose' || teamResult === 'lose' || zResult === 'lose' || (brResult && !brResult.won) ? 'lose' : teamResult === 'draw' ? 'draw' : null;
-  const summary = Object.freeze({ mode: activeMode, kills: enemyMgr.kills, points: scoreKeeper.score,
-    wave: activeMode === 'zombie' ? enemyMgr.wave : 0, bestStreak: scoreKeeper.bestStreak, headshots: scoreKeeper.headshots,
-    result, sndResult, teamResult, teamBonus: teamResult ? teamMatchBonus(teamResult) : 0,
-    lanRole, endedAt: Date.now(), first: gg === 'win' || ((activeMode === 'snd' || isTeamMode(activeMode)) && matchStats.mvpRow(null) === matchStats.you) });
-  const matchId = currentMatchId; // retry closes over this match, never the next one
-  let settlement = settleMatch(preferenceStorage, matchId, summary, dailyJournal);
-  const newBest = settlement.ok && settlement.value.newBest;
-  const attempt = () => {
-    if (!settlement.ok) settlement = settleMatch(preferenceStorage, matchId, summary, dailyJournal);
-    if (settlement.ok) {
-      publishMatchReward(settlement.value);
-      retryMatchReward = null;
-      rewardSavePanel.hidden = true;
-    } else {
-      retryMatchReward = attempt;
-      rewardSavePanel.hidden = false;
-      const cratesRow = document.getElementById('final-crates-row'); if (cratesRow) cratesRow.hidden = true;
-      for (const id of ['final-coins', 'final-xp', 'final-winstreak']) {
-        const el = document.getElementById(id); if (el) el.textContent = 'ثبت نشد / Not saved';
-      }
-    }
-  };
-  attempt();
-  opticReticle?.classList.remove('on'); document.body.classList.remove('optic-ads');
-  if ((!gg || gg === 'lose') && !sndResult && !teamResult && !brResult?.won && zResult !== 'win') soundEffects.death();
-  teamRespawn = 0; document.body.classList.remove('team-mode');
-  ffaRespawn = 0; document.body.classList.remove('ffa-mode');
-  document.body.classList.remove('br-mode', 'br-in-storm');
-  if (typeof brRuntime !== 'undefined') brRuntime.clear();
-  sndHold = false; document.body.classList.remove('snd-mode');
-  document.body.classList.remove('gg-dead');
-  ggRespawn = 0;
-  if (lanRole === 'host' && lanMatchStarted) {
-    void lanTransport.send({ type: 'end' }).catch(() => {});
-  }
-  clearInput();
-  document.body.classList.remove('playing');
-  finalScore.textContent = numberFa.format(enemyMgr.kills);
-  finalLabel.textContent = activeMode === 'zombie' ? 'زامبی ازبین‌رفته' : 'حذف';
-  const overTitle = document.getElementById('over-title');
-  if (overTitle) {
-    overTitle.dataset.default ??= overTitle.textContent;
-    overTitle.textContent = gg === 'win' ? 'برندهٔ گان‌گیم!' : gg === 'lose' ? `${gunGame.winner?.name || 'ربات'} برنده شد`
-      : sndResult ? `${sndResult === 'win' ? 'پیروزی' : 'شکست'} ${numberFa.format(snd.us)} : ${numberFa.format(snd.them)}`
-        : teamResult ? `${teamResult === 'win' ? 'پیروزی' : teamResult === 'draw' ? 'مساوی' : 'شکست'} ${numberFa.format(teamState.score.ally)} : ${numberFa.format(teamState.score.enemy)}`
-          : ffaResult?.length ? `${teamResult === 'win' ? 'برندهٔ میدان!' : 'باختی'} — ${ffaResult.map(r => `${numberFa.format(r.place)}. ${r.name} ${numberFa.format(r.kills)}`).join(' · ')}`
-            : brResult ? (brResult.won ? `برندهٔ ${brResult.squad ? 'جوخهٔ بتل رویال' : 'بتل رویال'}! رتبه ۱ از ${numberFa.format(brResult.total)}` : `رتبه ${brResult.squad ? 'تیم ' : ''}${numberFa.format(brResult.place)} از ${numberFa.format(brResult.total)}`)
-              : zResult ? (zResult === 'win' ? 'پاک‌سازی کامل! موج ۵ دفع شد' : `سقوط در موج ${numberFa.format(enemyMgr.wave)}`)
-                : overTitle.dataset.default;
-  }
-  finalWaveRow.style.display = activeMode === 'zombie' ? 'block' : 'none';
-  finalWave.textContent = numberFa.format(enemyMgr.wave);
-  soundEffects.music(gg === 'win' || sndResult === 'win' || teamResult === 'win' || brResult?.won || zResult === 'win' || (gg !== 'lose' && sndResult !== 'lose' && teamResult !== 'lose' && !brResult && !zResult && newBest && scoreKeeper.score > 0) ? 'win' : 'lose');
-  document.getElementById('final-points').textContent = numberFa.format(scoreKeeper.score);
-  document.getElementById('final-headshots').textContent = numberFa.format(scoreKeeper.headshots);
-  document.getElementById('final-streak').textContent = numberFa.format(scoreKeeper.bestStreak);
-  { const w = document.getElementById('final-weapon'), txt = weaponXpSummary(); if (w) { w.textContent = txt; w.hidden = !txt; } }
-  { // v1.6 full results: accuracy, headshot %, win streak + team scoreboard with MVP
-    const result = gg === 'win' || sndResult === 'win' || teamResult === 'win' ? 'win' : gg === 'lose' || sndResult === 'lose' || teamResult === 'lose' ? 'lose' : teamResult === 'draw' ? 'draw' : null;
-    const streak = settlement.ok ? settlement.value.streak : null;
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    set('final-acc', `${numberFa.format(matchStats.accuracy())}٪`);
-    set('final-hsrate', `${numberFa.format(matchStats.headshotRate())}٪`);
-    if (settlement.ok) set('final-winstreak', streak ? (result === 'win' && streak.cur > 1 ? `${numberFa.format(streak.cur)} 🔥` : numberFa.format(streak.cur)) : '—');
-    const board = document.getElementById('final-board');
-    const teamy = activeMode === 'snd' || isTeamMode(activeMode);
-    if (board) {
-      board.hidden = !teamy;
-      board.innerHTML = teamy ? boardHtml(matchStats, { result, lang: preferences.lang,
-        allyScore: activeMode === 'snd' ? snd.us : teamState?.score.ally, enemyScore: activeMode === 'snd' ? snd.them : teamState?.score.enemy }) : '';
-    }
-    overScreen.classList.toggle('has-board', teamy);
-  }
-  drawDaily();
-  const bestEl = document.getElementById('final-best');
-  bestEl.textContent = !settlement.ok ? 'رکورد ذخیره نشد / Not saved' : newBest ? '★ رکورد جدید!' : `رکورد: ${numberFa.format(Math.max(previousBest, scoreKeeper.score))}`;
-  bestEl.classList.toggle('new-record', newBest);
-  if (controls.isLocked) controls.unlock();
-  const showResults = () => { overScreen.style.display = 'flex'; startVote(); };
-  // v1.6: team modes + S&D first line the squad up (likes, MVP), then the full results
-  const teamy = activeMode === 'snd' || isTeamMode(activeMode);
-  if (teamy && postMatch.available && !debugFlags.has('nopostmatch')) {
-    postMatch.lobbyMembers = lobbyMembers();
-    postMatch.show({ rows: matchStats.table('ally'), result, mvpId: matchStats.mvpRow(result)?.id, youSkin: operatorMenu.skinId,
-      playerLevel: levelFromXp(playerCard.profile.stats.xp).level, youLabel: preferences.lang === 'en' ? 'You' : (playerCard.profile.name || 'تو'),
-      score: activeMode === 'snd' ? [snd.us, snd.them] : teamState ? [teamState.score.ally, teamState.score.enemy] : null }, showResults);
-  } else showResults();
-}
+const matchLifecycle = createMatchLifecycle({
+  state: {
+    get running() { return running; }, set running(v) { running = v; },
+    get gameOver() { return gameOver; }, set gameOver(v) { gameOver = v; },
+    get activeMode() { return activeMode; }, set activeMode(v) { activeMode = v; },
+    get wasCrouched() { return wasCrouched; }, set wasCrouched(v) { wasCrouched = v; },
+    get loadingMatchPrepared() { return loadingMatchPrepared; }, set loadingMatchPrepared(v) { loadingMatchPrepared = v; },
+    get loadingMatchRejected() { return loadingMatchRejected; }, set loadingMatchRejected(v) { loadingMatchRejected = v; },
+    get matchAudioEpoch() { return matchAudioEpoch; }, set matchAudioEpoch(v) { matchAudioEpoch = v; },
+    get ambiencePaused() { return ambiencePaused; }, set ambiencePaused(v) { ambiencePaused = v; },
+    get currentMatchId() { return currentMatchId; }, set currentMatchId(v) { currentMatchId = v; },
+    get skinStage() { return skinStage; }, set skinStage(v) { skinStage = v; },
+    get cameraShake() { return cameraShake; }, set cameraShake(v) { cameraShake = v; },
+    get stepDistance() { return stepDistance; }, set stepDistance(v) { stepDistance = v; },
+    get teamRespawn() { return teamRespawn; }, set teamRespawn(v) { teamRespawn = v; },
+    get ffaRespawn() { return ffaRespawn; }, set ffaRespawn(v) { ffaRespawn = v; },
+    get ggRespawn() { return ggRespawn; }, set ggRespawn(v) { ggRespawn = v; },
+    get uavUntil() { return uavUntil; }, set uavUntil(v) { uavUntil = v; },
+    get strikeQueue() { return strikeQueue; }, set strikeQueue(v) { strikeQueue = v; },
+    get matchWeaponKills() { return matchWeaponKills; }, set matchWeaponKills(v) { matchWeaponKills = v; },
+    get teamState() { return teamState; }, set teamState(v) { teamState = v; },
+    get teamFlagsFx() { return teamFlagsFx; }, set teamFlagsFx(v) { teamFlagsFx = v; },
+    get ffaState() { return ffaState; }, set ffaState(v) { ffaState = v; },
+    get pendingKills() { return pendingKills; }, set pendingKills(v) { pendingKills = v; },
+    get sndHold() { return sndHold; }, set sndHold(v) { sndHold = v; },
+    get retryMatchReward() { return retryMatchReward; }, set retryMatchReward(v) { retryMatchReward = v; },
+    get movePointerId() { return movePointerId; }, set movePointerId(v) { movePointerId = v; },
+    get moveStickMag() { return moveStickMag; }, set moveStickMag(v) { moveStickMag = v; },
+  },
+  deps: {
+    THREE, document, scene,
+    getContextRecovery: () => contextRecovery, bootDiagnostics, debugFlags,
+    world, MAPS, currentMapId, mapSupportsMode, normalizeMode,
+    player, weapon, grenades, barrels, controls, requestGamePointerLock,
+    enemyMgr, brRuntime, gunGame, snd,
+    ensureTeamLayout, getTeamLayout: () => teamLayout, teamStartOptions, teamPlacePlayer, teamAnnounce,
+    ensureFfaLayout, ffaStartOptions, ffaPlacePlayer, ffaThreats, pickFfaSpawn, ffaAnnounce,
+    sndStartOptions, sndPlacePlayer, sndAnnounceRound, ggEquip,
+    armPlayerShield, scheduleMatchEffect, teamSpawns, pickFlagSpots,
+    isTeamMode, isTouchDevice, useDetailedBotModels, applyMatchMutators, resetPickups,
+    resetStamina, stamina, resetPerks, usesSkillCard, skillPerks, streakPrefs,
+    zombiePerks, zombieSession, zombieAudio, streakTracker, updateStreakButton,
+    scoreKeeper, matchStats, statsActor, combatFeed, lowHealthEl,
+    opticReticle, shotEffects, killFx, explosionFx, shells, cameraFeel,
+    performanceMeter, perfReport, soundEffects, ambience, mainMenu,
+    preferences, preferenceStorage, dailyJournal, recoverDailyProgress,
+    createMatchId, settleMatch, loadBest, teamMatchBonus, publishMatchReward,
+    weaponXpSummary, boardHtml, drawDaily, postMatch, lobbyMembers,
+    operatorMenu, playerCard, levelFromXp, numberFa, startVote, stopVote,
+    clearInput, resetMobileAim, updateHud, refreshEmoteButton, showError,
+    showMainMenu, closeLanSession, lanTransport, getLanRole: () => lanRole, getLanMatchStarted: () => lanMatchStarted,
+    installDevMatchDemos, viewMode, ensurePlayerBody, getPlayerBodyCtl: () => playerBodyCtl,
+    emoteItem, playMatchEmote, assistLos, offerPerks, runFeedDemo,
+    flushPendingKills, input, camera, DomFlags, TeamMatchState, FfaState,
+    startScreen, pauseScreen, overScreen, lanScreen, pauseCopy, rewardSavePanel,
+    finalScore, finalLabel, finalWaveRow, finalWave,
+  },
+});
 
 // Stop held inputs if the browser backgrounds the game.
 window.addEventListener('blur', () => { if (running) pauseGame(); });
@@ -2548,15 +2323,6 @@ installShotProbes({ debugFlags, camera, getMenuStage: () => menuStage, shotEffec
 // ?autoshot=<ms> (dev, with tools/preview-server.py): a canvas shot every <ms> while a match runs
 installShotBindings({ devShot, debugFlags, isRunning: () => running });
 let firstWorldFramePending = true;
-function renderWorldAndViewmodel() {
-  if (firstWorldFramePending) bootDiagnostics.mark('first-world-render-enter');
-  renderWorldPasses(renderer, scene, camera, viewCamera, weapon.view.visible);
-  if (firstWorldFramePending) {
-    firstWorldFramePending = false;
-    bootDiagnostics.mark('first-world-render-return');
-  }
-  if (decalProbe && decals && ++decalProbe.n % 30 === 0) decalProbe.run();
-}
 
 const clock = new THREE.Clock();
 const pauseFrameGate = new PauseFrameGate();
@@ -2598,11 +2364,70 @@ const contextRecovery = new ContextRecovery(canvas, {
 // Cover a loss during top-level async boot, before these game listeners existed.
 if (renderer.getContext().isContextLost()) contextRecovery.onLost({ preventDefault() {} });
 let lastMenuVisible = null;
-const _isBarrelTrigger = (p) => (camera.position.x - p.x) ** 2 + (camera.position.z - p.z) ** 2 < 2.56 || enemyMgr.enemies.some(e => e.alive && (e.group.position.x - p.x) ** 2 + (e.group.position.z - p.z) ** 2 < 1.44);
 const updateRadar = createRadarUpdater({
   radar, camera, enemyMgr, barrels, grenades, brRuntime, shouldShowEnemyOnRadar, radarAllies,
   getActiveMode: () => activeMode, getUavUntil: () => uavUntil, getTeamState: () => teamState,
   isTeamMode, sndRadarMarks, teamRadarMarks, getRemotePlayerStates: () => remotePlayerStates,
+});
+const { stepFrameSimulation, presentFrame } = createFrameRunner({
+  state: {
+    get running() { return running; },
+    get gameOver() { return gameOver; },
+    get activeMode() { return activeMode; },
+    get movePointerId() { return movePointerId; },
+    get moveStickMag() { return moveStickMag; },
+    get sprintHeld() { return sprintHeld; },
+    get sprintToggle() { return sprintToggle; }, set sprintToggle(v) { sprintToggle = v; },
+    get prevWantRun() { return prevWantRun; }, set prevWantRun(v) { prevWantRun = v; },
+    get lastAimHeld() { return lastAimHeld; }, set lastAimHeld(v) { lastAimHeld = v; },
+    get staminaWasLocked() { return staminaWasLocked; }, set staminaWasLocked(v) { staminaWasLocked = v; },
+    get sndHold() { return sndHold; },
+    get sndActionOn() { return sndActionOn; },
+    get skinStage() { return skinStage; }, set skinStage(v) { skinStage = v; },
+    get wasCrouched() { return wasCrouched; }, set wasCrouched(v) { wasCrouched = v; },
+    get stepDistance() { return stepDistance; }, set stepDistance(v) { stepDistance = v; },
+    get fxClock() { return fxClock; }, set fxClock(v) { fxClock = v; },
+    get cameraShake() { return cameraShake; }, set cameraShake(v) { cameraShake = v; },
+    get lanSendTimer() { return lanSendTimer; }, set lanSendTimer(v) { lanSendTimer = v; },
+    get pendingKills() { return pendingKills; },
+    get aimBlocked() { return aimBlocked; }, set aimBlocked(v) { aimBlocked = v; },
+    get lightShareTimer() { return lightShareTimer; }, set lightShareTimer(v) { lightShareTimer = v; },
+    get lastMenuVisible() { return lastMenuVisible; }, set lastMenuVisible(v) { lastMenuVisible = v; },
+    get menuSharp() { return menuSharp; }, set menuSharp(v) { menuSharp = v; },
+    get menuFrameRendered() { return menuFrameRendered; }, set menuFrameRendered(v) { menuFrameRendered = v; },
+    get firstWorldFramePending() { return firstWorldFramePending; }, set firstWorldFramePending(v) { firstWorldFramePending = v; },
+    get bootSentinelCleared() { return bootSentinelCleared; }, set bootSentinelCleared(v) { bootSentinelCleared = v; },
+    get loadingDone() { return loadingDone; },
+    get loadingMatchPrepared() { return loadingMatchPrepared; },
+    get loadingMatchRejected() { return loadingMatchRejected; },
+    get fatalBootFailure() { return fatalBootFailure; },
+  },
+  deps: {
+    document, scene, camera, renderer, controls,
+    world, player, weapon, grenades, barrels, shotEffects, killFx, explosionFx, shells,
+    enemyMgr, brRuntime, skyline, cameraFeel, secondaryFire, blobShadows, enemyVisualCuller,
+    playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
+    lanTransport, getLanRole: () => lanRole, getLanMatchStarted: () => lanMatchStarted,
+    getLocalLanId: () => localLanId, getLocalPlayerName: () => localPlayerName,
+    getEnemyTargets, isTeamMode, updateGunGame, updateSnd, updateTeam, updateFfa,
+    updateStrikes, regenConfig, updatePerkPicker, zombieSession, zombieAudio, lowHealthCtl,
+    updatePickups, updateZoneLabel, updateRadar, flushPendingKills, blobShadowSources,
+    ensurePlayerBody, getPlayerBody: () => playerBody, getPlayerBodyCtl: () => playerBodyCtl,
+    viewPresentationState, hud, updateFppArms, fppBodyCtl, emoteCtl,
+    syncScopeAndOpticOverlay, updateAimBlockedState, shareLightsWithViewmodel, updateCharacterLod,
+    filterViewPunch, stabilizeReduceMotionFov, stepInfiniteAmmo, reactiveStage, stageReact, updateSkinFx,
+    sprintCtl, updateSprintControl, updateStamina, standUp, syncTouchAimButton, updateMobileAim, groundSurface,
+    paintPlayerShield, updateHud, aimSensitivityScale, preferences, scoreKeeper, combatFeed, numberFa,
+    soundEffects, input, snd, sndFrozenInput, stamina, isTouchDevice, touchSprintBtn,
+    getTouchHoldBreath: () => touchHoldBreath,
+    viewMode, TPP, constrainCamera, devBodyYaw, BASE_GROUND_SPEED, zombiePerks,
+    opticReticle, scopeOverlay, scopeBreath, graphicsTier, getMenuStage: () => menuStage,
+    postMatch, startScreen, menuPoster, applyPixelRatio, renderWorldPasses, viewCamera, decals, decalProbe,
+    shouldClearBootSentinel, clearBootSentinel, bootStorage, bootDiagnostics, loadingReadiness, loadingMatch, devShot,
+    dynamicRes, updatePerfStatsOverlay, perfStats, perfReport, performanceMeter, perfTelemetry,
+    debugFlags, perfBreakdown, endGame, sndActionEl, sndActionLabel,
+    visualVelocity, tppOffset, shakeOffset, renderEye, renderSafetyOffset, renderSafeEnd,
+  },
 });
 function animate(now = performance.now()) {
   requestAnimationFrame(animate);
@@ -2643,206 +2468,11 @@ function animateFrame(now) {
   playerAim.beginFrame();
   visualVelocity.set(0, 0, 0); let visualDt = 0;
   if (running && !gameOver) stepSimulation(elapsed, dt => {
-    if (!running || gameOver) return false;
-    input.aim = weapon.aimBlend;
-    const movingForward = input.forward || (input.moveY || 0) > 0.35;
-    if (isTouchDevice) {
-      // v1.1.1 sprint lock: push the stick past its ring (or hold it at the rim), or tap the button.
-      const want = updateSprintControl(sprintCtl, dt, { active: movePointerId !== null, forward: input.moveY || 0, x: input.moveX || 0, mag: moveStickMag, keyboardForward: !!input.forward });
-      if (want !== sprintToggle) { sprintToggle = want; touchSprintBtn?.setAttribute('aria-pressed', String(want)); }
-    }
-    const wantRun = (sprintHeld || sprintToggle) && movingForward;
-    if (wantRun && !prevWantRun && !player.sliding) standUp(); // starting to sprint stands you up
-    prevWantRun = wantRun;
-    if (weapon.aimHeld !== lastAimHeld) { lastAimHeld = weapon.aimHeld; syncTouchAimButton(); soundEffects.sights(lastAimHeld); }
-    if (stamina.locked && !staminaWasLocked) soundEffects.catchBreath();
-    staminaWasLocked = !!stamina.locked;
-    input.sprint = updateStamina(stamina, dt, {
-      wantsSprint: sprintHeld || sprintToggle,
-      moving: movingForward && player.onGround,
-      blocked: weapon.aimHeld || weapon.triggerDown || weapon.reloading || ((player.crouchBlend || 0) > .5 && !player.sliding && input.crouch),
-    });
-    if (input.sprint !== document.body.classList.contains('sprinting')) document.body.classList.toggle('sprinting', input.sprint);
-    const oldX = camera.position.x, oldZ = camera.position.z;
-    const sndFrozen = activeMode === 'snd' && snd && (snd.phase === 'prep' || (sndHold && sndActionOn));
-    if (sndFrozen) { weapon.setTrigger(false); sndFrozenInput.crouch = input.crouch; }
-    if (player.alive !== false) player.update(dt, sndFrozen ? sndFrozenInput : input, world.bounds);
-    else weapon.setTrigger(false);
-    updateMobileAim(dt, sndFrozen);
-    const dxVisual = camera.position.x - oldX, dzVisual = camera.position.z - oldZ;
-    visualVelocity.x += dxVisual; visualVelocity.z += dzVisual; visualDt += dt;
-    const moveSpeed = dt > 0 ? Math.hypot(dxVisual, dzVisual) / dt : 0;
-    skyline.update(dt);
-    world.update?.(dt, camera.position);
-    {
-      // v1.2 reactive camo: 3 stages by kill streak (mythic level 5/6 unlock stages 2/3)
-      const fx = weapon.skinFx, stage = reactiveStage(scoreKeeper.streak || 0, fx?.stages || 1);
-      if (stage > skinStage && fx?.stages > 1) combatFeed.showBanner(`کموی واکنشی — مرحلهٔ ${numberFa.format(stage)}`, '', 'streak');
-      skinStage = stage;
-      updateSkinFx(dt, stageReact(stage, fx?.baseReact || 0), preferences.reduceMotion);
-    }
-    weapon.setKillCount(scoreKeeper.kills || 0); // legendary wrist counter (redraws only on change)
-    weapon.update(dt, { speed: Math.min(13, moveSpeed), grounded: player.onGround || player.mantling, reduceMotion: preferences.reduceMotion, sprinting: (input.sprint && !player.sliding) || player.mantling, crouching: player.crouchBlend > .5, holdBreath: sprintHeld || touchHoldBreath });
-    secondaryFire.update(dt);
-    stabilizeReduceMotionFov(weapon, { reduceMotion: preferences.reduceMotion });
-    stepInfiniteAmmo(weapon, grenades, lanRole ? null : preferences.mutators);
-    { const c = (player.crouchBlend || 0) > .5; if (c !== wasCrouched) { wasCrouched = c; soundEffects.crouch(); } }
-    {
-      // Strafe roll follows the real sideways velocity, not the key press.
-      const yaw = camera.rotation.y, side = player.vel.x * Math.cos(yaw) - player.vel.z * Math.sin(yaw);
-      cameraFeel.update(dt, { strafe: side / 9, reduceMotion: preferences.reduceMotion });
-    }
-    // Footsteps (design cue: Footsteps.cs) follow real displacement, not input.
-    if (player.onGround && moveSpeed > 1.5) {
-      stepDistance += moveSpeed * dt;
-      const stride = input.sprint ? 2.75 : 2.15;
-      if (stepDistance >= stride) { stepDistance -= stride; soundEffects.footstep(input.sprint, groundSurface()); }
-    } else stepDistance = Math.min(stepDistance, 1.2);
-    shotEffects.update(dt);
-    fxClock += dt; killFx.update(dt, fxClock);
-    shells.update(dt);
-    grenades.update(dt);
-    barrels.update(dt, _isBarrelTrigger);
-    explosionFx.update(dt);
-    cameraShake = Math.max(0, cameraShake - dt * 1.8);
-    enemyMgr.update(dt, getEnemyTargets());
-    if (activeMode === 'zombie' && player.alive !== false) zombieAudio.update(dt, enemyMgr.enemies, camera.position);
-    if (!running || gameOver) return false;
-    if (activeMode === 'gungame') { updateGunGame(dt); if (!running || gameOver) return false; }
-    if (activeMode === 'snd') { updateSnd(dt); if (!running || gameOver) return false; }
-    if (isTeamMode(activeMode)) { updateTeam(dt); if (!running || gameOver) return false; }
-    if (activeMode === 'ffa') { updateFfa(dt); if (!running || gameOver) return false; }
-    if (activeMode === 'br') { brRuntime.update(dt, { camera, player, weapon, enemyMgr, combatFeed, soundEffects, endGame, updateHud, reviveHold: sndHold, reviveActionEl: sndActionEl, reviveActionLabel: sndActionLabel }); if (!running || gameOver) return false; }
-    updateStrikes();
-    player.regen(dt, regenConfig());
-    updatePerkPicker(dt);
-    zombieSession.update(dt, enemyMgr.elapsed);
-    lowHealthCtl.update(dt, player);
-    updatePickups(world.pickups, player, weapon, dt, null, grenades, null, { enabled: false });
-    updateZoneLabel(dt);
-    // The radar draw is throttled to 15 Hz inside Radar.update; hand it a builder so the
-    // filters/maps below only run when a frame is actually drawn.
-    if (preferences.showRadar) updateRadar(dt);
-    if (lanRole && lanMatchStarted && (lanSendTimer += dt) >= 0.1) {
-      lanSendTimer %= 0.1;
-      void lanTransport.send(lanRole === 'host'
-        ? { type: 'state', game: enemyMgr.getNetworkState(), players: getLanPlayersSnapshot() }
-        : { type: 'player', playerId: localLanId, name: localPlayerName, state: getLocalPlayerState() }).catch(() => {});
-    }
+    const stepped = stepFrameSimulation(dt);
+    if (stepped === false) return false;
+    visualDt += stepped;
   });
-  if (lanRole && lanMatchStarted) {
-    networkPlayers.cameraPosition = camera.position;
-    // v1.9.5: the update loop is a for..of, so hand it the iterator instead of cloning the map per frame.
-    networkPlayers.update(remotePlayerStates.values(), lanRole === 'host' ? 'host' : localLanId, elapsed);
-  }
-  if (pendingKills.length) flushPendingKills();
-  // C09: prepare the CURRENT pose, FPP hands and camera boom before drawing.
-  // Gameplay eye position is still unmodified here.
-  {
-    const eyeNow = camera.position;
-    // Simulation already advanced the boom once per weapon substep. Refresh
-    // collision/current pose only; rendering must not advance blend a second time.
-    const off = playerAim.prepare(running && !gameOver ? 0 : elapsed);
-    tppOffset.copy(off);
-    if (playerBodyCtl) {
-      const show = viewPresentationState().showThirdBody;
-      if (show && !playerBody.visible) playerBodyCtl.snapPose(camera.rotation.y + devBodyYaw, { reloading: !!weapon.reloading });
-      playerBody.visible = show;
-      if (show) {
-        playerBodyCtl.syncWeaponVisual(weapon.thirdPersonVisual());
-        const eye = player.eyeNow();
-        playerBodyCtl.update(elapsed, { position: eyeNow, feetY: eyeNow.y - eye, yaw: camera.rotation.y + devBodyYaw, pitch: camera.rotation.x,
-          velocity: visualDt > 0 ? visualVelocity.multiplyScalar(1 / visualDt) : visualVelocity, sprint: !!input.sprint, crouch: (player.crouchBlend || 0) > .5, onGround: player.onGround,
-          aiming: (weapon.aimBlend || 0) > .2 || weapon.triggerDown, reloading: !!weapon.reloading,
-          sliding: !!player.sliding, reloadTime: weapon.current?.reloadRemaining || weapon.current?.reload || 1.4 });
-      }
-    } else if (viewMode.mode === 'tpp') ensurePlayerBody();
-    updateFppArms(elapsed);
-    emoteCtl.syncReturnToFpp();
-  }
-  if (running && !gameOver) {
-    controls.pointerSpeed = preferences.lookSensitivity * aimSensitivityScale();
-    // Sniper scope: reticle overlay, viewmodel hidden behind the lens, only once the camera reaches the eye.
-    const vis = viewPresentationState();
-    const scoped = vis.scopedOverlay;
-    player.groundSpeed = BASE_GROUND_SPEED * zombiePerks.getSpeedMul() * (weapon.current?.mobility || 1);
-    syncScopeAndOpticOverlay({ weapon, vis, opticReticle, scopeOverlay, scopeBreath, doc: document });
-    weapon.view.visible = !scoped && !weapon.unarmed && !viewMode.thirdPerson && !((activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br') && player.alive === false);
-    document.body.classList.toggle('tpp', viewMode.thirdPerson);
-    hud.setAimFeedback(weapon);
-    paintPlayerShield(elapsed);
-    updateHud();
-  }
-  if (running && !gameOver) blobShadows.update(blobShadowSources());
-  else blobShadows.update([]);
-  enemyVisualCuller.update(camera, enemyMgr.enemies, world.colliders);
-  // HUD and real shots consume the same finite aim solution (including valid
-  // targets), not a cover-only ray sampled once every three rendered frames.
-  aimBlocked = updateAimBlockedState({ playerAim, weapon, running, gameOver, aimBlocked, doc: document });
-  // Lights spawned later (explosions, muzzle flashes) must light the viewmodel too.
-  if ((lightShareTimer -= elapsed) <= 0) { lightShareTimer = 2; shareLightsWithViewmodel(scene); }
-  // v0.9 character LODs: weaker tiers switch earlier; zoomed scopes later.
-  {
-    const bias = ({ low: 1.5, medium: 1.2, high: 1 })[graphicsTier] * (camera.fov / (weapon.baseFov || camera.fov));
-    for (const e of enemyMgr.enemies) if (e.alive && e.group.visible) updateCharacterLod(e.group, camera.position, bias);
-  }
-  // Explosion shake is a temporary render-only offset; gameplay position is untouched.
-  const shake = running && !gameOver && !preferences.reduceMotion ? cameraShake * cameraShake * 0.16 : 0;
-  shakeOffset.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-  renderEye.copy(camera.position);
-  camera.position.add(shakeOffset);
-  camera.position.add(tppOffset);
-  // v0.6 render-only view offsets: the tracked share of the weapon's aim punch
-  // plus landing dip / strafe roll / trauma. Removed again after rendering, so
-  // gameplay aim, movement and networking never see them.
-  const feelOn = running && !gameOver;
-  const punch = feelOn ? filterViewPunch(weapon.viewPunch, { reduceMotion: preferences.reduceMotion }) : { pitch: 0, yaw: 0 };
-  const feel = feelOn ? cameraFeel.out : { pitch: 0, yaw: 0, roll: 0, y: 0 };
-  const viewDX = punch.pitch + feel.pitch, viewDY = punch.yaw + feel.yaw, viewDZ = feel.roll, viewDYPos = feel.y;
-  camera.rotation.x += viewDX; camera.rotation.y += viewDY; camera.rotation.z += viewDZ; camera.position.y += viewDYPos;
-  // Cosmetic translation is part of the ACTUAL endpoint too. Do not let shake
-  // or the landing dip push a previously safe TPP camera through cover.
-  renderSafetyOffset.set(0, 0, 0);
-  if (viewMode.blend > 0) {
-    constrainCamera(renderEye, camera.position, world.colliders, TPP.radius, TPP.minFloor, renderSafeEnd);
-    // If cosmetics alone crowd the owner body, retain the already-safe boom.
-    if (viewMode.thirdPerson && Math.hypot(renderSafeEnd.x - renderEye.x, renderSafeEnd.z - renderEye.z) < TPP.ownerClearance) {
-      renderSafeEnd.copy(renderEye).add(tppOffset);
-    }
-    renderSafetyOffset.copy(renderSafeEnd).sub(camera.position);
-    camera.position.add(renderSafetyOffset);
-  }
-  // While the main menu covers the screen its own stage renders instead.
-  const postVisible = postMatch.open;
-  const menuVisible = startScreen.style.display !== 'none' || postVisible;
-  menuStage?.setActive(menuVisible);
-  if (postVisible) postMatch.update(wallElapsed);
-  // v1.1.2: the lobby is one character — render it sharp (full device pixels, max 2)
-  // instead of the in-match tier/dynamic-resolution ratio that made it look pixelated.
-  if (menuVisible !== lastMenuVisible) {
-    lastMenuVisible = menuVisible;
-    menuSharp = menuVisible;
-    applyPixelRatio();
-  }
-  // v1.5 menu 3: the Play tab is a painted poster (home-bg + hero) that covers
-  // the canvas, so the 3D operator only renders on the other tabs — the lobby
-  // costs the phone almost nothing while it sits on Play.
-  if (menuVisible && menuStage) { renderer.info.reset(); if (postVisible || !menuPoster()) menuStage.render(); menuFrameRendered = true; }
-  else renderWorldAndViewmodel();
-  if (!bootSentinelCleared && shouldClearBootSentinel({ readinessReady: loadingReadiness.ready, loadingDone, loadingMatch: !!loadingMatch, loadingMatchPrepared, loadingMatchRejected, firstWorldFramePending, menuFrameRendered, fatalFailure: fatalBootFailure, contextLost: renderer.getContext()?.isContextLost?.() })) { bootSentinelCleared = true; clearBootSentinel(bootStorage); }
-  if (devShot.pending) devShot.capture();
-  camera.position.sub(renderSafetyOffset);
-  camera.position.sub(shakeOffset);
-  camera.position.sub(tppOffset);
-  camera.rotation.x -= viewDX; camera.rotation.y -= viewDY; camera.rotation.z -= viewDZ; camera.position.y -= viewDYPos;
-  if (running && !gameOver) {
-    if (dynamicRes.frame(wallElapsed) !== null) applyPixelRatio();
-  }
-  updatePerfStatsOverlay({
-    perfStats, active: running && !gameOver, showStats: preferences.showStats,
-    wallElapsed, perfReport, performanceMeter, perfTelemetry, renderer, graphicsTier,
-    debugPerf: debugFlags.has('perfdebug'), perfBreakdown,
-  });
+  presentFrame({ elapsed, wallElapsed, visualDt });
 }
 loadingReadiness.complete('runtime');
 bootDiagnostics.mark('runtime-ready');

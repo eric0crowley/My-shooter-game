@@ -101,8 +101,9 @@ test('wiring: weapon applies builds (not in gun game), menu panel, optic reticle
   assert.match(weapon, /this\.gunGameTier \? \{\} : normalizeBuild/);
   assert.match(weapon, /buildAttachmentView\(this\.view, model, this\.parts\.muzzle, w\)/);
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const frameLoop = readFileSync(new URL('../src/match/FrameLoop.js', import.meta.url), 'utf8');
   assert.match(main, /gunsmithStore\.addKill\(model\)/);
-  assert.match(main, /weapon\.current\?\.mobility/);
+  assert.match(frameLoop, /weapon\.current\?\.mobility/);
   assert.match(main, /soundEffects\.shot\(id, weapon\.loadout\?\.\[id\]\?\.model, !!weapon\.current\?\.quiet\)/);
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /id="gunsmith-panel"/); assert.match(html, /id="optic-reticle"/);

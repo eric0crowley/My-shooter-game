@@ -45,7 +45,9 @@ test('all registered maps construct and reset with no active or visible ground p
   }
  } finally {globalThis.document=originalDocument;THREE.TextureLoader.prototype.load=originalLoad;}
  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ const frameLoop=readFileSync(new URL('../src/match/FrameLoop.js',import.meta.url),'utf8');
  assert.match(main,/resetPickups\(world\.pickups,\s*\{\s*enabled:\s*false\s*\}\)/);
- assert.match(main,/updatePickups\(world\.pickups,[^)]*\{\s*enabled:\s*false\s*\}\)/);
+ assert.match(frameLoop,/updatePickups\(world\.pickups,[^)]*\{\s*enabled:\s*false\s*\}\)/);
  assert.doesNotMatch(main,/if \(activeMode !== 'br'\) for \(const p of world\.pickups\)/);
+ assert.doesNotMatch(frameLoop,/if \(activeMode !== 'br'\) for \(const p of world\.pickups\)/);
 });

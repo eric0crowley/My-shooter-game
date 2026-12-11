@@ -123,7 +123,7 @@
 
 | # | کار | چرا | حجم |
 |---|---|---|---|
-| ⏳ ۳٫۱ | **تقسیم `main.js`** — گام‌های ۱، ۳ و ۴ انجام شدند (`DevProbes.js`, `FrameHud.js`, `Glue.js`؛ کاهش از `3566` به **`2849`** خط؛ ادامهٔ گام‌های ۲ و ۵ در `MAIN-SPLIT-FA.md`) | ۵۳ فایل تست متن می‌خوانند؛ نقشه و حجم در `MAIN-SPLIT-FA.md` | بزرگ |
+| ✅ ۳٫۱ | **تقسیم `main.js`** — هر ۵ گام `MAIN-SPLIT-FA.md` تکمیل شدند (`DevProbes.js`, `Lifecycle.js`, `FrameHud.js`, `Glue.js`, `FrameLoop.js`؛ کاهش از `3566` به **`2486`** خط با سقف قفل‌شدهٔ `2520` و `animateFrame` ~۴۷ خطی) | ۵۳ فایل تست متن می‌خوانند؛ نقشه و حجم در `MAIN-SPLIT-FA.md` | بزرگ |
 | ✅ ۳٫۲ | **حجم APK: meshopt روی GLBهای غیرمحافظت‌شده** — انجام شد (`tools/compress-glb-meshopt.mjs` + `src/core/GltfLoader.js`، صرفه‌جویی `4.38 MB`) | بزرگ‌ترین کاهش lossless ممکن روی `model-hi`/`clips-lobby`/`ksk`/`jungle`/`shop`/`crates-tarp`/`operator` (`public/` از `80.71` به `76.19 MB`) | بزرگ |
 | ✅ ۳٫۳ | **آنلاین: اتصال relay به منو** — انجام شد (`src/net/SessionTransport.js` + `src/net/LanQrUi.js` + `index.html` + `src/ui/HUD.js`) | اتصال `RelayTransport` به تب شبکه با نشانی WebSocket ذخیره‌شونده، ساخت/ورود با کد اتاق و سوئیچ یکپارچه با `LanTransport` | متوسط |
 | ۳٫۴ | **امضای release + minify + AAB** | بدون keystore release نهایی ممکن نیست | متوسط |

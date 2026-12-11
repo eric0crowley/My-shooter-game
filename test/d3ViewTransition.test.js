@@ -165,9 +165,10 @@ test('D3: PlayerBody.snapPose aligns yaw and preserves mid-reload/crouch/sprint 
   body.actor.dispose();
 });
 
-test('D3: main.js explicitly restores fppArms.group.visible via resolveViewPresentation when returning from TPP', () => {
-  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.match(main, /fppArms\.group\.visible\s*=\s*vis\.showFppSkinArms/);
-  assert.match(main, /playerBodyCtl\.snapPose\(/);
-  assert.match(main, /const scoped = vis\.scopedOverlay/);
+test('D3: FppArmsController explicitly restores fppArms.group.visible via resolveViewPresentation when returning from TPP', () => {
+  const fppArmsCtl = readFileSync(new URL('../src/player/FppArmsController.js', import.meta.url), 'utf8');
+  const frameLoop = readFileSync(new URL('../src/match/FrameLoop.js', import.meta.url), 'utf8');
+  assert.match(fppArmsCtl, /fppArms\.group\.visible\s*=\s*vis\.showFppSkinArms/);
+  assert.match(frameLoop, /playerBodyCtl\.snapPose\(/);
+  assert.match(frameLoop, /const scoped = vis\.scopedOverlay/);
 });

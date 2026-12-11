@@ -10,11 +10,13 @@ const stage = readFileSync(new URL('../src/ui/MenuStage.js', import.meta.url), '
 
 test('returning to the menu never forces display:flex over the CSS grid layout', () => {
   const glue = readFileSync(new URL('../src/lan/Glue.js', import.meta.url), 'utf8');
+  const lifecycle = readFileSync(new URL('../src/match/Lifecycle.js', import.meta.url), 'utf8');
   assert.match(css, /\.overlay\.main-menu\s*\{[^}]*display:\s*grid/);
   assert.doesNotMatch(main, /startScreen\.style\.display\s*=\s*['"]flex['"]/);
   assert.doesNotMatch(glue, /startScreen\.style\.display\s*=\s*['"]flex['"]/);
+  assert.doesNotMatch(lifecycle, /startScreen\.style\.display\s*=\s*['"]flex['"]/);
   // every way back (match end, LAN, disconnect) goes through showMainMenu()
-  assert.ok(((main.match(/showMainMenu\(\);/g) || []).length + (glue.match(/showMainMenu\(\);/g) || []).length) >= 3);
+  assert.ok(((main.match(/showMainMenu\(\);/g) || []).length + (glue.match(/showMainMenu\(\);/g) || []).length + (lifecycle.match(/showMainMenu\(\);/g) || []).length) >= 3);
 });
 
 test('showMainMenu clears combat overlays that tinted the lobby red', () => {
@@ -27,8 +29,9 @@ test('showMainMenu clears combat overlays that tinted the lobby red', () => {
 });
 
 test('menu renders at full device pixels; matches keep dynamic resolution', () => {
+  const frameLoop = readFileSync(new URL('../src/match/FrameLoop.js', import.meta.url), 'utf8');
   assert.match(main, /menuSharp\s*\n?\s*\?\s*Math\.min\(window\.devicePixelRatio/);
-  assert.match(main, /menuSharp = menuVisible;\s*\n\s*applyPixelRatio\(\);/);
+  assert.match(frameLoop, /state\.menuSharp = menuVisible;\s*\n\s*applyPixelRatio\(\);/);
 });
 
 test('weapon cards show stats, not licence text; slot tabs name the skin', () => {

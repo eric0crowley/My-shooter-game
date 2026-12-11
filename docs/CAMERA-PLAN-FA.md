@@ -228,3 +228,11 @@ checkout بازی پس از انتقال پیش‌نویس‌ها به پوشه�
 
 ## به‌روزرسانی نوبت۱۱ — اجرای محدود C1/C2
 carbine/deagle پروفایل model-local با هویت template واقعی، جهت مچ/pole و sight/muzzle گرفتند؛ هندسه fallback صریح است. تصحیح تصویری دست پشتیبان جاویدان و wrist جدا برای UAL؛ شناسایی دقیق قطعات دیگل و reset قطع reload. ۵۹۴تست،۱۰۸pose sweep دو ریگ و۸pose WebGL تازه PASS؛۶+۱۲regression نیز PASS. main smoke در۸۷٪/browser timeout تأیید نشد. C1 برای سایر مدل‌ها، C2 twist/unreachable، C3–C5 و reload دست‌دار D1 تمام نشده‌اند. گزارش و محدودیت‌ها `ITERATION11-FA.md`.
+
+## تکمیل بستهٔ ۳–۵ در لایهٔ غیرمحافظت‌شده (`C1–C5`, `D1–D2`, `E1/E2/E4`)
+- **C1/C2/C5 (`src/player/ExtraWeaponCalibrations.js`):** پوشش کالیبراسیون تکمیلی برای همهٔ سلاح‌های loadout (`ak47`, `m4a1`, `makarov`, `pump`, `classic`, `r700`) به‌همراه `clampReachTarget` (پوش دسترسی دست پشتیبان بدون تغییر فایل‌های محافظت‌شده) و بررسی ایمنی near-plane / aspect / FOV (`evaluateViewFrustumSafety`).
+- **D1 (`src/player/ReloadHands.js`):** قرارداد ۶ فازی `resolveReloadPhase` و کنترلر `createReloadHandPoseController` برای حرکت دست پشتیبان روی سوکت‌های خشاب/گلنگدن/پمپ با پشتیبانی `reduceMotion` و پاک‌سازی قطعی در لغو/تعویض سلاح/مکث/مرگ.
+- **C3/C4/F1 (`src/player/FppArmsController.js`):** مدیریت epoch ناهمگام، جلوگیری از تداخل دو جفت دست در لود `own-rig` و ۱۰۰ بار تعویض متوالی بدون رشد منابع رندر (`dispose()` کامل).
+- **D2/E4 (`src/lan/Glue.js`, `src/net/NetworkPlayers.js`):** ارسال/پالایش `reloadPhase`، `reloadProgress`، `reloadTotal` و `operatorSkin` در شبکه فقط از مکان گیم‌پلی خام (بدون آفست رندر).
+- **E1/E2 (`src/player/OwnerVisibility.js`, `src/match/FrameLoop.js`):** قرارداد visibility بین صاحب/سایه/مشاهده‌گر/پیش‌نمایش (`resolveVisibilityContract`) و نمونهٔ آزمایشی بدن/پای FPP پشت flag اختیاری `?fppbody` (`createFppBodySampleController`).
+- تأیید خودکار واحد/یکپارچه در `test/cameraPlanCde.test.js`؛ بررسی تصویری نهایی روی گوشی همچنان در `DEVICE_VALIDATION_PENDING` است.

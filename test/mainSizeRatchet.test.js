@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = p => readFileSync(root + p, 'utf8');
-const CAP = 2900;
+const CAP = 2520;
 const lines = read('src/main.js').split('\n').length;
 
 test(`main.js stays under the ${CAP}-line cap (currently ${lines - 1} code lines)`, () => {
@@ -26,10 +26,14 @@ test('the extracted modules exist, and main.js imports them', () => {
   assert.match(read('src/main.js'), /from '\.\/ui\/HoldButton\.js'/);
   assert.ok(read('src/dev/DevProbes.js').includes('export function installMemLogProbe'));
   assert.match(read('src/main.js'), /from '\.\/dev\/DevProbes\.js'/);
+  assert.ok(read('src/match/Lifecycle.js').includes('export function createMatchLifecycle'));
+  assert.match(read('src/main.js'), /from '\.\/match\/Lifecycle\.js'/);
   assert.ok(read('src/hud/FrameHud.js').includes('export function createRadarUpdater'));
   assert.match(read('src/main.js'), /from '\.\/hud\/FrameHud\.js'/);
   assert.ok(read('src/lan/Glue.js').includes('export function createLanGlue'));
   assert.match(read('src/main.js'), /from '\.\/lan\/Glue\.js'/);
+  assert.ok(read('src/match/FrameLoop.js').includes('export function createFrameRunner'));
+  assert.match(read('src/main.js'), /from '\.\/match\/FrameLoop\.js'/);
   // The damage model came out of Weapon.js the same way.
   assert.ok(read('src/combat/DamageModel.js').includes('export function shotDamage'));
   assert.match(read('src/player/Weapon.js'), /from '\.\.\/combat\/DamageModel\.js'/);

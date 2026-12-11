@@ -4,8 +4,6 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 
 import { MENU_MAPS } from '../src/maps/index.js';
 import { compatibleMapsForMode, mapSupportsMode } from '../src/maps/MapCompatibility.js';
@@ -15,12 +13,11 @@ import { TeamMatchState, TDM } from '../src/modes/TeamModes.js';
 import { SearchDestroyState, SND } from '../src/modes/SearchDestroy.js';
 import { BrMatchState } from '../src/modes/battleRoyale/BrMatch.js';
 import { processHostLanMessage, processClientLanMessage, createLanGlue } from '../src/lan/Glue.js';
+import { createMatchLifecycle } from '../src/match/Lifecycle.js';
 import { ProgressStore } from '../src/progression/ProgressStore.js';
 import { settleMatch } from '../src/progression/MatchRewards.js';
 import { DailyJournal } from '../src/progression/DailyRewards.js';
 import { Wallet } from '../src/progression/Crates.js';
-
-const mainSource = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 
 function memoryStorage() {
   const m = new Map();
@@ -79,36 +76,54 @@ test('L1-1: full mode x map compatibility matrix disables incomplete SND and BR 
 });
 
 test('L1-2: startGame launch guard rejects BR on non-BR maps before resetGame', () => {
-  const a = mainSource.indexOf('function startGame(');
-  const b = mainSource.indexOf("controls.addEventListener('lock'", a);
-  const sA = mainSource.indexOf('function showIncompatibleMapError(');
-  const sB = mainSource.indexOf('\n// v1.5 menu 2:', sA);
   let resets = 0;
   let error = '';
-  const ctx = {
-    contextRecovery: { canRender: true },
-    retryMatchReward: null,
-    world: { sites: null },
-    currentMapId: 'range',
-    MAPS: MENU_MAPS,
-    mapSupportsMode,
-    showError: (msg) => { error = msg; },
-    preferences: { lang: 'en' },
-    loadingMatchRejected: false,
-    bootDiagnostics: { mark() {} },
-    recoverDailyProgress: () => true,
-    soundEffects: { music() {} },
-    normalizeMode: (m) => m,
-    resetGame: () => { resets++; },
-    activeMode: 'training',
-    wasCrouched: false,
-  };
-  ctx.showIncompatibleMapError = vm.runInNewContext(`(${mainSource.slice(sA, sB).trim()})`, ctx);
-  const startGame = vm.runInNewContext(`(${mainSource.slice(a, b).trim()})`, ctx);
+  const state = { loadingMatchRejected: false, activeMode: 'training', wasCrouched: false, retryMatchReward: null };
+  const { startGame } = createMatchLifecycle({
+    state,
+    deps: {
+      getContextRecovery: () => ({ canRender: true }),
+      world: { sites: null },
+      currentMapId: 'range',
+      MAPS: MENU_MAPS,
+      mapSupportsMode,
+      showError: (msg) => { error = msg; },
+      preferences: { lang: 'en' },
+      bootDiagnostics: { mark() {} },
+      recoverDailyProgress: () => true,
+      soundEffects: { music() {} },
+      normalizeMode: (m) => m,
+      document: { body: { classList: { toggle() {}, remove() {} } }, getElementById: () => ({ checked: false }) },
+      clearInput() {},
+      resetMobileAim() {},
+      shotEffects: { clear() {} },
+      killFx: { clear() {} },
+      explosionFx: { clear() {} },
+      shells: { clear() {} },
+      grenades: { reset() {} },
+      barrels: { reset() {} },
+      resetStamina() {},
+      cameraFeel: { reset() {} },
+      performanceMeter: { reset() {} },
+      perfReport: { reset() {} },
+      zombieAudio: { reset() {} },
+      enemyMgr: { setStylizedZombies() {}, setDetailedBots() {}, start: () => { resets++; } },
+      useDetailedBotModels: () => true,
+      player: { reset: () => { resets++; }, maxHealth: 100 },
+      weapon: { setLoadout() {}, reset() {} },
+      mainMenu: { loadout: {} },
+      resetPerks() {},
+      getLanRole: () => null,
+      usesSkillCard: () => false,
+      streakTracker: { setSelected() {}, reset() {} },
+      streakPrefs: { streaks: [] },
+      createMatchId: () => { resets++; return 1; },
+    },
+  });
 
   startGame('br', { requestPointer: false });
   assert.equal(resets, 0, 'incompatible BR map does not reach resetGame');
-  assert.equal(ctx.loadingMatchRejected, true);
+  assert.equal(state.loadingMatchRejected, true);
   assert.match(error, /Island or Qayen/);
 });
 

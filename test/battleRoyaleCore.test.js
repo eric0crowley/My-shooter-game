@@ -231,11 +231,13 @@ test('Battle Royale Core is wired into menu, HTML, HUD, Radar, EnemyManager, and
   assert.match(read('src/ui/Radar.js'), /storm = null/);
   assert.match(read('src/ai/EnemyManager.js'), /this\.br = new BrDirector\(/);
   const main = read('src/main.js');
+  const lifecycle = read('src/match/Lifecycle.js');
+  const frameLoop = read('src/match/FrameLoop.js');
   assert.match(main, /mode === 'br'/);
-  assert.match(main, /brRuntime\.start\(/);
-  assert.match(main, /brRuntime\.update\(/);
+  assert.match(lifecycle, /brRuntime\.start\(/);
+  assert.match(frameLoop, /brRuntime\.update\(/);
   assert.match(main, /brRuntime\.onPlayerDeath\(/);
-  assert.match(main, /weapon\.view\.visible\s*=\s*!scoped\s*&&\s*!weapon\.unarmed/);
+  assert.match(frameLoop, /weapon\.view\.visible\s*=\s*!scoped\s*&&\s*!weapon\.unarmed/);
 });
 
 test('BR regression fixes (r58/TESTER_SEQ 4): real NavigationGrid loot, exact ammo load, vertical Y gate, storm attribution, closed center', () => {

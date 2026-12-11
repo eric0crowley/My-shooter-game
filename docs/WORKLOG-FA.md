@@ -1528,3 +1528,17 @@ npm run dev -- --host 0.0.0.0
 - **رشد معکوس `src/main.js`:** کاهش خط‌های `src/main.js` از `3307` به **`2849`** خط و پایین‌آوردن سقف `test/mainSizeRatchet.test.js` به `2900`.
 - **ترجمهٔ انگلیسی `src/core/I18n.js`:** افزودن `#fire-mode-badge` (`Auto`)، `#touch-altfire small` (`Mode`) و `.weapon-hint`.
 - **بهداشت کد (`TESTER_SEQ: 43`):** حذف خط خالی انتهای `src/dev/DevProbes.js` و افزودن بررسی خودکار EOF در `test/codeHygiene.test.js`.
+
+## تکمیل تقسیم `src/main.js` (`3.1` گام‌های ۲ و ۵ — `Lifecycle.js` + `FrameLoop.js`)
+
+- **گام ۲ (`src/match/Lifecycle.js`، `329` خط):** استخراج کامل `enterGame`، `startGame`، `showIncompatibleMapError`، `resetGame`، `returnToMenu` و `endGame` در قالب `createMatchLifecycle({ state, deps })`؛ مهاجرت ۲۵ فایل تست و حفظ قفل امنیتی context recovery و تسویهٔ جایزهٔ پایان مسابقه.
+- **گام ۵ (`src/match/FrameLoop.js`، `290` خط + `test/frameLoop.test.js`):** استخراج `stepFrameSimulation`، `presentFrame` و `renderWorldAndViewmodel` در قالب `createFrameRunner({ state, deps })`؛ کاهش `animateFrame` به حلقهٔ نازک ۴۷ خطی بدون تخصیص `THREE.Vector3` و بدون DOM lookup/layout read؛ مهاجرت ۱۶ فایل تست (`aimPipelineOrder`, `balanceAndPerf`, `battleRoyaleCore`, `codeHygiene`, `d3ViewTransition`, `ffaWiring`, `firstWorldFrameDiagnostics`, `framePresentationOrder`, `mobileSettings`, `noArenaGroundLoot`, `perFrameAlloc`, `safeBoot`, `v112-menu`, `v12-gunsmith`, `v12-skins2`, `v14-streaks`, `v15-menu`).
+- **سقف خطوط `src/main.js`:** کاهش کل `src/main.js` از `3566` به **`2486`** خط و پایین‌آوردن قفل `test/mainSizeRatchet.test.js` به `2520`.
+
+## تکمیل موارد `CAMERA-PLAN-FA.md` (`C1–C5`, `D1–D2`, `E1/E2/E4`) بدون دست‌زدن به فایل‌های محافظت‌شده
+
+- **کالیبراسیون تکمیلی و ایمنی دید (`src/player/ExtraWeaponCalibrations.js`):** افزودن پروفایل‌های `ak47`، `m4a1`، `makarov`، `pump`، `classic` و `r700`، تابع `clampReachTarget` برای محدودهٔ دست پشتیبان (`C1/C2`)، و `evaluateViewFrustumSafety` برای نسبت‌های تصویر و FOV موبایل (`C5`).
+- **ریلود دست‌دار (`src/player/ReloadHands.js`):** قرارداد مشترک ۶ فازی `resolveReloadPhase` (`idle`, `start`, `release`, `mag-out`, `mag-in`, `bolt`, `regrip`) و `createReloadHandPoseController` با هدف‌گیری سوکت واقعی خشاب/گلنگدن/پمپ، مقیاس‌پذیری با `reduceMotion` و پاک‌سازی فوری در لغو، تعویض سلاح، مکث یا مرگ (`D1`).
+- **کنترلر دست‌های FPP (`src/player/FppArmsController.js`):** محافظت epoch در بارگذاری ناهمگام و تعویض سریع اپراتور (`C3/C4`)، fallback ایمن در خطای ریگ، و تضمین آزادسازی منابع در ۱۰۰ تعویض متوالی (`F1`).
+- **هم‌زمانی شبکه و مشاهده‌گر (`src/lan/Glue.js`, `src/net/NetworkPlayers.js`):** افزودن `reloadPhase`، `reloadProgress`، `reloadTotal` و `operatorSkin` به وضعیت بازیکن در شبکه فقط از مکان گیم‌پلی خام (`D2/E4`).
+- **قرارداد دید و نمونهٔ بدن FPP (`src/player/OwnerVisibility.js`, `src/match/FrameLoop.js`):** تعریف `resolveVisibilityContract` (`E1`) و `createFppBodySampleController` برای نمایش پایین‌تنه و پاهای اول‌شخص پشت پرچم اختیاری `?fppbody` (`E2`)، به‌همراه `test/cameraPlanCde.test.js`.

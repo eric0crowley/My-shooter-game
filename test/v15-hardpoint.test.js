@@ -91,8 +91,9 @@ test('hardpoint wiring: menu card, vote, streaks, HUD, main loop, bots', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /id="start-hp-btn"/);
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const lifecycle = readFileSync(new URL('../src/match/Lifecycle.js', import.meta.url), 'utf8');
   assert.match(main, /hills: pickHillSpots\(nav, half, spawns\)/);
-  assert.match(main, /teamState\.hillSpots = teamLayout\.hills/);
+  assert.match(lifecycle, /teamState\.hillSpots = layout\.hills/);
   assert.match(main, /ev\.type === 'hill-moved'\) \{\n\s+teamFlagsFx\?\.build\(teamState\.flags\)/);
   const bots = readFileSync(new URL('../src/ai/TeamBots.js', import.meta.url), 'utf8');
   assert.match(bots, /this\.mode === 'dom' \|\| this\.mode === 'hp'/);

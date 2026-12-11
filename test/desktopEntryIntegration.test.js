@@ -20,7 +20,7 @@ test('real Three controls start acquisition only on actual document change, not 
 });
 
 const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
-const helper=main.slice(main.indexOf('function requestGamePointerLock()'),main.indexOf('\nfunction enterGame()'));
+const helper=main.slice(main.indexOf('function requestGamePointerLock()'),main.indexOf('\nconst enterGame ='));
 function fixture({canRender=true,rewardBlocked=false,result='requested',gesture=true}={}) {
   return new Function(`
     let requests=0,entered=0,observed=null;

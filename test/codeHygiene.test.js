@@ -29,12 +29,14 @@ test('v1.9.4: the collider material table has no duplicate keys', async () => {
 
 test('v1.9.4: no DOM lookup or layout read in the per-frame path', async () => {
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  const frameLoop = await readFile(new URL('../src/match/FrameLoop.js', import.meta.url), 'utf8');
   const frame = main.slice(main.indexOf('function animateFrame('));
-  const loop = frame.slice(0, frame.indexOf('\n  if (running && !gameOver) {\n    controls.pointerSpeed'));
-  assert.ok(loop.length > 2000, 'the frame body was found');
-  assert.equal(/document\.getElementById/.test(loop), false, 'the frame must not look elements up');
-  assert.equal(/document\.querySelector/.test(loop), false);
-  assert.equal(/getBoundingClientRect/.test(loop), false, 'nor force a layout read');
+  const loop = frame.slice(0, frame.indexOf('\nloadingReadiness.complete('));
+  const perFrame = `${loop}\n${frameLoop}`;
+  assert.ok(loop.length > 500 && frameLoop.length > 2000, 'the frame body was found');
+  assert.equal(/document\.getElementById/.test(perFrame), false, 'the frame must not look elements up');
+  assert.equal(/document\.querySelector/.test(perFrame), false);
+  assert.equal(/getBoundingClientRect/.test(perFrame), false, 'nor force a layout read');
   // and the thumb stick caches its rect for the length of a drag
   assert.ok(main.includes('let movePadRect = null'), 'the pad rect is cached');
   assert.ok(/movePadRect \|\| \(movePadRect = movePad\.getBoundingClientRect\(\)\)/.test(main),

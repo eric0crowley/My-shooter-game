@@ -1,31 +1,54 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
-const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-const start = source.indexOf('function endGame(');
-const end = source.indexOf('// Stop held inputs', start);
-const fn = source.slice(start, end);
-function harness(initial = false) {
-  const context = vm.createContext({ matchAudioEpoch: 0, gameOver: initial, effects: 0, running: true, flushPendingKills() {},
-    scoreKeeper: { died() {}, score: 0 }, loadBest: () => 0, preferenceStorage: null, activeMode: 'training',
-    enemyMgr: { kills: 0 }, dailyXp: 0, lanRole: null, isTeamMode: () => false,
-    currentMatchId: 'match:guard', settleMatch: () => ({ ok: true, value: {} }), publishMatchReward() {},
-    rewardSavePanel: {}, retryMatchReward: null, dailyJournal: { recover: () => ({ ok: true }) }, Date,
+import { createMatchLifecycle } from '../src/match/Lifecycle.js';
 
-    opticReticle: { classList: { remove() { context.effects++; throw new Error('first UI effect'); } } } });
-  vm.runInContext(fn, context);
-  return context;
+function harness(initial = false) {
+  const state = {
+    matchAudioEpoch: 0,
+    gameOver: initial,
+    running: true,
+    activeMode: 'training',
+    currentMatchId: 'match:guard',
+    retryMatchReward: null,
+    teamRespawn: 0,
+    ffaRespawn: 0,
+    ggRespawn: 0,
+    sndHold: false,
+  };
+  let effects = 0;
+  const { endGame } = createMatchLifecycle({
+    state,
+    deps: {
+      flushPendingKills() {},
+      scoreKeeper: { died() {}, score: 0 },
+      loadBest: () => 0,
+      preferenceStorage: null,
+      enemyMgr: { kills: 0 },
+      getLanRole: () => null,
+      isTeamMode: () => false,
+      settleMatch: () => ({ ok: true, value: {} }),
+      publishMatchReward() {},
+      rewardSavePanel: {},
+      dailyJournal: { recover: () => ({ ok: true }) },
+      opticReticle: { classList: { remove() { effects++; throw new Error('first UI effect'); } } },
+    },
+  });
+  return {
+    state,
+    endGame,
+    get effects() { return effects; },
+  };
 }
+
 test('C20 partial safeguard: completed match returns before any side effect', () => {
   const h = harness(true); assert.doesNotThrow(() => h.endGame()); assert.equal(h.effects, 0);
 });
 test('C20 partial safeguard: claim completion before effects, including failures/reentry', () => {
   const h = harness(); assert.throws(() => h.endGame(), /first UI effect/);
-  assert.equal(h.gameOver, true);
+  assert.equal(h.state.gameOver, true);
   assert.doesNotThrow(() => h.endGame()); assert.equal(h.effects, 1);
 });
 test('C20 partial safeguard: next match reset allows completion again', () => {
   const h = harness(); assert.throws(() => h.endGame());
-  h.gameOver = false; assert.throws(() => h.endGame()); assert.equal(h.effects, 2);
+  h.state.gameOver = false; assert.throws(() => h.endGame()); assert.equal(h.effects, 2);
 });

@@ -77,11 +77,11 @@ describe('D1 / B1-BR — BR Loot Accessibility, Storm Escape, Outside Distance H
     assert.equal(goal.z, -4);
   });
 
-  it('HUD.js and main.js wire outsideMeters warning and squad-aware end-of-match placement text', () => {
+  it('HUD.js and Lifecycle.js wire outsideMeters warning and squad-aware end-of-match placement text', () => {
     const hud = fs.readFileSync('src/ui/HUD.js', 'utf8');
-    const main = fs.readFileSync('src/main.js', 'utf8');
+    const lifecycle = fs.readFileSync('src/match/Lifecycle.js', 'utf8');
     assert.match(hud, /outsideMeters/);
     assert.match(hud, /خارج حلقه/);
-    assert.match(main, /brResult\.squad \? 'جوخهٔ بتل رویال' : 'بتل رویال'/);
+    assert.match(lifecycle, /brResult\.squad \? 'جوخهٔ بتل رویال' : 'بتل رویال'/);
   });
 });

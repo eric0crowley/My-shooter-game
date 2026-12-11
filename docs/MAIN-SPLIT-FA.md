@@ -39,10 +39,10 @@
 | گام | چه چیزی | حجم | ریسک | تست‌های متنی که باید بازنویسی شوند |
 |---|---|---|---|---|
 | ✅ ۱ | `src/dev/DevProbes.js` — بلوک‌های `?memlog` / `?layoutaudit` / `?shots` / `?autoshot` | ~۹۵ خط (۲۲۸ خط واقعی) | کم (فقط dev) | `codeHygiene` (انجام شد) |
-| ۲ | `src/match/Lifecycle.js` — `startGame`/`resetGame`/`endGame` با یک شیء `MatchContext` تزریقی | ~۳۱۰ خط | متوسط | ~۸ فایل |
+| ✅ ۲ | `src/match/Lifecycle.js` — `startGame`/`resetGame`/`endGame`/`enterGame`/`returnToMenu` با `state`/`deps` تزریقی | ۳۲۹ خط | متوسط | ۲۵ فایل (انجام شد) |
 | ✅ ۳ | `src/hud/FrameHud.js` — `updateHud` و رندرهای HUD از `animateFrame` | ۲۰۳ خط | متوسط | ۶ فایل + `frameHud.test.js` (انجام شد) |
 | ✅ ۴ | `src/lan/Glue.js` — `lanListenersReady` / `handleHostMessage` / همگام‌سازی | ۷۳۱ خط | بالا (شبکه) | ۵ فایل (انجام شد) |
-| ۵ | `animateFrame` باقی‌مانده → حلقهٔ نازک ~۱۲۰ خطی | ~۱۵۰ خط | بالا | ~۹ فایل |
+| ✅ ۵ | `src/match/FrameLoop.js` — جداسازی `stepFrameSimulation`/`presentFrame`/`renderWorldAndViewmodel` و نازک‌کردن `animateFrame` به ~۴۷ خط | ۲۹۰ خط | بالا | ۱۶ فایل + `frameLoop.test.js` (انجام شد؛ `src/main.js` = `2486` خط با سقف `2520`) |
 
 برآورد واقع‌بینانه: گام‌های ۱ و ۲ در یک نسخه؛ ۳ تا ۵ هرکدام یک نسخه با تست دستی روی دو گوشی.
 

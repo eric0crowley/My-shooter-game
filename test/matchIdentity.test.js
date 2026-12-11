@@ -66,10 +66,11 @@ test('C21 actual post-match like counter updates the second same-name identity o
 import { readFileSync } from 'node:fs';
 test('C21 game wiring sends actor IDs on every statistics path, and MVP ID to post-match', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const lifecycle = readFileSync(new URL('../src/match/Lifecycle.js', import.meta.url), 'utf8');
   assert.match(main, /id: `bot:\$\{e.netId\}`/);
-  assert.match(main, /matchStats.reset\(enemyMgr.enemies.filter\(e => e.sndName\).map\(statsActor\)\)/);
+  assert.match(lifecycle, /matchStats.reset\(enemyMgr.enemies.filter\(e => e.sndName\).map\(statsActor\)\)/);
   assert.match(main, /matchStats.playerKill\(statsActor\(enemy\)/);
   assert.equal((main.match(/matchStats.playerDied\(statsActor\(by\)\)/g) || []).length, 3, 'team, S&D and FFA death paths all keep the actor id');
   assert.match(main, /matchStats.botKill\(statsActor\(by\), statsActor\(enemy\)/);
-  assert.match(main, /mvpId: matchStats.mvpRow\(result\)\?\.id/);
+  assert.match(lifecycle, /mvpId: matchStats.mvpRow\(result\)\?\.id/);
 });

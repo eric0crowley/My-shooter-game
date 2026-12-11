@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-const frame = main.slice(main.indexOf('function animate('));
+const frameLoop = readFileSync(new URL('../src/match/FrameLoop.js', import.meta.url), 'utf8');
+const frame = frameLoop.slice(frameLoop.indexOf('function presentFrame('));
 function at(s) { const i = frame.indexOf(s); assert.ok(i >= 0, `missing frame stage ${s}`); return i; }
 
 test('C09 TPP pose and current camera boom update before this frame renders', () => {
