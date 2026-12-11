@@ -15,7 +15,7 @@
       "model": "assets/characters/soldier/model.glb", "model_hi": "assets/characters/soldier/model-hi.glb", "rig": "own", "shading": "baked", "status": "ready",
       "clips": { "core": "assets/characters/soldier/clips-core.glb", "lobby": "assets/characters/soldier/clips-lobby.glb" },
       "body_clips": { "move": "sprint", "jog": "jog" },
-      "clip_speeds": { "walk": 1.692, "jump": 4.138, "crouchWalk": 1.35, "jog": 1.873, "roll": 3.924, "runBack": 3.002, "slide": 4.139, "sprint": 6.026 },
+      "clip_speeds": { "walk": 1.692, "jump": 4.138, "crouchWalk": 1.35, "jog": 1.873, "roll": 3.924, "strafe": 3.234, "runBack": 3.002, "slide": 4.139, "sprint": 6.026 },
       "lobby_idles": ["idle", "idle2", "idle3", "idle4", "offensiveIdle"],
       "emotes": [
         {"id": "salute", "name_fa": "احترام نظامی", "clip": "salute", "loop": false, "kind": "emote"},

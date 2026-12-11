@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadWithoutImages } from '../test-support/glb-helper.js';
-import { loadGameData } from '../test-support/catalog-helper.js';
+import { CATALOG_JSON, loadGameData } from '../test-support/catalog-helper.js';
 import { Enemy } from '../src/ai/EnemyManager.js';
 import { SndDirector } from '../src/ai/SndBots.js';
+import { BrDirector } from '../src/ai/BrBots.js';
+import { normalizeCatalog } from '../src/characters/CharacterCatalog.js';
 import { RiggedActor, RiggedLibrary, ZOMBIE_ROLES } from '../src/characters/RiggedCharacters.js';
 import { PlayerBody } from '../src/player/ThirdPerson.js';
 import { resetPickups, updatePickups } from '../src/world/Pickups.js';
@@ -87,8 +89,15 @@ test('4.6 zombie: stalker and caller Sprint_Loop rates match ground speed withou
   caller.dispose();
 });
 
-test('4.6/4.7 own-rig: player TPP sprint/strafe and soldier bot strafe/crouch/slide/retreat sync cleanly', async () => {
+test('4.6/4.7 own-rig: player TPP sprint/strafe and soldier/immortal bot strafe/crouch/slide/retreat sync cleanly', async () => {
   loadGameData();
+  const cat = normalizeCatalog(CATALOG_JSON());
+  const soldierMeta = cat.byId.get('soldier');
+  const immortalMeta = cat.byId.get('immortal');
+  assert.ok(Number.isFinite(soldierMeta?.clipSpeeds?.strafe) && soldierMeta.clipSpeeds.strafe > 0, 'soldier must declare clipSpeeds.strafe');
+  assert.ok(Number.isFinite(immortalMeta?.clipSpeeds?.strafe) && immortalMeta.clipSpeeds.strafe > 0, 'immortal must declare clipSpeeds.strafe');
+  const strafeRef = soldierMeta.clipSpeeds.strafe;
+
   const own = await load('assets/characters/soldier/model.glb');
   const clips = await load('assets/characters/soldier/clips-core.glb');
   const ual = await load('third-party/ual-characters/soldier.glb');
@@ -99,7 +108,7 @@ test('4.6/4.7 own-rig: player TPP sprint/strafe and soldier bot strafe/crouch/sl
   try {
     const lib = new RiggedLibrary(ual.scene, ual.scene, anims.animations);
 
-    // PlayerBody TPP sprint at 9.3 m/s and pure lateral strafe
+    // PlayerBody TPP sprint at 9.3 m/s and lateral strafe across multiple speeds (non-vacuous vs 1.0 fallback)
     const body = new PlayerBody(lib);
     body.actor.setOperatorSkin('soldier');
     await body.actor.puppetReady;
@@ -118,24 +127,29 @@ test('4.6/4.7 own-rig: player TPP sprint/strafe and soldier bot strafe/crouch/sl
       reloading: false,
     });
     assert.equal(body.actor.puppet.currentKey, 'sprint');
-    assert.ok(Math.abs(body.actor.puppet.current.timeScale - 9.3 / 6.026) < 0.05);
+    assert.ok(Math.abs(body.actor.puppet.current.timeScale - 9.3 / 6.026) < 0.01);
 
-    body.update(0.05, {
-      position: new THREE.Vector3(),
-      feetY: 0,
-      yaw: 0,
-      pitch: 0,
-      velocity: new THREE.Vector3(-3.2, 0, 0),
-      sprint: false,
-      crouch: false,
-      onGround: true,
-      aiming: false,
-      reloading: false,
-    });
-    assert.equal(body.actor.puppet.currentKey, 'strafe');
-    assert.ok(Math.abs(Math.abs(body.actor.puppet.current.timeScale) - 3.2 / 3.234) < 0.05);
+    for (const vx of [-2.1, 2.1, -4.0]) {
+      body.update(0.05, {
+        position: new THREE.Vector3(),
+        feetY: 0,
+        yaw: 0,
+        pitch: 0,
+        velocity: new THREE.Vector3(vx, 0, 0),
+        sprint: false,
+        crouch: false,
+        onGround: true,
+        aiming: false,
+        reloading: false,
+      });
+      assert.equal(body.actor.puppet.currentKey, 'strafe');
+      assert.ok(
+        Math.abs(Math.abs(body.actor.puppet.current.timeScale) - Math.abs(vx) / strafeRef) < 0.01,
+        `PlayerBody strafe at ${vx} m/s gave ${body.actor.puppet.current.timeScale}, expected ±${(Math.abs(vx) / strafeRef).toFixed(4)}`
+      );
+    }
 
-    // Enemy soldier bot: retreat (4.16 m/s) upgrades to sprint; strafe uses strafe clip; slide uses slide clip; crouch uses crouchIdle
+    // Enemy soldier & immortal bots: retreat upgrades to sprint; strafe tracks speed/ref & direction; slide/crouch behave cleanly
     const mgr = { useDetailedBots: false, botDifficulty: 'normal', colliders: [] };
     const bot = new Enemy(new THREE.Scene(), new THREE.Vector3(0, 0, 0), mgr, 'bot');
     const actor = new RiggedActor(lib, 'bot', 'soldier');
@@ -155,17 +169,39 @@ test('4.6/4.7 own-rig: player TPP sprint/strafe and soldier bot strafe/crouch/sl
     assert.equal(actor.puppet.currentKey, 'sprint');
     assert.ok(actor.puppet.current.timeScale < 1.0, `sprint rate ${actor.puppet.current.timeScale}`);
 
-    // Lateral strafe right and left select strafe clip with matching direction sign
-    bot.actualMoveSpeed = 2.1;
-    bot.actualMoveVec = { x: 0.1, z: 0 };
-    bot.animate(0.05);
-    assert.equal(actor.puppet.currentKey, 'strafe');
-    assert.ok(actor.puppet.current.timeScale > 0);
+    // Lateral strafe right and left at 2.1 m/s and 4.0 m/s: non-vacuous speed/ref match + direction sign
+    for (const [speed, vx, sign] of [[2.1, 0.1, 1], [2.1, -0.1, -1], [4.0, 0.2, 1]]) {
+      bot.actualMoveSpeed = speed;
+      bot.actualMoveVec = { x: vx, z: 0 };
+      bot.animate(0.05);
+      assert.equal(actor.puppet.currentKey, 'strafe');
+      assert.ok(
+        Math.abs(actor.puppet.current.timeScale - sign * (speed / strafeRef)) < 0.01,
+        `soldier bot strafe at ${speed} m/s (${sign}) gave ${actor.puppet.current.timeScale}`
+      );
+    }
 
-    bot.actualMoveVec = { x: -0.1, z: 0 };
-    bot.animate(0.05);
-    assert.equal(actor.puppet.currentKey, 'strafe');
-    assert.ok(actor.puppet.current.timeScale < 0);
+    // Immortal operator bot also maintains calibrated strafe speed & sign
+    const immBot = new Enemy(new THREE.Scene(), new THREE.Vector3(0, 0, 0), mgr, 'bot');
+    const immActor = new RiggedActor(lib, 'bot', 'soldier');
+    immActor.setOperatorSkin('immortal');
+    await immActor.puppetReady;
+    immBot.animatedZombie = immActor;
+    immBot.group.add(immActor.group);
+    immBot.animDistance = 5;
+    immBot.floorY = 0;
+    immBot.group.rotation.y = 0;
+    immBot.botMoving = true;
+    for (const [vx, sign] of [[0.1, 1], [-0.1, -1]]) {
+      immBot.actualMoveSpeed = 2.1;
+      immBot.actualMoveVec = { x: vx, z: 0 };
+      immBot.animate(0.05);
+      assert.equal(immActor.puppet.currentKey, 'strafe');
+      assert.ok(
+        Math.abs(immActor.puppet.current.timeScale - sign * (2.1 / immortalMeta.clipSpeeds.strafe)) < 0.01,
+        `immortal bot strafe (${sign}) gave ${immActor.puppet.current.timeScale}`
+      );
+    }
 
     // Crouch-hold idle
     bot.botMoving = false;
@@ -187,6 +223,7 @@ test('4.6/4.7 own-rig: player TPP sprint/strafe and soldier bot strafe/crouch/sl
 
     body.actor.dispose();
     actor.dispose();
+    immActor.dispose();
   } finally {
     GLTFLoader.prototype.loadAsync = orig;
   }
@@ -259,4 +296,33 @@ test('4.7 SndDirector paces long sprints, close approach slows, and cautious/sni
   const sniperHolder = makeBot(2, -20);
   dir.stepBot(sniperHolder, 0.05, null, [], 30);
   assert.equal(sniperHolder.botCrouch, true);
+});
+
+test('4.7 BrDirector early returns reset stale botCrouch on airborne, prep/over, and downed states', () => {
+  const br = { phase: 'live', actors: new Map(), cancelReviveBy() {} };
+  const dir = new BrDirector({ enemies: [], elapsed: 1 }, br, { spawns: [{ x: 0, z: 0 }], loot: [] });
+  const bot = {
+    brId: 'b1',
+    team: 'enemy',
+    alive: true,
+    botCrouch: true,
+    botMoving: true,
+    brAirborne: true,
+    brDowned: false,
+    group: { position: new THREE.Vector3(0, 0, 0), rotation: { y: 0 } },
+  };
+  dir.stepBot(bot, 0.05, null, [], 40);
+  assert.equal(bot.botCrouch, false, 'airborne early return must clear botCrouch');
+
+  bot.brAirborne = false;
+  bot.botCrouch = true;
+  br.phase = 'over';
+  dir.stepBot(bot, 0.05, null, [], 40);
+  assert.equal(bot.botCrouch, false, 'phase over early return must clear botCrouch');
+
+  br.phase = 'live';
+  bot.botCrouch = true;
+  bot.brDowned = true;
+  dir.stepBot(bot, 0.05, null, [], 40);
+  assert.equal(bot.botCrouch, false, 'downed early return must clear botCrouch');
 });

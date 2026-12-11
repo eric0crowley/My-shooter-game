@@ -1492,8 +1492,7 @@ npm run dev -- --host 0.0.0.0
 
 ### آزمون‌ها
 - `npm run lint`: بدون خطا و هشدار.
-- `npm test`: **۱٬۳۵۰/۱٬۳۵۰** تست موفق (شامل ۵ تست جدید `test/p1AnimAi.test.js` و سازگاری کامل با `animationFixes`, `botWalk`, `botSlide`, `v18-ownrig`, `v09-tpp` و `fieldReports26`).
+- `npm test`: **۱٬۳۵۱/۱٬۳۵۱** تست موفق (شامل تست‌های غیربدیهی `strafe` با `clip_speeds.strafe: 3.234` روی `soldier` و `immortal` و ریست `botCrouch` در `BrDirector` در `test/p1AnimAi.test.js` و سازگاری کامل با `animationFixes`, `botWalk`, `botSlide`, `v18-ownrig`, `v09-tpp` و `fieldReports26`).
 - `npm run build`: موفق (`235` ماژول).
 - `src/main.js`: **۳٬۳۱۴** خط (زیر سقف `3330`)؛ هر ۶ فایل محافظت‌شده با SHA-256 دست‌نخورده تأیید شدند.
-
-
+- اصلاح بازخورد `TESTER_SEQ: 40`: افزودن `"strafe": 3.234` به `clip_speeds` سرباز در `public/assets/characters/operators.json` (هم‌خوان با طول گام و زمان `0.7333s` همان کلیپ)، ریست `bot.botCrouch = false` در ورودی `BrDirector.stepBot` و حذف خط خالی انتهای `docs/WORKLOG-FA.md`.

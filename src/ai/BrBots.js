@@ -380,6 +380,7 @@ export class BrDirector extends SndDirector {
   }
 
   stepBot(bot, dt, player, colliders, bounds) {
+    bot.botCrouch = false;
     if (bot.brAirborne) {
       bot.botMoving = false;
       this.br?.cancelReviveBy?.(bot.brId);
