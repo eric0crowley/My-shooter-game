@@ -316,6 +316,11 @@ test('4.7 BrDirector early returns reset stale botCrouch on airborne, prep/over,
 
   bot.brAirborne = false;
   bot.botCrouch = true;
+  br.phase = 'prep';
+  dir.stepBot(bot, 0.05, null, [], 40);
+  assert.equal(bot.botCrouch, false, 'phase prep early return must clear botCrouch');
+
+  bot.botCrouch = true;
   br.phase = 'over';
   dir.stepBot(bot, 0.05, null, [], 40);
   assert.equal(bot.botCrouch, false, 'phase over early return must clear botCrouch');

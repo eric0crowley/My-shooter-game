@@ -3,7 +3,7 @@ import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
 import { BoxBatch } from './BoxBatch.js';
 import { loadModelProps } from './ModelProps.js';
-import { OUTPOST_HALF, FENCE_H, MODELS, SITES, FLAG_SPOTS, outpostLayout, outpostColliders, outpostZoneAt } from './OutpostLayout.js';
+import { OUTPOST_HALF, FENCE_H, MODELS, SITES, SHOP, FLAG_SPOTS, outpostLayout, outpostColliders, outpostZoneAt } from './OutpostLayout.js';
 
 // v1.6.1 "Desert Outpost" (پاسگاه کویر) — the first map built from real
 // Sketchfab models instead of procedural boxes: the general store, shanty
@@ -40,6 +40,7 @@ export function buildOutpost(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     paint: flat(0xffd34a, .7),
     stone: flat(0xc9a27e, 1),
     rust: flat(0x7a4e33, .7, .3),
+    beacon: new THREE.MeshStandardMaterial({ color: 0xff6b35, emissive: 0xff4518, emissiveIntensity: 1.35, roughness: .4 }),
   };
   const batch = new BoxBatch();
   const far = new BoxBatch();
@@ -51,16 +52,36 @@ export function buildOutpost(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(420, 420), pbr.material('sand', { color: 0xd9bb8e, macro: .3 }));
   outer.rotation.x = -Math.PI / 2; outer.position.y = -.03; root.add(outer);
   batch.add(M.conc, 0, .01, 0, 5, .02, 2 * H + 30, 0, 0xb59a74); // vehicle track (spawn to spawn, under the store)
+  for (const sx of [-2.35, 2.35]) batch.add(M.stone, sx, .022, 0, .28, .025, 2 * H + 26, 0, 0xa88f6a); // compacted wheel ruts/curbs
   for (const p of layout.pieces.filter(q => q.model === 'shed' || q.model === 'shop')) // concrete pads under buildings
     batch.add(M.conc, (p.minX + p.maxX) / 2, .03, (p.minZ + p.maxZ) / 2, p.maxX - p.minX + 1.6, .06, p.maxZ - p.minZ + 1.6, 0, 0xbdb3a2);
-  for (const s of [SITES.A, SITES.B]) { batch.add(M.paint, s.x, .07, s.z, 2.6, .012, .16); batch.add(M.paint, s.x, .07, s.z, .16, .012, 2.6); }
+  // Store overhead corrugated porch awning (above player height, zero collider impact)
+  batch.add(M.rust, SHOP.x - .9, 3.45, SHOP.z + 4.9, 6.4, .09, 2.1);
+  for (const px of [SHOP.x - 3.9, SHOP.x + 2.1]) batch.add(M.wood, px, 1.75, SHOP.z + 5.75, .14, 3.5, .14);
+  // Tactical S&D site boundary markers + center crosses (all merged in M.paint)
+  for (const s of [SITES.A, SITES.B]) {
+    batch.add(M.paint, s.x, .07, s.z, 2.6, .012, .16);
+    batch.add(M.paint, s.x, .07, s.z, .16, .012, 2.6);
+    const arm = 3.2;
+    batch.add(M.paint, s.x, .07, s.z - arm, arm * 2, .012, .12);
+    batch.add(M.paint, s.x, .07, s.z + arm, arm * 2, .012, .12);
+    batch.add(M.paint, s.x - arm, .07, s.z, .12, .012, arm * 2);
+    batch.add(M.paint, s.x + arm, .07, s.z, .12, .012, arm * 2);
+  }
 
-  // ---------- out of bounds: power line along the north / south roads, distant ruins ----------
+  // ---------- out of bounds: power line along the north / south roads, distant watchtowers & ruins ----------
   for (const zs of [-1, 1]) for (let x = -36; x <= 36; x += 12) {
     const z = zs * 34.5;
     far.add(M.wood, x, 3.6, z, .26, 7.2, .26);
     far.add(M.wood, x, 6.7, z, .14, .14, 2.2);
     if (x < 36) for (const dz of [-1, 0, 1]) far.beam(M.wire, [x, 6.75, z + dz * .9], [x + 12, 6.75, z + dz * .9], .03);
+  }
+  for (const [wx, wz] of [[-35, -33], [35, 33]]) {
+    for (const dx of [-1.1, 1.1]) for (const dz of [-1.1, 1.1]) far.add(M.wood, wx + dx, 3.8, wz + dz, .22, 7.6, .22);
+    far.add(M.wood, wx, 7.7, wz, 3.0, .2, 3.0);
+    far.add(M.rust, wx, 9.8, wz, 2.7, .14, 2.7);
+    far.add(M.wire, wx, 11.4, wz, .12, 3.2, .12);
+    far.add(M.beacon, wx, 13.05, wz, .28, .28, .28);
   }
   for (let k = 0; k < 8; k++) { // mud-brick ruins far beyond the fences
     const zs = k % 2 ? 1 : -1, x = -32 + k * 9 + r() * 4, z = zs * (40 + r() * 10), w = 3 + r() * 4, hh = 1.4 + r() * 2.4;

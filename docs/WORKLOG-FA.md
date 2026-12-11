@@ -1496,3 +1496,16 @@ npm run dev -- --host 0.0.0.0
 - `npm run build`: موفق (`235` ماژول).
 - `src/main.js`: **۳٬۳۱۴** خط (زیر سقف `3330`)؛ هر ۶ فایل محافظت‌شده با SHA-256 دست‌نخورده تأیید شدند.
 - اصلاح بازخورد `TESTER_SEQ: 40`: افزودن `"strafe": 3.234` به `clip_speeds` سرباز در `public/assets/characters/operators.json` (هم‌خوان با طول گام و زمان `0.7333s` همان کلیپ)، ریست `bot.botCrouch = false` در ورودی `BrDirector.stepBot` و حذف خط خالی انتهای `docs/WORKLOG-FA.md`.
+
+## D3 (گذار FPP↔TPP و ADS) + ۴٫۸/D7 (ارتقای نقشه‌ها در بودجهٔ موبایل)
+
+- **بستن D3 — گذار قطعی FPP↔TPP و ADS (`src/player/ThirdPerson.js`, `src/main.js`, `test/d3ViewTransition.test.js`):**
+  - هم‌ترازکردن آستانهٔ handoff سوم‌شخص با حریم بدن (`TPP.handoffBlend = 0.38` متناظر `0.90m / 2.35m`)، تسریع بازگشت دوربین در ADS/FPP (`TPP.returnSpeed = 14`)، و تعریف `fppOpticReady` (`blend < 0.15` یا `cameraFallback`) تا اسکوپ اسنایپر و ریددات وسط هوا پشت سر باز نشوند.
+  - ایجاد قرارداد واحد `resolveViewPresentation` و `viewPresentationState()` تا در هیچ فریمی `playerBody`, `weapon.view`, `fppArms` و `scopeOverlay` با هم هم‌پوشانی نداشته باشند و **`fppArms.group.visible`** هنگام بازگشت از TPP به FPP به‌طور صریح دوباره فعال شود.
+  - افزودن `PlayerBody.snapPose(yaw, { reloading })` هنگام ظاهرشدن بدن در TPP تا پس از چرخش در FPP، بدن در اولین فریم با زاویهٔ درست و بدون پرش انیمیشن ریلود/نشستن/اسپرینت ظاهر شود.
+  - تکمیل پوشش تست `BrDirector.stepBot` برای فاز `'prep'` در `test/p1AnimAi.test.js`.
+- **تکمیل ۴٫۸ / D7 — ارتقای بصری نقشه‌ها با حفظ بودجهٔ موبایل (`src/maps/{Outpost,Qayen,Island}.js`, `src/world/World.js`, `test/mapEnhancements48.test.js`):**
+  - `Qayen.js` و `Island.js`: افزودن `HemisphereLight` و `DirectionalLight` (`castShadow: false` بدون هزینهٔ shadow-pass روی موبایل) + جزئیات لندمارک مسجد جامع و فانوس اسکله جنوب درون `BoxBatch` موجود بدون افزایش draw call و بدون دست‌کاری `colliders`.
+  - `Outpost.js`: افزودن کادر کامل سایت‌های `A` و `B`، سایه‌بان چوبی/آهنی ایوان فروشگاه، حاشیهٔ مسیر جاده و دو برجک دیده‌بانی/رادیویی با چراغ دکل در افق بیرونی درون `BoxBatch` (`۱۳` draw call کل آفلاین).
+  - `World.js` (`yard`): افزودن `sky` و `atmosphere` متعادل، خط‌کشی مسافت `10/20/30m` در همان `InstancedMesh` و ۴ برجک روشنایی حاشیهٔ دیوار بدون تغییر `colliders`.
+- **آزمون‌ها:** `npm run lint`, `npm test`, `npm run build`, `git diff --check`, `wc -l src/main.js` (زیر `3330`) و چک SHA-256 هر ۶ فایل محافظت‌شده همگی پاس شدند.

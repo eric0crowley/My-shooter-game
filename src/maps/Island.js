@@ -308,11 +308,13 @@ export function buildIsland(scene, options = {}) {
     const mat = p.kind === 'pier' ? M.pier : p.kind === 'ruin' ? M.stone : M.rock;
     batch.add(mat, (p.minX + p.maxX) / 2, p.minY + h / 2, (p.minZ + p.maxZ) / 2, w, h, d);
   }
-  // Pier support pilings down into cove water
+  // Pier support pilings + south pier beacon light pole (outside walkable lane & raycast probes)
   for (const pz of [98, 108, 118, 125]) {
     batch.add(M.wood, -4.8, -0.3, pz, 0.36, 1.1, 0.36);
     batch.add(M.wood, 4.8, -0.3, pz, 0.36, 1.1, 0.36);
   }
+  batch.add(M.metal, -5.6, 1.8, 125.5, 0.22, 3.6, 0.22);
+  batch.add(M.beacon, -5.6, 3.75, 125.5, 0.36, 0.36, 0.36);
 
   // Helipad concrete apron & H markings in the Northern Radar Base
   const apron = finishPlate(0.015, 0.015);
@@ -428,6 +430,13 @@ export function buildIsland(scene, options = {}) {
   root.add(trunks, pineCans);
   if (palms.length) root.add(palmCans);
   const canopyWind = applyCanopyWind(M.foliage, { windStrength: 0.085 });
+
+  // ---------- Lighting (shadowless coastal sun + hemisphere sky/foliage bounce; zero shadow-pass cost) ----------
+  scene.add(new THREE.HemisphereLight(0xd9effc, 0x6c7d55, 1.35));
+  const sun = new THREE.DirectionalLight(0xfff1d6, 2.35);
+  sun.position.set(30, 45, 20);
+  sun.castShadow = false;
+  scene.add(sun);
 
   const pickups = createPickups(scene, layout.pickups);
 

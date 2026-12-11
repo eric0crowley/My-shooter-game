@@ -107,21 +107,46 @@ export function buildWorld(scene) {
   });
   skyline.computeBoundingSphere(); scene.add(skyline);
 
-  // Painted lane dashes make the routes legible without adding colliders.
-  // Shared geometry/material keep the detail light enough for mobile.
+  // Painted lane dashes make routes and spacing legible
+  // without adding colliders or draw calls (single InstancedMesh).
   const paint = new THREE.MeshBasicMaterial({ color: 0xb99f68, transparent: true, opacity: 0.48, depthWrite: false });
   const dashGeometry = new THREE.PlaneGeometry(0.10, 1.25);
-  const dashPositions = [];
-  for (const x of [-22, 22]) for (let z = -25; z <= 25; z += 3.5) dashPositions.push([x,z]);
-  const dashes = new THREE.InstancedMesh(dashGeometry, paint, dashPositions.length);
+  const dashTransforms = [];
+  for (const x of [-22, 22]) for (let z = -25; z <= 25; z += 3.5) dashTransforms.push([x, z]);
+  const dashes = new THREE.InstancedMesh(dashGeometry, paint, dashTransforms.length);
   const dashTransform = new THREE.Object3D();
-  dashTransform.rotation.x = -Math.PI / 2;
-  dashPositions.forEach(([x,z], i) => {
-    dashTransform.position.set(x,.03,z); dashTransform.updateMatrix();
-    dashes.setMatrixAt(i,dashTransform.matrix);
+  dashTransforms.forEach(([x, z], i) => {
+    dashTransform.position.set(x, .03, z);
+    dashTransform.rotation.set(-Math.PI / 2, 0, 0);
+    dashTransform.updateMatrix();
+    dashes.setMatrixAt(i, dashTransform.matrix);
   });
   dashes.computeBoundingSphere();
   scene.add(dashes);
+
+  // Corner floodlight masts outside perimeter walls + center lane range markers (grouped, zero colliders)
+  const mastMat = new THREE.MeshStandardMaterial({ color: 0x3b4442, roughness: 0.7, metalness: 0.35 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff0c8, emissive: 0xffd27d, emissiveIntensity: 1.5, roughness: 0.3 });
+  const mastCoords = [[-28.5, -28.5], [28.5, -28.5], [-28.5, 28.5], [28.5, 28.5]];
+  const masts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.28, 7.6, 0.28), mastMat, mastCoords.length);
+  const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.95, 0.26, 0.42), lampMat, mastCoords.length);
+  const rangeMarks = new THREE.InstancedMesh(new THREE.PlaneGeometry(4.2, 0.14), paint, 5);
+  const mastObj = new THREE.Object3D();
+  mastCoords.forEach(([x, z], i) => {
+    mastObj.position.set(x, 3.8, z); mastObj.rotation.set(0, 0, 0); mastObj.scale.set(1, 1, 1); mastObj.updateMatrix();
+    masts.setMatrixAt(i, mastObj.matrix);
+    mastObj.position.set(x, 7.65, z); mastObj.rotation.set(0, Math.atan2(-x, -z), 0); mastObj.updateMatrix();
+    lamps.setMatrixAt(i, mastObj.matrix);
+  });
+  [-20, -10, 0, 10, 20].forEach((z, i) => {
+    mastObj.position.set(0, 0.032, z); mastObj.rotation.set(-Math.PI / 2, 0, 0); mastObj.scale.set(1, 1, 1); mastObj.updateMatrix();
+    rangeMarks.setMatrixAt(i, mastObj.matrix);
+  });
+  masts.computeBoundingSphere(); lamps.computeBoundingSphere(); rangeMarks.computeBoundingSphere();
+  const detailGroup = new THREE.Group();
+  detailGroup.name = 'yard-details';
+  detailGroup.add(masts, lamps, rangeMarks);
+  scene.add(detailGroup);
 
   // Navigation signs are generated offline in the browser; no external fonts,
   // network calls or additional image files are needed.
@@ -216,6 +241,8 @@ export function buildWorld(scene) {
     colliders,
     bounds: half,
     pickups,
+    sky: { zenith: 0x3b6891, horizon: 0xbacbd4, sun: [20, 40, 10] },
+    atmosphere: { background: 0x9cb3bd, fog: [0xa9bcc4, 42, 155] },
     // Explosive barrels sit beside cover so they are a tactical choice, not
     // an obstacle in the main lanes (BarrelSystem builds and owns them).
     barrelSpots: [

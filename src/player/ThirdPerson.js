@@ -22,9 +22,12 @@ export const TPP = {
   minFloor: .25,   // camera never lower than this above the ground
   ownerReturnClearance: 1.05, // hysteresis avoids repeated body/FPP flashes
   ownerClearance: .9, // minimum horizontal separation before showing the owner body
+  handoffBlend: .38, // handoff threshold aligned with ownerClearance (~0.90m / 2.35m)
+  opticReadyBlend: .15, // camera is close enough to eye before opening scope/optic overlay
   radius: .22,     // conservative camera volume, including near-plane clearance
   wallPad: .22,    // legacy tuning alias (radius is authoritative)
-  blendSpeed: 9,   // FPP⇄TPP transition (1/s)
+  blendSpeed: 9,   // FPP→TPP transition (1/s)
+  returnSpeed: 14, // TPP→FPP/ADS return transition (1/s)
   outSpeed: 5,     // how fast the boom extends again after a wall
 };
 
@@ -71,13 +74,36 @@ export function tppAimBlocked(eye, camOrigin, dir, colliders = [], range = 200, 
   return resolveAimSolution(eye, camOrigin, dir, { colliders, range, blockMargin: margin }).blocked;
 }
 
+/** Mutually-exclusive FPP / TPP / scope visibility contract for a single frame (D3). */
+export function resolveViewPresentation({
+  running = false,
+  thirdPerson = false,
+  fppOpticReady = true,
+  weaponScoped = false,
+  unarmed = false,
+  playerDead = false,
+  hasSkinArms = false,
+  stockArmsFlag = false,
+  bodyLoading = false,
+} = {}) {
+  const showThirdBody = !!(running && thirdPerson && !bodyLoading);
+  const fppActive = !!(running && !thirdPerson);
+  const scopedOverlay = !!(fppActive && fppOpticReady && weaponScoped && !playerDead);
+  const showFppView = !!(fppActive && !scopedOverlay && !unarmed && !playerDead);
+  const showFppSkinArms = !!(showFppView && !stockArmsFlag && hasSkinArms);
+  const opticReady = !!(fppActive && fppOpticReady && !scopedOverlay && !playerDead);
+  return { showThirdBody, scopedOverlay, showFppView, showFppSkinArms, opticReady };
+}
+
 /** FPP⇄TPP state + the smoothed render offset. */
 export class ViewModeController {
   constructor(mode = 'fpp') { this.mode = mode === 'tpp' ? 'tpp' : 'fpp'; this.blend = this.mode === 'tpp' ? 1 : 0; this.boom = 1; this.cameraFallback = false; this.offset = new THREE.Vector3(); }
   toggle() { this.mode = this.mode === 'tpp' ? 'fpp' : 'tpp'; return this.mode; }
   set(mode) { this.mode = mode === 'tpp' ? 'tpp' : 'fpp'; }
   /** True while the third-person body should be drawn instead of the viewmodel. */
-  get thirdPerson() { return this.blend > .5 && !this.cameraFallback; }
+  get thirdPerson() { return this.blend > TPP.handoffBlend && !this.cameraFallback; }
+  /** True when the camera has converged close enough to the eye to open ADS optics/scope without mid-air pop. */
+  get fppOpticReady() { return !this.thirdPerson && (this.blend < TPP.opticReadyBlend || this.cameraFallback); }
   /**
    * aim: weapon.aimBlend (ADS drops to first person), scoped: sniper overlay.
    * Returns the render-only camera offset (world space).
@@ -86,7 +112,8 @@ export class ViewModeController {
     // dt=0 is a paused frame; do not let NaN/negative time poison pose state.
     dt = Number.isFinite(dt) && dt > 0 ? dt : 0;
     const want = this.mode === 'tpp' && aim < .35 && !dead ? 1 : 0;
-    const k = 1 - Math.exp(-TPP.blendSpeed * dt);
+    const rate = want === 0 ? TPP.returnSpeed : TPP.blendSpeed;
+    const k = 1 - Math.exp(-rate * dt);
     this.blend += (want - this.blend) * k;
     if (Math.abs(want - this.blend) < .002) this.blend = want;
     if (this.blend <= 0) { this.cameraFallback = false; this.offset.set(0, 0, 0); return this.offset; }
@@ -106,7 +133,7 @@ export class ViewModeController {
     // At steep pitch or a short boom the volume can be clear of the world but
     // still be inside the owner's torso/head. Use actual FPP at the eye, not a
     // headless TPP mesh viewed from its interior. Keep mode/boom for auto-return.
-    if (this.blend > .5 && Math.hypot(this.offset.x, this.offset.z) < (wasFallback ? TPP.ownerReturnClearance : TPP.ownerClearance)) {
+    if (this.blend > TPP.handoffBlend && Math.hypot(this.offset.x, this.offset.z) < (wasFallback ? TPP.ownerReturnClearance : TPP.ownerClearance)) {
       this.cameraFallback = true;
       this.offset.set(0, 0, 0);
     }
@@ -162,7 +189,7 @@ export class PlayerBody {
       const clip = library.clips.get(name);
       if (clip) this.actor.actions.set(key, this.actor.mixer.clipAction(clip));
     }
-    this.fireHold = 0; this.yaw = 0; this.clip = null; this.wasReloading = false;
+    this.fireHold = 0; this.yaw = 0; this.clip = null; this.wasReloading = false; this._snapNext = false;
     this.emoteId = null; this.emoteLeft = 0;
     this.rifle = null;
     this.defaultGunVisual = this.actor.gun?.children[0] || null;
@@ -237,8 +264,17 @@ export class PlayerBody {
     this.actor.puppet?.release(.2);
   }
   get emoting() { return !!this.emoteId; }
+  /** Align body orientation and reload latch immediately before appearing from FPP so the mesh never spins 180° on entry. */
+  snapPose(yaw, { reloading = false } = {}) {
+    if (Number.isFinite(yaw)) this.yaw = yaw;
+    this.clip = null;
+    this.wasReloading = !!reloading;
+    this._snapNext = true;
+  }
   update(dt, { position, feetY, yaw, pitch, velocity, sprint, crouch, onGround, aiming, reloading, sliding = false, reloadTime = 1.4 }) {
     this.fireHold = Math.max(0, this.fireHold - dt);
+    const snap = this._snapNext;
+    this._snapNext = false;
     const vx = velocity?.x || 0, vz = velocity?.z || 0;
     const speed = Math.hypot(vx, vz);
     const puppet = this.actor.puppet;
@@ -252,7 +288,7 @@ export class PlayerBody {
       bodyYaw = yaw + THREE.MathUtils.clamp(d, -.9, .9);
     }
     const dy = Math.atan2(Math.sin(bodyYaw - this.yaw), Math.cos(bodyYaw - this.yaw));
-    this.yaw += dy * (1 - Math.exp(-12 * dt));
+    this.yaw = snap ? bodyYaw : this.yaw + dy * (1 - Math.exp(-12 * dt));
     this.group.position.set(position.x, feetY, position.z);
     this.group.rotation.set(0, this.yaw + Math.PI, 0);
     // emotes end on movement, a jump, a slide or when the clip finishes
@@ -266,7 +302,11 @@ export class PlayerBody {
     else if (key === 'sprint' && back && !puppet?.has('runBack')) key = 'jog';
     else if (key && !back && strafeSign && !sprint && !crouch && onGround && speed > 0.6 && puppet?.has('strafe') && (key === 'walk' || key === 'jog' || key === 'move')) key = 'strafe';
     else if (key === 'move' && puppet && !crouch && !back && speed > 4.0) key = 'sprint';
-    if (key && key !== this.clip) { if (!this.actor.play(key, true, key === 'slide' || key === 'jump' ? .12 : .18)) this.actor.play('idle', true, .18); this.clip = key; }
+    if (key && key !== this.clip) {
+      const fade = snap ? 0 : (key === 'slide' || key === 'jump' ? .12 : .18);
+      if (!this.actor.play(key, true, fade)) this.actor.play('idle', true, fade);
+      this.clip = key;
+    }
     if (key) {
       const rev = key === 'strafe'
         ? (strafeSign < 0 ? -1 : 1)

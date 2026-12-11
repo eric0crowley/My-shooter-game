@@ -1,5 +1,5 @@
 import { updateCharacterLod } from './characters/CharacterOptimizer.js';
-import { ViewModeController, PlayerBody, TPP } from './player/ThirdPerson.js';
+import { ViewModeController, PlayerBody, resolveViewPresentation, TPP } from './player/ThirdPerson.js';
 import { constrainCamera } from './player/CameraSafety.js';
 import { PlayerAim } from './player/PlayerAim.js';
 import { installGrading, applyVignette, GRADES } from './render/Grading.js';
@@ -376,6 +376,11 @@ const tppOffset = new THREE.Vector3();
 // v1.8 first person = the operator's own arms (SkinViewArms), rebuilt whenever the third-person look changes.
 // ?stockarms (dev) keeps the old view-model arms.
 let fppArms = null, fppArmsSig = '';
+function viewPresentationState() {
+  const playerDead = player.alive === false && (activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br');
+  const bodyLoading = !!(playerBodyCtl && waitForOwnRigArms(playerBodyCtl.actor.operatorSkin, playerBodyCtl.actor.puppet));
+  return resolveViewPresentation({ running, thirdPerson: viewMode.thirdPerson, fppOpticReady: viewMode.fppOpticReady, weaponScoped: weapon.scoped, unarmed: weapon.unarmed, playerDead, hasSkinArms: !!fppArms, stockArmsFlag: debugFlags.has('stockarms'), bodyLoading });
+}
 function updateFppArms(dt) {
   const fpp = running && !viewMode.thirdPerson && !debugFlags.has('stockarms');
   if (!fpp) { if (fppArms) fppArms.group.visible = false; return; }
@@ -397,7 +402,9 @@ function updateFppArms(dt) {
     } catch (e) { console.warn('Operator arms unavailable; stock arms stay.', e); }
     weapon.setSkinArms(!!fppArms);
   }
-  fppArms?.update(weapon.viewInstance, weapon.viewInstance?.userData.handTargets, dt);
+  const vis = viewPresentationState();
+  if (fppArms) fppArms.group.visible = vis.showFppSkinArms;
+  if (vis.showFppSkinArms) fppArms?.update(weapon.viewInstance, weapon.viewInstance?.userData.handTargets, dt);
 }
 // ?memlog (dev): memory snapshot every 2 s -> preview server /__log (readable even when the tab hangs)
 if (location.search.includes('memlog')) {
@@ -3184,7 +3191,8 @@ function animateFrame(now) {
     const off = playerAim.prepare(running && !gameOver ? 0 : elapsed);
     tppOffset.copy(off);
     if (playerBodyCtl) {
-      const show = viewMode.thirdPerson && running;
+      const show = viewPresentationState().showThirdBody;
+      if (show && !playerBody.visible) playerBodyCtl.snapPose(camera.rotation.y + devBodyYaw, { reloading: !!weapon.reloading });
       playerBody.visible = show;
       if (show) {
         playerBodyCtl.syncWeaponVisual(weapon.thirdPersonVisual());
@@ -3200,11 +3208,12 @@ function animateFrame(now) {
   }
   if (running && !gameOver) {
     controls.pointerSpeed = preferences.lookSensitivity * aimSensitivityScale();
-    // Sniper scope: reticle overlay, viewmodel hidden behind the lens.
-    const scoped = weapon.scoped;
+    // Sniper scope: reticle overlay, viewmodel hidden behind the lens, only once the camera reaches the eye.
+    const vis = viewPresentationState();
+    const scoped = vis.scopedOverlay;
     player.groundSpeed = BASE_GROUND_SPEED * zombiePerks.getSpeedMul() * (weapon.current?.mobility || 1);
     // v1.2 Gunsmith optic: red dot / holo / ACOG reticle while aiming
-    const optic = weapon.current?.optic, opticOn = !!optic && !scoped && weapon.aimBlend > .6 && !viewMode.thirdPerson;
+    const optic = weapon.current?.optic, opticOn = !!optic && !scoped && weapon.aimBlend > .6 && vis.opticReady;
     if (opticOn !== opticReticle?.classList.contains('on') || (optic && opticReticle?.dataset.kind !== optic.reticle)) {
       opticReticle?.classList.toggle('on', opticOn);
       document.body.classList.toggle('optic-ads', opticOn);
@@ -3214,7 +3223,7 @@ function animateFrame(now) {
       document.body.classList.toggle('scoped', scoped);
       scopeOverlay?.classList.toggle('on', scoped);
     }
-    weapon.view.visible = !scoped && !weapon.unarmed && !viewMode.thirdPerson && !((activeMode === 'snd' || isTeamMode(activeMode)) && player.alive === false);
+    weapon.view.visible = !scoped && !weapon.unarmed && !viewMode.thirdPerson && !((activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br') && player.alive === false);
     document.body.classList.toggle('tpp', viewMode.thirdPerson);
     if (scoped && scopeBreath) {
       scopeBreath.style.setProperty('--b', (weapon.breath ?? 1).toFixed(3));

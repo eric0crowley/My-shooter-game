@@ -421,13 +421,21 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
   batch.add(tileMat, 13.95, 3.2, 0, 0.14, 5.6, 8);
   batch.add(M.gold, -15, 14.3, -10.5, 1.4, 1.6, 1.4);
   batch.add(M.gold, -15, 14.3, 10.5, 1.4, 1.6, 1.4);
-  // Mosque turquoise dome (1 draw)
+  // Mosque turquoise dome + minaret finial tips (1 draw for dome, gold spires in batch)
   const dome = new THREE.Mesh(new THREE.SphereGeometry(3.4, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), M.turq);
   dome.position.set(-17, 6.7, 0);
   root.add(dome);
+  batch.add(M.gold, -17, 10.35, 0, 0.35, 0.9, 0.35);
   // Fuel station overhead canopy at 22 Bahman
   batch.add(M.plaza, 88, 5.1, -28, 14.5, 0.65, 10.5);
   batch.add(M.fuelSign, 88, 5.1, -22.65, 14.2, 0.55, 0.18);
+
+  // ---------- Lighting (shadowless directional sun + hemisphere sky bounce; zero shadow-pass cost) ----------
+  scene.add(new THREE.HemisphereLight(0xe6ecf5, 0xb0936c, 1.3));
+  const sun = new THREE.DirectionalLight(0xffe6c0, 2.2);
+  sun.position.set(35, 30, -20);
+  sun.castShadow = false;
+  scene.add(sun);
 
   // ---------- Tactical Covers (exact match to QayenLayout colliders) ----------
   for (const c of layout.covers) {
