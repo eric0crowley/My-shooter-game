@@ -1,20 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
+import { processHostLanMessage } from '../src/lan/Glue.js';
 
-// Execute the real host handler, with a fake transport and peer registry.
-const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-const a = source.indexOf('async function handleHostMessage(');
-const b = source.indexOf('// Host and guests must load the same map', a);
-assert.ok(a >= 0 && b > a);
 function harness({ joined = false, started = true } = {}) {
   const damage = [];
   const peer = { id: 'p', joined, name: 'guest' };
-  const ctx = { lanPeers: new Map([['p', peer]]), lanMatchStarted: started,
-    remoteDamage: false, enemyMgr: { enemies: [{ netId: 3, alive: true, takeDamage(n) { damage.push(n); } }] } };
-  const handle = vm.runInNewContext(`(${source.slice(a, b).trim()})`, ctx);
-  return { ctx, handle, damage };
+  const ctx = {
+    lanPeers: new Map([['p', peer]]),
+    lanMatchStarted: started,
+    remoteDamage: false,
+    enemyMgr: { enemies: [{ netId: 3, alive: true, takeDamage(n) { damage.push(n); } }] },
+  };
+  return {
+    ctx,
+    handle: (peerId, msg) => processHostLanMessage(peerId, msg, ctx),
+    damage,
+  };
 }
 
 test('host rejects damage from unknown, unjoined, or removed peers', async () => {

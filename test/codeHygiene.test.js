@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
 // v1.9.4: the 1.9.1 audit found a duplicate key in the material map (it had been sitting there for
 // several versions because nothing checked). A duplicate key is invisible at runtime — the last one
@@ -59,4 +61,20 @@ test('v1.9.4: every dev logging hook sits inside its query flag', async () => {
     const nearest = Math.max(...guards.map(g => before.lastIndexOf(g.flag)));
     assert.ok(nearest > 0 && site - nearest < 3000, `a /__log call at ${site} is not behind a guard`);
   }
+});
+
+test('source files do not introduce trailing blank lines at EOF', () => {
+  const srcRoot = fileURLToPath(new URL('../src/', import.meta.url));
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = `${dir}${entry.name}`;
+      if (entry.isDirectory()) walk(`${full}/`);
+      else if (entry.name.endsWith('.js')) files.push(full);
+    }
+  };
+  walk(srcRoot);
+  assert.ok(files.length > 50);
+  const offenders = files.filter((f) => readFileSync(f, 'utf8').endsWith('\n\n'));
+  assert.deepEqual(offenders, [], `trailing blank line at EOF in: ${offenders.join(', ')}`);
 });

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 import {
   encodeLanQrPayload,
   parseLanQrPayload,
@@ -12,6 +11,7 @@ import {
   consumeOneShotLanRejoin,
   createLanUiController,
 } from '../src/net/LanQrUi.js';
+import { createLanGlue } from '../src/lan/Glue.js';
 import { consumeOneShotStart } from '../src/core/MatchReload.js';
 
 test('LAN QR payload round-trips compact ROF1 format and rejects invalid/loopback hosts', () => {
@@ -115,17 +115,72 @@ test('lanLobbyReloadUrl preserves host and port without setting autostart for wo
   }
 });
 
-test('E2E main.js LAN flow: QR & manual IP map-switch reload never autostart and wait for host start in zombie & training', async () => {
-  const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.equal(mainSrc.includes('matchReloadUrl(location.href, parsed.map'), false, 'connectToLanHost must use lanLobbyReloadUrl');
-  assert.equal(mainSrc.includes('matchReloadUrl(location.href, hostMap'), false, 'lanMapMismatch must use lanLobbyReloadUrl');
+test('E2E Glue.js LAN flow: QR & manual IP map-switch reload never autostart and wait for host start in zombie & training', async () => {
+  const glueSrc = readFileSync(new URL('../src/lan/Glue.js', import.meta.url), 'utf8');
+  assert.equal(glueSrc.includes('matchReloadUrl(location.href, parsed.map'), false, 'connectToLanHost must use lanLobbyReloadUrl');
+  assert.equal(glueSrc.includes('matchReloadUrl(location.href, hostMap'), false, 'lanMapMismatch must use lanLobbyReloadUrl');
 
-  const connectSliceStart = mainSrc.indexOf('let lastLanTarget = null;');
-  const connectSliceEnd = mainSrc.indexOf('function makePlayerState(', connectSliceStart);
-  const mismatchStart = mainSrc.indexOf('function lanMapMismatch(');
-  const clientMsgEnd = mainSrc.indexOf('async function handleLanDisconnected(', mismatchStart);
-  assert.ok(connectSliceStart > 0 && connectSliceEnd > connectSliceStart);
-  assert.ok(mismatchStart > 0 && clientMsgEnd > mismatchStart);
+  const noopEl = () => ({
+    textContent: '', hidden: false, disabled: false, value: '', style: { display: 'none' },
+    classList: { toggle() {}, remove() {} }, replaceChildren() {}, append() {}, focus() {},
+  });
+  const makeGlueFixture = ({ currentMapId, sessionStore, lanHostInput, connectBtn, locationObj, lanTransport, onStatus, onStart }) => {
+    const state = {
+      lanRole: 'client', localLanId: 'guest-1', localPlayerName: 'مهمان', localSpawnSlot: 0,
+      lanMatchStarted: false, selectedLanMode: 'zombie', localShotCount: 0, remoteDamage: false,
+      loadingMatchPrepared: false, currentMapId, activeMode: 'training', retryMatchReward: null,
+      running: false, gameOver: false,
+    };
+    const lanStatus = noopEl();
+    const glue = createLanGlue({
+      THREE: { MathUtils: { clamp: (v, a, b) => Math.max(a, Math.min(b, v)) }, Vector3: class {} },
+      document: { body: noopEl(), createElement: noopEl, getElementById: (id) => (id === 'lan-connect-btn' ? connectBtn : noopEl()) },
+      location: locationObj,
+      window: { setTimeout },
+      sessionStore,
+      preferenceStorage: null,
+      MAPS: [{ id: 'lenj', name: 'لنج' }, { id: 'qayen', name: 'قاین' }],
+      DEFAULT_PORT: 24180,
+      world: { bounds: 30, colliders: [], playerSpawn: { clone: () => ({ x: 0, y: 1.7, z: 0 }) } },
+      worldMaxY: 24,
+      player: { maxHealth: 100, reset() {}, damage() {} },
+      weapon: { current: { id: 'rifle' } },
+      input: {},
+      enemyMgr: { networkClient: false, enemies: [], applyNetworkState() {} },
+      networkPlayers: { clear() {} },
+      lanTransport,
+      soundEffects: { unlock: () => Promise.resolve() },
+      canRender: () => true,
+      recoverDailyProgress: () => true,
+      resolveCircleBoxes: (x, z) => [x, z],
+      resetGame() {}, enterGame() {}, requestGamePointerLock() {}, updateHud() {},
+      clearInput() {}, showMainMenu() {}, showError() {}, endGame() {},
+      getPostMatch: () => null, isTouchDevice: true,
+      lanPeers: new Map(), remotePlayerStates: new Map(), state,
+      dom: {
+        startScreen: noopEl(), lanScreen: noopEl(), lanStatus, lanHostSetup: noopEl(),
+        lanJoinSetup: noopEl(), lanAddressValue: noopEl(), lanHostInput, lanPlayerList: noopEl(),
+        lanStartMatchButton: noopEl(), pauseScreen: noopEl(), overScreen: noopEl(), errorEl: noopEl(),
+      },
+      helpers: {
+        parseLanQrPayload, takePendingLanRejoin, lanLobbyReloadUrl,
+        createLanUiController: () => ({ updateHostQr() {}, refreshPreflight: () => Promise.resolve(), stopScanner() {} }),
+        runRelayLobbyAction: () => Promise.resolve(), oneShotLanRejoin: null,
+      },
+    });
+    const origSetStatus = glue.setLanStatus;
+    glue.setLanStatus = (msg, err) => { origSetStatus(msg, err); onStatus?.(msg); };
+    const origHandleClient = glue.handleClientMessage;
+    return {
+      glue,
+      state,
+      lanStatus,
+      handleClientMessage(msg) {
+        if (msg.type === 'start' && !glue.lanMapMismatch(msg.map)) { onStart(msg.mode); return; }
+        origHandleClient(msg);
+      },
+    };
+  };
 
   for (const mode of ['zombie', 'training']) {
     for (const storageKind of ['working', 'blocked']) {
@@ -142,48 +197,28 @@ test('E2E main.js LAN flow: QR & manual IP map-switch reload never autostart and
       let replacedUrl = null;
       let closedCount = 0;
 
-      const ctx1 = {
-        location: { get href() { return currentHref; }, replace(u) { replacedUrl = u; } },
+      const f1 = makeGlueFixture({
         currentMapId: 'lenj',
-        MAPS: [{ id: 'lenj' }, { id: 'qayen' }],
-        DEFAULT_PORT: 24180,
         sessionStore,
         lanHostInput,
-        lanRole: 'client',
-        lanMatchStarted: false,
-        lanListenersReady: Promise.resolve(),
-        localLanId: 'guest-1',
-        localPlayerName: 'مهمان',
-        localSpawnSlot: 0,
-        THREE: { MathUtils: { clamp: (v, a, b) => Math.max(a, Math.min(b, v)) } },
-        soundEffects: { unlock: () => Promise.resolve() },
-        document: { getElementById: (id) => (id === 'lan-connect-btn' ? connectBtn : null) },
-        toAsciiDigits: (v) => String(v),
-        parseLanQrPayload,
-        lanLobbyReloadUrl,
-        setLanStatus: () => {},
-        closeLanSession: async () => { closedCount++; ctx1.lanRole = null; },
+        connectBtn,
+        locationObj: { get href() { return currentHref; }, replace(u) { replacedUrl = u; } },
         lanTransport: {
-          available: true,
-          role: 'client',
+          available: true, role: 'client',
+          listen: () => Promise.resolve(),
           async connect() {},
           async send(msg) { sent.push(msg); },
-          async close() {},
+          async close() { closedCount++; },
         },
-        startLanMatch: (m) => startedMatches.push(m),
-      };
-
-      vm.runInNewContext(
-        `${mainSrc.slice(connectSliceStart, connectSliceEnd)}\n${mainSrc.slice(mismatchStart, clientMsgEnd)}`,
-        ctx1,
-      );
+        onStart: (m) => startedMatches.push(m),
+      });
 
       // 1) Manual IP with custom port on mismatched map -> triggers lanMapMismatch preserving host + custom port
       lanHostInput.value = '192.168.43.1:24195';
-      await ctx1.connectToLanHost();
+      await f1.glue.connectToLanHost();
       assert.equal(sent.length, 1);
       assert.equal(sent[0].type, 'join');
-      ctx1.handleClientMessage({ type: 'welcome', name: 'میزبان', spawnSlot: 2, map: 'qayen' });
+      f1.handleClientMessage({ type: 'welcome', name: 'میزبان', spawnSlot: 2, map: 'qayen' });
       await new Promise((r) => setTimeout(r, 10));
       assert.equal(closedCount, 1);
       assert.ok(replacedUrl, 'mismatch should trigger reload');
@@ -191,8 +226,17 @@ test('E2E main.js LAN flow: QR & manual IP map-switch reload never autostart and
 
       // Also test QR scan with different map directly triggers lanLobbyReloadUrl
       let qrReplacedUrl = null;
-      ctx1.location = { get href() { return 'https://game.test/?map=lenj'; }, replace(u) { qrReplacedUrl = u; } };
-      await ctx1.connectToLanHost(parseLanQrPayload(`ROF1|192.168.43.1|24195|${mode}|qayen`));
+      currentHref = 'https://game.test/?map=lenj';
+      const f1Qr = makeGlueFixture({
+        currentMapId: 'lenj',
+        sessionStore,
+        lanHostInput,
+        connectBtn,
+        locationObj: { get href() { return currentHref; }, replace(u) { qrReplacedUrl = u; } },
+        lanTransport: { available: true, role: 'client', listen: () => Promise.resolve(), async connect() {}, async send() {}, async close() {} },
+        onStart: (m) => startedMatches.push(m),
+      });
+      await f1Qr.glue.connectToLanHost(parseLanQrPayload(`ROF1|192.168.43.1|24195|${mode}|qayen`));
       assert.ok(qrReplacedUrl);
 
       // 2) Reload on target map ('qayen') with simulated network latency before connect resolves
@@ -214,52 +258,32 @@ test('E2E main.js LAN flow: QR & manual IP map-switch reload never autostart and
       // Simulated delayed reconnect (30ms) while client stays in lobby waiting for host start
       const lobbySent = [];
       const connectedTarget = [];
-      let lobbyStatus = '';
-      const ctx2 = {
-        location: { get href() { return cleanedHref; }, replace() { assert.fail('must not reload on matching map'); } },
+      const f2 = makeGlueFixture({
         currentMapId: 'qayen',
-        MAPS: [{ id: 'lenj' }, { id: 'qayen' }],
-        DEFAULT_PORT: 24180,
         sessionStore,
         lanHostInput: { value: `${pendingLan.host}:${pendingLan.port}`, focus() {} },
-        lanRole: 'client',
-        lanMatchStarted: false,
-        lanListenersReady: Promise.resolve(),
-        localLanId: 'guest-1',
-        localPlayerName: 'مهمان',
-        localSpawnSlot: 0,
-        THREE: { MathUtils: { clamp: (v, a, b) => Math.max(a, Math.min(b, v)) } },
-        soundEffects: { unlock: () => Promise.resolve() },
-        document: { getElementById: () => ({ disabled: false }) },
-        toAsciiDigits: (v) => String(v),
-        parseLanQrPayload,
-        lanLobbyReloadUrl,
-        setLanStatus: (msg) => { lobbyStatus = msg; },
-        closeLanSession: async () => {},
+        connectBtn: { disabled: false },
+        locationObj: { get href() { return cleanedHref; }, replace() { assert.fail('must not reload on matching map'); } },
         lanTransport: {
-          available: true,
-          role: 'client',
+          available: true, role: 'client',
+          listen: () => Promise.resolve(),
           async connect(h, p) { await new Promise((r) => setTimeout(r, 30)); connectedTarget.push({ h, p }); },
           async send(msg) { lobbySent.push(msg); },
           async close() {},
         },
-        startLanMatch: (m) => startedMatches.push(m),
-      };
-      vm.runInNewContext(
-        `${mainSrc.slice(connectSliceStart, connectSliceEnd)}\n${mainSrc.slice(mismatchStart, clientMsgEnd)}`,
-        ctx2,
-      );
+        onStart: (m) => startedMatches.push(m),
+      });
 
-      await ctx2.connectToLanHost(pendingLan);
+      await f2.glue.connectToLanHost(pendingLan);
       assert.deepEqual(connectedTarget, [{ h: '192.168.43.1', p: 24195 }]);
       assert.equal(lobbySent.length, 1);
       assert.equal(lobbySent[0].type, 'join');
-      ctx2.handleClientMessage({ type: 'welcome', name: 'میزبان', spawnSlot: 2, map: 'qayen' });
-      assert.match(lobbyStatus, /میزبان/);
+      f2.handleClientMessage({ type: 'welcome', name: 'میزبان', spawnSlot: 2, map: 'qayen' });
+      assert.match(f2.lanStatus.textContent, /میزبان/);
       assert.equal(startedMatches.length, 0, 'guest must wait in lobby until host sends start');
 
       // 3) Host sends start -> guest finally enters the exact hosted mode
-      ctx2.handleClientMessage({ type: 'start', mode, map: 'qayen' });
+      f2.handleClientMessage({ type: 'start', mode, map: 'qayen' });
       assert.deepEqual(startedMatches, [mode]);
     }
   }

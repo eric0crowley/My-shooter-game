@@ -48,10 +48,12 @@ test('airstrike: five points on the aim line centred on the target; wiring prese
   assert.ok(pts.every(p => Math.abs(p.x - 10) < 1e-9), 'yaw 0 looks along -z');
   assert.ok(Math.abs(pts[0].z - 6) < 1e-9 && Math.abs(pts[4].z + 6) < 1e-9);
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const frameHud = readFileSync(new URL('../src/hud/FrameHud.js', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(main, /streakTracker\.onKill\(scoreKeeper\.streak\)/);
   assert.match(main, /selfDamage: false/);
-  assert.match(main, /enemyMgr\.elapsed < uavUntil/);
+  assert.match(main, /updateRadar\(dt\);/);
+  assert.match(frameHud, /enemyMgr\.elapsed < getUavUntil\(\)/);
   assert.match(html, /id="streak-btn"/); assert.match(html, /id="streak-menu"/);
 });
 
@@ -71,15 +73,16 @@ test('P0 4.4: enemies are hidden on radar in all modes unless UAV is active (no 
   assert.equal(shouldShowEnemyOnRadar(enemy, 12.5 < uavUntil), false);
 
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  const radarBlock = main.slice(main.indexOf('const _fillRadarLists ='), main.indexOf('function animate('));
+  const frameHud = readFileSync(new URL('../src/hud/FrameHud.js', import.meta.url), 'utf8');
+  const radarBlock = frameHud.slice(frameHud.indexOf('export function createRadarUpdater('), frameHud.indexOf('export function syncScopeAndOpticOverlay('));
   assert.match(radarBlock, /shouldShowEnemyOnRadar\(e,\s*uavActive\)/);
   assert.doesNotMatch(radarBlock, /lastShotAt/);
   assert.doesNotMatch(radarBlock, /teamOrSnd/);
+  assert.match(main, /if \(preferences\.showRadar\) updateRadar\(dt\);/);
 
   // Allies, storm, marks and waypoint remain wired in radar.update payload
-  const updateBlock = main.slice(main.indexOf('if (preferences.showRadar) radar.update('), main.indexOf('if (lanRole && lanMatchStarted'));
-  assert.match(updateBlock, /marks:/);
-  assert.match(updateBlock, /storm:/);
-  assert.match(updateBlock, /waypoint:/);
-  assert.match(updateBlock, /allies:\s*radarAllies/);
+  assert.match(radarBlock, /marks:/);
+  assert.match(radarBlock, /storm:/);
+  assert.match(radarBlock, /waypoint:/);
+  assert.match(radarBlock, /allies:\s*radarAllies/);
 });

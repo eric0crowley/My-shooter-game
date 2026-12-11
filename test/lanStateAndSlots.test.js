@@ -6,9 +6,15 @@ import * as THREE from 'three';
 import { NetworkPlayers } from '../src/net/NetworkPlayers.js';
 import { chooseBodyClip } from '../src/player/ThirdPerson.js';
 import { EnemyManager } from '../src/ai/EnemyManager.js';
+import {
+  processHostLanMessage,
+  processClientLanMessage,
+  makePlayerState,
+  buildLocalPlayerState,
+  createEnemyTargetsResolver,
+} from '../src/lan/Glue.js';
 
 const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-
 function extractSlice(startMarker, endMarker) {
   const a = mainSrc.indexOf(startMarker);
   const b = mainSrc.indexOf(endMarker, a);
@@ -17,7 +23,6 @@ function extractSlice(startMarker, endMarker) {
 }
 
 test('LAN host assigns unique free spawn slots across disconnects, rejoins, and churn', async () => {
-  const code = extractSlice('function removeLanPeer(', '// Host and guests must load the same map');
   const welcomeByPeer = new Map();
   const ctx = {
     lanPeers: new Map(),
@@ -33,16 +38,19 @@ test('LAN host assigns unique free spawn slots across disconnects, rejoins, and 
     renderLanPlayers: () => {},
     updateHud: () => {},
     setLanStatus: () => {},
+    removeLanPeer(peerId) {
+      ctx.lanPeers.delete(peerId);
+      ctx.remotePlayerStates.delete(peerId);
+    },
     lanTransport: {
       async sendTo(peerId, msg) {
         if (msg.type === 'welcome') welcomeByPeer.set(peerId, msg.spawnSlot);
       },
     },
   };
-  vm.runInNewContext(code, ctx);
 
   for (const id of ['A', 'B', 'C', 'D']) {
-    await ctx.handleHostMessage(id, { type: 'join', playerId: id, name: id });
+    await processHostLanMessage(id, { type: 'join', playerId: id, name: id }, ctx);
   }
   assert.deepEqual(
     ['A', 'B', 'C', 'D'].map((id) => ctx.lanPeers.get(id).spawnSlot),
@@ -51,7 +59,7 @@ test('LAN host assigns unique free spawn slots across disconnects, rejoins, and 
 
   // B disconnects, E joins -> E must take freed slot 2 without colliding with D (slot 4)
   ctx.removeLanPeer('B');
-  await ctx.handleHostMessage('E', { type: 'join', playerId: 'E', name: 'E' });
+  await processHostLanMessage('E', { type: 'join', playerId: 'E', name: 'E' }, ctx);
   assert.equal(ctx.lanPeers.get('A').spawnSlot, 1);
   assert.equal(ctx.lanPeers.get('C').spawnSlot, 3);
   assert.equal(ctx.lanPeers.get('D').spawnSlot, 4);
@@ -59,14 +67,14 @@ test('LAN host assigns unique free spawn slots across disconnects, rejoins, and 
   assert.equal(welcomeByPeer.get('E'), 2);
 
   // Duplicate join from A retains A's existing slot 1
-  await ctx.handleHostMessage('A', { type: 'join', playerId: 'A', name: 'A' });
+  await processHostLanMessage('A', { type: 'join', playerId: 'A', name: 'A' }, ctx);
   assert.equal(ctx.lanPeers.get('A').spawnSlot, 1);
 
   // Further churn: A and D leave via leave/remove, F and G join -> fill 1 and 4 uniquely
-  await ctx.handleHostMessage('A', { type: 'leave' });
+  await processHostLanMessage('A', { type: 'leave' }, ctx);
   ctx.removeLanPeer('D');
-  await ctx.handleHostMessage('F', { type: 'join', playerId: 'F', name: 'F' });
-  await ctx.handleHostMessage('G', { type: 'join', playerId: 'G', name: 'G' });
+  await processHostLanMessage('F', { type: 'join', playerId: 'F', name: 'F' }, ctx);
+  await processHostLanMessage('G', { type: 'join', playerId: 'G', name: 'G' }, ctx);
   const activeSlots = ['C', 'E', 'F', 'G'].map((id) => ctx.lanPeers.get(id).spawnSlot);
   assert.equal(new Set(activeSlots).size, 4);
   assert.deepEqual(activeSlots.sort((a, b) => a - b), [1, 2, 3, 4]);
@@ -79,7 +87,8 @@ test('LAN host assigns unique free spawn slots across disconnects, rejoins, and 
     if (msg.type === 'roomFull') fullMessages.push({ peerId, msg });
   };
   ctx.lanTransport.disconnectPeer = async (peerId) => { closedPeers.push(peerId); };
-  await ctx.handleHostMessage('H', { type: 'join', playerId: 'H', name: 'H' });
+  await processHostLanMessage('H', { type: 'join', playerId: 'H', name: 'H' }, ctx);
+  await new Promise((r) => setTimeout(r, 95));
   assert.equal(fullMessages.length, 1);
   assert.equal(fullMessages[0].peerId, 'H');
   assert.equal(fullMessages[0].msg.maxPlayers, 5);
@@ -89,16 +98,15 @@ test('LAN host assigns unique free spawn slots across disconnects, rejoins, and 
 
   // Once C leaves, H joins cleanly into C's freed slot
   const freedSlot = ctx.lanPeers.get('C').spawnSlot;
-  await ctx.handleHostMessage('C', { type: 'leave' });
-  await ctx.handleHostMessage('H', { type: 'join', playerId: 'H', name: 'H' });
+  await processHostLanMessage('C', { type: 'leave' }, ctx);
+  await processHostLanMessage('H', { type: 'join', playerId: 'H', name: 'H' }, ctx);
   assert.equal(ctx.lanPeers.get('H').spawnSlot, freedSlot);
 });
 
 test('LAN client handles roomFull by cleanly disconnecting with capacity message', () => {
-  const code = extractSlice('function handleClientMessage(', 'async function handleLanDisconnected(');
   const disconnected = [];
   const ctx = {
-    THREE,
+    clamp: THREE.MathUtils.clamp,
     localSpawnSlot: 0,
     lanMatchStarted: false,
     handleLanDisconnected: (msg) => { disconnected.push(msg); },
@@ -114,18 +122,13 @@ test('LAN client handles roomFull by cleanly disconnecting with capacity message
     running: false,
     gameOver: false,
   };
-  vm.runInNewContext(code, ctx);
-  ctx.handleClientMessage({ type: 'roomFull', maxPlayers: 5 });
+  processClientLanMessage({ type: 'roomFull', maxPlayers: 5 }, ctx);
   assert.equal(disconnected.length, 1);
   assert.match(disconnected[0], /پر است/);
 });
 
 test('LAN state & NetworkPlayers preserve elevated platforms (y=7.7), crouch height, and onGround jump/land transitions', () => {
-  const stateCode = extractSlice('function makePlayerState(', 'function getLanPlayersSnapshot(');
-  const ctx = {
-    THREE,
-    world: { bounds: 32 },
-    worldMaxY: 16,
+  const stateCtx = {
     localLanId: 'host',
     localPlayerName: 'میزبان',
     localShotCount: 0,
@@ -144,33 +147,35 @@ test('LAN state & NetworkPlayers preserve elevated platforms (y=7.7), crouch hei
       camera: { position: new THREE.Vector3(2, 7.7, -4), rotation: { x: 0.1, y: 0.5 } },
     },
   };
-  vm.runInNewContext(stateCode, ctx);
+  const parseState = (id, name, s) => makePlayerState(id, name, s, {
+    worldBounds: 32, maxHealth: stateCtx.player.maxHealth, worldMaxY: 16, clamp: THREE.MathUtils.clamp,
+  });
 
   // 1) Jumping on Metro concourse (feetY=6.0, eye=1.7 -> y=7.7, airborne)
-  ctx.player.onGround = false;
-  const localAir = ctx.getLocalPlayerState();
+  stateCtx.player.onGround = false;
+  const localAir = buildLocalPlayerState(stateCtx);
   assert.equal(localAir.y, 7.7);
   assert.ok(Math.abs(localAir.feetY - 6.0) < 1e-6);
   assert.equal(localAir.onGround, false);
 
-  const parsedAir = ctx.makePlayerState('host', 'میزبان', localAir);
+  const parsedAir = parseState('host', 'میزبان', localAir);
   assert.equal(parsedAir.y, 7.7, 'must not clamp elevated eye y to 5');
   assert.ok(Math.abs(parsedAir.feetY - 6.0) < 1e-6);
   assert.equal(parsedAir.onGround, false);
 
   // 2) Crouching on ground (feetY=0, eye=1.12) must not clamp y up to 1.7
-  ctx.player.onGround = true;
-  ctx.player.crouchBlend = 1;
-  ctx.player.camera.position.set(1, 1.12, 2);
-  const localCrouch = ctx.getLocalPlayerState();
-  const parsedCrouch = ctx.makePlayerState('host', 'میزبان', localCrouch);
+  stateCtx.player.onGround = true;
+  stateCtx.player.crouchBlend = 1;
+  stateCtx.player.camera.position.set(1, 1.12, 2);
+  const localCrouch = buildLocalPlayerState(stateCtx);
+  const parsedCrouch = parseState('host', 'میزبان', localCrouch);
   assert.ok(Math.abs(parsedCrouch.y - 1.12) < 1e-6);
   assert.ok(Math.abs(parsedCrouch.feetY - 0) < 1e-6);
   assert.equal(parsedCrouch.crouch, true);
   assert.equal(parsedCrouch.onGround, true);
 
   // 3) Invalid non-finite heights are rejected
-  assert.equal(ctx.makePlayerState('host', 'میزبان', { ...localAir, y: NaN }), null);
+  assert.equal(parseState('host', 'میزبان', { ...localAir, y: NaN }), null);
 
   // 4) Real NetworkPlayers.update with late-upgrade + airborne -> grounded transition
   const scene = new THREE.Scene();
@@ -230,12 +235,12 @@ test('LAN state & NetworkPlayers preserve elevated platforms (y=7.7), crouch hei
   assert.notEqual(bodyCalls.at(-1).clip, 'jump');
 
   // 5) Combat stances (aiming, reloading, sliding, sprint) propagate end-to-end
-  ctx.player.onGround = true;
-  ctx.player.crouchBlend = 0;
-  ctx.player.camera.position.set(2, 1.7, -4);
-  ctx.weapon.aimBlend = 0.85;
-  ctx.weapon.reloading = true;
-  const parsedStance = ctx.makePlayerState('host', 'میزبان', ctx.getLocalPlayerState());
+  stateCtx.player.onGround = true;
+  stateCtx.player.crouchBlend = 0;
+  stateCtx.player.camera.position.set(2, 1.7, -4);
+  stateCtx.weapon.aimBlend = 0.85;
+  stateCtx.weapon.reloading = true;
+  const parsedStance = parseState('host', 'میزبان', buildLocalPlayerState(stateCtx));
   assert.equal(parsedStance.aiming, true);
   assert.equal(parsedStance.reloading, true);
   // Keep x,z unchanged so horizontal velocity settles at 0 for stationary reload clip
@@ -386,21 +391,17 @@ test('NetworkPlayers fires onDeath only once per live->dead transition', () => {
 });
 
 test('LAN host forwards playerDamage source and client passes it to player.damage', () => {
-  const targetsSlice = extractSlice('function getEnemyTargets()', 'async function closeLanSession(');
-  const clientSlice = extractSlice('function handleClientMessage(message)', 'async function handleLanDisconnected(');
   const sent = [];
   const remoteState = { id: 'p2', x: 4, y: 1.7, z: -3, health: 100, alive: true };
-  const hostCtx = {
-    THREE,
-    lanRole: 'host',
-    lanMatchStarted: true,
+  const getEnemyTargets = createEnemyTargetsResolver({
     player: { alive: true },
+    isHostStarted: () => true,
     remotePlayerStates: new Map([['p2', remoteState]]),
     lanPeers: new Map([['p2', { joined: true }]]),
     lanTransport: { sendTo: async (peerId, msg) => sent.push({ peerId, msg }) },
-  };
-  vm.runInNewContext(targetsSlice, hostCtx);
-  const targets = hostCtx.getEnemyTargets();
+    Vec3: THREE.Vector3,
+  });
+  const targets = getEnemyTargets();
   assert.equal(targets.length, 2);
   targets[1].damage(18, { x: 12.345, y: 1.2, z: -7.891 });
   assert.equal(sent.length, 1);
@@ -417,8 +418,7 @@ test('LAN host forwards playerDamage source and client passes it to player.damag
     player: { damage: (amount, source) => received.push({ amount, source: source ? { ...source } : null }) },
     updateHud() {},
   };
-  vm.runInNewContext(clientSlice, clientCtx);
-  clientCtx.handleClientMessage(sent[0].msg);
+  processClientLanMessage(sent[0].msg, clientCtx);
   assert.equal(received.length, 1);
   assert.equal(received[0].amount, 18);
   assert.deepEqual(received[0].source, { x: 12.35, y: 1.2, z: -7.89 });

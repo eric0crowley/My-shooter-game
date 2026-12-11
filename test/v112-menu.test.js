@@ -9,16 +9,20 @@ const menu = readFileSync(new URL('../src/ui/MainMenu.js', import.meta.url), 'ut
 const stage = readFileSync(new URL('../src/ui/MenuStage.js', import.meta.url), 'utf8');
 
 test('returning to the menu never forces display:flex over the CSS grid layout', () => {
+  const glue = readFileSync(new URL('../src/lan/Glue.js', import.meta.url), 'utf8');
   assert.match(css, /\.overlay\.main-menu\s*\{[^}]*display:\s*grid/);
   assert.doesNotMatch(main, /startScreen\.style\.display\s*=\s*['"]flex['"]/);
+  assert.doesNotMatch(glue, /startScreen\.style\.display\s*=\s*['"]flex['"]/);
   // every way back (match end, LAN, disconnect) goes through showMainMenu()
-  assert.ok((main.match(/showMainMenu\(\);/g) || []).length >= 3);
+  assert.ok(((main.match(/showMainMenu\(\);/g) || []).length + (glue.match(/showMainMenu\(\);/g) || []).length) >= 3);
 });
 
 test('showMainMenu clears combat overlays that tinted the lobby red', () => {
+  const frameHud = readFileSync(new URL('../src/hud/FrameHud.js', import.meta.url), 'utf8');
   const body = main.slice(main.indexOf('function showMainMenu()'), main.indexOf('function showMainMenu()') + 700);
   assert.match(body, /startScreen\.style\.display = ''/);
-  assert.match(body, /--low', '0'/);
+  assert.match(body, /lowHealthCtl\.reset\(\)/);
+  assert.match(frameHud, /--low', '0'/);
   assert.match(body, /damage-vignette/);
 });
 

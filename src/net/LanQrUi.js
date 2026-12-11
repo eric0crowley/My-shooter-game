@@ -463,4 +463,3 @@ export function createLanUiController({
   void refreshPreflight();
   return { refreshPreflight, updateHostQr, stopScanner };
 }
-

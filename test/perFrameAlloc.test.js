@@ -34,11 +34,13 @@ test('main.js: the frame body allocates no Vector3, and its velocity scratch is 
   assert.match(body, /visualVelocity\.x \+= dxVisual/, 'still integrated from the sim');
 });
 
-test('main.js: the LAN update gets the map iterator, not a cloned array', () => {
+test('main.js & Glue.js: the LAN update gets the map iterator, not a cloned array', () => {
   const src = read('src/main.js');
+  const glue = read('src/lan/Glue.js');
   assert.match(src, /networkPlayers\.update\(remotePlayerStates\.values\(\)/);
   assert.ok(!/networkPlayers\.update\(\[\.\.\.remotePlayerStates/.test(src));
   assert.ok(!/\[getLocalPlayerState\(\), \.\.\.remotePlayerStates\.values\(\)\]/.test(src), 'roster is built without spreading the map');
+  assert.ok(!/\[localState, \.\.\.remotePlayerStates\.values\(\)\]/.test(glue), 'Glue roster is built without spreading the map');
 });
 
 test('NetworkPlayers: update() keeps no per-frame Vector3/Set allocation', () => {

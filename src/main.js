@@ -37,6 +37,7 @@ import { Player } from './player/Player.js';
 import { Weapon, firstVisibleEnemyHit, findEnemyFromObject } from './player/Weapon.js';
 import { EnemyManager } from './ai/EnemyManager.js';
 import { HUD } from './ui/HUD.js';
+import { buildHudUpdateState, createLowHealthController, createRadarUpdater, syncScopeAndOpticOverlay, updateAimBlockedState, updatePerfStatsOverlay } from './hud/FrameHud.js';
 import { radarAllies } from './ui/RadarActors.js';
 import { bindHoldButton as bindHoldButtonRaw } from './ui/HoldButton.js';
 import { installProgressTransfer } from './ui/ProgressTransfer.js';
@@ -54,6 +55,7 @@ import { createGamepadState, pickActiveGamepad, stepGamepad } from './player/Gam
 import { installBackHandler } from './ui/BackHandler.js';
 import { SessionTransport, DEFAULT_PORT, loadSavedRelayUrl, bindRelayUrlInput, runRelayLobbyAction } from './net/SessionTransport.js';
 import { createLanUiController, parseLanQrPayload, takePendingLanRejoin, lanLobbyReloadUrl, consumeOneShotLanRejoin } from './net/LanQrUi.js';
+import { createLanGlue } from './lan/Glue.js';
 import { NetworkPlayers } from './net/NetworkPlayers.js';
 import { announcerLine, SoundEffects, surfaceFor } from './audio/SoundEffects.js';
 import { ZombieAudio } from './audio/ZombieAudio.js';
@@ -595,6 +597,7 @@ let localSpawnSlot = 0;
 let lanMatchStarted = false;
 let lanSendTimer = 0;
 let selectedLanMode = 'zombie';
+let localShotCount = 0;
 const numberFa = new Intl.NumberFormat('fa-IR', { useGrouping: false, maximumFractionDigits: 0 });
 
 let preferenceStorage = null;
@@ -863,23 +866,11 @@ showStats.addEventListener('change', () => {
 });
 
 function updateHud() {
-  hud.update(player, weapon, {
-    mode: activeMode,
-    kills: enemyMgr.kills,
-    wave: enemyMgr.wave,
-    remainingCount: enemyMgr.remainingCount,
-    waveIntermission: enemyMgr.waveIntermission,
-    online: lanRole !== null,
-    relay: lanTransport.isRelay,
-    gg: activeMode === 'gungame' ? { level: gunGame.level, levels: GUN_LADDER.length, tierKills: gunGame.tierKills, tierNeed: gunGame.tier.kills, leader: gunGame.leader } : null,
-    snd: activeMode === 'snd' && snd && enemyMgr.snd ? sndHudStats() : null,
-    team: isTeamMode(activeMode) && teamState && enemyMgr.team ? teamHudStats() : null,
-    ffa: activeMode === 'ffa' && ffaState && enemyMgr.ffa ? ffaState.stats('player') : null,
-    br: activeMode === 'br' ? brRuntime.hudStats() : null,
-    zombie: activeMode === 'zombie' ? zombieSession.hudStats() : null,
-    playerCount: lanRole === 'host' ? lanPeers.size + 1 : remotePlayerStates.size,
-    fireMode: secondaryFire.modeInfo(weapon.current?.id, preferences.lang),
-  });
+  hud.update(player, weapon, buildHudUpdateState({
+    activeMode, enemyMgr, lanRole, lanTransport, gunGame, GUN_LADDER,
+    snd, sndHudStats, teamState, isTeamMode, teamHudStats, ffaState,
+    brRuntime, zombieSession, lanPeers, remotePlayerStates, secondaryFire, weapon, preferences,
+  }));
   hud.updateTactical({ grenades: grenades.count, stamina: stamina.value, staminaLocked: stamina.locked, sprinting: stamina.sprinting });
 }
 
@@ -1685,441 +1676,44 @@ function clearInput() {
   previousLookPoint = null;
 }
 
-function setLanStatus(message, isError = false) {
-  lanStatus.textContent = message;
-  lanStatus.classList.toggle('error', isError);
-}
-
-function toAsciiDigits(value) {
-  return String(value).replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
-}
-
-function renderLanPlayers() {
-  lanPlayerList.replaceChildren();
-  const hostEntry = document.createElement('div');
-  hostEntry.className = 'lan-player-entry';
-  hostEntry.textContent = 'میزبان · این گوشی';
-  lanPlayerList.append(hostEntry);
-  for (const peer of lanPeers.values()) {
-    const entry = document.createElement('div');
-    entry.className = 'lan-player-entry';
-    entry.textContent = peer.joined ? `${peer.name} · آماده` : 'گوشی متصل شد؛ در حال ورود…';
-    lanPlayerList.append(entry);
-  }
-  lanStartMatchButton.disabled = ![...lanPeers.values()].some((peer) => peer.joined);
-}
-
-function openLanLobby(role) {
-  lanRole = role;
-  localLanId = role === 'host' ? 'host' : `guest-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-  localPlayerName = role === 'host' ? 'میزبان' : 'مهمان';
-  localSpawnSlot = 0;
-  lanMatchStarted = false;
-  lanPeers.clear();
-  remotePlayerStates.clear();
-  networkPlayers.clear();
-  startScreen.style.display = 'none';
-  lanScreen.style.display = 'flex';
-  lanHostSetup.hidden = role !== 'host';
-  lanJoinSetup.hidden = role !== 'client';
-  lanAddressValue.textContent = 'در حال آماده‌سازی…';
-  renderLanPlayers();
-  if (!lanTransport.available) {
-    setLanStatus('شبکهٔ محلی در پیش‌نمایش وب فعال نیست؛ برای این قابلیت باید APK را روی اندروید نصب کنی.', true);
-    return;
-  }
-  setLanStatus(role === 'host' ? 'در حال شروع میزبان شبکهٔ محلی…' : 'IP میزبان را وارد کن؛ هر دو گوشی باید روی یک وای‌فای باشند.');
-}
-
-async function startLanHost() {
-  void soundEffects.unlock().catch(() => {});
-  lanTransport.setMode('lan');
-  openLanLobby('host');
-  lanUi.updateHostQr('', DEFAULT_PORT);
-  await lanUi.refreshPreflight();
-  if (!lanTransport.available) return;
-  try {
-    await lanListenersReady;
-    const result = await lanTransport.startHost(DEFAULT_PORT);
-    lanAddressValue.textContent = `${result.address}:${result.port}`;
-    lanUi.updateHostQr(result.address, result.port);
-    setLanStatus(result.address === '127.0.0.1'
-      ? 'هات‌اسپات یا وای‌فای را روشن کن تا QR و IP ساخته شود.'
-      : 'میزبان آماده است؛ بقیه به هات‌اسپات وصل شوند و بارکد QR را اسکن کنند.');
-  } catch (error) {
-    setLanStatus(error?.message || 'شروع میزبان شبکهٔ محلی ناموفق بود.', true);
-  }
-}
-
-function openLanJoin() {
-  void soundEffects.unlock().catch(() => {});
-  lanTransport.setMode('lan');
-  openLanLobby('client');
-  void lanUi.refreshPreflight();
-  if (lanTransport.available) lanHostInput.focus();
-}
-
-let lastLanTarget = null;
-async function connectToLanHost(scanned = null) {
-  void soundEffects.unlock().catch(() => {});
-  if (!lanTransport.available) {
-    setLanStatus('اتصال LAN فقط از داخل APK اندروید ممکن است.', true);
-    return;
-  }
-  const raw = scanned ? scanned.host : toAsciiDigits(lanHostInput.value).trim();
-  const parsed = scanned || parseLanQrPayload(raw);
-  const host = parsed?.host || raw;
-  const port = parsed?.port || DEFAULT_PORT;
-  if (!host) {
-    setLanStatus('بارکد QR را اسکن کن یا IP میزبان را وارد کن.', true);
-    lanHostInput.focus();
-    return;
-  }
-  lastLanTarget = { host, port };
-  if (parsed?.map && parsed.map !== currentMapId && MAPS.some(m => m.id === parsed.map)) {
-    location.replace(lanLobbyReloadUrl(location.href, parsed.map, { host, port, map: parsed.map }, sessionStore));
-    return;
-  }
-  const button = document.getElementById('lan-connect-btn');
-  button.disabled = true;
-  setLanStatus('در حال اتصال به میزبان…');
-  try {
-    await lanListenersReady;
-    await lanTransport.connect(host, port);
-    if (lanRole !== 'client') { try { await lanTransport.close('client'); } catch {} return; }
-    localPlayerName = 'مهمان';
-    await lanTransport.send({ type: 'join', playerId: localLanId, name: localPlayerName });
-    setLanStatus('وصل شدی؛ منتظر شروع بازی از سوی میزبان بمان.');
-  } catch (error) {
-    if (lanTransport.role === 'client') {
-      try { await lanTransport.close('client'); } catch {}
-    }
-    setLanStatus(error?.message || 'اتصال انجام نشد؛ وای‌فای و IP میزبان را بررسی کن.', true);
-  } finally {
-    button.disabled = false;
-  }
-}
-
-function makePlayerState(id, name, state) {
-  const x = Number(state?.x), y = Number(state?.y), z = Number(state?.z), yaw = Number(state?.yaw), pitch = Number(state?.pitch);
-  if (![x, y, z, yaw, pitch].every(Number.isFinite)) return null;
-  const maxEyeY = typeof worldMaxY === 'number' && Number.isFinite(worldMaxY) ? worldMaxY : 24;
-  const clampedY = THREE.MathUtils.clamp(y, 0.5, maxEyeY);
-  const rawFeet = Number(state?.feetY);
-  const feetY = Number.isFinite(rawFeet) ? THREE.MathUtils.clamp(rawFeet, 0, maxEyeY - 0.5) : THREE.MathUtils.clamp(clampedY - (state.crouch === true ? 1.12 : 1.7), 0, maxEyeY - 0.5);
-  return {
-    id, name: String(name || 'بازیکن').slice(0, 20),
-    x: THREE.MathUtils.clamp(x, -world.bounds + 0.5, world.bounds - 0.5), y: clampedY, feetY, z: THREE.MathUtils.clamp(z, -world.bounds + 0.5, world.bounds - 0.5),
-    yaw, pitch: THREE.MathUtils.clamp(pitch, -Math.PI / 2, Math.PI / 2), health: THREE.MathUtils.clamp(Number(state.health) || 0, 0, player.maxHealth),
-    weapon: String(state.weapon || '').slice(0, 24), alive: state.alive !== false, crouch: state.crouch === true, onGround: state.onGround !== false,
-    aiming: state.aiming === true, reloading: state.reloading === true, sliding: state.sliding === true, sprint: state.sprint === true,
-    shots: Math.max(0, Math.min(1e9, Math.floor(Number(state.shots) || 0))),
-  };
-}
-
-let localShotCount = 0;
-function getLocalPlayerState() {
-  const eye = typeof player.eyeNow === 'function' ? player.eyeNow() : (player.eyeHeight || 1.7);
-  return {
-    id: localLanId, name: localPlayerName,
-    x: player.camera.position.x, y: player.camera.position.y, feetY: Math.max(0, player.camera.position.y - eye), z: player.camera.position.z,
-    yaw: player.camera.rotation.y, pitch: player.camera.rotation.x, health: player.health, weapon: weapon.current.id,
-    alive: player.alive, crouch: (player.crouchBlend || 0) > .5, onGround: player.onGround !== false,
-    aiming: (weapon.aimBlend || 0) > .2 || !!weapon.triggerDown, reloading: !!weapon.reloading, sliding: !!player.sliding, sprint: !!input.sprint, shots: localShotCount,
-  };
-}
-
-function getLanPlayersSnapshot() {
-  // v1.9.5: build the 5-slot roster without spreading the whole map into a throwaway array.
-  const out = [getLocalPlayerState()];
-  for (const state of remotePlayerStates.values()) { if (out.length >= 5) break; out.push(state); }
-  return out;
-}
-
-function getEnemyTargets() {
-  const solo = getEnemyTargets._solo || (getEnemyTargets._solo = [player]);
-  if (lanRole !== 'host' || !lanMatchStarted) return solo;
-  const targets = getEnemyTargets._lan || (getEnemyTargets._lan = [player]), pool = getEnemyTargets._pool || (getEnemyTargets._pool = new Map());
-  targets.length = 1;
-  for (const [peerId, state] of remotePlayerStates) {
-    if (!state.alive) continue;
-    let entry = pool.get(peerId);
-    if (!entry) {
-      entry = {
-        alive: true, camera: { position: new THREE.Vector3(state.x, state.y, state.z) },
-        damage(amount, source) {
-          const current = remotePlayerStates.get(peerId);
-          if (!current?.alive || !lanPeers.get(peerId)?.joined) return;
-          current.health = Math.max(0, current.health - amount); current.alive = current.health > 0;
-          const src = source && Number.isFinite(source.x) && Number.isFinite(source.z) ? { x: Math.round(source.x * 100) / 100, y: Math.round((source.y || 0) * 100) / 100, z: Math.round(source.z * 100) / 100 } : null;
-          void lanTransport.sendTo(peerId, src ? { type: 'playerDamage', amount, source: src } : { type: 'playerDamage', amount }).catch(() => {});
-        },
-      };
-      pool.set(peerId, entry);
-    } else entry.camera.position.set(state.x, state.y, state.z);
-    targets.push(entry);
-  }
-  return targets;
-}
-
-async function closeLanSession(notifyPeers = true) {
-  const role = lanRole;
-  if (!role) return;
-  lanRole = null;
-  lanMatchStarted = false;
-  if (notifyPeers && lanTransport.available) {
-    try { await lanTransport.send({ type: role === 'host' ? 'roomClosed' : 'leave' }); } catch {}
-  }
-  try { await lanTransport.close(role); } catch {}
-  lanPeers.clear();
-  remotePlayerStates.clear();
-  networkPlayers.clear();
-}
-
-async function leaveLanLobby() {
-  lanUi.stopScanner();
-  await closeLanSession();
-  lanScreen.style.display = 'none';
-  showMainMenu();
-}
-
-function startLanMatch(mode) {
-  if (!contextRecovery.canRender || retryMatchReward || !recoverDailyProgress()) return;
-  const role = lanRole; if (!role) return;
-  activeMode = mode === 'zombie' ? 'zombie' : 'training';
-  lanMatchStarted = true; localShotCount = 0; pauseScreen.style.display = 'none';
-  if (typeof postMatch !== 'undefined') postMatch.close();
-  if (typeof overScreen !== 'undefined') overScreen.style.display = 'none';
-  for (const st of remotePlayerStates.values()) { st.health = player.maxHealth; st.alive = true; }
-  for (const peer of lanPeers.values()) peer.lastHealAt = -9;
-  resetGame(activeMode); loadingMatchPrepared = true; enemyMgr.networkClient = role === 'client';
-  if (role === 'client') {
-    const angle = localSpawnSlot * (Math.PI * 2 / 5), spawn = world.playerSpawn.clone();
-    spawn.x += Math.sin(angle) * 3; spawn.z -= Math.cos(angle) * 3;
-    [spawn.x, spawn.z] = resolveCircleBoxes(spawn.x, spawn.z, 0.45, world.colliders);
-    player.reset(spawn);
-  }
-  lanScreen.style.display = 'none';
-  if (isTouchDevice) enterGame(); else requestGamePointerLock();
-  updateHud();
-}
-
-async function startHostedMatch() {
-  if (lanRole !== 'host' || ![...lanPeers.values()].some((peer) => peer.joined)) {
-    setLanStatus('برای شروع، دست‌کم یک گوشی مهمان باید وصل شود.', true);
-    return;
-  }
-  try {
-    await lanTransport.send({ type: 'start', mode: selectedLanMode, map: currentMapId });
-    startLanMatch(selectedLanMode);
-  } catch (error) {
-    setLanStatus(error?.message || 'شروع بازی شبکه‌ای ناموفق بود.', true);
-  }
-}
-
-function removeLanPeer(peerId) {
-  lanPeers.delete(peerId);
-  remotePlayerStates.delete(peerId);
-  renderLanPlayers();
-  updateHud();
-}
-
-async function handleHostMessage(peerId, message) {
-  if (!peerId || !message || typeof message.type !== 'string') return;
-  const peer = lanPeers.get(peerId);
-  if (message.type === 'join') {
-    const joinedPeer = peer || { id: peerId, joined: false, name: 'مهمان' };
-    joinedPeer.joined = true;
-    joinedPeer.name = String(message.name || 'مهمان').slice(0, 20);
-    joinedPeer.playerId = typeof message.playerId === 'string' ? message.playerId.slice(0, 60) : peerId;
-    const usedSlots = new Set();
-    for (const [id, other] of lanPeers) if (id !== peerId && Number.isInteger(other?.spawnSlot)) usedSlots.add(other.spawnSlot);
-    let slot = joinedPeer.spawnSlot;
-    if (!Number.isInteger(slot) || slot < 1 || slot > 4 || usedSlots.has(slot)) {
-      slot = 1; while (slot <= 4 && usedSlots.has(slot)) slot++;
-      if (slot > 4) { lanPeers.delete(peerId); renderLanPlayers(); try { await lanTransport.sendTo(peerId, { type: 'roomFull', maxPlayers: 5 }); } catch {} const closeOverflow = () => { if (!lanPeers.has(peerId)) void lanTransport.disconnectPeer?.(peerId).catch(() => {}); }; if (typeof setTimeout === 'function') setTimeout(closeOverflow, 80); else closeOverflow(); return; }
-    }
-    joinedPeer.spawnSlot = slot;
-    lanPeers.set(peerId, joinedPeer);
-    renderLanPlayers();
-    try {
-      await lanTransport.sendTo(peerId, {
-        type: 'welcome',
-        name: localPlayerName,
-        spawnSlot: joinedPeer.spawnSlot,
-        map: currentMapId,
-      });
-      if (lanMatchStarted) {
-        await lanTransport.sendTo(peerId, { type: 'start', mode: activeMode, map: currentMapId });
-        await lanTransport.sendTo(peerId, {
-          type: 'state',
-          game: enemyMgr.getNetworkState(),
-          players: getLanPlayersSnapshot(),
-        });
-      }
-    } catch (error) {
-      setLanStatus(error?.message || 'ارسال اطلاعات اتاق به مهمان ناموفق بود.', true);
-    }
-    return;
-  }
-
-  if (message.type === 'player' && peer?.joined && message.state) {
-    const playerId = peer.playerId || peerId;
-    const state = makePlayerState(playerId, peer.name, message.state);
-    if (state) {
-      const previous = remotePlayerStates.get(peerId);
-      state.health = previous?.health ?? player.maxHealth;
-      state.alive = previous?.alive ?? true;
-      remotePlayerStates.set(peerId, state);
-    }
-    return;
-  }
-
-  // Ignore damage until this transport peer has actually joined the room.
-  // This admission check is not a substitute for server-authoritative combat.
-  if (message.type === 'damage' && lanMatchStarted && peer?.joined) {
-    const id = Number(message.enemyId);
-    const amount = Number(message.amount);
-    if (!Number.isInteger(id) || !Number.isFinite(amount) || amount <= 0 || amount > 75) return;
-    const enemy = enemyMgr.enemies.find((candidate) => candidate.netId === id);
-    if (enemy?.alive) {
-      remoteDamage = true;
-      try { enemy.takeDamage(amount); } finally { remoteDamage = false; }
-    }
-    return;
-  }
-
-  if (message.type === 'heal' && lanMatchStarted && peer?.joined) {
-    const amount = Number(message.amount), now = Number.isFinite(enemyMgr?.elapsed) ? enemyMgr.elapsed : Date.now() / 1000;
-    const remotePlayer = remotePlayerStates.get(peerId);
-    if (!remotePlayer?.alive || !Number.isFinite(amount) || amount <= 0 || amount > 30 || now - (peer.lastHealAt ?? -9) < 1.5) return;
-    peer.lastHealAt = now; remotePlayer.health = Math.min(player.maxHealth, remotePlayer.health + amount);
-    return;
-  }
-
-  if (message.type === 'leave') removeLanPeer(peerId);
-}
-
-// Host and guests must load the same map (colliders/spawns are static).
-function lanMapMismatch(hostMap) {
-  if (!hostMap || hostMap === currentMapId) return false;
-  if (MAPS.some(m => m.id === hostMap)) {
-    const parsedInput = parseLanQrPayload(toAsciiDigits(lanHostInput.value).trim());
-    const host = lastLanTarget?.host || parsedInput?.host || '';
-    const port = lastLanTarget?.port || parsedInput?.port || DEFAULT_PORT;
-    if (host) {
-      const nextUrl = lanLobbyReloadUrl(location.href, hostMap, { host, port, map: hostMap }, sessionStore);
-      void closeLanSession(false).finally(() => { location.replace(nextUrl); });
-      return true;
-    }
-  }
-  const name = MAPS.find(m => m.id === hostMap)?.name || hostMap;
-  setLanStatus(`میزبان روی نقشهٔ «${name}» است. از تب «بازی» همان نقشه را انتخاب کن و دوباره وصل شو.`, true);
-  return true;
-}
-
-function handleClientMessage(message) {
-  if (!message || typeof message.type !== 'string') return;
-  if (message.type === 'welcome') {
-    localSpawnSlot = THREE.MathUtils.clamp(Math.floor(Number(message.spawnSlot) || 1), 1, 4);
-    if (lanMapMismatch(message.map)) return;
-    setLanStatus(`${String(message.name || 'میزبان').slice(0, 20)} را پیدا کردی؛ منتظر شروع بازی بمان.`);
-  } else if (message.type === 'playerDamage' && lanMatchStarted) {
-    const amount = Number(message.amount);
-    if (Number.isFinite(amount) && amount > 0 && amount <= 32) {
-      player.damage(amount, message.source && Number.isFinite(message.source.x) && Number.isFinite(message.source.z) ? { x: message.source.x, y: Number(message.source.y) || 0, z: message.source.z } : null);
-      updateHud();
-    }
-  } else if (message.type === 'start') {
-    if (lanMapMismatch(message.map)) return;
-    startLanMatch(message.mode);
-  } else if (message.type === 'state' && lanMatchStarted) {
-    if (message.game) enemyMgr.applyNetworkState(message.game);
-    remotePlayerStates.clear();
-    if (Array.isArray(message.players)) {
-      for (const remote of message.players.slice(0, 5)) {
-        const state = makePlayerState(remote.id, remote.name, remote);
-        if (state) remotePlayerStates.set(state.id, state);
-      }
-    }
-    updateHud();
-  } else if (message.type === 'end') { if (lanMatchStarted && !gameOver) { if (typeof pauseScreen !== 'undefined') pauseScreen.style.display = 'none'; endGame(); }
-  } else if (message.type === 'roomFull') { void handleLanDisconnected('اتاق شبکهٔ محلی پر است (حداکثر ۵ بازیکن).');
-  } else if (message.type === 'roomClosed') { void handleLanDisconnected('میزبان بازی را بست.'); }
-}
-
-async function handleLanDisconnected(message = 'ارتباط شبکهٔ محلی قطع شد.') {
-  const role = lanRole;
-  if (!role) return;
-  lanRole = null;
-  lanMatchStarted = false;
-  running = false;
-  gameOver = true;
-  clearInput();
-  document.body.classList.remove('playing');
-  pauseScreen.style.display = 'none';
-  overScreen.style.display = 'none';
-  lanScreen.style.display = 'none';
-  showMainMenu();
-  networkPlayers.clear();
-  remotePlayerStates.clear();
-  lanPeers.clear();
-  try { await lanTransport.close(role); } catch {}
-  showError(message);
-  window.setTimeout(() => { errorEl.style.display = 'none'; }, 5000);
-}
-
-async function handleLanMessage(event) {
-  const message = event?.message;
-  if (lanRole === 'host') await handleHostMessage(event.peerId, message);
-  else if (lanRole === 'client') handleClientMessage(message);
-}
-
-const lanListenersReady = Promise.all([
-  lanTransport.listen('peerConnected', (event) => {
-    if (lanRole !== 'host' || lanPeers.size >= 4) return;
-    lanPeers.set(event.peerId, { id: event.peerId, name: 'مهمان', joined: false });
-    renderLanPlayers();
-    setLanStatus('یک گوشی وصل شد؛ در حال تکمیل ورود بازیکن…');
-  }),
-  lanTransport.listen('peerDisconnected', (event) => {
-    if (lanRole === 'host') removeLanPeer(event.peerId);
-  }),
-  lanTransport.listen('message', (event) => {
-    void handleLanMessage(event).catch((error) => setLanStatus(error?.message || 'دریافت پیام ناموفق بود.', true));
-  }),
-  lanTransport.listen('disconnected', () => {
-    if (lanRole === 'client') void handleLanDisconnected();
-  }),
-  lanTransport.listen('error', (event) => {
-    setLanStatus(event?.message || 'خطای شبکهٔ محلی رخ داد.', true);
-  }),
-]);
-
 // v1.9.8: progress recovery — the replacement for the cloud backup turned off in 1.9.6.
 installProgressTransfer({ document, storage: window.localStorage, clipboard: navigator.clipboard,
   confirmImport: s => window.confirm(`پیشرفت فعلی با ${s.matches} مسابقه و ${s.coins} سکهٔ این کد جایگزین می‌شود. ادامه؟`), onApplied: () => location.reload() });
-const startRelayLobby = (isHost) => runRelayLobbyAction({
-  isHost, document, storage: preferenceStorage, lanTransport, soundEffects, openLanLobby, lanListenersReady, lanUi, setLanStatus,
-  addressEl: lanAddressValue, getLocalId: () => localLanId, getPlayerName: () => localPlayerName,
+const lanGlue = createLanGlue({
+  THREE, document, location, window, sessionStore, preferenceStorage, MAPS, DEFAULT_PORT,
+  world, worldMaxY, player, weapon, input, enemyMgr, networkPlayers, lanTransport, soundEffects,
+  canRender: () => contextRecovery.canRender, recoverDailyProgress, resolveCircleBoxes,
+  resetGame: (mode) => resetGame(mode), enterGame: () => enterGame(),
+  requestGamePointerLock: () => requestGamePointerLock(), updateHud: () => updateHud(),
+  clearInput: () => clearInput(), showMainMenu: () => showMainMenu(), showError,
+  endGame: (opts) => endGame(opts), getPostMatch: () => postMatch, isTouchDevice,
+  lanPeers, remotePlayerStates,
+  state: {
+    get lanRole() { return lanRole; }, set lanRole(v) { lanRole = v; },
+    get localLanId() { return localLanId; }, set localLanId(v) { localLanId = v; },
+    get localPlayerName() { return localPlayerName; }, set localPlayerName(v) { localPlayerName = v; },
+    get localSpawnSlot() { return localSpawnSlot; }, set localSpawnSlot(v) { localSpawnSlot = v; },
+    get lanMatchStarted() { return lanMatchStarted; }, set lanMatchStarted(v) { lanMatchStarted = v; },
+    get selectedLanMode() { return selectedLanMode; }, set selectedLanMode(v) { selectedLanMode = v; },
+    get localShotCount() { return localShotCount; }, set localShotCount(v) { localShotCount = v; },
+    get remoteDamage() { return remoteDamage; }, set remoteDamage(v) { remoteDamage = v; },
+    get loadingMatchPrepared() { return loadingMatchPrepared; }, set loadingMatchPrepared(v) { loadingMatchPrepared = v; },
+    get currentMapId() { return currentMapId; },
+    get activeMode() { return activeMode; }, set activeMode(v) { activeMode = v; },
+    get retryMatchReward() { return retryMatchReward; },
+    get running() { return running; }, set running(v) { running = v; },
+    get gameOver() { return gameOver; }, set gameOver(v) { gameOver = v; },
+  },
+  dom: {
+    startScreen, lanScreen, lanStatus, lanHostSetup, lanJoinSetup, lanAddressValue,
+    lanHostInput, lanPlayerList, lanStartMatchButton, pauseScreen, overScreen, errorEl,
+  },
+  helpers: { parseLanQrPayload, takePendingLanRejoin, lanLobbyReloadUrl, createLanUiController, runRelayLobbyAction, oneShotLanRejoin },
 });
-const lanUi = createLanUiController({
-  document, lanTransport, getRole: () => lanRole, getMode: () => selectedLanMode, setMode: (m) => { selectedLanMode = m; },
-  getMapId: () => currentMapId, setHostInput: (val) => { lanHostInput.value = val; },
-  onHost: startLanHost, onJoin: openLanJoin, onRelayHost: () => { void startRelayLobby(true); }, onRelayJoin: () => { void startRelayLobby(false); }, connectToHost: (parsed) => connectToLanHost(parsed),
-  onStartMatch: startHostedMatch, onBack: leaveLanLobby, setStatus: setLanStatus, addressEl: lanAddressValue,
-});
-let lanRejoinBoot = false;
-{
-  const pendingLan = takePendingLanRejoin(sessionStore) || oneShotLanRejoin;
-  if (pendingLan && (!pendingLan.map || pendingLan.map === currentMapId)) {
-    lanRejoinBoot = true;
-    openLanJoin();
-    lastLanTarget = { host: pendingLan.host, port: pendingLan.port };
-    lanHostInput.value = `${pendingLan.host}${pendingLan.port !== DEFAULT_PORT ? ':' + pendingLan.port : ''}`;
-    queueMicrotask(() => { void connectToLanHost(pendingLan); });
-  }
-}
+const {
+  getLocalPlayerState, getLanPlayersSnapshot, getEnemyTargets, closeLanSession,
+  leaveLanLobby, startLanMatch, startHostedMatch, lanRejoinBoot,
+} = lanGlue;
 
 document.addEventListener('keydown', (event) => {
   if (event.code === 'Escape' && zombieSession.isShopOpen()) { zombieSession.closeShop(); return; }
@@ -2665,28 +2259,16 @@ const zombieSession = createZombieSessionController({ scene, document, getActive
 
 // Low-health treatment: red/dark vignette that pulses with a heartbeat.
 const lowHealthEl = document.getElementById('low-health');
+const lowHealthCtl = createLowHealthController({ lowHealthEl, lowHealthLevel, soundEffects });
 // v1.1.2: one way back to the lobby. Clears inline display (the CSS grid layout
 // was being overridden by 'flex') and every combat overlay that sits under the
 // menu — a leftover low-health vignette tinted the menu red after a death.
 function showMainMenu() {
   startScreen.style.display = '';
-  lowHealthEl?.style.setProperty('--low', '0'); lowHealthEl?.classList.remove('beat');
-  heartbeatTimer = 0;
+  lowHealthCtl.reset();
   document.getElementById('damage-vignette')?.classList.remove('active');
   document.getElementById('damage-direction')?.replaceChildren();
   document.body.classList.remove('zombie-mode'); zombieSession.closeShop({ lock: false });
-}
-let heartbeatTimer = 0;
-function updateLowHealth(dt) {
-  const level = player.alive ? lowHealthLevel(player.health, player.maxHealth) : 0;
-  lowHealthEl?.style.setProperty('--low', level.toFixed(3));
-  if (level <= 0) { heartbeatTimer = 0; return; }
-  heartbeatTimer -= dt;
-  if (heartbeatTimer <= 0) {
-    heartbeatTimer = 1 / (1.05 + level);
-    soundEffects.heartbeat(.5 + .5 * level);
-    lowHealthEl?.classList.remove('beat'); void lowHealthEl?.offsetWidth; lowHealthEl?.classList.add('beat');
-  }
 }
 
 function resetGame(mode = activeMode) {
@@ -3017,16 +2599,11 @@ const contextRecovery = new ContextRecovery(canvas, {
 if (renderer.getContext().isContextLost()) contextRecovery.onLost({ preventDefault() {} });
 let lastMenuVisible = null;
 const _isBarrelTrigger = (p) => (camera.position.x - p.x) ** 2 + (camera.position.z - p.z) ** 2 < 2.56 || enemyMgr.enemies.some(e => e.alive && (e.group.position.x - p.x) ** 2 + (e.group.position.z - p.z) ** 2 < 1.44);
-const _rEnemies = [], _rPickups = [], _rBarrels = [], _rGrenades = [];
-let _rLastBrS = null;
-const _fillRadarLists = () => {
-  _rEnemies.length = 0; _rBarrels.length = 0; _rGrenades.length = 0; _rPickups.length = 0;
-  const uavActive = enemyMgr.elapsed < uavUntil;
-  for (const e of enemyMgr.enemies) if (shouldShowEnemyOnRadar(e, uavActive)) _rEnemies.push(e.group.position);
-  for (const b of barrels.barrels) if (b.alive) _rBarrels.push(b.position);
-  for (const g of grenades.live) _rGrenades.push(g.pos);
-  return (_rLastBrS = activeMode === 'br' ? brRuntime.radarState() : null);
-};
+const updateRadar = createRadarUpdater({
+  radar, camera, enemyMgr, barrels, grenades, brRuntime, shouldShowEnemyOnRadar, radarAllies,
+  getActiveMode: () => activeMode, getUavUntil: () => uavUntil, getTeamState: () => teamState,
+  isTeamMode, sndRadarMarks, teamRadarMarks, getRemotePlayerStates: () => remotePlayerStates,
+});
 function animate(now = performance.now()) {
   requestAnimationFrame(animate);
   try { animateFrame(now); } catch (error) { contextRecovery.fail(error); }
@@ -3140,19 +2717,12 @@ function animateFrame(now) {
     player.regen(dt, regenConfig());
     updatePerkPicker(dt);
     zombieSession.update(dt, enemyMgr.elapsed);
-    updateLowHealth(dt);
+    lowHealthCtl.update(dt, player);
     updatePickups(world.pickups, player, weapon, dt, null, grenades, null, { enabled: false });
     updateZoneLabel(dt);
     // The radar draw is throttled to 15 Hz inside Radar.update; hand it a builder so the
     // filters/maps below only run when a frame is actually drawn.
-    if (preferences.showRadar) radar.update(dt, () => ({
-      _s: _fillRadarLists(),
-      position: camera.position, yaw: camera.rotation.y, enemies: _rEnemies, barrels: _rBarrels,
-      pickups: activeMode === 'br' ? brRuntime.radarExtra().lootPickups : _rPickups,
-      marks: activeMode === 'snd' ? sndRadarMarks() : isTeamMode(activeMode) && (teamState?.mode === 'dom' || teamState?.mode === 'hp') ? teamRadarMarks() : [],
-      storm: _rLastBrS?.storm || null, waypoint: _rLastBrS?.waypoint || null, flight: _rLastBrS?.flight || null,
-      allies: radarAllies(remotePlayerStates.values(), enemyMgr.enemies, activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br'), grenades: _rGrenades,
-    }));
+    if (preferences.showRadar) updateRadar(dt);
     if (lanRole && lanMatchStarted && (lanSendTimer += dt) >= 0.1) {
       lanSendTimer %= 0.1;
       void lanTransport.send(lanRole === 'host'
@@ -3196,24 +2766,9 @@ function animateFrame(now) {
     const vis = viewPresentationState();
     const scoped = vis.scopedOverlay;
     player.groundSpeed = BASE_GROUND_SPEED * zombiePerks.getSpeedMul() * (weapon.current?.mobility || 1);
-    // v1.2 Gunsmith optic: red dot / holo / ACOG reticle while aiming
-    const optic = weapon.current?.optic, opticOn = !!optic && !scoped && weapon.aimBlend > .6 && vis.opticReady;
-    if (opticOn !== opticReticle?.classList.contains('on') || (optic && opticReticle?.dataset.kind !== optic.reticle)) {
-      opticReticle?.classList.toggle('on', opticOn);
-      document.body.classList.toggle('optic-ads', opticOn);
-      if (optic && opticReticle) { opticReticle.className = `${optic.reticle}${opticOn ? ' on' : ''}`; opticReticle.dataset.kind = optic.reticle; opticReticle.style.setProperty('--ret', optic.color); }
-    }
-    if (scoped !== document.body.classList.contains('scoped')) {
-      document.body.classList.toggle('scoped', scoped);
-      scopeOverlay?.classList.toggle('on', scoped);
-    }
+    syncScopeAndOpticOverlay({ weapon, vis, opticReticle, scopeOverlay, scopeBreath, doc: document });
     weapon.view.visible = !scoped && !weapon.unarmed && !viewMode.thirdPerson && !((activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br') && player.alive === false);
     document.body.classList.toggle('tpp', viewMode.thirdPerson);
-    if (scoped && scopeBreath) {
-      scopeBreath.style.setProperty('--b', (weapon.breath ?? 1).toFixed(3));
-      scopeBreath.classList.toggle('out', !!weapon.breathOut);
-      scopeBreath.classList.toggle('hold', !!weapon.holdingBreath);
-    }
     hud.setAimFeedback(weapon);
     paintPlayerShield(elapsed);
     updateHud();
@@ -3223,14 +2778,7 @@ function animateFrame(now) {
   enemyVisualCuller.update(camera, enemyMgr.enemies, world.colliders);
   // HUD and real shots consume the same finite aim solution (including valid
   // targets), not a cover-only ray sampled once every three rendered frames.
-  {
-    const solution = running && !gameOver
-      ? playerAim.resolve(null, null, weapon.current?.range || 120, 'hud') : null;
-    const blocked = !!solution?.blocked;
-    if (blocked !== aimBlocked) {
-      aimBlocked = solution ? solution.blocked : false; document.body.classList.toggle('aim-blocked', blocked);
-    }
-  }
+  aimBlocked = updateAimBlockedState({ playerAim, weapon, running, gameOver, aimBlocked, doc: document });
   // Lights spawned later (explosions, muzzle flashes) must light the viewmodel too.
   if ((lightShareTimer -= elapsed) <= 0) { lightShareTimer = 2; shareLightsWithViewmodel(scene); }
   // v0.9 character LODs: weaker tiers switch earlier; zoomed scopes later.
@@ -3290,17 +2838,11 @@ function animateFrame(now) {
   if (running && !gameOver) {
     if (dynamicRes.frame(wallElapsed) !== null) applyPixelRatio();
   }
-  if (running && !gameOver && preferences.showStats) {
-    perfStats.style.display = 'block';
-    perfReport.push(wallElapsed);
-    const sample = performanceMeter.frame(wallElapsed, renderer.info.render);
-    if (sample && !perfTelemetry.isHeld()) {
-      const stats = perfReport.summary();
-      perfStats.textContent = `${sample.fps} FPS · میانگین ${stats.fps} · بدترین ۱٪ ${stats.low} · ${sample.calls} draws · ${Math.round(sample.triangles / 1000)}k tris · ${graphicsTier} ×${renderer.getPixelRatio().toFixed(2)}`
-        + '\n' + 'برای فرستادن گزارش، همین کادر را بزن';
-    }
-    if (sample && debugFlags.has('perfdebug')) perfStats.textContent += '\n' + perfBreakdown();
-  } else perfStats.style.display = 'none';
+  updatePerfStatsOverlay({
+    perfStats, active: running && !gameOver, showStats: preferences.showStats,
+    wallElapsed, perfReport, performanceMeter, perfTelemetry, renderer, graphicsTier,
+    debugPerf: debugFlags.has('perfdebug'), perfBreakdown,
+  });
 }
 loadingReadiness.complete('runtime');
 bootDiagnostics.mark('runtime-ready');

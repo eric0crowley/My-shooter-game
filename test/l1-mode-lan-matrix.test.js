@@ -14,6 +14,7 @@ import { MODE_CARDS } from '../src/ui/MenuV2.js';
 import { TeamMatchState, TDM } from '../src/modes/TeamModes.js';
 import { SearchDestroyState, SND } from '../src/modes/SearchDestroy.js';
 import { BrMatchState } from '../src/modes/battleRoyale/BrMatch.js';
+import { processHostLanMessage, processClientLanMessage, createLanGlue } from '../src/lan/Glue.js';
 import { ProgressStore } from '../src/progression/ProgressStore.js';
 import { settleMatch } from '../src/progression/MatchRewards.js';
 import { DailyJournal } from '../src/progression/DailyRewards.js';
@@ -144,8 +145,6 @@ test('L1-3: TDM, S&D, and BR match states progress cleanly from spawn/score to c
 });
 
 test('L1-4: LAN host rate-limits heal spam and rematch resets dead peer health/alive', async () => {
-  const hStart = mainSource.indexOf('async function handleHostMessage(');
-  const hEnd = mainSource.indexOf('// Host and guests must load the same map', hStart);
   const peer = { id: 'p1', joined: true, name: 'guest', playerId: 'g1', spawnSlot: 1, lastHealAt: -9 };
   const remoteState = { id: 'g1', name: 'guest', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, health: 40, alive: true };
   const hCtx = {
@@ -157,56 +156,72 @@ test('L1-4: LAN host rate-limits heal spam and rematch resets dead peer health/a
     remoteDamage: false,
     renderLanPlayers() {},
   };
-  const handleHostMessage = vm.runInNewContext(`(${mainSource.slice(hStart, hEnd).trim()})`, hCtx);
 
-  await handleHostMessage('p1', { type: 'heal', amount: 25 });
+  await processHostLanMessage('p1', { type: 'heal', amount: 25 }, hCtx);
   assert.equal(remoteState.health, 65, 'first valid heal accepted');
   hCtx.enemyMgr.elapsed = 5.4;
-  await handleHostMessage('p1', { type: 'heal', amount: 25 });
+  await processHostLanMessage('p1', { type: 'heal', amount: 25 }, hCtx);
   assert.equal(remoteState.health, 65, 'rapid heal within 1.5s rejected');
   hCtx.enemyMgr.elapsed = 7.0;
-  await handleHostMessage('p1', { type: 'heal', amount: 25 });
+  await processHostLanMessage('p1', { type: 'heal', amount: 25 }, hCtx);
   assert.equal(remoteState.health, 90, 'heal after cooldown accepted');
 
   // Rematch via startLanMatch restores dead peers and clears pause screen.
-  const sStart = mainSource.indexOf('function startLanMatch(');
-  const sEnd = mainSource.indexOf('\nasync function startHostedMatch(', sStart);
   remoteState.alive = false;
   remoteState.health = 0;
   const pauseScreen = { style: { display: 'flex' } };
   const lanScreen = { style: { display: 'flex' } };
-  const sCtx = {
-    contextRecovery: { canRender: true },
-    retryMatchReward: null,
-    recoverDailyProgress: () => true,
-    lanRole: 'host',
-    activeMode: 'zombie',
-    lanMatchStarted: false,
-    localShotCount: 19,
-    pauseScreen,
-    lanScreen,
-    remotePlayerStates: hCtx.remotePlayerStates,
-    lanPeers: hCtx.lanPeers,
-    player: { maxHealth: 100, reset() {} },
-    resetGame() {},
-    loadingMatchPrepared: false,
-    enemyMgr: { networkClient: false },
-    isTouchDevice: true,
-    enterGame() {},
-    requestGamePointerLock() {},
-    updateHud() {},
+  const state = {
+    lanRole: 'host', activeMode: 'zombie', lanMatchStarted: false, localShotCount: 19,
+    loadingMatchPrepared: false, retryMatchReward: null, localLanId: 'host', localPlayerName: 'host',
+    localSpawnSlot: 0, selectedLanMode: 'zombie', remoteDamage: false, currentMapId: 'yard',
+    running: false, gameOver: false,
   };
-  const startLanMatch = vm.runInNewContext(`(${mainSource.slice(sStart, sEnd).trim()})`, sCtx);
-  startLanMatch('zombie');
+  const noopEl = { textContent: '', hidden: false, disabled: false, style: { display: 'none' }, classList: { toggle() {}, remove() {} }, replaceChildren() {}, append() {}, focus() {} };
+  const glue = createLanGlue({
+    THREE: { MathUtils: { clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)) }, Vector3: class {} },
+    document: { body: noopEl, createElement: () => ({ ...noopEl }), getElementById: () => noopEl },
+    location: { href: 'https://game.test/', replace() {} },
+    window: { setTimeout },
+    sessionStore: null,
+    preferenceStorage: null,
+    MAPS: [{ id: 'yard', name: 'Yard' }],
+    DEFAULT_PORT: 24180,
+    world: { bounds: 30, colliders: [], playerSpawn: { clone: () => ({ x: 0, y: 1.7, z: 0 }) } },
+    worldMaxY: 24,
+    player: { maxHealth: 100, reset() {} },
+    weapon: { current: { id: 'rifle' } },
+    input: {},
+    enemyMgr: { networkClient: false, enemies: [] },
+    networkPlayers: { clear() {} },
+    lanTransport: { available: false, listen: () => Promise.resolve() },
+    soundEffects: { unlock: () => Promise.resolve() },
+    canRender: () => true,
+    recoverDailyProgress: () => true,
+    resolveCircleBoxes: (x, z) => [x, z],
+    resetGame() {}, enterGame() {}, requestGamePointerLock() {}, updateHud() {},
+    clearInput() {}, showMainMenu() {}, showError() {}, endGame() {},
+    getPostMatch: () => null, isTouchDevice: true,
+    lanPeers: hCtx.lanPeers, remotePlayerStates: hCtx.remotePlayerStates, state,
+    dom: {
+      startScreen: noopEl, lanScreen, lanStatus: noopEl, lanHostSetup: noopEl, lanJoinSetup: noopEl,
+      lanAddressValue: noopEl, lanHostInput: noopEl, lanPlayerList: noopEl, lanStartMatchButton: noopEl,
+      pauseScreen, overScreen: noopEl, errorEl: noopEl,
+    },
+    helpers: {
+      parseLanQrPayload: () => null, takePendingLanRejoin: () => null, lanLobbyReloadUrl: (u) => u,
+      createLanUiController: () => ({ updateHostQr() {}, refreshPreflight: () => Promise.resolve(), stopScanner() {} }),
+      runRelayLobbyAction: () => Promise.resolve(), oneShotLanRejoin: null,
+    },
+  });
+  glue.startLanMatch('zombie');
   assert.equal(remoteState.alive, true, 'rematch revives dead remote player');
   assert.equal(remoteState.health, 100, 'rematch restores full remote health');
-  assert.equal(sCtx.localShotCount, 0);
+  assert.equal(state.localShotCount, 0);
   assert.equal(pauseScreen.style.display, 'none');
 });
 
 test('L1-5: paused LAN client cleanly accepts host end-match and reward settlement is idempotent', () => {
-  const cStart = mainSource.indexOf('function handleClientMessage(');
-  const cEnd = mainSource.indexOf('\nasync function handleLanDisconnected(', cStart);
   let ended = 0;
   const pauseScreen = { style: { display: 'flex' } };
   const cCtx = {
@@ -218,11 +233,10 @@ test('L1-5: paused LAN client cleanly accepts host end-match and reward settleme
     postMatch: { close() {} },
     endGame: () => { ended++; cCtx.gameOver = true; },
   };
-  const handleClientMessage = vm.runInNewContext(`(${mainSource.slice(cStart, cEnd).trim()})`, cCtx);
-  handleClientMessage({ type: 'end' });
+  processClientLanMessage({ type: 'end' }, cCtx);
   assert.equal(ended, 1, 'paused client processes host end message');
   assert.equal(pauseScreen.style.display, 'none');
-  handleClientMessage({ type: 'end' });
+  processClientLanMessage({ type: 'end' }, cCtx);
   assert.equal(ended, 1, 'duplicate end message does not re-trigger endGame');
 
   // Reward idempotency across duplicate settlement / rematch retries.

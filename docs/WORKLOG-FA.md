@@ -1520,3 +1520,11 @@ npm run dev -- --host 0.0.0.0
   - افزودن `src/core/GltfLoader.js` (`MeshoptDecoder`) در لودرهای غیرمحافظت‌شده و اجرای `tools/compress-glb-meshopt.mjs` روی ۸ فایل GLB بزرگ غیرمحافظت‌شده که حجم `public/` را **۴٫۳۸ MB** پایین آورد (`80.71 MB` ← **`76.19 MB`** در `۳۸۳` فایل؛ سقف `test/packaging.test.js` به `77.5 MB` کاهش یافت).
   - اتصال `RelayTransport` به تب شبکهٔ منو از طریق `src/net/SessionTransport.js` و `src/net/LanQrUi.js` با ساخت و ورود اتاق با کد و ذخیرهٔ نشانی سرور Relay (`test/sessionTransport.test.js`).
   - افزودن `test/mapVisualRegression.test.js` برای بررسی خودکار همهٔ ۱۱ نقشه (بودجهٔ مثلث، رئوس متناهی، کولایدرها و تصاویر کارت منو).
+
+## گام‌های ۳ و ۴ تقسیم `src/main.js` (`FrameHud.js` + `Glue.js`) + تکمیل `I18n.js`
+
+- **گام ۳ (`src/hud/FrameHud.js`، `203` خط):** استخراج `buildHudUpdateState`، `createLowHealthController`، `createRadarUpdater` (بدون تخصیص آرایه در هر فریم)، `syncScopeAndOpticOverlay`، `updateAimBlockedState` و `updatePerfStatsOverlay` به‌همراه `test/frameHud.test.js` و ارتقای ۶ تست پیشین (`aimPipelineOrder`, `balanceAndPerf`, `framePresentationOrder`, `mobileSettings`, `v112-menu`, `v14-streaks`).
+- **گام ۴ (`src/lan/Glue.js`، `731` خط):** استخراج کامل چرخهٔ لابی و همگام‌سازی شبکه (`createLanGlue`, `processHostLanMessage`, `processClientLanMessage`, `checkLanMapMismatch`, `makePlayerState`, `buildLocalPlayerState`, `buildLanPlayersSnapshot`, `createEnemyTargetsResolver`) و ارتقای تست‌های `lanHostDamageAdmission`, `lanStateAndSlots`, `lanQrAndPreflight`, `l1-mode-lan-matrix` و `perFrameAlloc`.
+- **رشد معکوس `src/main.js`:** کاهش خط‌های `src/main.js` از `3307` به **`2849`** خط و پایین‌آوردن سقف `test/mainSizeRatchet.test.js` به `2900`.
+- **ترجمهٔ انگلیسی `src/core/I18n.js`:** افزودن `#fire-mode-badge` (`Auto`)، `#touch-altfire small` (`Mode`) و `.weapon-hint`.
+- **بهداشت کد (`TESTER_SEQ: 43`):** حذف خط خالی انتهای `src/dev/DevProbes.js` و افزودن بررسی خودکار EOF در `test/codeHygiene.test.js`.

@@ -57,6 +57,9 @@ export const EN = [
   ['#resume-btn', 'Resume'], ['#pause-restart-btn', 'Restart match'], ['#pause-menu-btn', 'Back to menu'],
   ['#game-over .panel-kicker', 'Round over'], ['#over-title', 'Game over'], ['#restart-btn', 'Play again'], ['#game-over-menu-btn', 'Back to menu'],
   ['.vote-title', 'Vote for the next match '],
+  ['#fire-mode-badge', 'Auto'],
+  ['#touch-altfire small', 'Mode'],
+  ['.weapon-hint', 'R Reload · H Fire Mode · G Grenade · Shift Sprint · C Crouch · V Inspect · T Third-Person · 1–4 Weapons'],
 ];
 // checkbox labels: the text after the <input>
 export const EN_CHECKS = {

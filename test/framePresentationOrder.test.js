@@ -19,7 +19,7 @@ test('C09 contact shadows use the current pose before rendering', () => {
 test('C09 render-only camera offsets are still removed after the draw', () => {
   assert.ok(at('camera.position.add(tppOffset)') < at('else renderWorldAndViewmodel()'));
   assert.ok(at('else renderWorldAndViewmodel()') < at('camera.position.sub(tppOffset)'));
-  assert.ok(at('camera.position.sub(tppOffset)') < at('performanceMeter.frame('));
+  assert.ok(at('camera.position.sub(tppOffset)') < at('updatePerfStatsOverlay('));
 });
 test('camera fallback visibility is committed after the current view-mode solution', () => {
   assert.ok(at('const off = playerAim.prepare(') < at('weapon.view.visible = !scoped'));

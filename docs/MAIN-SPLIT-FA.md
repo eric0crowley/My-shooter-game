@@ -38,10 +38,10 @@
 
 | گام | چه چیزی | حجم | ریسک | تست‌های متنی که باید بازنویسی شوند |
 |---|---|---|---|---|
-| ۱ | `src/dev/DevProbes.js` — بلوک‌های `?memlog` / `?layoutaudit` / `?shots` / `?autoshot` | ~۹۵ خط | کم (فقط dev) | `codeHygiene` (۱ تست) |
+| ✅ ۱ | `src/dev/DevProbes.js` — بلوک‌های `?memlog` / `?layoutaudit` / `?shots` / `?autoshot` | ~۹۵ خط (۲۲۸ خط واقعی) | کم (فقط dev) | `codeHygiene` (انجام شد) |
 | ۲ | `src/match/Lifecycle.js` — `startGame`/`resetGame`/`endGame` با یک شیء `MatchContext` تزریقی | ~۳۱۰ خط | متوسط | ~۸ فایل |
-| ۳ | `src/hud/FrameHud.js` — `updateHud` و رندرهای HUD از `animateFrame` | ~۱۵۰ خط | متوسط | ~۶ فایل |
-| ۴ | `src/lan/Glue.js` — `lanListenersReady` / `handleHostMessage` / همگام‌سازی | ~۱۷۵ خط | بالا (شبکه) | ~۵ فایل |
+| ✅ ۳ | `src/hud/FrameHud.js` — `updateHud` و رندرهای HUD از `animateFrame` | ۲۰۳ خط | متوسط | ۶ فایل + `frameHud.test.js` (انجام شد) |
+| ✅ ۴ | `src/lan/Glue.js` — `lanListenersReady` / `handleHostMessage` / همگام‌سازی | ۷۳۱ خط | بالا (شبکه) | ۵ فایل (انجام شد) |
 | ۵ | `animateFrame` باقی‌مانده → حلقهٔ نازک ~۱۲۰ خطی | ~۱۵۰ خط | بالا | ~۹ فایل |
 
 برآورد واقع‌بینانه: گام‌های ۱ و ۲ در یک نسخه؛ ۳ تا ۵ هرکدام یک نسخه با تست دستی روی دو گوشی.

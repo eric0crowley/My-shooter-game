@@ -119,9 +119,11 @@ test('the report text can be pasted into a chat and says what matters', () => {
 
 test('the HUD shows it and lets the player copy it', () => {
   const main = read('src/main.js');
+  const frameHud = read('src/hud/FrameHud.js');
   assert.match(main, /import \{ PerfReport \} from '\.\/core\/PerfReport\.js';/);
-  assert.match(main, /perfReport\.push\(wallElapsed\);/);
-  assert.match(main, /perfStats\.textContent = `\$\{sample\.fps\} FPS · میانگین \$\{stats\.fps\} · بدترین ۱٪ \$\{stats\.low\}/);
+  assert.match(main, /updatePerfStatsOverlay\(/);
+  assert.match(frameHud, /perfReport\.push\(wallElapsed\);/);
+  assert.match(frameHud, /perfStats\.textContent = `\$\{sample\.fps\} FPS · میانگین \$\{stats\.fps\} · بدترین ۱٪ \$\{stats\.low\}/);
   assert.match(main, /perfStats\?\.addEventListener\('click'/);
   assert.match(main, /await navigator\.clipboard\?\.writeText\(text\)/);
 });

@@ -1,0 +1,731 @@
+// LAN & Relay lobby/session glue extracted from src/main.js (step 4 of docs/MAIN-SPLIT-FA.md).
+
+export function toAsciiDigits(value) {
+  return String(value).replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
+}
+
+export function makePlayerState(id, name, state, { worldBounds, maxHealth, worldMaxY = 24, clamp }) {
+  const x = Number(state?.x);
+  const y = Number(state?.y);
+  const z = Number(state?.z);
+  const yaw = Number(state?.yaw);
+  const pitch = Number(state?.pitch);
+  if (![x, y, z, yaw, pitch].every(Number.isFinite)) return null;
+  const maxY = typeof worldMaxY === 'number' && Number.isFinite(worldMaxY) ? worldMaxY : 24;
+  const clampedY = clamp(y, 0.5, maxY);
+  const rawFeet = Number(state?.feetY);
+  const feetY = Number.isFinite(rawFeet)
+    ? clamp(rawFeet, 0, maxY - 0.5)
+    : clamp(clampedY - (state.crouch === true ? 1.12 : 1.7), 0, maxY - 0.5);
+  return {
+    id,
+    name: String(name || 'بازیکن').slice(0, 20),
+    x: clamp(x, -worldBounds + 0.5, worldBounds - 0.5),
+    y: clampedY,
+    feetY,
+    z: clamp(z, -worldBounds + 0.5, worldBounds - 0.5),
+    yaw,
+    pitch: clamp(pitch, -Math.PI / 2, Math.PI / 2),
+    health: clamp(Number(state.health) || 0, 0, maxHealth),
+    weapon: String(state.weapon || '').slice(0, 24),
+    alive: state.alive !== false,
+    crouch: state.crouch === true,
+    onGround: state.onGround !== false,
+    aiming: state.aiming === true,
+    reloading: state.reloading === true,
+    sliding: state.sliding === true,
+    sprint: state.sprint === true,
+    shots: Math.max(0, Math.min(1e9, Math.floor(Number(state.shots) || 0))),
+  };
+}
+
+export function buildLocalPlayerState({ localLanId, localPlayerName, localShotCount, player, weapon, input }) {
+  const eye = typeof player.eyeNow === 'function' ? player.eyeNow() : (player.eyeHeight || 1.7);
+  return {
+    id: localLanId,
+    name: localPlayerName,
+    x: player.camera.position.x,
+    y: player.camera.position.y,
+    feetY: Math.max(0, player.camera.position.y - eye),
+    z: player.camera.position.z,
+    yaw: player.camera.rotation.y,
+    pitch: player.camera.rotation.x,
+    health: player.health,
+    weapon: weapon.current.id,
+    alive: player.alive,
+    crouch: (player.crouchBlend || 0) > 0.5,
+    onGround: player.onGround !== false,
+    aiming: (weapon.aimBlend || 0) > 0.2 || !!weapon.triggerDown,
+    reloading: !!weapon.reloading,
+    sliding: !!player.sliding,
+    sprint: !!input.sprint,
+    shots: localShotCount,
+  };
+}
+
+export function buildLanPlayersSnapshot(localState, remotePlayerStates) {
+  // Build the 5-slot roster without spreading the map into a throwaway array.
+  const out = [localState];
+  for (const state of remotePlayerStates.values()) {
+    if (out.length >= 5) break;
+    out.push(state);
+  }
+  return out;
+}
+
+export function createEnemyTargetsResolver({ player, isHostStarted, remotePlayerStates, lanPeers, lanTransport, Vec3 }) {
+  const solo = [player];
+  const lanTargets = [player];
+  const pool = new Map();
+  return function getEnemyTargets() {
+    if (!isHostStarted()) return solo;
+    lanTargets.length = 1;
+    for (const [peerId, state] of remotePlayerStates) {
+      if (!state.alive) continue;
+      let entry = pool.get(peerId);
+      if (!entry) {
+        entry = {
+          alive: true,
+          camera: { position: new Vec3(state.x, state.y, state.z) },
+          damage(amount, source) {
+            const current = remotePlayerStates.get(peerId);
+            if (!current?.alive || !lanPeers.get(peerId)?.joined) return;
+            current.health = Math.max(0, current.health - amount);
+            current.alive = current.health > 0;
+            const src = source && Number.isFinite(source.x) && Number.isFinite(source.z)
+              ? {
+                x: Math.round(source.x * 100) / 100,
+                y: Math.round((source.y || 0) * 100) / 100,
+                z: Math.round(source.z * 100) / 100,
+              }
+              : null;
+            void lanTransport.sendTo(peerId, src ? { type: 'playerDamage', amount, source: src } : { type: 'playerDamage', amount }).catch(() => {});
+          },
+        };
+        pool.set(peerId, entry);
+      } else {
+        entry.camera.position.set(state.x, state.y, state.z);
+      }
+      lanTargets.push(entry);
+    }
+    return lanTargets;
+  };
+}
+
+export async function processHostLanMessage(peerId, message, ctx) {
+  if (!peerId || !message || typeof message.type !== 'string') return;
+  const peer = ctx.lanPeers.get(peerId);
+  if (message.type === 'join') {
+    const joinedPeer = peer || { id: peerId, joined: false, name: 'مهمان' };
+    joinedPeer.joined = true;
+    joinedPeer.name = String(message.name || 'مهمان').slice(0, 20);
+    joinedPeer.playerId = typeof message.playerId === 'string' ? message.playerId.slice(0, 60) : peerId;
+    const usedSlots = new Set();
+    for (const [id, other] of ctx.lanPeers) {
+      if (id !== peerId && Number.isInteger(other?.spawnSlot)) usedSlots.add(other.spawnSlot);
+    }
+    let slot = joinedPeer.spawnSlot;
+    if (!Number.isInteger(slot) || slot < 1 || slot > 4 || usedSlots.has(slot)) {
+      slot = 1;
+      while (slot <= 4 && usedSlots.has(slot)) slot++;
+      if (slot > 4) {
+        ctx.lanPeers.delete(peerId);
+        ctx.renderLanPlayers();
+        try { await ctx.lanTransport.sendTo(peerId, { type: 'roomFull', maxPlayers: 5 }); } catch {}
+        const closeOverflow = () => {
+          if (!ctx.lanPeers.has(peerId)) void ctx.lanTransport.disconnectPeer?.(peerId).catch(() => {});
+        };
+        if (typeof setTimeout === 'function') setTimeout(closeOverflow, 80);
+        else closeOverflow();
+        return;
+      }
+    }
+    joinedPeer.spawnSlot = slot;
+    ctx.lanPeers.set(peerId, joinedPeer);
+    ctx.renderLanPlayers();
+    try {
+      await ctx.lanTransport.sendTo(peerId, {
+        type: 'welcome',
+        name: ctx.localPlayerName,
+        spawnSlot: joinedPeer.spawnSlot,
+        map: ctx.currentMapId,
+      });
+      if (ctx.lanMatchStarted) {
+        await ctx.lanTransport.sendTo(peerId, { type: 'start', mode: ctx.activeMode, map: ctx.currentMapId });
+        await ctx.lanTransport.sendTo(peerId, {
+          type: 'state',
+          game: ctx.enemyMgr.getNetworkState(),
+          players: ctx.getLanPlayersSnapshot(),
+        });
+      }
+    } catch (error) {
+      ctx.setLanStatus(error?.message || 'ارسال اطلاعات اتاق به مهمان ناموفق بود.', true);
+    }
+    return;
+  }
+
+  if (message.type === 'player' && peer?.joined && message.state) {
+    const playerId = peer.playerId || peerId;
+    const state = ctx.makePlayerState(playerId, peer.name, message.state);
+    if (state) {
+      const previous = ctx.remotePlayerStates.get(peerId);
+      state.health = previous?.health ?? ctx.player.maxHealth;
+      state.alive = previous?.alive ?? true;
+      ctx.remotePlayerStates.set(peerId, state);
+    }
+    return;
+  }
+
+  // Ignore damage until this transport peer has actually joined the room.
+  // This admission check is not a substitute for server-authoritative combat.
+  if (message.type === 'damage' && ctx.lanMatchStarted && peer?.joined) {
+    const id = Number(message.enemyId);
+    const amount = Number(message.amount);
+    if (!Number.isInteger(id) || !Number.isFinite(amount) || amount <= 0 || amount > 75) return;
+    const enemy = ctx.enemyMgr.enemies.find((candidate) => candidate.netId === id);
+    if (enemy?.alive) {
+      ctx.remoteDamage = true;
+      try { enemy.takeDamage(amount); } finally { ctx.remoteDamage = false; }
+    }
+    return;
+  }
+
+  if (message.type === 'heal' && ctx.lanMatchStarted && peer?.joined) {
+    const amount = Number(message.amount);
+    const now = Number.isFinite(ctx.enemyMgr?.elapsed) ? ctx.enemyMgr.elapsed : Date.now() / 1000;
+    const remotePlayer = ctx.remotePlayerStates.get(peerId);
+    if (!remotePlayer?.alive || !Number.isFinite(amount) || amount <= 0 || amount > 30 || now - (peer.lastHealAt ?? -9) < 1.5) return;
+    peer.lastHealAt = now;
+    remotePlayer.health = Math.min(ctx.player.maxHealth, remotePlayer.health + amount);
+    return;
+  }
+
+  if (message.type === 'leave') ctx.removeLanPeer(peerId);
+}
+
+export function checkLanMapMismatch(hostMap, ctx) {
+  if (!hostMap || hostMap === ctx.currentMapId) return false;
+  if (ctx.MAPS.some((m) => m.id === hostMap)) {
+    const parsedInput = ctx.parseLanQrPayload(toAsciiDigits(ctx.lanHostInput.value).trim());
+    const host = ctx.lastLanTarget?.host || parsedInput?.host || '';
+    const port = ctx.lastLanTarget?.port || parsedInput?.port || ctx.DEFAULT_PORT;
+    if (host) {
+      const nextUrl = ctx.lanLobbyReloadUrl(ctx.location.href, hostMap, { host, port, map: hostMap }, ctx.sessionStore);
+      void ctx.closeLanSession(false).finally(() => { ctx.location.replace(nextUrl); });
+      return true;
+    }
+  }
+  const name = ctx.MAPS.find((m) => m.id === hostMap)?.name || hostMap;
+  ctx.setLanStatus(`میزبان روی نقشهٔ «${name}» است. از تب «بازی» همان نقشه را انتخاب کن و دوباره وصل شو.`, true);
+  return true;
+}
+
+export function processClientLanMessage(message, ctx) {
+  if (!message || typeof message.type !== 'string') return;
+  if (message.type === 'welcome') {
+    ctx.localSpawnSlot = ctx.clamp(Math.floor(Number(message.spawnSlot) || 1), 1, 4);
+    if (ctx.lanMapMismatch(message.map)) return;
+    ctx.setLanStatus(`${String(message.name || 'میزبان').slice(0, 20)} را پیدا کردی؛ منتظر شروع بازی بمان.`);
+  } else if (message.type === 'playerDamage' && ctx.lanMatchStarted) {
+    const amount = Number(message.amount);
+    if (Number.isFinite(amount) && amount > 0 && amount <= 32) {
+      ctx.player.damage(
+        amount,
+        message.source && Number.isFinite(message.source.x) && Number.isFinite(message.source.z)
+          ? { x: message.source.x, y: Number(message.source.y) || 0, z: message.source.z }
+          : null,
+      );
+      ctx.updateHud();
+    }
+  } else if (message.type === 'start') {
+    if (ctx.lanMapMismatch(message.map)) return;
+    ctx.startLanMatch(message.mode);
+  } else if (message.type === 'state' && ctx.lanMatchStarted) {
+    if (message.game) ctx.enemyMgr.applyNetworkState(message.game);
+    ctx.remotePlayerStates.clear();
+    if (Array.isArray(message.players)) {
+      for (const remote of message.players.slice(0, 5)) {
+        const state = ctx.makePlayerState(remote.id, remote.name, remote);
+        if (state) ctx.remotePlayerStates.set(state.id, state);
+      }
+    }
+    ctx.updateHud();
+  } else if (message.type === 'end') {
+    if (ctx.lanMatchStarted && !ctx.gameOver) {
+      if (ctx.pauseScreen) ctx.pauseScreen.style.display = 'none';
+      ctx.endGame();
+    }
+  } else if (message.type === 'roomFull') {
+    void ctx.handleLanDisconnected('اتاق شبکهٔ محلی پر است (حداکثر ۵ بازیکن).');
+  } else if (message.type === 'roomClosed') {
+    void ctx.handleLanDisconnected('میزبان بازی را بست.');
+  }
+}
+
+export function createLanGlue(deps) {
+  const {
+    THREE,
+    document,
+    location,
+    window,
+    sessionStore,
+    preferenceStorage,
+    MAPS,
+    DEFAULT_PORT,
+    world,
+    worldMaxY,
+    player,
+    weapon,
+    input,
+    enemyMgr,
+    networkPlayers,
+    lanTransport,
+    soundEffects,
+    canRender,
+    recoverDailyProgress,
+    resolveCircleBoxes,
+    resetGame,
+    enterGame,
+    requestGamePointerLock,
+    updateHud,
+    clearInput,
+    showMainMenu,
+    showError,
+    endGame,
+    getPostMatch,
+    isTouchDevice,
+    lanPeers,
+    remotePlayerStates,
+    state,
+    dom,
+    helpers,
+  } = deps;
+
+  const {
+    startScreen,
+    lanScreen,
+    lanStatus,
+    lanHostSetup,
+    lanJoinSetup,
+    lanAddressValue,
+    lanHostInput,
+    lanPlayerList,
+    lanStartMatchButton,
+    pauseScreen,
+    overScreen,
+    errorEl,
+  } = dom;
+
+  const {
+    parseLanQrPayload,
+    takePendingLanRejoin,
+    lanLobbyReloadUrl,
+    createLanUiController,
+    runRelayLobbyAction,
+    oneShotLanRejoin,
+  } = helpers;
+
+  const clamp = THREE.MathUtils.clamp;
+  let lastLanTarget = null;
+  let lanUi = null;
+
+  function setLanStatus(message, isError = false) {
+    lanStatus.textContent = message;
+    lanStatus.classList.toggle('error', isError);
+  }
+
+  function renderLanPlayers() {
+    lanPlayerList.replaceChildren();
+    const hostEntry = document.createElement('div');
+    hostEntry.className = 'lan-player-entry';
+    hostEntry.textContent = 'میزبان · این گوشی';
+    lanPlayerList.append(hostEntry);
+    for (const peer of lanPeers.values()) {
+      const entry = document.createElement('div');
+      entry.className = 'lan-player-entry';
+      entry.textContent = peer.joined ? `${peer.name} · آماده` : 'گوشی متصل شد؛ در حال ورود…';
+      lanPlayerList.append(entry);
+    }
+    lanStartMatchButton.disabled = ![...lanPeers.values()].some((peer) => peer.joined);
+  }
+
+  function openLanLobby(role) {
+    state.lanRole = role;
+    state.localLanId = role === 'host'
+      ? 'host'
+      : `guest-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    state.localPlayerName = role === 'host' ? 'میزبان' : 'مهمان';
+    state.localSpawnSlot = 0;
+    state.lanMatchStarted = false;
+    lanPeers.clear();
+    remotePlayerStates.clear();
+    networkPlayers.clear();
+    startScreen.style.display = 'none';
+    lanScreen.style.display = 'flex';
+    lanHostSetup.hidden = role !== 'host';
+    lanJoinSetup.hidden = role !== 'client';
+    lanAddressValue.textContent = 'در حال آماده‌سازی…';
+    renderLanPlayers();
+    if (!lanTransport.available) {
+      setLanStatus('شبکهٔ محلی در پیش‌نمایش وب فعال نیست؛ برای این قابلیت باید APK را روی اندروید نصب کنی.', true);
+      return;
+    }
+    setLanStatus(role === 'host'
+      ? 'در حال شروع میزبان شبکهٔ محلی…'
+      : 'IP میزبان را وارد کن؛ هر دو گوشی باید روی یک وای‌فای باشند.');
+  }
+
+  async function startLanHost() {
+    void soundEffects.unlock().catch(() => {});
+    lanTransport.setMode('lan');
+    openLanLobby('host');
+    lanUi.updateHostQr('', DEFAULT_PORT);
+    await lanUi.refreshPreflight();
+    if (!lanTransport.available) return;
+    try {
+      await lanListenersReady;
+      const result = await lanTransport.startHost(DEFAULT_PORT);
+      lanAddressValue.textContent = `${result.address}:${result.port}`;
+      lanUi.updateHostQr(result.address, result.port);
+      setLanStatus(result.address === '127.0.0.1'
+        ? 'هات‌اسپات یا وای‌فای را روشن کن تا QR و IP ساخته شود.'
+        : 'میزبان آماده است؛ بقیه به هات‌اسپات وصل شوند و بارکد QR را اسکن کنند.');
+    } catch (error) {
+      setLanStatus(error?.message || 'شروع میزبان شبکهٔ محلی ناموفق بود.', true);
+    }
+  }
+
+  function openLanJoin() {
+    void soundEffects.unlock().catch(() => {});
+    lanTransport.setMode('lan');
+    openLanLobby('client');
+    void lanUi.refreshPreflight();
+    if (lanTransport.available) lanHostInput.focus();
+  }
+
+  async function connectToLanHost(scanned = null) {
+    void soundEffects.unlock().catch(() => {});
+    if (!lanTransport.available) {
+      setLanStatus('اتصال LAN فقط از داخل APK اندروید ممکن است.', true);
+      return;
+    }
+    const raw = scanned ? scanned.host : toAsciiDigits(lanHostInput.value).trim();
+    const parsed = scanned || parseLanQrPayload(raw);
+    const host = parsed?.host || raw;
+    const port = parsed?.port || DEFAULT_PORT;
+    if (!host) {
+      setLanStatus('بارکد QR را اسکن کن یا IP میزبان را وارد کن.', true);
+      lanHostInput.focus();
+      return;
+    }
+    lastLanTarget = { host, port };
+    if (parsed?.map && parsed.map !== state.currentMapId && MAPS.some((m) => m.id === parsed.map)) {
+      location.replace(lanLobbyReloadUrl(location.href, parsed.map, { host, port, map: parsed.map }, sessionStore));
+      return;
+    }
+    const button = document.getElementById('lan-connect-btn');
+    if (button) button.disabled = true;
+    setLanStatus('در حال اتصال به میزبان…');
+    try {
+      await lanListenersReady;
+      await lanTransport.connect(host, port);
+      if (state.lanRole !== 'client') {
+        try { await lanTransport.close('client'); } catch {}
+        return;
+      }
+      state.localPlayerName = 'مهمان';
+      await lanTransport.send({ type: 'join', playerId: state.localLanId, name: state.localPlayerName });
+      setLanStatus('وصل شدی؛ منتظر شروع بازی از سوی میزبان بمان.');
+    } catch (error) {
+      if (lanTransport.role === 'client') {
+        try { await lanTransport.close('client'); } catch {}
+      }
+      setLanStatus(error?.message || 'اتصال انجام نشد؛ وای‌فای و IP میزبان را بررسی کن.', true);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  const makePlayer = (id, name, playerState) => makePlayerState(id, name, playerState, {
+    worldBounds: world.bounds,
+    maxHealth: player.maxHealth,
+    worldMaxY,
+    clamp,
+  });
+
+  const getLocalPlayerState = () => buildLocalPlayerState({
+    localLanId: state.localLanId,
+    localPlayerName: state.localPlayerName,
+    localShotCount: state.localShotCount,
+    player,
+    weapon,
+    input,
+  });
+
+  const getLanPlayersSnapshot = () => buildLanPlayersSnapshot(getLocalPlayerState(), remotePlayerStates);
+
+  const getEnemyTargets = createEnemyTargetsResolver({
+    player,
+    isHostStarted: () => state.lanRole === 'host' && state.lanMatchStarted,
+    remotePlayerStates,
+    lanPeers,
+    lanTransport,
+    Vec3: THREE.Vector3,
+  });
+
+  async function closeLanSession(notifyPeers = true) {
+    const role = state.lanRole;
+    if (!role) return;
+    state.lanRole = null;
+    state.lanMatchStarted = false;
+    if (notifyPeers && lanTransport.available) {
+      try { await lanTransport.send({ type: role === 'host' ? 'roomClosed' : 'leave' }); } catch {}
+    }
+    try { await lanTransport.close(role); } catch {}
+    lanPeers.clear();
+    remotePlayerStates.clear();
+    networkPlayers.clear();
+  }
+
+  async function leaveLanLobby() {
+    lanUi.stopScanner();
+    await closeLanSession();
+    lanScreen.style.display = 'none';
+    showMainMenu();
+  }
+
+  function startLanMatch(mode) {
+    if (!canRender() || state.retryMatchReward || !recoverDailyProgress()) return;
+    const role = state.lanRole;
+    if (!role) return;
+    state.activeMode = mode === 'zombie' ? 'zombie' : 'training';
+    state.lanMatchStarted = true;
+    state.localShotCount = 0;
+    pauseScreen.style.display = 'none';
+    getPostMatch()?.close();
+    if (overScreen) overScreen.style.display = 'none';
+    for (const st of remotePlayerStates.values()) {
+      st.health = player.maxHealth;
+      st.alive = true;
+    }
+    for (const peer of lanPeers.values()) peer.lastHealAt = -9;
+    resetGame(state.activeMode);
+    state.loadingMatchPrepared = true;
+    enemyMgr.networkClient = role === 'client';
+    if (role === 'client') {
+      const angle = state.localSpawnSlot * (Math.PI * 2 / 5);
+      const spawn = world.playerSpawn.clone();
+      spawn.x += Math.sin(angle) * 3;
+      spawn.z -= Math.cos(angle) * 3;
+      [spawn.x, spawn.z] = resolveCircleBoxes(spawn.x, spawn.z, 0.45, world.colliders);
+      player.reset(spawn);
+    }
+    lanScreen.style.display = 'none';
+    if (isTouchDevice) enterGame();
+    else requestGamePointerLock();
+    updateHud();
+  }
+
+  async function startHostedMatch() {
+    if (state.lanRole !== 'host' || ![...lanPeers.values()].some((peer) => peer.joined)) {
+      setLanStatus('برای شروع، دست‌کم یک گوشی مهمان باید وصل شود.', true);
+      return;
+    }
+    try {
+      await lanTransport.send({ type: 'start', mode: state.selectedLanMode, map: state.currentMapId });
+      startLanMatch(state.selectedLanMode);
+    } catch (error) {
+      setLanStatus(error?.message || 'شروع بازی شبکه‌ای ناموفق بود.', true);
+    }
+  }
+
+  function removeLanPeer(peerId) {
+    lanPeers.delete(peerId);
+    remotePlayerStates.delete(peerId);
+    renderLanPlayers();
+    updateHud();
+  }
+
+  const hostCtx = {
+    lanPeers,
+    remotePlayerStates,
+    enemyMgr,
+    player,
+    lanTransport,
+    get lanMatchStarted() { return state.lanMatchStarted; },
+    get localPlayerName() { return state.localPlayerName; },
+    get currentMapId() { return state.currentMapId; },
+    get activeMode() { return state.activeMode; },
+    get remoteDamage() { return state.remoteDamage; },
+    set remoteDamage(v) { state.remoteDamage = v; },
+    renderLanPlayers,
+    getLanPlayersSnapshot,
+    makePlayerState: makePlayer,
+    setLanStatus,
+    removeLanPeer,
+  };
+
+  async function handleHostMessage(peerId, message) {
+    return processHostLanMessage(peerId, message, hostCtx);
+  }
+
+  function lanMapMismatch(hostMap) {
+    return checkLanMapMismatch(hostMap, {
+      currentMapId: state.currentMapId,
+      MAPS,
+      parseLanQrPayload,
+      lanHostInput,
+      lastLanTarget,
+      DEFAULT_PORT,
+      lanLobbyReloadUrl,
+      location,
+      sessionStore,
+      closeLanSession,
+      setLanStatus,
+    });
+  }
+
+  async function handleLanDisconnected(message = 'ارتباط شبکهٔ محلی قطع شد.') {
+    const role = state.lanRole;
+    if (!role) return;
+    state.lanRole = null;
+    state.lanMatchStarted = false;
+    state.running = false;
+    state.gameOver = true;
+    clearInput();
+    document.body.classList.remove('playing');
+    pauseScreen.style.display = 'none';
+    overScreen.style.display = 'none';
+    lanScreen.style.display = 'none';
+    showMainMenu();
+    networkPlayers.clear();
+    remotePlayerStates.clear();
+    lanPeers.clear();
+    try { await lanTransport.close(role); } catch {}
+    showError(message);
+    window.setTimeout(() => { errorEl.style.display = 'none'; }, 5000);
+  }
+
+  const clientCtx = {
+    clamp,
+    enemyMgr,
+    player,
+    remotePlayerStates,
+    pauseScreen,
+    get localSpawnSlot() { return state.localSpawnSlot; },
+    set localSpawnSlot(v) { state.localSpawnSlot = v; },
+    get lanMatchStarted() { return state.lanMatchStarted; },
+    get gameOver() { return state.gameOver; },
+    lanMapMismatch,
+    setLanStatus,
+    updateHud,
+    startLanMatch,
+    makePlayerState: makePlayer,
+    endGame,
+    handleLanDisconnected,
+  };
+
+  function handleClientMessage(message) {
+    return processClientLanMessage(message, clientCtx);
+  }
+
+  async function handleLanMessage(event) {
+    const message = event?.message;
+    if (state.lanRole === 'host') await handleHostMessage(event.peerId, message);
+    else if (state.lanRole === 'client') handleClientMessage(message);
+  }
+
+  const lanListenersReady = Promise.all([
+    lanTransport.listen('peerConnected', (event) => {
+      if (state.lanRole !== 'host' || lanPeers.size >= 4) return;
+      lanPeers.set(event.peerId, { id: event.peerId, name: 'مهمان', joined: false });
+      renderLanPlayers();
+      setLanStatus('یک گوشی وصل شد؛ در حال تکمیل ورود بازیکن…');
+    }),
+    lanTransport.listen('peerDisconnected', (event) => {
+      if (state.lanRole === 'host') removeLanPeer(event.peerId);
+    }),
+    lanTransport.listen('message', (event) => {
+      void handleLanMessage(event).catch((error) => setLanStatus(error?.message || 'دریافت پیام ناموفق بود.', true));
+    }),
+    lanTransport.listen('disconnected', () => {
+      if (state.lanRole === 'client') void handleLanDisconnected();
+    }),
+    lanTransport.listen('error', (event) => {
+      setLanStatus(event?.message || 'خطای شبکهٔ محلی رخ داد.', true);
+    }),
+  ]);
+
+  const startRelayLobby = (isHost) => runRelayLobbyAction({
+    isHost,
+    document,
+    storage: preferenceStorage,
+    lanTransport,
+    soundEffects,
+    openLanLobby,
+    lanListenersReady,
+    lanUi,
+    setLanStatus,
+    addressEl: lanAddressValue,
+    getLocalId: () => state.localLanId,
+    getPlayerName: () => state.localPlayerName,
+  });
+
+  lanUi = createLanUiController({
+    document,
+    lanTransport,
+    getRole: () => state.lanRole,
+    getMode: () => state.selectedLanMode,
+    setMode: (m) => { state.selectedLanMode = m; },
+    getMapId: () => state.currentMapId,
+    setHostInput: (val) => { lanHostInput.value = val; },
+    onHost: startLanHost,
+    onJoin: openLanJoin,
+    onRelayHost: () => { void startRelayLobby(true); },
+    onRelayJoin: () => { void startRelayLobby(false); },
+    connectToHost: (parsed) => connectToLanHost(parsed),
+    onStartMatch: startHostedMatch,
+    onBack: leaveLanLobby,
+    setStatus: setLanStatus,
+    addressEl: lanAddressValue,
+  });
+
+  let lanRejoinBoot = false;
+  {
+    const pendingLan = takePendingLanRejoin(sessionStore) || oneShotLanRejoin;
+    if (pendingLan && (!pendingLan.map || pendingLan.map === state.currentMapId)) {
+      lanRejoinBoot = true;
+      openLanJoin();
+      lastLanTarget = { host: pendingLan.host, port: pendingLan.port };
+      lanHostInput.value = `${pendingLan.host}${pendingLan.port !== DEFAULT_PORT ? ':' + pendingLan.port : ''}`;
+      queueMicrotask(() => { void connectToLanHost(pendingLan); });
+    }
+  }
+
+  return {
+    setLanStatus,
+    renderLanPlayers,
+    openLanLobby,
+    startLanHost,
+    openLanJoin,
+    connectToLanHost,
+    makePlayerState: makePlayer,
+    getLocalPlayerState,
+    getLanPlayersSnapshot,
+    getEnemyTargets,
+    closeLanSession,
+    leaveLanLobby,
+    startLanMatch,
+    startHostedMatch,
+    removeLanPeer,
+    handleHostMessage,
+    lanMapMismatch,
+    handleClientMessage,
+    handleLanDisconnected,
+    handleLanMessage,
+    lanListenersReady,
+    startRelayLobby,
+    lanUi,
+    lanRejoinBoot,
+  };
+}

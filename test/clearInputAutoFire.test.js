@@ -11,7 +11,7 @@ function block(start, end) {
   assert.ok(a >= 0 && b > a, `missing source block ${start}`);
   return source.slice(a, b);
 }
-const code = block('function clearInput() {', '\nfunction setLanStatus(') + '\n' +
+const code = block('function clearInput() {', '\n// v1.9.8: progress recovery') + '\n' +
   block('function resetMobileAim() {', '\nfunction updateMobileAim(');
 
 for (const manualHeld of [false, true]) {
