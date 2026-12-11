@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "smoke:shaders": "node tools/shader-smoke.mjs",
     "smoke:shaders:webgl": "node tools/webgl-smoke.mjs",
+    "smoke:boot": "node tools/boot-smoke.mjs",
     "android:sync": "bash tools/sync-android-assets.sh",
     "backup": "bash tools/backup-bundle.sh"
   },

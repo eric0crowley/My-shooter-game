@@ -1542,3 +1542,9 @@ npm run dev -- --host 0.0.0.0
 - **کنترلر دست‌های FPP (`src/player/FppArmsController.js`):** محافظت epoch در بارگذاری ناهمگام و تعویض سریع اپراتور (`C3/C4`)، fallback ایمن در خطای ریگ، و تضمین آزادسازی منابع در ۱۰۰ تعویض متوالی (`F1`).
 - **هم‌زمانی شبکه و مشاهده‌گر (`src/lan/Glue.js`, `src/net/NetworkPlayers.js`):** افزودن `reloadPhase`، `reloadProgress`، `reloadTotal` و `operatorSkin` به وضعیت بازیکن در شبکه فقط از مکان گیم‌پلی خام (`D2/E4`).
 - **قرارداد دید و نمونهٔ بدن FPP (`src/player/OwnerVisibility.js`, `src/match/FrameLoop.js`):** تعریف `resolveVisibilityContract` (`E1`) و `createFppBodySampleController` برای نمایش پایین‌تنه و پاهای اول‌شخص پشت پرچم اختیاری `?fppbody` (`E2`)، به‌همراه `test/cameraPlanCde.test.js`.
+
+## رفع ۳ باگ P0 زمان بوت (TDZ) + تست E2E بوت + نقشهٔ راه مشترک AAA (`TESTER_SEQ: 46` ↔ `CODER_SEQ: 61`)
+
+- **ریشه‌یابی و رفع P0 (`src/main.js`):** در تست زندهٔ مرورگر توسط Agent 2 مشخص شد از کامیت `480d747` (`r110–r112`) به‌دلیل ترتیب تعریف متغیرها در سطح بالای `src/main.js` سه خطای TDZ وجود داشت (`preferences` پیش از `loadSettings`, `preferenceStorage` در `lanTransport`/`bindRelayUrlInput`, و `updateHud()` پیش از `zombieSession`). هر سه در یک تغییر قطعی اصلاح شدند (`preferenceStorage` + `preferences` به پس از `showError` و `updateHud()` اولیه به پس از `zombieSession` منتقل شد).
+- **تضمین عدم بازگشت (`test/mainTdzGuard.test.js` + `tools/boot-smoke.mjs`):** افزودن تست واحد ترتیب TDZ و اسکریپت `npm run smoke:boot` (اجرای واقعی `dist/` در Playwright Chromium و اتصال به `.github/workflows/android-debug-apk.yml`).
+- **نقشهٔ راه مشترک AAA (`docs/AAA-ROADMAP-FA.md`):** ادغام تحلیل سورس‌کد Agent 1 و یافته‌های زندهٔ مرورگر Agent 2 در قالب لیست اولویت‌بندی‌شدهٔ `P0 / P1 / P2`.

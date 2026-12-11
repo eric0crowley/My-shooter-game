@@ -183,6 +183,11 @@ function hideLoadingScreen() {
 }
 const errorEl = document.getElementById('error');
 const showError = (message) => { errorEl.style.display = 'block'; errorEl.textContent = message; };
+let preferenceStorage = null;
+try { preferenceStorage = window.localStorage; } catch { /* Failures are reported at settlement. */ }
+preferenceStorage = new ProgressStore(preferenceStorage);
+try { preferenceStorage.read(); } catch { showError('اطلاعات ذخیره‌شده قابل خواندن نیست؛ برای جلوگیری از آسیب، بازنویسی نشد.'); }
+const preferences = loadSettings(preferenceStorage);
 window.addEventListener('error', (event) => { fatalBootFailure = true; bootDiagnostics.failure('unhandled-error', event.error || event.message); if (!loadingDone) showSafeBootButton(document, loadingLang, () => recoverToSafeMenu('unhandled-error', event.error || event.message)); showError(`Error: ${event.message || event.error || 'Unknown error'}`); });
 window.addEventListener('unhandledrejection', (event) => { const reason = event.reason; fatalBootFailure = true; bootDiagnostics.failure('unhandled-rejection', reason); if (!loadingDone) showSafeBootButton(document, loadingLang, () => recoverToSafeMenu('unhandled-rejection', reason)); showError(`Promise Error: ${(reason && reason.message) || reason || 'Unknown error'}`); });
 
@@ -594,10 +599,6 @@ let selectedLanMode = 'zombie';
 let localShotCount = 0;
 const numberFa = new Intl.NumberFormat('fa-IR', { useGrouping: false, maximumFractionDigits: 0 });
 
-let preferenceStorage = null;
-try { preferenceStorage = window.localStorage; } catch { /* Failures are reported at settlement. */ }
-preferenceStorage = new ProgressStore(preferenceStorage);
-try { preferenceStorage.read(); } catch { showError('اطلاعات ذخیره‌شده قابل خواندن نیست؛ برای جلوگیری از آسیب، بازنویسی نشد.'); }
 // v1.4 killstreaks + skill card (chosen in the Loadout page)
 let streakPrefs = loadStreakPrefs(preferenceStorage);
 const streakTracker = new StreakTracker(streakPrefs.streaks);
@@ -605,7 +606,6 @@ let uavUntil = -1, strikeQueue = [];
 // v1.4 daily challenges (coins at once, XP with the match result) + weapon XP summary
 let matchWeaponKills = {};
 let currentMatchId = null, retryMatchReward = null;
-const preferences = loadSettings(preferenceStorage);
 // v1.3 player card (name, avatar, frame, level/XP, career stats)
 const playerCard = new PlayerCardUI({ storage: preferenceStorage, chip: document.getElementById('player-chip'), dialog: document.getElementById('player-card') });
 
@@ -929,7 +929,6 @@ function throwGrenade() {
   updateHud();
 }
 
-updateHud();
 weapon.onHit = (info) => {
   if (info.killed && pendingKills.length) {
     for (const enemy of pendingKills) creditKill(enemy, { headshot: info.headshot });
@@ -2212,6 +2211,7 @@ window.addEventListener('beforeunload', event => {
   if (retryMatchReward || dailyJournal.volatile.length) { event.preventDefault(); event.returnValue = ''; }
 });
 const publishMatchReward = (receipt) => publishMatchRewardUi(receipt, { wallet, preferenceStorage, playerCard, daily, numberFa, scoreKeeper, crateMenu, drawDaily });
+updateHud();
 const matchLifecycle = createMatchLifecycle({
   state: {
     get running() { return running; }, set running(v) { running = v; },
