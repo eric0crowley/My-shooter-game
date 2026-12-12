@@ -1,10 +1,12 @@
 const _fppBodyPos = { x: 0, y: 0, z: 0 };
+const _zeroFlinch = { pitch: 0, yaw: 0, roll: 0 };
 
 export function createFrameRunner({ state, deps }) {
   const {
     document, scene, camera, renderer, controls,
     world, player, weapon, grenades, barrels, shotEffects, killFx, explosionFx, shells,
-    enemyMgr, brRuntime, skyline, cameraFeel, secondaryFire, blobShadows, enemyVisualCuller,
+    enemyMgr, brRuntime, skyline, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync,
+    secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
     lanTransport, getLanRole, getLanMatchStarted, getLocalLanId, getLocalPlayerName,
     getEnemyTargets, isTeamMode, updateGunGame, updateSnd, updateTeam, updateFfa,
@@ -101,6 +103,17 @@ export function createFrameRunner({ state, deps }) {
       const yaw = camera.rotation.y, side = player.vel.x * Math.cos(yaw) - player.vel.z * Math.sin(yaw);
       cameraFeel.update(dt, { strafe: side / 9, reduceMotion: preferences.reduceMotion });
     }
+    muzzleLights?.update(dt);
+    damageFlinch?.update(dt, { reduceMotion: preferences.reduceMotion });
+    reloadAudioSync?.update({
+      reloading: !!weapon.reloading,
+      reloadRemaining: weapon.current?.reloadRemaining,
+      reloadTotal: weapon.current?.reload,
+      weaponId: weapon.current?.id,
+      modelId: weapon.loadout?.[weapon.current?.id]?.model,
+      paused: !state.running || state.gameOver,
+      playerDead: player.alive === false,
+    });
     // Footsteps (design cue: Footsteps.cs) follow real displacement, not input.
     if (player.onGround && moveSpeed > 1.5) {
       state.stepDistance += moveSpeed * dt;
@@ -249,7 +262,8 @@ export function createFrameRunner({ state, deps }) {
     const feelOn = running && !gameOver;
     const punch = feelOn ? filterViewPunch(weapon.viewPunch, { reduceMotion: preferences.reduceMotion }) : { pitch: 0, yaw: 0 };
     const feel = feelOn ? cameraFeel.out : { pitch: 0, yaw: 0, roll: 0, y: 0 };
-    const viewDX = punch.pitch + feel.pitch, viewDY = punch.yaw + feel.yaw, viewDZ = feel.roll, viewDYPos = feel.y;
+    const flinch = feelOn && damageFlinch ? damageFlinch.out : _zeroFlinch;
+    const viewDX = punch.pitch + feel.pitch + flinch.pitch, viewDY = punch.yaw + feel.yaw + flinch.yaw, viewDZ = feel.roll + flinch.roll, viewDYPos = feel.y;
     camera.rotation.x += viewDX; camera.rotation.y += viewDY; camera.rotation.z += viewDZ; camera.position.y += viewDYPos;
     // Cosmetic translation is part of the ACTUAL endpoint too. Do not let shake
     // or the landing dip push a previously safe TPP camera through cover.

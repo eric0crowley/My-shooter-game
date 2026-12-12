@@ -103,6 +103,8 @@ import { useDetailedBotModels, getOperatorSkin, armTint } from './characters/Ope
 import { ScoreKeeper, CombatFeedView, loadBest } from './ui/CombatFeed.js';
 import { REGEN, lowHealthLevel } from './player/Vitals.js';
 import { CameraFeel, RECOIL_PROFILES } from './player/WeaponFeel.js';
+import { MuzzleLightPool, DamageFlinchController, createReloadAudioSync, createHapticsController } from './player/GunplayJuice.js';
+import { resolveReloadPhase } from './player/ReloadHands.js';
 import { applyWeaponBalance } from './combat/WeaponBalance.js';
 import { SecondaryFireController } from './combat/SecondaryFire.js';
 import { filterViewPunch, stabilizeReduceMotionFov } from './player/CameraComfort.js';
@@ -553,6 +555,11 @@ let moveStickMag = 0;
 let sprintHeld = false;
 let cameraShake = 0;
 const cameraFeel = new CameraFeel();
+const muzzleLights = new MuzzleLightPool(scene, { capacity: 3, viewLayer: VIEW_LAYER });
+const damageFlinch = new DamageFlinchController();
+const haptics = createHapticsController({ isTouch: () => isTouchDevice, isEnabled: () => preferences.haptics !== false });
+const reloadAudioSync = createReloadAudioSync({ resolveReloadPhase, soundEffects, onStage: stage => haptics.reloadStage(stage) });
+const _muzzlePos = new THREE.Vector3();
 // v1.9.4: cached DOM handles — these were looked up inside the per-frame / per-substep path
 const touchSprintBtn = document.getElementById('touch-sprint');
 // v1.9.4: the thumb pad's rect, cached for the length of a drag (a pointermove used to force a layout
@@ -927,7 +934,7 @@ function triggerExplosion(position, { radius = 6, maxDamage = 120, source = 'gre
     }
   }
   if (hitEnemy) { hud.showHit({ killed }); soundEffects.hit(); }
-  if (isTouchDevice && navigator.vibrate && playerDistance < radius * 2.5) navigator.vibrate(60);
+  haptics.explosion(playerDistance, radius);
   updateHud();
   return hits;
 }
@@ -949,12 +956,18 @@ weapon.onHit = (info) => {
   }
   hud.showHit(info);
   soundEffects.hit(info.headshot, info.killed);
+  haptics.hit({ headshot: info.headshot, killed: info.killed });
   if (running) matchStats.hit(!!info.headshot);
 };
 weapon.onShot = (id) => {
   player.breakShield(); // v1.9.4: shooting forfeits spawn protection
   secondaryFire.onShot(id);
   soundEffects.shot(id, weapon.loadout?.[id]?.model, !!weapon.current?.quiet);
+  haptics.shot(id, { suppressed: !!weapon.current?.quiet });
+  if (!weapon.current?.noFlash) {
+    weapon.muzzleWorld(_muzzlePos);
+    muzzleLights.flash(_muzzlePos, { color: weapon.skinFx?.tracerColor ?? 0xffc872, intensity: id === 'shotgun' ? 7 : id === 'sniper' ? 7.5 : 5.2, quiet: !!weapon.current?.quiet });
+  }
   if (weapon.maxAmmo >= 6 && weapon.ammo > 0 && weapon.ammo <= 3) soundEffects.lowAmmoTick(weapon.ammo);
   // v1.8: the bots hear the player's gunfire from where it came from (suppressed carries less)
   enemyMgr.hearAt(camera.position, 'shot', { suppressed: !!weapon.current?.quiet });
@@ -974,7 +987,7 @@ weapon.onImpact = (point, normal, box) => {
   const fx = shotEffects.impact(point, normal, mat);
   soundEffects.impact(point, camera.position, camera, false, fx.sound, { colliders: world.colliders });
 };
-weapon.onReload = (id) => soundEffects.reload(id, weapon.current?.reload, weapon.loadout?.[id]?.model);
+weapon.onReload = null; // AAA-P1-2: reloadAudioSync triggers stage audio from ReloadHands phase transitions
 // v1.1.2 template handling sounds: draw/ready on switch, sights up/down on ADS.
 weapon.onSwitch = (id) => { secondaryFire.cancelBurst(); syncTouchAltFireButton(); if (running) soundEffects.ready(id, weapon.loadout?.[id]?.model); };
 let lastAimHeld = false, staminaWasLocked = false;
@@ -1006,6 +1019,7 @@ enemyMgr.onBotSlide = (bot) => {
 // Enemy gunfire is audible (it used to be silent) and near misses crack past.
 enemyMgr.onBotShot = (from, target, hit, targetPlayer) => {
   soundEffects.enemyShot(from, camera.position, camera, { colliders: world.colliders, indoor: currentIndoor });
+  muzzleLights.flash(from, { intensity: 4.5, distance: 10, duration: 0.05 });
   enemyMgr.hearAt(from, 'shot');
   if (!hit && targetPlayer === player) soundEffects.whiz(from, camera.position, camera, { colliders: world.colliders });
 };
@@ -1581,11 +1595,13 @@ weapon.onEnemyHit = (enemy, amount, point, dir, part) => {
 };
 player.onDamage = (amount, source) => {
   hud.showDamage();
-  if (source) hud.showDamageDirection(relativeBearing(camera.position, camera.rotation.y, source));
+  const bearing = source ? relativeBearing(camera.position, camera.rotation.y, source) : 0;
+  if (source) hud.showDamageDirection(bearing);
   soundEffects.damage(amount);
   const flinch = weapon.flinch(amount, { reduceMotion: preferences.reduceMotion });
   if (flinch) cameraFeel.addTrauma(.18 * flinch);
-  if (isTouchDevice && navigator.vibrate) navigator.vibrate([22, 26, 22]);
+  damageFlinch.trigger(amount, bearing, { reduceMotion: preferences.reduceMotion, scoped: !!(weapon.scoped && weapon.aimBlend > 0.5) });
+  haptics.damage(amount);
 };
 player.onDeath = () => { if (activeMode === 'gungame' && !gameOver) gunGameDeath(); else endGame(); };
 { const base = player.onDeath; player.onDeath = () => { if (activeMode === 'snd' && !gameOver) sndPlayerDied(); else base(); }; } // v1.3 S&D: spectate until the round ends
@@ -2269,6 +2285,7 @@ const matchLifecycle = createMatchLifecycle({
     zombiePerks, zombieSession, zombieAudio, streakTracker, updateStreakButton,
     scoreKeeper, matchStats, statsActor, combatFeed, lowHealthEl,
     opticReticle, shotEffects, killFx, explosionFx, shells, cameraFeel,
+    muzzleLights, damageFlinch, reloadAudioSync,
     performanceMeter, perfReport, soundEffects, ambience, mainMenu,
     preferences, preferenceStorage, dailyJournal, recoverDailyProgress,
     createMatchId, settleMatch, loadBest, teamMatchBonus, publishMatchReward,
@@ -2420,7 +2437,8 @@ const { stepFrameSimulation, presentFrame } = createFrameRunner({
   deps: {
     document, scene, camera, renderer, controls,
     world, player, weapon, grenades, barrels, shotEffects, killFx, explosionFx, shells,
-    enemyMgr, brRuntime, skyline, cameraFeel, secondaryFire, blobShadows, enemyVisualCuller,
+    enemyMgr, brRuntime, skyline, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync,
+    secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
     lanTransport, getLanRole: () => lanRole, getLanMatchStarted: () => lanMatchStarted,
     getLocalLanId: () => localLanId, getLocalPlayerName: () => localPlayerName,

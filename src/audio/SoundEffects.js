@@ -656,6 +656,45 @@ export class SoundEffects {
     window.setTimeout(() => this.tone(620, 0.055, 'square', 0.04, 380), 160);
   }
 
+  /**
+   * AAA-P1-2 (C): Phase-locked reload audio triggered directly from ReloadHands
+   * transitions ('mag-out', 'mag-in', 'bolt') so cancelling reload never leaves
+   * orphaned scheduled sounds playing.
+   */
+  reloadStage(stage, weaponId = 'rifle', modelId = null, _duration = 1.4) {
+    const v = templateWeaponVoice(weaponId, modelId);
+    const rate = weaponId === 'pistol' ? 1.25 : (weaponId === 'shotgun' ? 1.15 : 1);
+    if (stage === 'mag-out') {
+      if (this.sfx('ak47_reload_1', { volume: weaponId === 'shotgun' ? 0.32 : 0.45, rate: weaponId === 'shotgun' ? 1.25 : rate })) return true;
+      this.tone(360, 0.04, 'triangle', 0.055, 210);
+      this.noise(0.04, 0.035, 1400);
+      return true;
+    }
+    if (stage === 'mag-in') {
+      if (weaponId === 'shotgun' && v.reload && this.tp(v.reload, { volume: 0.48, jitter: 0.04 })) return true;
+      if (this.sfx('ak47_reload_2', { volume: weaponId === 'shotgun' ? 0.4 : 0.5, rate: weaponId === 'shotgun' ? 1.18 : rate, jitter: 0.03 })) return true;
+      this.tone(weaponId === 'shotgun' ? 540 : 480, 0.05, 'triangle', 0.06, weaponId === 'shotgun' ? 740 : 320);
+      this.noise(0.045, 0.04, 1850);
+      return true;
+    }
+    if (stage === 'bolt') {
+      if (weaponId === 'shotgun') {
+        if (v.last && this.tp(v.last, { volume: 0.5, jitter: 0.02 })) return true;
+        if (this.sfx('awp_bolt_1', { volume: 0.48, rate: 1.15 })) return true;
+      } else if (weaponId === 'sniper') {
+        if (this.sfx('awp_bolt_1', { volume: 0.52, rate: 1.05 })) return true;
+        if (v.ready && this.tp(v.ready, { volume: 0.46 })) return true;
+      } else {
+        if (v.ready && this.tp(v.ready, { volume: 0.44 })) return true;
+        if (this.sfx('ak47_reload_3', { volume: 0.45, rate })) return true;
+      }
+      this.tone(720, 0.05, 'square', 0.042, 460);
+      this.noise(0.04, 0.038, 2400);
+      return true;
+    }
+    return false;
+  }
+
   waveStart(wave) {
     if (this.hz('siren', { volume: wave >= 3 && wave % 3 === 0 ? .3 : .2, jitter: 0 })) return;
     const base = wave > 1 ? 350 : 260;
