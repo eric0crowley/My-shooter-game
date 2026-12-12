@@ -1,5 +1,6 @@
 // LAN & Relay lobby/session glue extracted from src/main.js (step 4 of docs/MAIN-SPLIT-FA.md).
 import { resolveReloadPhase } from '../player/ReloadHands.js';
+import { LagCompensationHistory, PeerRateValidator, NetMetricsTracker } from '../net/Netcode.js';
 
 const VALID_RELOAD_PHASES = new Set(['idle', 'start', 'release', 'mag-out', 'mag-in', 'bolt', 'regrip']);
 
@@ -82,11 +83,11 @@ export function buildLocalPlayerState({ localLanId, localPlayerName, localShotCo
   };
 }
 
-export function buildLanPlayersSnapshot(localState, remotePlayerStates) {
-  // Build the 5-slot roster without spreading the map into a throwaway array.
+export function buildLanPlayersSnapshot(localState, remotePlayerStates, maxPlayers = 12) {
+  // Build up to maxPlayers (12 total) without spreading the map into a throwaway array.
   const out = [localState];
   for (const state of remotePlayerStates.values()) {
-    if (out.length >= 5) break;
+    if (out.length >= maxPlayers) break;
     out.push(state);
   }
   return out;
@@ -133,7 +134,9 @@ export function createEnemyTargetsResolver({ player, isHostStarted, remotePlayer
 
 export async function processHostLanMessage(peerId, message, ctx) {
   if (!peerId || !message || typeof message.type !== 'string') return;
+  const maxGuests = Number.isInteger(ctx.maxGuests) && ctx.maxGuests > 0 ? ctx.maxGuests : 4;
   const peer = ctx.lanPeers.get(peerId);
+  const nowMs = ctx.nowMs?.() ?? Date.now();
   if (message.type === 'join') {
     const joinedPeer = peer || { id: peerId, joined: false, name: 'مهمان' };
     joinedPeer.joined = true;
@@ -144,13 +147,13 @@ export async function processHostLanMessage(peerId, message, ctx) {
       if (id !== peerId && Number.isInteger(other?.spawnSlot)) usedSlots.add(other.spawnSlot);
     }
     let slot = joinedPeer.spawnSlot;
-    if (!Number.isInteger(slot) || slot < 1 || slot > 4 || usedSlots.has(slot)) {
+    if (!Number.isInteger(slot) || slot < 1 || slot > maxGuests || usedSlots.has(slot)) {
       slot = 1;
-      while (slot <= 4 && usedSlots.has(slot)) slot++;
-      if (slot > 4) {
+      while (slot <= maxGuests && usedSlots.has(slot)) slot++;
+      if (slot > maxGuests) {
         ctx.lanPeers.delete(peerId);
         ctx.renderLanPlayers();
-        try { await ctx.lanTransport.sendTo(peerId, { type: 'roomFull', maxPlayers: 5 }); } catch {}
+        try { await ctx.lanTransport.sendTo(peerId, { type: 'roomFull', maxPlayers: maxGuests + 1 }); } catch {}
         const closeOverflow = () => {
           if (!ctx.lanPeers.has(peerId)) void ctx.lanTransport.disconnectPeer?.(peerId).catch(() => {});
         };
@@ -168,11 +171,14 @@ export async function processHostLanMessage(peerId, message, ctx) {
         name: ctx.localPlayerName,
         spawnSlot: joinedPeer.spawnSlot,
         map: ctx.currentMapId,
+        maxGuests,
       });
       if (ctx.lanMatchStarted) {
         await ctx.lanTransport.sendTo(peerId, { type: 'start', mode: ctx.activeMode, map: ctx.currentMapId });
         await ctx.lanTransport.sendTo(peerId, {
           type: 'state',
+          seq: ctx.stateSeq || 0,
+          ts: nowMs,
           game: ctx.enemyMgr.getNetworkState(),
           players: ctx.getLanPlayersSnapshot(),
         });
@@ -183,29 +189,47 @@ export async function processHostLanMessage(peerId, message, ctx) {
     return;
   }
 
+  if (message.type === 'ping' && peer?.joined) {
+    try {
+      await ctx.lanTransport.sendTo(peerId, { type: 'pong', t: Number(message.t) || 0, seq: ctx.stateSeq || 0 });
+    } catch { /* ignore transient send failure */ }
+    return;
+  }
+
   if (message.type === 'player' && peer?.joined && message.state) {
     const playerId = peer.playerId || peerId;
-    const state = ctx.makePlayerState(playerId, peer.name, message.state);
+    let state = ctx.makePlayerState(playerId, peer.name, message.state);
     if (state) {
       const previous = ctx.remotePlayerStates.get(peerId);
       state.health = previous?.health ?? ctx.player.maxHealth;
       state.alive = previous?.alive ?? true;
+      if (ctx.rateValidator) state = ctx.rateValidator.validateMovement(peerId, state, nowMs);
       ctx.remotePlayerStates.set(peerId, state);
     }
     return;
   }
 
   // Ignore damage until this transport peer has actually joined the room.
-  // This admission check is not a substitute for server-authoritative combat.
+  // Also enforce host DPS/rate validation and optional lag-compensated position check.
   if (message.type === 'damage' && ctx.lanMatchStarted && peer?.joined) {
     const id = Number(message.enemyId);
     const amount = Number(message.amount);
     if (!Number.isInteger(id) || !Number.isFinite(amount) || amount <= 0 || amount > 75) return;
     const enemy = ctx.enemyMgr.enemies.find((candidate) => candidate.netId === id);
-    if (enemy?.alive) {
-      ctx.remoteDamage = true;
-      try { enemy.takeDamage(amount); } finally { ctx.remoteDamage = false; }
+    if (!enemy?.alive) return;
+    if (ctx.lagHistory && Number.isFinite(Number(message.ts))) {
+      const rewound = ctx.lagHistory.rewind(`e:${id}`, Number(message.ts), { nowMs });
+      if (rewound && enemy.group?.position) {
+        const drift = Math.hypot(
+          rewound.x - enemy.group.position.x,
+          rewound.z - enemy.group.position.z,
+        );
+        if (drift > 6.5) return;
+      }
     }
+    if (ctx.rateValidator && !ctx.rateValidator.validateDamage(peerId, amount, nowMs)) return;
+    ctx.remoteDamage = true;
+    try { enemy.takeDamage(amount); } finally { ctx.remoteDamage = false; }
     return;
   }
 
@@ -219,7 +243,10 @@ export async function processHostLanMessage(peerId, message, ctx) {
     return;
   }
 
-  if (message.type === 'leave') ctx.removeLanPeer(peerId);
+  if (message.type === 'leave') {
+    ctx.rateValidator?.drop?.(peerId);
+    ctx.removeLanPeer(peerId);
+  }
 }
 
 export function checkLanMapMismatch(hostMap, ctx) {
@@ -241,10 +268,14 @@ export function checkLanMapMismatch(hostMap, ctx) {
 
 export function processClientLanMessage(message, ctx) {
   if (!message || typeof message.type !== 'string') return;
+  const maxGuests = Number.isInteger(ctx.maxGuests) ? ctx.maxGuests : 11;
   if (message.type === 'welcome') {
-    ctx.localSpawnSlot = ctx.clamp(Math.floor(Number(message.spawnSlot) || 1), 1, 4);
+    ctx.localSpawnSlot = ctx.clamp(Math.floor(Number(message.spawnSlot) || 1), 1, maxGuests);
     if (ctx.lanMapMismatch(message.map)) return;
     ctx.setLanStatus(`${String(message.name || 'میزبان').slice(0, 20)} را پیدا کردی؛ منتظر شروع بازی بمان.`);
+  } else if (message.type === 'pong') {
+    ctx.netMetrics?.recordPong?.(Number(message.t), ctx.nowMs?.() ?? Date.now());
+    ctx.clearReconnectTimer?.();
   } else if (message.type === 'playerDamage' && ctx.lanMatchStarted) {
     const amount = Number(message.amount);
     if (Number.isFinite(amount) && amount > 0 && amount <= 32) {
@@ -260,10 +291,12 @@ export function processClientLanMessage(message, ctx) {
     if (ctx.lanMapMismatch(message.map)) return;
     ctx.startLanMatch(message.mode);
   } else if (message.type === 'state' && ctx.lanMatchStarted) {
+    if (Number.isInteger(message.seq)) ctx.netMetrics?.recordSequence?.(message.seq);
+    ctx.clearReconnectTimer?.();
     if (message.game) ctx.enemyMgr.applyNetworkState(message.game);
     ctx.remotePlayerStates.clear();
     if (Array.isArray(message.players)) {
-      for (const remote of message.players.slice(0, 5)) {
+      for (const remote of message.players.slice(0, maxGuests + 1)) {
         const state = ctx.makePlayerState(remote.id, remote.name, remote);
         if (state) ctx.remotePlayerStates.set(state.id, state);
       }
@@ -275,7 +308,8 @@ export function processClientLanMessage(message, ctx) {
       ctx.endGame();
     }
   } else if (message.type === 'roomFull') {
-    void ctx.handleLanDisconnected('اتاق شبکهٔ محلی پر است (حداکثر ۵ بازیکن).');
+    const cap = Number.isInteger(message.maxPlayers) ? message.maxPlayers : 5;
+    void ctx.handleLanDisconnected(`اتاق شبکهٔ محلی پر است (حداکثر ${cap} بازیکن).`);
   } else if (message.type === 'roomClosed') {
     void ctx.handleLanDisconnected('میزبان بازی را بست.');
   }
@@ -313,6 +347,8 @@ export function createLanGlue(deps) {
     endGame,
     getPostMatch,
     isTouchDevice,
+    combatFeed,
+    getLang,
     lanPeers,
     remotePlayerStates,
     state,
@@ -347,6 +383,36 @@ export function createLanGlue(deps) {
   const clamp = THREE.MathUtils.clamp;
   let lastLanTarget = null;
   let lanUi = null;
+  const maxGuests = 11;
+  const lagHistory = new LagCompensationHistory();
+  const rateValidator = new PeerRateValidator();
+  const netMetrics = new NetMetricsTracker();
+  const netStatsEl = document?.getElementById?.('net-stats') || null;
+  let stateSeq = 0;
+  let pingTimer = 0;
+  let reconnectTimer = null;
+
+  function renderNetStats() {
+    if (!netStatsEl) return;
+    const active = !!state.lanRole && !!state.lanMatchStarted && !state.gameOver;
+    netStatsEl.style.display = active ? '' : 'none';
+    if (!active) return;
+    if (state.lanRole === 'host') {
+      netStatsEl.dataset.quality = 'good';
+      netStatsEl.textContent = `HOST · ${1 + lanPeers.size}/${maxGuests + 1}`;
+      return;
+    }
+    netStatsEl.dataset.quality = netMetrics.quality();
+    netStatsEl.textContent = netMetrics.format(typeof getLang === 'function' ? getLang() : 'fa');
+  }
+
+  function clearReconnectTimer() {
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    netMetrics.reconnecting = false;
+  }
 
   function setLanStatus(message, isError = false) {
     lanStatus.textContent = message;
@@ -494,6 +560,11 @@ export function createLanGlue(deps) {
   });
 
   async function closeLanSession(notifyPeers = true) {
+    clearReconnectTimer();
+    netMetrics.reset();
+    lagHistory.clear();
+    rateValidator.clear();
+    renderNetStats();
     const role = state.lanRole;
     if (!role) return;
     state.lanRole = null;
@@ -529,6 +600,12 @@ export function createLanGlue(deps) {
       st.alive = true;
     }
     for (const peer of lanPeers.values()) peer.lastHealAt = -9;
+    clearReconnectTimer();
+    netMetrics.reset();
+    lagHistory.clear();
+    rateValidator.clear();
+    stateSeq = 0;
+    pingTimer = 0;
     resetGame(state.activeMode);
     state.loadingMatchPrepared = true;
     enemyMgr.networkClient = role === 'client';
@@ -560,9 +637,11 @@ export function createLanGlue(deps) {
   }
 
   function removeLanPeer(peerId) {
+    rateValidator.drop(peerId);
     lanPeers.delete(peerId);
     remotePlayerStates.delete(peerId);
     renderLanPlayers();
+    renderNetStats();
     updateHud();
   }
 
@@ -572,6 +651,10 @@ export function createLanGlue(deps) {
     enemyMgr,
     player,
     lanTransport,
+    maxGuests,
+    lagHistory,
+    rateValidator,
+    get stateSeq() { return stateSeq; },
     get lanMatchStarted() { return state.lanMatchStarted; },
     get localPlayerName() { return state.localPlayerName; },
     get currentMapId() { return state.currentMapId; },
@@ -606,12 +689,17 @@ export function createLanGlue(deps) {
   }
 
   async function handleLanDisconnected(message = 'ارتباط شبکهٔ محلی قطع شد.') {
+    clearReconnectTimer();
+    netMetrics.reset();
+    lagHistory.clear();
+    rateValidator.clear();
     const role = state.lanRole;
     if (!role) return;
     state.lanRole = null;
     state.lanMatchStarted = false;
     state.running = false;
     state.gameOver = true;
+    renderNetStats();
     clearInput();
     document.body.classList.remove('playing');
     pauseScreen.style.display = 'none';
@@ -632,6 +720,9 @@ export function createLanGlue(deps) {
     player,
     remotePlayerStates,
     pauseScreen,
+    maxGuests,
+    netMetrics,
+    clearReconnectTimer,
     get localSpawnSlot() { return state.localSpawnSlot; },
     set localSpawnSlot(v) { state.localSpawnSlot = v; },
     get lanMatchStarted() { return state.lanMatchStarted; },
@@ -655,9 +746,37 @@ export function createLanGlue(deps) {
     else if (state.lanRole === 'client') handleClientMessage(message);
   }
 
+  function buildHostStatePacket() {
+    stateSeq += 1;
+    const nowMs = Date.now();
+    lagHistory.record(nowMs, enemyMgr.enemies, remotePlayerStates.values());
+    return {
+      type: 'state',
+      seq: stateSeq,
+      ts: nowMs,
+      game: enemyMgr.getNetworkState(),
+      players: getLanPlayersSnapshot(),
+    };
+  }
+
+  function tickNet(dt) {
+    if (!state.lanRole || !state.lanMatchStarted) {
+      if (netStatsEl && netStatsEl.style.display !== 'none') renderNetStats();
+      return;
+    }
+    if (state.lanRole === 'client') {
+      pingTimer += dt;
+      if (pingTimer >= 2.0) {
+        pingTimer %= 2.0;
+        void lanTransport.send({ type: 'ping', t: Date.now() }).catch(() => {});
+      }
+    }
+    renderNetStats();
+  }
+
   const lanListenersReady = Promise.all([
     lanTransport.listen('peerConnected', (event) => {
-      if (state.lanRole !== 'host' || lanPeers.size >= 4) return;
+      if (state.lanRole !== 'host' || lanPeers.size >= maxGuests) return;
       lanPeers.set(event.peerId, { id: event.peerId, name: 'مهمان', joined: false });
       renderLanPlayers();
       setLanStatus('یک گوشی وصل شد؛ در حال تکمیل ورود بازیکن…');
@@ -665,11 +784,46 @@ export function createLanGlue(deps) {
     lanTransport.listen('peerDisconnected', (event) => {
       if (state.lanRole === 'host') removeLanPeer(event.peerId);
     }),
+    lanTransport.listen('hostChanged', (event) => {
+      if (!state.lanRole) return;
+      clearReconnectTimer();
+      if (event?.isHost) {
+        state.lanRole = 'host';
+        state.localLanId = 'host';
+        enemyMgr.networkClient = false;
+        lanPeers.clear();
+        let slot = 1;
+        for (const [peerId, st] of remotePlayerStates) {
+          lanPeers.set(peerId, { id: peerId, joined: true, name: st.name || 'مهمان', playerId: peerId, spawnSlot: slot++ });
+        }
+        renderLanPlayers();
+        renderNetStats();
+        setLanStatus('میزبان قبلی خارج شد؛ مسئولیت اتاق به شما منتقل شد.');
+        combatFeed?.showBanner?.('میزبان جدید شدید', 'مسابقه با میزبانی شما ادامه دارد', 'streak');
+      } else {
+        renderNetStats();
+        setLanStatus('میزبان اتاق تغییر کرد؛ بازی ادامه دارد.');
+        combatFeed?.showBanner?.('تغییر میزبان', 'اتصال به میزبان جدید برقرار شد', 'wave');
+      }
+    }),
     lanTransport.listen('message', (event) => {
       void handleLanMessage(event).catch((error) => setLanStatus(error?.message || 'دریافت پیام ناموفق بود.', true));
     }),
     lanTransport.listen('disconnected', () => {
-      if (state.lanRole === 'client') void handleLanDisconnected();
+      if (state.lanRole !== 'client') return;
+      if (lanTransport.isRelay && state.lanMatchStarted && reconnectTimer === null) {
+        netMetrics.reconnecting = true;
+        renderNetStats();
+        combatFeed?.showBanner?.('اتصال ناپایدار', 'در حال بازیابی خودکار ارتباط…', 'wave');
+        reconnectTimer = window.setTimeout(() => {
+          reconnectTimer = null;
+          if (state.lanRole === 'client' && netMetrics.reconnecting) {
+            void handleLanDisconnected('ارتباط با سرور آنلاین قطع شد.');
+          }
+        }, 6000);
+        return;
+      }
+      void handleLanDisconnected();
     }),
     lanTransport.listen('error', (event) => {
       setLanStatus(event?.message || 'خطای شبکهٔ محلی رخ داد.', true);
@@ -743,6 +897,8 @@ export function createLanGlue(deps) {
     handleClientMessage,
     handleLanDisconnected,
     handleLanMessage,
+    buildHostStatePacket,
+    tickNet,
     lanListenersReady,
     startRelayLobby,
     lanUi,

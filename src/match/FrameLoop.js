@@ -10,6 +10,7 @@ export function createFrameRunner({ state, deps }) {
     enemyMgr, brRuntime, skyline, updateSky, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
     secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
+    buildHostStatePacket, tickNet,
     lanTransport, getLanRole, getLanMatchStarted, getLocalLanId, getLocalPlayerName,
     getEnemyTargets, isTeamMode, updateGunGame, updateSnd, updateTeam, updateFfa,
     updateStrikes, regenConfig, updatePerkPicker, zombieSession, zombieAudio, lowHealthCtl,
@@ -186,9 +187,10 @@ export function createFrameRunner({ state, deps }) {
     if (lanRole && getLanMatchStarted() && (state.lanSendTimer += dt) >= 0.1) {
       state.lanSendTimer %= 0.1;
       void lanTransport.send(lanRole === 'host'
-        ? { type: 'state', game: enemyMgr.getNetworkState(), players: getLanPlayersSnapshot() }
+        ? (buildHostStatePacket ? buildHostStatePacket() : { type: 'state', game: enemyMgr.getNetworkState(), players: getLanPlayersSnapshot() })
         : { type: 'player', playerId: getLocalLanId(), name: getLocalPlayerName(), state: getLocalPlayerState() }).catch(() => {});
     }
+    tickNet?.(dt);
     return dt;
   }
 

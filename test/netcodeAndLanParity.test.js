@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { LagCompensationHistory, PeerRateValidator, NetMetricsTracker } from '../src/net/Netcode.js';
+import { MAX_PEERS } from '../server/rooms.mjs';
+import { processHostLanMessage, processClientLanMessage, buildLanPlayersSnapshot } from '../src/lan/Glue.js';
+
+test('LagCompensationHistory interpolates rewound entity position and clamps maxRewindMs', () => {
+  const hist = new LagCompensationHistory({ maxFrames: 16, maxAgeMs: 1000 });
+  hist.record(1000, [{ netId: 7, alive: true, group: { position: { x: 0, y: 0, z: 0 } } }]);
+  hist.record(1100, [{ netId: 7, alive: true, group: { position: { x: 10, y: 0, z: 0 } } }]);
+  hist.record(1200, [{ netId: 7, alive: true, group: { position: { x: 20, y: 0, z: 0 } } }]);
+
+  const mid = hist.rewind('e:7', 1050, { nowMs: 1200, maxRewindMs: 300 });
+  assert.ok(Math.abs(mid.x - 5) < 1e-6);
+
+  const clamped = hist.rewind('e:7', 500, { nowMs: 1200, maxRewindMs: 150 });
+  // Clamped to 1050ms -> x=5
+  assert.ok(Math.abs(clamped.x - 5) < 1e-6);
+});
+
+test('PeerRateValidator clamps speed-hack teleports while allowing respawns, and caps DPS spam', () => {
+  const v = new PeerRateValidator({ maxHorizSpeed: 16, maxDamagePerSec: 200, minDamageIntervalMs: 50 });
+
+  const p0 = v.validateMovement('p1', { x: 0, y: 1.7, z: 0, alive: true }, 1000);
+  assert.equal(p0.x, 0);
+
+  // 100m teleport in 0.1s is clamped
+  const pHack = v.validateMovement('p1', { x: 100, y: 1.7, z: 0, alive: true }, 1100);
+  assert.ok(pHack.x < 5, `teleport clamped to ${pHack.x}`);
+
+  // Dead -> alive respawn bypasses speed clamp cleanly
+  v.validateMovement('p1', { x: pHack.x, y: 1.7, z: 0, alive: false }, 1200);
+  const pRespawn = v.validateMovement('p1', { x: -45, y: 1.7, z: 20, alive: true }, 1300);
+  assert.equal(pRespawn.x, -45);
+
+  // Damage rate limiting
+  assert.equal(v.validateDamage('p1', 75, 2000), true);
+  assert.equal(v.validateDamage('p1', 75, 2010), false, 'too fast burst rejected');
+  assert.equal(v.validateDamage('p1', 75, 2060), true);
+  assert.equal(v.validateDamage('p1', 75, 2120), false, 'DPS cap (>200/s) rejected');
+});
+
+test('NetMetricsTracker computes RTT EWMA, packet loss percentage, quality bands, and localized text', () => {
+  const m = new NetMetricsTracker();
+  m.recordPong(1000, 1040);
+  m.recordPong(2000, 2060);
+  assert.ok(m.rttMs >= 40 && m.rttMs <= 60);
+
+  m.recordSequence(1);
+  m.recordSequence(2);
+  m.recordSequence(4); // missed seq 3 -> 1/4 = 25% loss
+  assert.equal(m.lossPct, 25);
+  assert.equal(m.quality(), 'poor');
+  assert.match(m.format('en'), /ms · 25%/);
+
+  m.reconnecting = true;
+  assert.equal(m.quality(), 'reconnecting');
+  assert.equal(m.format('en'), 'Reconnecting…');
+  assert.equal(m.format('fa'), 'اتصال مجدد…');
+});
+
+test('Android LAN plugin & manifest align 12-player capacity with Relay MAX_PEERS and declare NEARBY_WIFI_DEVICES', () => {
+  const plugin = readFileSync(new URL('../android/app/src/main/java/com/rageoffight/game/LanMultiplayerPlugin.java', import.meta.url), 'utf8');
+  const manifest = readFileSync(new URL('../android/app/src/main/AndroidManifest.xml', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+
+  const match = plugin.match(/MAX_PLAYERS\s*=\s*(\d+)/);
+  assert.ok(match, 'MAX_PLAYERS defined');
+  assert.equal(Number(match[1]) + 1, MAX_PEERS, '1 host + MAX_PLAYERS equals Relay MAX_PEERS (12)');
+  assert.match(manifest, /android\.permission\.NEARBY_WIFI_DEVICES/);
+  assert.match(html, /id="net-stats"/);
+});
+
+test('processHostLanMessage enforces 12-player ceiling, answers ping/pong, and applies rate/lag validation', async () => {
+  const pongs = [];
+  const fulls = [];
+  const hist = new LagCompensationHistory();
+  hist.record(5000, [{ netId: 3, alive: true, group: { position: { x: 0, y: 0, z: 0 } } }]);
+  const rateValidator = new PeerRateValidator({ maxDamagePerSec: 120, minDamageIntervalMs: 50 });
+
+  const enemy = { netId: 3, alive: true, group: { position: { x: 20, y: 0, z: 0 } }, hits: [], takeDamage(a) { this.hits.push(a); } };
+  let now = 5100;
+  const ctx = {
+    maxGuests: 11,
+    stateSeq: 9,
+    lagHistory: hist,
+    rateValidator,
+    nowMs: () => now,
+    lanPeers: new Map(),
+    remotePlayerStates: new Map(),
+    lanMatchStarted: true,
+    localPlayerName: 'میزبان',
+    currentMapId: 'qayen',
+    activeMode: 'training',
+    player: { maxHealth: 100 },
+    enemyMgr: { enemies: [enemy], getNetworkState: () => ({}) },
+    getLanPlayersSnapshot: () => [],
+    makePlayerState: (_id, _name, s) => s,
+    renderLanPlayers: () => {},
+    setLanStatus: () => {},
+    lanTransport: {
+      async sendTo(peerId, msg) {
+        if (msg.type === 'pong') pongs.push({ peerId, msg });
+        if (msg.type === 'roomFull') fulls.push({ peerId, msg });
+      },
+      async disconnectPeer() {},
+    },
+  };
+
+  for (let i = 1; i <= 11; i++) {
+    await processHostLanMessage(`p${i}`, { type: 'join', playerId: `p${i}`, name: `G${i}` }, ctx);
+  }
+  assert.equal(ctx.lanPeers.size, 11);
+  await processHostLanMessage('p12', { type: 'join', playerId: 'p12', name: 'G12' }, ctx);
+  assert.equal(fulls.length, 1);
+  assert.equal(fulls[0].msg.maxPlayers, 12);
+
+  await processHostLanMessage('p1', { type: 'ping', t: 4950 }, ctx);
+  assert.deepEqual(pongs, [{ peerId: 'p1', msg: { type: 'pong', t: 4950, seq: 9 } }]);
+
+  // Stale lag claim (enemy moved 20m since ts=5000) is rejected
+  await processHostLanMessage('p1', { type: 'damage', enemyId: 3, amount: 40, ts: 5000 }, ctx);
+  assert.deepEqual(enemy.hits, []);
+
+  // Current timestamp hit passes, rapid second burst rejected by rateValidator
+  hist.record(5100, [enemy]);
+  await processHostLanMessage('p1', { type: 'damage', enemyId: 3, amount: 60, ts: 5100 }, ctx);
+  await processHostLanMessage('p1', { type: 'damage', enemyId: 3, amount: 60, ts: 5110 }, ctx);
+  assert.deepEqual(enemy.hits, [60]);
+
+  const snap = buildLanPlayersSnapshot({ id: 'host' }, new Map(Array.from({ length: 11 }, (_, i) => [`p${i}`, { id: `p${i}` }])));
+  assert.equal(snap.length, 12);
+
+  // Client records sequence & pong
+  const netMetrics = new NetMetricsTracker();
+  processClientLanMessage({ type: 'pong', t: 5060 }, { netMetrics, nowMs: () => 5100, clearReconnectTimer() {} });
+  assert.equal(netMetrics.rttMs, 40);
+});

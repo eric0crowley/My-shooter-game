@@ -1139,6 +1139,9 @@ body:not(.zombie-mode) #top-bar {
 #hitmarker[data-hit-type="kill"] { color:#ff7464; transform:translate(-50%, -54%) scale(1.24); text-shadow:0 0 14px rgba(255,80,70,.95); }
 
 #perf-stats { white-space:pre; position:absolute; left:max(12px,env(safe-area-inset-left)); top:calc(max(18px,env(safe-area-inset-top)) + 48px); padding:6px 9px; font:11px ui-monospace,monospace; direction:ltr; color:#d9e9df; }
+#net-stats { position:absolute; left:max(12px,env(safe-area-inset-left)); top:calc(max(18px,env(safe-area-inset-top)) + 22px); padding:3px 8px; font:11px ui-monospace,monospace; direction:ltr; color:#8ef0b2; border-radius:4px; }
+#net-stats[data-quality="fair"] { color:#ffd36a; }
+#net-stats[data-quality="poor"], #net-stats[data-quality="reconnecting"] { color:#ff7c7c; }
 
 /* ---------- v0.2 tactical systems: radar, stamina, grenades, hit direction ---------- */
 #radar {

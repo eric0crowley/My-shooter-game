@@ -49,7 +49,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class LanMultiplayerPlugin extends Plugin {
 
     private static final int DEFAULT_PORT = 24180;
-    private static final int MAX_PLAYERS = 4;
+    private static final int MAX_PLAYERS = 11; // 1 host + 11 guests = 12 total, matching server/rooms.mjs MAX_PEERS
     private static final int MAX_MESSAGE_CHARS = 24 * 1024;
 
     private final ExecutorService io = Executors.newCachedThreadPool();

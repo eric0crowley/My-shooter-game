@@ -907,7 +907,7 @@ function sendEnemyDamage(enemy, amount) {
   while (remaining > 0.01) {
     const part = Math.min(75, remaining);
     remaining -= part;
-    void lanTransport.send({ type: 'damage', enemyId: enemy.netId, amount: part }).catch(() => {});
+    void lanTransport.send({ type: 'damage', enemyId: enemy.netId, amount: part, ts: Date.now() }).catch(() => {});
   }
 }
 
@@ -1706,6 +1706,7 @@ const lanGlue = createLanGlue({
   clearInput: () => clearInput(), showMainMenu: () => showMainMenu(), showError,
   endGame: (opts) => endGame(opts), getPostMatch: () => postMatch, isTouchDevice,
   getOperatorSkinId: () => operatorMenu.skinId,
+  combatFeed, getLang: () => preferences.lang,
   lanPeers, remotePlayerStates,
   state: {
     get lanRole() { return lanRole; }, set lanRole(v) { lanRole = v; },
@@ -1730,7 +1731,7 @@ const lanGlue = createLanGlue({
   helpers: { parseLanQrPayload, takePendingLanRejoin, lanLobbyReloadUrl, createLanUiController, runRelayLobbyAction, oneShotLanRejoin },
 });
 const {
-  getLocalPlayerState, getLanPlayersSnapshot, getEnemyTargets, closeLanSession,
+  getLocalPlayerState, getLanPlayersSnapshot, buildHostStatePacket, tickNet, getEnemyTargets, closeLanSession,
   leaveLanLobby, startLanMatch, startHostedMatch, lanRejoinBoot,
 } = lanGlue;
 
@@ -2436,6 +2437,7 @@ const { stepFrameSimulation, presentFrame } = createFrameRunner({
     enemyMgr, brRuntime, skyline, updateSky: (dt) => updateSky(skyDome, dt), cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
     secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
+    buildHostStatePacket, tickNet,
     lanTransport, getLanRole: () => lanRole, getLanMatchStarted: () => lanMatchStarted,
     getLocalLanId: () => localLanId, getLocalPlayerName: () => localPlayerName,
     getEnemyTargets, isTeamMode, updateGunGame, updateSnd, updateTeam, updateFfa,
