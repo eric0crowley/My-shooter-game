@@ -1,3 +1,5 @@
+import { resolveFppBodyPlacement } from '../player/OwnerVisibility.js';
+
 const _fppBodyPos = { x: 0, y: 0, z: 0 };
 const _zeroFlinch = { pitch: 0, yaw: 0, roll: 0 };
 
@@ -5,7 +7,7 @@ export function createFrameRunner({ state, deps }) {
   const {
     document, scene, camera, renderer, controls,
     world, player, weapon, grenades, barrels, shotEffects, killFx, explosionFx, shells,
-    enemyMgr, brRuntime, skyline, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync,
+    enemyMgr, brRuntime, skyline, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
     secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
     lanTransport, getLanRole, getLanMatchStarted, getLocalLanId, getLocalPlayerName,
@@ -105,6 +107,18 @@ export function createFrameRunner({ state, deps }) {
     }
     muzzleLights?.update(dt);
     damageFlinch?.update(dt, { reduceMotion: preferences.reduceMotion });
+    wallPullback?.update(dt, {
+      eye: playerAim.eye,
+      forward: playerAim.forward,
+      colliders: world.colliders,
+      weaponId: weapon.current?.id,
+      aimBlend: weapon.aimBlend,
+      running: state.running,
+      gameOver: state.gameOver,
+      thirdPerson: viewMode.thirdPerson,
+      unarmed: !!weapon.unarmed,
+      scoped: !!weapon.scoped && (weapon.aimBlend || 0) > 0.5,
+    });
     reloadAudioSync?.update({
       reloading: !!weapon.reloading,
       reloadRemaining: weapon.current?.reloadRemaining,
@@ -189,9 +203,11 @@ export function createFrameRunner({ state, deps }) {
       tppOffset.copy(off);
       const playerBodyCtl = getPlayerBodyCtl();
       const playerBody = getPlayerBody();
+      const fppBodyEnabled = !debugFlags?.has?.('nofppbody');
+      const fppScoped = deps.viewPresentationState().scopedOverlay;
       if (playerBodyCtl) {
         const fppBodyActive = !!fppBodyCtl?.apply(playerBodyCtl, {
-          enabled: !!debugFlags?.has?.('fppbody'),
+          enabled: fppBodyEnabled && !fppScoped,
           running,
           thirdPerson: viewMode.thirdPerson,
           playerAlive: player.alive !== false,
@@ -203,10 +219,13 @@ export function createFrameRunner({ state, deps }) {
           playerBodyCtl.syncWeaponVisual(weapon.thirdPersonVisual());
           const eye = player.eyeNow();
           if (fppBodyActive) {
-            const yaw = camera.rotation.y;
-            _fppBodyPos.x = eyeNow.x + Math.sin(yaw) * 0.16;
-            _fppBodyPos.y = eyeNow.y;
-            _fppBodyPos.z = eyeNow.z + Math.cos(yaw) * 0.16;
+            resolveFppBodyPlacement({
+              eyeNow,
+              yaw: camera.rotation.y,
+              crouchBlend: player.crouchBlend || 0,
+              sliding: !!player.sliding,
+              out: _fppBodyPos,
+            });
           } else {
             _fppBodyPos.x = eyeNow.x;
             _fppBodyPos.y = eyeNow.y;
@@ -220,7 +239,10 @@ export function createFrameRunner({ state, deps }) {
             sliding: !!player.sliding, reloadTime: weapon.current?.reloadRemaining || weapon.current?.reload || 1.4,
           });
         }
-      } else if (viewMode.mode === 'tpp') ensurePlayerBody();
+      } else if (viewMode.mode === 'tpp' || (running && fppBodyEnabled)) ensurePlayerBody();
+      if (running && !gameOver && !viewMode.thirdPerson && !weapon.unarmed && !fppScoped) {
+        wallPullback?.applyToView(weapon.view, { reduceMotion: preferences.reduceMotion });
+      }
       updateFppArms(elapsed);
       emoteCtl.syncReturnToFpp();
     }
@@ -305,6 +327,7 @@ export function createFrameRunner({ state, deps }) {
       clearBootSentinel(bootStorage);
     }
     if (devShot.pending) devShot.capture();
+    wallPullback?.revertView(weapon.view);
     camera.position.sub(renderSafetyOffset);
     camera.position.sub(shakeOffset);
     camera.position.sub(tppOffset);

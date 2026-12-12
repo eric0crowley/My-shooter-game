@@ -1565,3 +1565,11 @@ npm run dev -- --host 0.0.0.0
   - `DamageFlinchController`: فنر دمپ‌شدهٔ صرفاً رندری (render-only) با زاویهٔ نسبی اصابت (`relativeBearing`) و تقویت ظریف در حالت زوم اسکوپ که در `FrameLoop.presentFrame` فقط به خروجی رندر اضافه و پس از رندر کسر می‌شود (`reduceMotion` آن را خاموش و صفر می‌کند).
   - `createReloadAudioSync` + `SoundEffects.reloadStage` (`src/audio/SoundEffects.js`): اتصال مستقیم به فازهای `ReloadHands.js` (`mag-out`, `mag-in`, `bolt` و پوکه‌گذاری چندمرحله‌ای شات‌گان) به‌طوری که در لغو ریلود یا تعویض سلاح، مراحل بعدی دیگر پخش نمی‌شوند.
   - `createHapticsController`: کنترلر لرزش موبایل با cooldown مجزا برای شلیک (تفکیک عادی/بی‌صدا/شات‌گان/اسنایپر)، اصابت و هدشات، چفت‌شدن خشاب و گلنگدن، آسیب سبک/سنگین و انفجار نزدیک؛ به‌همراه `test/gunplayJuice.test.js`.
+
+## اجرای گام سوم P1 (`AAA-P1-3`: تولیدی‌سازی `fppbody` برای همهٔ اپراتورها/وضعیت‌ها + عقب‌کشیدن سلاح کنار دیوار)
+
+- **تولیدی‌سازی بدن اول‌شخص (`src/player/OwnerVisibility.js`, `src/match/FrameLoop.js`):**
+  - خروج نمایش بالاتنهٔ پنهان/پاهای اول‌شخص از پشت پرچم `?fppbody` و فعال‌سازی استاندارد در FPP (با گزینهٔ اشکال‌زدایی `?nofppbody`)، و راه‌اندازی خودکار `ensurePlayerBody()` هنگام حضور در FPP.
+  - هدف‌گیری `actor.visualModel || actor.puppet || actor.model` به‌جای `actor.model` خالی تا هر ۵ اپراتور own-rig (`soldier`, `immortal`, `trooper`, `heavy`, `sniper`) بدون clipping سر/شانه/بالاتنه رندر شوند، به‌همراه تشخیص تعویض ریگ/اسکین و بازیابی تمیز و کالیبراسیون فاصلهٔ عقبی بر اساس وضعیت ایستاده/نشسته/اسلاید (`resolveFppBodyPlacement`).
+- **عقب‌کشیدن سلاح کنار دیوار (`src/player/WallPullback.js`, `src/match/FrameLoop.js`, `src/match/Lifecycle.js`, `src/main.js`):**
+  - محاسبهٔ فاصلهٔ دیوار با `segmentBoxEntry` بدون تخصیص فریم‌به‌فریم متناسب با طول سلاح (`pistol`/`rifle`/`shotgun`/`sniper`)، اعمال و بازگردانی صرفاً رندری روی `weapon.view` پیش از `updateFppArms` و پس از `renderWorldAndViewmodel()` تا دست‌های FPP نیز هم‌گام با سلاح جمع شوند و به `Weapon.js` و `WorldPasses.js` دست زده نشود؛ به‌همراه `test/fppBodyAndPullback.test.js`.

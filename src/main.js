@@ -104,6 +104,7 @@ import { ScoreKeeper, CombatFeedView, loadBest } from './ui/CombatFeed.js';
 import { REGEN, lowHealthLevel } from './player/Vitals.js';
 import { CameraFeel, RECOIL_PROFILES } from './player/WeaponFeel.js';
 import { MuzzleLightPool, DamageFlinchController, createReloadAudioSync, createHapticsController } from './player/GunplayJuice.js';
+import { WallPullbackController } from './player/WallPullback.js';
 import { resolveReloadPhase } from './player/ReloadHands.js';
 import { applyWeaponBalance } from './combat/WeaponBalance.js';
 import { SecondaryFireController } from './combat/SecondaryFire.js';
@@ -557,6 +558,7 @@ let cameraShake = 0;
 const cameraFeel = new CameraFeel();
 const muzzleLights = new MuzzleLightPool(scene, { capacity: 3, viewLayer: VIEW_LAYER });
 const damageFlinch = new DamageFlinchController();
+const wallPullback = new WallPullbackController();
 const haptics = createHapticsController({ isTouch: () => isTouchDevice, isEnabled: () => preferences.haptics !== false });
 const reloadAudioSync = createReloadAudioSync({ resolveReloadPhase, soundEffects, onStage: stage => haptics.reloadStage(stage) });
 const _muzzlePos = new THREE.Vector3();
@@ -1611,28 +1613,8 @@ player.onDeath = () => { if (activeMode === 'gungame' && !gameOver) gunGameDeath
 player.onLand = (speed) => { soundEffects.land(speed, groundSurface()); weapon.land(speed); cameraFeel.land(speed); };
 
 // ---------- State and input ----------
-const input = {
-  forward: false,
-  back: false,
-  left: false,
-  right: false,
-  jump: false,
-  moveX: 0,
-  moveY: 0,
-  aim: 0,
-  sprint: false,
-};
-const keyMap = {
-  KeyW: 'forward',
-  KeyS: 'back',
-  KeyA: 'left',
-  KeyD: 'right',
-  Space: 'jump',
-  ArrowUp: 'forward',
-  ArrowDown: 'back',
-  ArrowLeft: 'left',
-  ArrowRight: 'right',
-};
+const input = { forward: false, back: false, left: false, right: false, jump: false, moveX: 0, moveY: 0, aim: 0, sprint: false };
+const keyMap = { KeyW: 'forward', KeyS: 'back', KeyA: 'left', KeyD: 'right', Space: 'jump', ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right' };
 
 let running = false;
 let gameOver = false;
@@ -2285,7 +2267,7 @@ const matchLifecycle = createMatchLifecycle({
     zombiePerks, zombieSession, zombieAudio, streakTracker, updateStreakButton,
     scoreKeeper, matchStats, statsActor, combatFeed, lowHealthEl,
     opticReticle, shotEffects, killFx, explosionFx, shells, cameraFeel,
-    muzzleLights, damageFlinch, reloadAudioSync,
+    muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
     performanceMeter, perfReport, soundEffects, ambience, mainMenu,
     preferences, preferenceStorage, dailyJournal, recoverDailyProgress,
     createMatchId, settleMatch, loadBest, teamMatchBonus, publishMatchReward,
@@ -2437,7 +2419,7 @@ const { stepFrameSimulation, presentFrame } = createFrameRunner({
   deps: {
     document, scene, camera, renderer, controls,
     world, player, weapon, grenades, barrels, shotEffects, killFx, explosionFx, shells,
-    enemyMgr, brRuntime, skyline, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync,
+    enemyMgr, brRuntime, skyline, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
     secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
     lanTransport, getLanRole: () => lanRole, getLanMatchStarted: () => lanMatchStarted,
