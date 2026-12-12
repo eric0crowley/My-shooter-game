@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeColoured } from '../render/StaticBatcher.js';
 import { FLAT_PBR } from '../render/PBR.js';
 import { BoxBatch, tint } from '../maps/BoxBatch.js';
+import { attachWorldDisposer } from './WorldDispose.js';
 
 // Cover blocks of the training yard: [x, z, w, d, h] (exported for map previews).
 export const YARD_COVER = [
@@ -100,6 +101,7 @@ function signTexture(title, sub, { bg = '#1e2724', accent = '#d4a843', fg = '#ec
 
 // Lightweight training arena backed by the shared KTX2 PBRLibrary (world-projected UVs).
 export function buildWorld(scene, options = {}) {
+  const beforeChildren = new Set(scene?.children || []);
   const pbr = options.pbr || FLAT_PBR;
   const colliders = [];
   const size = 60;
@@ -325,10 +327,11 @@ export function buildWorld(scene, options = {}) {
   sun.shadow.normalBias = 0.02;
   scene.add(sun);
 
-  return {
+  const world = {
     colliders,
     bounds: half,
     pickups,
+    pbr,
     ready: pbr.ready,
     sky: { zenith: 0x3b6891, horizon: 0xbacbd4, sun: [20, 40, 10] },
     atmosphere: { background: 0x9cb3bd, fog: [0xa9bcc4, 42, 155] },
@@ -346,6 +349,8 @@ export function buildWorld(scene, options = {}) {
       new THREE.Vector3(14, 0, 14),
     ],
   };
+  const trackedRoots = (scene?.children || []).filter((child) => !beforeChildren.has(child));
+  return attachWorldDisposer(world, scene, trackedRoots);
 }
 
 const PICKUP_GEOS = {};
@@ -376,6 +381,7 @@ export function createPickups(scene, defs) {
     // v0.9: core + icon baked into one vertex-coloured mesh (4–5 → 1 draw);
     // geometry/material are shared by every pickup of a type.
     const core = new THREE.Mesh(pickupGeometry(def.type), pickupMaterial());
+    core.userData.sharedAsset = true;
     core.castShadow = true;
     group.add(core);
 

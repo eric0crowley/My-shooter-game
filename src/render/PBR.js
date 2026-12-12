@@ -104,15 +104,17 @@ export function applyWorldProjection(material, { metres = 3, macro = .15, mean =
 export class PBRLibrary {
   constructor({ renderer = null, assetUrl = (p) => p, tier = 'medium', loader = null } = {}) {
     this.renderer = renderer; this.assetUrl = assetUrl; this.tier = tier; this.cfg = pbrTierConfig(tier);
-    this.textures = new Map(); this.materials = new Map(); this.pending = [];
-    this.loader = loader; this.ownsLoader = false; this.failed = false;
+    this.textures = new Map(); this.resolvedTextures = new Set(); this.materials = new Map(); this.pending = [];
+    this.loader = loader; this.ownsLoader = false; this.failed = false; this.disposed = false;
   }
 
   /** One shared KTX2Loader (a single transcoder worker pool) per library. */
   getLoader() {
+    if (this.disposed) return Promise.resolve(null);
     if (this.loaderPromise) return this.loaderPromise;
     if (this.loader || !this.renderer) { this.loaderPromise = Promise.resolve(this.loader); return this.loaderPromise; }
     this.loaderPromise = import('three/examples/jsm/loaders/KTX2Loader.js').then(({ KTX2Loader }) => {
+      if (this.disposed) return null;
       this.loader = new KTX2Loader().setTranscoderPath(this.assetUrl('basis/')).setWorkerLimit(this.tier === 'low' ? 1 : 2).detectSupport(this.renderer);
       this.ownsLoader = true;
       return this.loader;
@@ -121,14 +123,17 @@ export class PBRLibrary {
   }
 
   texture(set, map) {
+    if (this.disposed) return Promise.resolve(null);
     const key = `${set}/${this.cfg.size}/${map}`;
     if (!this.textures.has(key)) {
       this.textures.set(key, this.getLoader().then((loader) => {
-        if (!loader) return null;
+        if (!loader || this.disposed) return null;
         return loader.loadAsync(this.assetUrl(`textures/${key}.ktx2`)).then((t) => {
+          if (this.disposed) { t?.dispose?.(); return null; }
           t.wrapS = t.wrapT = THREE.RepeatWrapping;
           t.colorSpace = map === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
           t.anisotropy = this.cfg.anisotropy;
+          this.resolvedTextures.add(t);
           return t;
         });
       }).catch((error) => { console.warn(`Texture ${key} failed.`, error); return null; }));
@@ -151,6 +156,7 @@ export class PBRLibrary {
     applyWorldProjection(m, { metres: opts.metres ?? spec.metres, macro: opts.macro ?? spec.macro, mean: spec.mean, luma: spec.luma });
     this.materials.set(key, m);
     const job = Promise.all(this.cfg.maps.map(map => this.texture(set, map))).then(([diff, nor, arm]) => {
+      if (this.disposed) return m;
       if (diff) m.map = diff;
       if (nor) { m.normalMap = nor; m.normalScale.setScalar(opts.normalScale ?? 1); }
       if (arm) { m.aoMap = arm; m.roughnessMap = arm; m.metalnessMap = arm; m.aoMapIntensity = .85; }
@@ -171,6 +177,27 @@ export class PBRLibrary {
         this.ownsLoader = false;
       }
     });
+  }
+
+  dispose() {
+    if (this === FLAT_PBR || this.disposed) return;
+    this.disposed = true;
+    for (const tex of this.resolvedTextures) {
+      try { tex?.dispose?.(); } catch { /* ignore */ }
+    }
+    this.resolvedTextures.clear();
+    this.textures.clear();
+    for (const mat of this.materials.values()) {
+      try { mat?.dispose?.(); } catch { /* ignore */ }
+    }
+    this.materials.clear();
+    this.pending.length = 0;
+    if (this.ownsLoader && this.loader && typeof this.loader.dispose === 'function') {
+      try { this.loader.dispose(); } catch { /* ignore */ }
+    }
+    this.loader = null;
+    this.loaderPromise = null;
+    this.ownsLoader = false;
   }
 }
 

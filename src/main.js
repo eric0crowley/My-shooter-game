@@ -354,9 +354,11 @@ function applyHighGraphics(on) {
     const env = pmrem.fromEquirectangular(hdr).texture;
     hdr.dispose(); pmrem.dispose();
     hdriTexture = env;
+    world?.registerDisposable?.(() => { hdriTexture?.dispose?.(); hdriTexture = null; });
     if (preferences.highGraphics) { scene.environment = env; scene.environmentIntensity = .45; shaderWarmup.invalidate(); }
   }).catch((error) => { hdriRequested = false; console.warn('HDRI environment unavailable.', error); });
 }
+window.addEventListener('pagehide', () => world?.dispose?.());
 // Map picker (Play tab): switching saves the choice and reloads the page so
 // every static system (navigation grid, radar, colliders) is rebuilt cleanly.
 renderMapPicker(document.getElementById('map-grid'), {
@@ -365,6 +367,7 @@ renderMapPicker(document.getElementById('map-grid'), {
     const saved = saveMapId(id, mapStorage);
     try { sessionStore?.removeItem(SESSION_MAP_KEY); } catch { /* private mode */ }
     document.getElementById('map-grid')?.classList.add('loading');
+    world?.dispose?.();
     location.replace(selectionUrlForMap(location.href, id, saved));
   },
 });

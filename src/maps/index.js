@@ -25,6 +25,7 @@ import { createGrassField } from '../render/GrassField.js';
 import { createAmbientMotes } from '../render/AmbientMotes.js';
 import { createMoodController } from '../render/MoodWeather.js';
 import { createStormWeather } from '../render/StormWeather.js';
+import { attachWorldDisposer } from '../world/WorldDispose.js';
 
 // v0.8 map registry. The map is chosen before the scene is built (menu choice
 // is stored and the page reloads), so every system keeps its static colliders.
@@ -181,6 +182,7 @@ function atmosphereConfigFor(id) {
 }
 
 export function buildMap(id, scene, options = {}) {
+  const beforeChildren = new Set(scene?.children || []);
   const world = buildMapRaw(id, scene, options);
   world.zoneAt ??= zoneAtFor(world.id); // v1.3 zone name under the radar
   const atmoCfg = atmosphereConfigFor(world.id);
@@ -272,22 +274,25 @@ export function buildMap(id, scene, options = {}) {
       world.canopyWind?.setTier?.(nextTier);
     };
   }
-  return world;
+  const trackedRoots = (scene?.children || []).filter((child) => !beforeChildren.has(child));
+  return attachWorldDisposer(world, scene, trackedRoots);
 }
 function buildMapRaw(id, scene, options) {
   const pbr = pbrFor(options);
-  if (id === 'harbor') return buildHarbor(scene, { ...options, pbr });
-  if (id === 'range') return buildRange(scene, { ...options, pbr });
-  if (id === 'shahrak') return buildShahrak(scene, { ...options, pbr });
-  if (id === 'bazaar') return buildBazaar(scene, { ...options, pbr });
-  if (id === 'persepolis') return buildPersepolis(scene, { ...options, pbr });
-  if (id === 'metro') return buildMetro(scene, { ...options, pbr });
-  if (id === 'lenj') return buildLenj(scene, { ...options, pbr });
-  if (id === 'outpost') return buildOutpost(scene, { ...options, pbr });
-  if (id === 'qayen') return buildQayen(scene, { ...options, pbr });
-  if (id === 'island') return buildIsland(scene, { ...options, pbr });
-  const world = buildWorld(scene, { ...options, pbr });
-  return { id: 'yard', mapProps: true, skyline: {}, ...world };
+  let world;
+  if (id === 'harbor') world = buildHarbor(scene, { ...options, pbr });
+  else if (id === 'range') world = buildRange(scene, { ...options, pbr });
+  else if (id === 'shahrak') world = buildShahrak(scene, { ...options, pbr });
+  else if (id === 'bazaar') world = buildBazaar(scene, { ...options, pbr });
+  else if (id === 'persepolis') world = buildPersepolis(scene, { ...options, pbr });
+  else if (id === 'metro') world = buildMetro(scene, { ...options, pbr });
+  else if (id === 'lenj') world = buildLenj(scene, { ...options, pbr });
+  else if (id === 'outpost') world = buildOutpost(scene, { ...options, pbr });
+  else if (id === 'qayen') world = buildQayen(scene, { ...options, pbr });
+  else if (id === 'island') world = buildIsland(scene, { ...options, pbr });
+  else world = { id: 'yard', mapProps: true, skyline: {}, ...buildWorld(scene, { ...options, pbr }) };
+  if (world && !world.pbr && pbr !== FLAT_PBR) world.pbr = pbr;
+  return world;
 }
 
 /** Top-down outline used by the menu preview: { half, boxes:[{minX..maxY}] }. */

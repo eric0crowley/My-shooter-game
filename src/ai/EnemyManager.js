@@ -1,43 +1,44 @@
-import { buildLods, LOD_TABLE } from '../characters/CharacterOptimizer.js';
 import { getBotDifficulty, botHitChance, botDamage, reactionTime, DEFAULT_BOT_DIFFICULTY } from './BotDifficulty.js';
 import * as THREE from 'three';
-import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { createGltfLoader } from '../core/GltfLoader.js';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
-import { RealZombie } from '../characters/RealZombie.js';
-import { AnimatedZombie } from '../characters/AnimatedZombie.js';
-import { Operator } from '../characters/Operator.js';
-import { clamp, resolveCircleBoxes, floorHeightAt, spawnFloorAt, landingSurfaceAt, BOT_STEP_UP, STEP_UP, HEADROOM, segmentIntersectsBox } from '../core/collision.js';
+import { clamp, spawnFloorAt, BOT_STEP_UP, STEP_UP } from '../core/collision.js';
 import { advanceStep } from '../audio/BotSteps.js';
 import { BOT_SLIDE, stepSlide, slideSpeedCurve } from './BotSlide.js';
 import { animationDue } from './BotLod.js';
-import { advanceMotion, chooseOffset, createMotion, shortestAngle } from './BotLocomotion.js';
+import { createMotion } from './BotLocomotion.js';
 import { DIRECTOR_STATES, ZombieDirector } from './ZombieDirector.js';
-import { ZOMBIE_WANDER, ZOMBIE_MOB, chooseRearSpawn, hearingRangeFor, playerForwardXZ, stepWanderState } from './ZombieHorde.js';
+import { ZOMBIE_WANDER, hearingRangeFor, stepWanderState } from './ZombieHorde.js';
 import { ZombieAas } from './ZombieAas.js';
 import { GAIT_SWING, gaitAmplitude, gaitPhase, zombiePhase } from '../characters/Gait.js';
 
 import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact } from './BotCombat.js';
 // Preserve the public import used by diagnostics and existing consumers.
 export { BOT_EYE_HEIGHT, botLineOfSight } from './BotCombat.js';
-import { RECOVERED_ZOMBIE_ASSET } from '../characters/recoveredAssets.js';
 import { NavigationGrid } from './Navigation.js';
 import { standSurfaces } from '../player/Player.js';
-import { RiggedLibrary, RiggedActor, chooseZombieRole, applyRole } from '../characters/RiggedCharacters.js';
-import { assetUrl } from '../core/AssetUrl.js';
-import { botOperatorSkin } from '../characters/OperatorSkins.js';
 import { restoreKillFx } from '../combat/KillFx.js';
 import { SndDirector } from './SndBots.js';
 import { TeamDirector } from './TeamBots.js';
 import { FfaDirector } from './FfaBots.js';
 import { BrDirector } from './BrBots.js';
 import { isTeamMode } from '../modes/TeamModes.js';
+import {
+  buildFallbackEnemyModel, applyRiggedVisual, applyOperatorVisual,
+  applyRecoveredVisual, applyAnimatedZombieVisual, applyRealZombieVisual,
+  loadRiggedAssets, loadOperatorAssets, loadRealZombieAssets,
+  chooseZombieTemplateByPosition, loadAnimatedZombieAssets, loadRecoveredZombieAssets,
+} from './EnemyVisuals.js';
+import {
+  moveEnemyToward, climbEnemyToward, stepEnemyClimb,
+  navigateEnemyToward, separateManagerBots, shoveManagerBot,
+} from './EnemyNavLocomotion.js';
+import {
+  zombieWavePlan, chooseFairSpawn, beginZombieWave, spawnZombieUnit,
+  stepZombieAasSpawn, alertNearbyZombieWanderers, triggerZombieCallerHorde,
+  stepZombieDirectorFrame,
+} from './ZombieWaveController.js';
+export { zombieWavePlan, chooseFairSpawn } from './ZombieWaveController.js';
+import { serializeEnemyNetworkState, applyEnemyNetworkState } from './EnemyNetworkSync.js';
 
-// v1.9.3 — bot-bot separation. SLACK lets two bots stand a little inside the sum of their radii (a
-// squad huddling on a bombsite looks normal; two 0.5 m circles touching at exactly 1 m does not), and
-// STEP caps how far one frame may shove them so separation can never look like a teleport.
-const SEPARATION_SLACK = 0.9;
-const SEPARATION_STEP = 0.12;
 // v1.9.3 — the body turns at this rate (rad/s) instead of snapping: half a turn in ~0.35 s, which is
 // still faster than a human pivots with a rifle up. Gameplay keeps using the exact `group.rotation.y`.
 const BOT_TURN_RATE = 7.8;
@@ -56,51 +57,9 @@ const TRAINING_BOT = {
   damage: 12, // v1.9.2: 8 was so low that a bot could not kill a standing player in under ~38 s
 };
 
-export function zombieWavePlan(wave) {
-  const level = Math.max(1, Math.floor(Number(wave) || 1));
-  return {
-    count: Math.min(36, 5 + level * 2),
-    maxAlive: Math.min(10, 6 + Math.floor(level / 2)),
-    health: 72 + (level - 1) * 11,
-    speed: Math.min(3.8, 2.55 + (level - 1) * 0.11),
-    damage: Math.min(28, 12 + (level - 1) * 1.5),
-    attackRate: Math.max(0.62, 1.15 - (level - 1) * 0.035),
-  };
-}
-
-// Prefer spawn points at least twelve units from every living player. If no
-// point meets that distance, choose the point furthest from its nearest player.
-export function chooseFairSpawn(spawns, targets, random = Math.random) {
-  const players = (Array.isArray(targets) ? targets : [targets])
-    .filter(p => p?.alive !== false && p?.camera?.position)
-    .map(p => p.camera.position);
-  const distance = spawn => players.length ? Math.min(...players.map(p => Math.hypot(spawn.x-p.x,spawn.z-p.z))) : Infinity;
-  const scored = spawns.map(spawn => ({spawn, distance:distance(spawn)}));
-  const safe = scored.filter(item => item.distance > 12);
-  if (safe.length) return safe[Math.min(safe.length-1, Math.floor(random()*safe.length))].spawn;
-  return scored.reduce((best, item) => !best || item.distance > best.distance ? item : best, null)?.spawn;
-}
-
 function disposeMaterial(material) {
   if (Array.isArray(material)) material.forEach((part) => part.dispose());
   else material?.dispose();
-}
-
-const _walkBox = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
-
-function canWalkDirect(from, target, fromFloor, targetFeet, colliders, radius = 0.35, ignore = null, ignoreSrc = null) {
-  if (targetFeet !== null && Math.abs(targetFeet - fromFloor) > 0.6) return false;
-  const x0 = from.x, z0 = from.z, x1 = target.x, z1 = target.z;
-  for (let i = 0; i < colliders.length; i++) {
-    const b = colliders[i];
-    if (b === ignore || b === ignoreSrc) continue;
-    if (b.floor && !b.climb && b.maxY <= fromFloor + BOT_STEP_UP) continue;
-    if ((b.minY || 0) >= fromFloor + HEADROOM || (b.maxY ?? Infinity) <= fromFloor + STEP_UP) continue;
-    _walkBox.minX = b.minX - radius; _walkBox.maxX = b.maxX + radius;
-    _walkBox.minZ = b.minZ - radius; _walkBox.maxZ = b.maxZ + radius;
-    if (segmentIntersectsBox(x0, z0, x1, z1, _walkBox)) return false;
-  }
-  return true;
 }
 
 export class Enemy {
@@ -144,157 +103,29 @@ export class Enemy {
   }
 
   makeModel() {
-    const isZombie = this.kind === 'zombie';
-    this.fallbackVisual = new THREE.Group();
-    const bodyMaterial = new THREE.MeshStandardMaterial({
-      color: isZombie ? 0x62734b : 0x58634d,
-      roughness: 0.78,
-      metalness: 0.02,
-    });
-    const skinMaterial = new THREE.MeshStandardMaterial({
-      color: isZombie ? 0x9b9a69 : 0xd7ab8d,
-      roughness: 0.9,
-    });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 0.9, 4, 8), bodyMaterial);
-    body.position.y = 0.9;
-    body.castShadow = true;
-    body.userData.part = 'body';
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), skinMaterial);
-    head.position.y = 1.7;
-    head.castShadow = true;
-    head.userData.part = 'head';
-    this.fallbackVisual.add(body, head);
-    this.head = head;
-
-    if (!isZombie) {
-      // Lightweight tactical silhouette: deliberately procedural, not the
-      // OpenStrike operator rig. Shared materials belong to this actor.
-      const kit = new THREE.MeshStandardMaterial({ color: 0x303a33, roughness: 0.84 });
-      const cloth = new THREE.MeshStandardMaterial({ color: 0x66715a, roughness: 0.95 });
-      const dark = new THREE.MeshStandardMaterial({ color: 0x262b28, roughness: 0.66, metalness: 0.18 });
-      const mesh = (geometry, material, x, y, z, part = 'body') => {
-        const obj = new THREE.Mesh(geometry, material);
-        obj.position.set(x, y, z); obj.userData.part = part; obj.castShadow = true;
-        this.fallbackVisual.add(obj); return obj;
-      };
-      mesh(new THREE.BoxGeometry(.65,.68,.36), kit, 0, 1.04, .18);
-      mesh(new THREE.BoxGeometry(.70,.18,.57), kit, 0, 1.88, 0, 'head');
-      mesh(new THREE.BoxGeometry(.46,.12,.10), dark, 0, 1.73, .25, 'head');
-      this.botLegL = mesh(new THREE.BoxGeometry(.25,.58,.28), cloth, -.19, .30, 0);
-      this.botLegR = mesh(new THREE.BoxGeometry(.25,.58,.28), cloth, .19, .30, 0);
-      this.botArmL = mesh(new THREE.BoxGeometry(.19,.58,.20), cloth, -.44, 1.18, .10);
-      this.botArmR = mesh(new THREE.BoxGeometry(.19,.58,.20), cloth, .44, 1.18, .10);
-      this.botArmL.rotation.x = -.65; this.botArmR.rotation.x = -.65;
-      mesh(new THREE.BoxGeometry(.12,.13,.70), dark, .22, 1.23, .42);
-      mesh(new THREE.BoxGeometry(.08,.08,.48), dark, .22, 1.25, .90);
-    }
-
-    if (isZombie) {
-      const armGeometry = new THREE.CapsuleGeometry(0.115, 0.58, 3, 6);
-      const leftArm = new THREE.Mesh(armGeometry, skinMaterial);
-      leftArm.position.set(-0.43, 1.1, 0.06);
-      leftArm.rotation.z = -0.75;
-      leftArm.castShadow = true;
-      leftArm.userData.part = 'body';
-      const rightArm = new THREE.Mesh(armGeometry, skinMaterial);
-      rightArm.position.set(0.43, 1.1, 0.06);
-      rightArm.rotation.z = 0.75;
-      rightArm.castShadow = true;
-      rightArm.userData.part = 'body';
-      const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0xf07d43 });
-      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), eyeMaterial);
-      const rightEye = leftEye.clone();
-      leftEye.position.set(-0.105, 1.73, 0.248);
-      rightEye.position.set(0.105, 1.73, 0.248);
-      const callerMat = new THREE.MeshBasicMaterial({ color: 0x8dff5a });
-      const callerGlow = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), callerMat);
-      callerGlow.position.set(0, 1.38, -0.18);
-      callerGlow.userData.part = 'body';
-      callerGlow.visible = this.role === 'caller';
-      this.callerGlow = callerGlow;
-      this.fallbackVisual.add(leftArm, rightArm, leftEye, rightEye, callerGlow);
-      this.leftArm = leftArm;
-      this.rightArm = rightArm;
-    }
-    this.group.add(this.fallbackVisual);
+    buildFallbackEnemyModel(this);
   }
 
   // A RiggedActor drives both zombies and soldiers; for history reasons the
   // field is called animatedZombie (death/reset/update paths are shared).
   setRigged(library, force = false) {
-    if (!library || (this.animatedZombie && !force)) return;
-    try {
-      const actor = new RiggedActor(library, this.kind === 'zombie' ? 'zombie' : 'bot', this.role, this.manager.riggedGunTemplate);
-      if (this.kind === 'bot') {
-        const tier = this.manager.graphicsTier || 'medium';
-        const friendly = this.team === 'ally';
-        const skin = friendly ? 'soldier' : botOperatorSkin(this.lookIndex, this.manager.botDifficulty);
-        actor.setOperatorSkin(skin, { team: friendly ? 'ally' : 'enemy', quality: tier, gear: tier !== 'low', botRifle: true });
-      }
-      if (this.animatedZombie) { this.animatedZombie.dispose(); this.group.remove(this.animatedZombie.group); }
-      if (this.operator) { this.group.remove(this.operator.group); this.operator = null; }
-      this.animatedZombie = actor;
-      this.group.add(actor.group);
-      this.fallbackVisual.visible = false;
-      if (this.recoveredVisual) this.recoveredVisual.visible = false;
-    } catch (error) {
-      console.warn('Rigged character unavailable; keeping previous visual.', error);
-    }
+    applyRiggedVisual(this, library, force);
   }
 
   setOperator(template) {
-    if (this.kind !== 'bot' || this.operator || this.animatedZombie || !template) return;
-    try {
-      this.operator = new Operator(template, 'ranger', this.manager.operatorGunTemplate);
-      this.group.add(this.operator.group);
-      this.fallbackVisual.visible = false;
-    } catch (error) {
-      console.warn('OpenStrike operator unavailable; using fallback.', error);
-    }
+    applyOperatorVisual(this, template);
   }
 
   setRecoveredVisual(template) {
-    if (this.kind !== 'zombie' || this.recoveredVisual || this.animatedZombie || !template) return;
-    const visual = template.clone(true);
-    visual.traverse((object) => {
-      if (!object.isMesh) return;
-      if (object.geometry) object.geometry = object.geometry.clone();
-      if (Array.isArray(object.material)) {
-        object.material = object.material.map((material) => material.clone());
-      } else if (object.material) {
-        object.material = object.material.clone();
-      }
-      object.userData.part = object.name.toLowerCase().includes('head') ? 'head' : 'body';
-      object.castShadow = true;
-      object.receiveShadow = true;
-    });
-    this.recoveredVisual = visual;
-    this.group.add(visual);
-    this.fallbackVisual.visible = false;
+    applyRecoveredVisual(this, template);
   }
 
   setAnimatedZombie(template) {
-    if (this.kind !== 'zombie' || this.animatedZombie || !template) return;
-    try {
-      this.animatedZombie = new AnimatedZombie(template);
-      this.group.add(this.animatedZombie.group);
-      this.fallbackVisual.visible = false;
-      if (this.recoveredVisual) this.recoveredVisual.visible = false;
-    } catch (error) {
-      console.warn('Animated zombie unavailable; using fallback.', error);
-    }
+    applyAnimatedZombieVisual(this, template);
   }
 
   setRealZombie(template) {
-    if (this.kind !== 'zombie' || this.animatedZombie || !template) return;
-    try {
-      this.animatedZombie = new RealZombie(template);
-      this.group.add(this.animatedZombie.group);
-      this.fallbackVisual.visible = false;
-      if (this.recoveredVisual) this.recoveredVisual.visible = false;
-    } catch (error) {
-      console.warn('Realistic zombie unavailable; using fallback.', error);
-    }
+    applyRealZombieVisual(this, template);
   }
 
   spawnAt(pos, stats = {}) {
@@ -431,220 +262,20 @@ export class Enemy {
   }
 
   moveToward(target, dt, colliders, bounds, distance, isWaypoint = false) {
-    const from = this.group.position;
-    // v1.9.9: the body carries momentum. `motion` holds what it is actually doing (speed and
-    // heading); the seven probes below only answer "which way is free", and the answer is held for
-    // a moment instead of being re-decided at 60 Hz.
-    const motion = this.motion || (this.motion = createMotion());
-    const canMove = Number.isFinite(dt) && dt > 0;
-    const stopAt = isWaypoint ? 0.2 : this.attackRange * 0.8;
-    if (!canMove || distance <= stopAt) {
-      // come to a stop instead of freezing mid-stride at full speed
-      const braked = advanceMotion(motion, { desiredAngle: motion.heading, targetSpeed: 0, dt });
-      motion.speed = braked.speed;
-      this.botMoving = false;
-      return;
-    }
-    const baseAngle = Math.atan2(target.x - from.x, target.z - from.z);
-    const offsets = [0, 0.55, -0.55, 1.05, -1.05, 1.6, -1.6];
     const speed = this.speed * this.speedScale;
-    // probe with the speed the body could carry, not the speed it wants, so the chosen side is the
-    // one that is free for a body that is still accelerating
-    const probeStep = Math.max(motion.speed || 0, 0.35) * dt;
-    let best = { offset: 0, x: from.x, z: from.z, distance };
-
-    for (const offset of offsets) {
-      if (motion.wallSide && offset !== 0 && Math.sign(offset) !== motion.wallSide) continue;
-      const angle = baseAngle + offset;
-      let x = from.x + Math.sin(angle) * probeStep;
-      let z = from.z + Math.cos(angle) * probeStep;
-      [x, z] = resolveCircleBoxes(x, z, this.radius, colliders, this.floorY || 0, BOT_STEP_UP);
-      x = clamp(x, -bounds + this.radius, bounds - this.radius);
-      z = clamp(z, -bounds + this.radius, bounds - this.radius);
-      const nextDistance = Math.hypot(target.x - x, target.z - z);
-      if (nextDistance < best.distance - 0.0001) best = { offset, x, z, distance: nextDistance };
-    }
-
-    if (motion.stallX !== undefined && Math.hypot(from.x - motion.stallX, from.z - motion.stallZ) > 1.5) {
-      motion.wallStalls = 0;
-    }
-    const bestStep = Math.hypot(best.x - from.x, best.z - from.z);
-    const clearForward = best.distance < distance - 0.0001 && bestStep >= probeStep * 0.75;
-    let usedSlide = false;
-    if (clearForward && best.offset === 0) {
-      motion.wallSide = 0;
-    } else if (clearForward && Math.abs(best.offset) >= 1.0) {
-      if (!motion.wallSide) motion.wallSide = Math.sign(best.offset);
-    } else if (!clearForward && ((motion.blocked || 0) >= 0.06 || motion.wallSide) && (motion.wallStalls || 0) < 2) {
-      const pref = motion.wallSide || 1;
-      const lat = [1.35 * pref, 1.75 * pref, -1.35 * pref, -1.75 * pref];
-      let slideBest = null;
-      for (const offset of lat) {
-        if (slideBest && motion.wallSide && Math.sign(offset) !== motion.wallSide) break;
-        const angle = baseAngle + offset;
-        let x = from.x + Math.sin(angle) * probeStep;
-        let z = from.z + Math.cos(angle) * probeStep;
-        [x, z] = resolveCircleBoxes(x, z, this.radius, colliders, this.floorY || 0, BOT_STEP_UP);
-        x = clamp(x, -bounds + this.radius, bounds - this.radius);
-        z = clamp(z, -bounds + this.radius, bounds - this.radius);
-        const stepGot = Math.hypot(x - from.x, z - from.z);
-        if (stepGot < probeStep * 0.6) continue;
-        const nextDistance = Math.hypot(target.x - x, target.z - z);
-        if (!slideBest || stepGot > slideBest.stepGot + 0.0005 ||
-            (Math.abs(stepGot - slideBest.stepGot) <= 0.0005 && nextDistance < slideBest.distance)) {
-          slideBest = { offset, x, z, distance: nextDistance, stepGot };
-        }
-      }
-      if (slideBest) {
-        const nextSide = Math.sign(slideBest.offset);
-        if (!motion.wallSide || nextSide !== motion.wallSide) {
-          motion.wallStalls = (motion.wallStalls || 0) + 1;
-          if (motion.wallStalls === 1) { motion.stallX = from.x; motion.stallZ = from.z; }
-        }
-        if ((motion.wallStalls || 0) < 2) {
-          best = slideBest;
-          motion.wallSide = nextSide;
-          motion.hold = 0;
-          usedSlide = true;
-        }
-      }
-    }
-
-    const wanted = chooseOffset(motion, best.offset, dt);
-    motion.offset = wanted.offset;
-    motion.hold = usedSlide ? 0 : wanted.hold;
-
-    // the heading eases toward the chosen direction at the rate a body of this speed can turn
-    const step = advanceMotion(motion, {
-      desiredAngle: baseAngle + motion.offset,
-      targetSpeed: speed,
-      dt,
-    });
-    let x = from.x + step.dx;
-    let z = from.z + step.dz;
-    [x, z] = resolveCircleBoxes(x, z, this.radius, colliders, this.floorY || 0, BOT_STEP_UP);
-    x = clamp(x, -bounds + this.radius, bounds - this.radius);
-    z = clamp(z, -bounds + this.radius, bounds - this.radius);
-
-    // how much of the step survived the walls: a body pressed into a crate must not keep striding
-    const asked = Math.hypot(step.dx, step.dz);
-    const got = Math.hypot(x - from.x, z - from.z);
-    const blocked = asked > 1e-4 && got < asked * 0.5;
-    motion.blocked = blocked ? Math.min(0.35, (motion.blocked || 0) + dt) : 0;
-    motion.heading = step.heading;
-    if (blocked) {
-      // nothing moved: stand the body up and let the heading keep turning toward the free side, so
-      // the next frames walk out of the corner instead of grinding into it (legs stay still, too)
-      motion.speed = 0;
-      this.botMoving = false;
-      return;
-    }
-    motion.speed = step.speed;
-    // when the probe and the heading disagree, the body is scraping a corner: let the next frame
-    // re-probe instead of holding a side that is not working
-    if (Math.abs(shortestAngle(step.heading, baseAngle + motion.offset)) > 0.5) motion.hold = 0;
-
-    this.botMoving = got > 0.0001;
-    from.x = x;
-    from.z = z;
-    if (this.botMoving && (this.manager?.multiLevel || this.manager?.climbable || (this.floorY || 0) > 0)) { // v1.5+: climb onto / drop off platforms, stairs, and parachute roofs
-      const fy = this.floorY || 0;
-      const nf = Math.max(
-        floorHeightAt(from.x, from.z, fy, colliders, BOT_STEP_UP),
-        landingSurfaceAt(from.x, from.z, fy, colliders),
-      );
-      // v1.7: stepping off a container/building roof drops with a short fall instead of a teleport
-      if (nf < fy - .6) this.climb = { up: false, t: 0, dur: Math.min(.55, .22 + (fy - nf) * .09), x0: from.x, z0: from.z, y0: from.y, x1: from.x, z1: from.z, y1: nf };
-      else { this.floorY = nf; from.y = nf; }
-    }
+    moveEnemyToward(this, target, dt, colliders, bounds, distance, isWaypoint, speed);
   }
 
   climbToward(target, feet, dt, colliders, bounds) {
-    const from = this.group.position, floorY = this.floorY || 0;
-    let s = this.manager.climbSurfaceAt(target.x, target.z, feet, false);
-    if (!s && floorY < feet - BOT_STEP_UP) {
-      const fs = this.manager.climbSurfaceAt(target.x, target.z, feet, true);
-      if (fs) {
-        const nav = this.manager.navigation;
-        const end = this.path && this.path.length ? this.path[this.path.length - 1] : null;
-        const endH = nav && end ? nav.heightAt(nav.cell(end).x, nav.cell(end).z) : floorY;
-        const noStairGoal = !nav || !end || Math.abs(endH - feet) > 0.6;
-        if (noStairGoal) s = fs;
-      }
-    }
-    if (!s) return false;
-    const h = s.maxY - floorY;
-    if (h > 3.15 || h < .3) return false;
-    const ex = clamp(from.x, s.minX, s.maxX), ez = clamp(from.z, s.minZ, s.maxZ);
-    const d = Math.hypot(from.x - ex, from.z - ez);
-    if (d > 3.5) return false; // normal navigation brings it next to the box first
-    if (!canWalkDirect(from, { x: ex, z: ez }, floorY, null, colliders, 0.25, s, s.src)) return false;
-    const nx = (ex - from.x) / (d || 1), nz = (ez - from.z) / (d || 1);
-    const padX = Math.min(0.25, (s.maxX - s.minX) * 0.35);
-    const padZ = Math.min(0.25, (s.maxZ - s.minZ) * 0.35);
-    const x1 = clamp(ex + nx * (this.radius + .3), s.minX + padX, s.maxX - padX);
-    const z1 = clamp(ez + nz * (this.radius + .3), s.minZ + padZ, s.maxZ - padZ);
-    for (let i = 0; i < colliders.length; i++) {
-      const b = colliders[i];
-      if (b === s || b === s.src) continue;
-      if ((b.minY || 0) >= s.maxY + HEADROOM || (b.maxY ?? Infinity) <= s.maxY + 0.05) continue;
-      if (x1 + 0.35 > b.minX && x1 - 0.35 < b.maxX && z1 + 0.35 > b.minZ && z1 - 0.35 < b.maxZ) return false;
-    }
-    if (d > this.radius + .35) { this.moveToward({ x: ex, z: ez }, dt, colliders, bounds, d, true); return true; }
-    const dur = h <= BOT_STEP_UP ? 0.32 + h * 0.14 : (this.kind === 'zombie' ? .95 : .75) + h * .1;
-    this.climb = { up: true, t: 0, dur, x0: from.x, z0: from.z, y0: from.y, x1, z1, y1: s.maxY };
-    this.group.rotation.y = Math.atan2(x1 - from.x, z1 - from.z);
-    return true;
+    return climbEnemyToward(this, target, feet, dt, colliders, bounds);
   }
 
   stepClimb(dt) {
-    const c = this.climb, p = this.group.position;
-    c.t += dt;
-    const k = Math.min(1, c.t / c.dur);
-    if (c.up) { // hands on the ledge: up first, then over
-      const ky = Math.min(1, k / .65), kx = Math.max(0, (k - .45) / .55);
-      p.y = c.y0 + (c.y1 - c.y0) * (1 - (1 - ky) * (1 - ky));
-      p.x = c.x0 + (c.x1 - c.x0) * kx; p.z = c.z0 + (c.z1 - c.z0) * kx;
-    } else p.y = c.y0 + (c.y1 - c.y0) * k * k;
-    this.botMoving = c.up;
-    if (k >= 1) { this.floorY = c.y1; p.y = c.y1; this.climb = null; this.path = []; this.pathTimer = 0; }
+    stepEnemyClimb(this, dt);
   }
 
   navigateToward(target, dt, colliders, bounds, distance, canSeeTarget, targetFeet = null) {
-    const from = this.group.position;
-    const direct = targetFeet !== null
-      ? canWalkDirect(from, target, this.floorY || 0, targetFeet, colliders)
-      : canSeeTarget;
-    if (direct || !this.manager.navigation) {
-      this.path = [];
-      this.pathTimer = 0;
-      this.moveToward(target, dt, colliders, bounds, distance);
-      return;
-    }
-    if ((this.motion?.blocked || 0) >= 0.25) this.pathTimer = 0;
-    this.pathTimer -= dt;
-    if (this.pathTimer <= 0) {
-      const climbSurf = targetFeet !== null ? this.manager.climbSurfaceAt?.(target.x, target.z, targetFeet, false) : null;
-      const navGoalY = climbSurf ? (climbSurf.minY || 0) : targetFeet;
-      this.path = this.manager.navigation.findPath(from, target, navGoalY);
-      this.pathTimer = 0.9 + Math.random() * 0.3;
-    }
-    while (this.path.length && Math.hypot(this.path[0].x - from.x, this.path[0].z - from.z) < 0.45) this.path.shift();
-    // Lookahead shortcut across open cells so grid paths curve smoothly like a real player.
-    let skips = 0;
-    while (this.path.length > 1 && skips < 3) {
-      if (!canWalkDirect(from, this.path[1], this.floorY || 0, this.floorY || 0, colliders, this.radius * 0.8)) break;
-      this.path.shift();
-      skips++;
-    }
-    if (this.path.length === 1 && (targetFeet === null || Math.abs(targetFeet - (this.floorY || 0)) <= 0.6)) {
-      const w = this.path[0];
-      if (Math.hypot(target.x - w.x, target.z - w.z) >= distance - 0.3) this.path.shift();
-    }
-    const waypoint = this.path[0] || target;
-    const waypointDistance = Math.hypot(waypoint.x - from.x, waypoint.z - from.z);
-    // Waypoints need closer approach than an attack target.
-    this.moveToward(waypoint, dt, colliders, bounds, waypointDistance, true);
+    navigateEnemyToward(this, target, dt, colliders, bounds, distance, canSeeTarget, targetFeet);
   }
 
   animate(dt) {
@@ -1005,26 +636,7 @@ export class EnemyManager {
   }
 
   loadRigged() {
-    if (this.riggedLibrary || this.riggedLoading || typeof document === 'undefined') return this.riggedLoading;
-    if (typeof location !== 'undefined' && location.search.includes('norig')) return null;
-    const loader = createGltfLoader();
-    this.riggedLoading = Promise.all([
-      RiggedLibrary.load(loader, assetUrl),
-      loader.loadAsync(assetUrl('third-party/cc0-guns/bot_rifle.glb')).catch(() => null),
-    ]).then(([library, gun]) => {
-      if (gun) {
-        gun.scene.userData.length = .56; this.riggedGunTemplate = gun.scene;
-        // v0.9: the 4.8k-triangle bot rifle follows the body's LOD switch.
-        try { gun.scene.traverse(o => { if (o.isMesh && o.geometry.index && !LOD_TABLE.has(o.geometry)) buildLods(o.geometry); }); }
-        catch (e) { console.warn('Bot rifle LODs skipped.', e); }
-      }
-      this.riggedLibrary = library;
-      for (const enemy of this.enemies) {
-        if (enemy.kind === 'zombie' ? this.useRealZombies : this.useDetailedBots) enemy.setRigged(library, true);
-      }
-    }).catch(error => console.warn('Rigged characters failed to load; using previous visuals.', error))
-      .finally(() => { this.riggedLoading = null; });
-    return this.riggedLoading;
+    return loadRiggedAssets(this);
   }
 
   setDetailedBots(enabled) {
@@ -1035,19 +647,7 @@ export class EnemyManager {
   }
 
   async loadOperator() {
-    try {
-      const loader = createGltfLoader();
-      const [operator, gun] = await Promise.allSettled([
-        loader.loadAsync(assetUrl('openstrike/characters/operator.glb')),
-        loader.loadAsync(assetUrl('openstrike/weapons/carbine.glb')),
-      ]);
-      if (operator.status !== 'fulfilled') throw operator.reason;
-      this.operatorTemplate = operator.value;
-      this.operatorGunTemplate = gun.status === 'fulfilled' ? gun.value : null;
-      if (this.useDetailedBots) for (const enemy of this.enemies) enemy.setOperator(this.operatorTemplate);
-    } catch (error) {
-      console.warn('OpenStrike operator failed to load; retaining procedural bot.', error);
-    }
+    return loadOperatorAssets(this);
   }
 
   setStylizedZombies(enabled) {
@@ -1059,120 +659,19 @@ export class EnemyManager {
   }
 
   async loadRealZombie() {
-    const base = 'third-party/city-zombie/';
-    try {
-      const loader = new FBXLoader();
-      const textureLoader = new THREE.TextureLoader();
-      const filenames = ['InfectedCityMan_City_Infected_Man_Body1', 'InfectedCityMan_City_Man_Infected_Outfit1'];
-      const [model, ...textures] = await Promise.all([
-        loader.loadAsync(assetUrl(base + 'model.fbx')),
-        ...filenames.flatMap(n => ['_BaseColor.png','_Normal.png'].map(suffix => textureLoader.loadAsync(assetUrl(base + n + suffix))))
-      ]);
-      textures[0].colorSpace = textures[2].colorSpace = THREE.SRGBColorSpace;
-      model.traverse(object => {
-        if (!object.isSkinnedMesh) return;
-        const original = Array.isArray(object.material) ? object.material : [object.material];
-        const mapped = original.map(material => {
-          const body = material.name.toLowerCase().includes('body');
-          return new THREE.MeshStandardMaterial({ map: textures[body ? 0 : 2], normalMap: textures[body ? 1 : 3], roughness:.95 });
-        });
-        object.material = mapped.length === 1 ? mapped[0] : mapped;
-      });
-      model.animations = []; // Only our own procedural poses are used.
-      this.realZombieTemplate = model;
-      if (this.useRealZombies && this.mode === 'zombie') {
-        for (const enemy of this.enemies) enemy.setRealZombie(model);
-      }
-    } catch (error) {
-      console.warn('City zombie failed to load; retaining fallback.', error);
-    }
+    return loadRealZombieAssets(this);
   }
 
   chooseZombieTemplate(position) {
-    if (!this.zombieTemplates.length) return null;
-    const seed = Math.abs(Math.round(position.x * 7 + position.z * 11));
-    return this.zombieTemplates[seed % this.zombieTemplates.length];
+    return chooseZombieTemplateByPosition(this.zombieTemplates, position);
   }
 
   async loadAnimatedZombies() {
-    const loader = createGltfLoader();
-    const urls = ['zombie_a.glb','zombie_b.glb','zombie_c.glb'];
-    const results = await Promise.allSettled(urls.map(file =>
-      loader.loadAsync(assetUrl(`third-party/quaternius/${file}`))));
-    this.zombieTemplates = results.filter(result => result.status === 'fulfilled').map(result => result.value);
-    for (const result of results) if (result.status === 'rejected') console.warn('Zombie asset failed:', result.reason);
-    if (this.useStylizedZombies) {
-      for (const enemy of this.enemies) enemy.setAnimatedZombie(this.chooseZombieTemplate(enemy.group.position));
-    }
+    return loadAnimatedZombieAssets(this);
   }
 
   async loadRecoveredZombieModel() {
-    try {
-      const objectLoader = new OBJLoader();
-      const textureLoader = new THREE.TextureLoader();
-      const [importedModel, texture] = await Promise.all([
-        objectLoader.loadAsync(assetUrl(RECOVERED_ZOMBIE_ASSET.model)),
-        textureLoader.loadAsync(assetUrl(RECOVERED_ZOMBIE_ASSET.texture)),
-      ]);
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.anisotropy = 4;
-      const sourceMesh = importedModel.getObjectByProperty('isMesh', true);
-      if (!sourceMesh) throw new Error('Recovered ZombieC OBJ contains no mesh.');
-
-      importedModel.updateMatrixWorld(true);
-      const sourceBounds = new THREE.Box3().setFromObject(importedModel);
-      const sourceSize = sourceBounds.getSize(new THREE.Vector3());
-      const sourceHeight = sourceSize.y;
-      if (!Number.isFinite(sourceHeight) || sourceHeight <= 0) {
-        throw new Error('Recovered ZombieC mesh has no usable height.');
-      }
-      const material = new THREE.MeshStandardMaterial({
-        map: texture,
-        roughness: 0.9,
-        metalness: 0,
-        alphaTest: 0.45,
-      });
-      importedModel.traverse((object) => {
-        if (!object.isMesh) return;
-        object.material = material;
-        object.userData.part = 'body';
-        object.castShadow = true;
-        object.receiveShadow = true;
-      });
-
-      // OBJ preserves the bind pose but not the rig. Keep a non-rendering head
-      // hit volume so the existing headshot damage behavior still works.
-      const hitboxMaterial = new THREE.MeshBasicMaterial({
-        transparent: true,
-        opacity: 0,
-        colorWrite: false,
-        depthWrite: false,
-        visible: false,
-      });
-      const headHitbox = new THREE.Mesh(
-        new THREE.SphereGeometry(sourceHeight * 0.085, 10, 8),
-        hitboxMaterial
-      );
-      headHitbox.name = 'ZombieC_HeadHitbox';
-      headHitbox.userData.part = 'head';
-      const sourceCenter = sourceBounds.getCenter(new THREE.Vector3());
-      headHitbox.position.set(sourceCenter.x, sourceBounds.min.y + sourceHeight * 0.88, sourceCenter.z);
-      importedModel.add(headHitbox);
-      const model = importedModel;
-      model.scale.setScalar(RECOVERED_ZOMBIE_ASSET.targetHeight / sourceHeight);
-      model.updateMatrixWorld(true);
-      const fittedBounds = new THREE.Box3().setFromObject(model);
-      const fittedCenter = fittedBounds.getCenter(new THREE.Vector3());
-      model.position.set(-fittedCenter.x, -fittedBounds.min.y, -fittedCenter.z);
-      model.userData.recoveredAssetId = RECOVERED_ZOMBIE_ASSET.sourceMesh;
-      model.updateMatrixWorld(true);
-
-      this.recoveredZombieTemplate = model;
-      for (const enemy of this.enemies) enemy.setRecoveredVisual(model);
-    } catch (error) {
-      // Keep the original procedural zombie if browser loading fails.
-      console.warn('Could not load recovered ZombieC character model.', error);
-    }
+    return loadRecoveredZombieAssets(this);
   }
 
   registerEnemy(enemy) {
@@ -1286,139 +785,16 @@ export class EnemyManager {
   }
 
   beginWave(wave) {
-    const plan = zombieWavePlan(wave);
-    this.wave = wave;
-    if (this.onWaveStart) this.onWaveStart(wave);
-    this.waveQueue = plan.count;
-    this.maxZombiesAlive = plan.maxAlive;
-    this.spawnCooldown = 0.25;
-    this.stragglerIdleTimer = 0;
-    this.aasTransferQueue = [];
-    this.aasStallTimer = 0;
-    this.zombieAas?.reset();
-    this.zombieDirector.startWave(wave, { count: plan.count, maxAlive: plan.maxAlive });
+    beginZombieWave(this, wave);
   }
 
   spawnZombie(player, options = {}) {
-    const alive = { stalker: 0, breaker: 0, caller: 0 };
-    for (const enemy of this.enemies) if (enemy.alive && enemy.kind === 'zombie' && enemy.role in alive) alive[enemy.role]++;
-    const plan = applyRole(zombieWavePlan(this.wave), chooseZombieRole(this.wave, alive));
-    const rearMob = !!options.rearMob;
-    const spawn = rearMob ? chooseRearSpawn(this.spawns, player) : chooseFairSpawn(this.spawns, player);
-    if (rearMob) {
-      plan.speed *= ZOMBIE_MOB.mobSpeedBoost;
-      plan.rearMob = true;
-    } else if (options.wanderer && spawn) {
-      const players = (Array.isArray(player) ? player : [player])
-        .filter((p) => p?.alive !== false && p?.camera?.position);
-      const minDist = players.length
-        ? Math.min(...players.map((p) => Math.hypot(spawn.x - p.camera.position.x, spawn.z - p.camera.position.z)))
-        : Infinity;
-      if (minDist > ZOMBIE_WANDER.proximityRange + 1.5) plan.wanderer = true;
-    }
-    let zombie = this.enemies.find((enemy) => enemy.kind === 'zombie' && !enemy.alive && !enemy.group.visible);
-    if (!zombie) {
-      zombie = this.registerEnemy(new Enemy(this.scene, spawn, this, 'zombie', plan));
-    } else {
-      zombie.spawnAt(spawn, plan);
-    }
-    this.waveQueue--;
-    return zombie;
+    return spawnZombieUnit(this, player, options, Enemy);
   }
 
   /** Roadmap 0.12: recycle & spawn ambient AAS wanderers without altering waveQueue. */
   stepZombieAas(player, directorState, colliders = this.moveColliders || this.colliders, dt = 0) {
-    if (!this.zombieAas || this.mode !== 'zombie' || this.waveIntermission > 0) return null;
-    const primary = Array.isArray(player) ? player.find((p) => p?.alive !== false && p?.camera?.position) : player;
-    if (!primary?.camera?.position) return null;
-    const playerPos = primary.camera.position;
-    const playerEye = typeof primary.eyeNow === 'function' ? primary.eyeNow() : (primary.eyeHeight || 1.7);
-    const playerFeetY = Number.isFinite(primary.floorY)
-      ? primary.floorY
-      : Math.max(0, (playerPos.y || playerEye) - playerEye);
-    const playerForward = playerForwardXZ(primary);
-    const cols = Array.isArray(colliders) ? colliders : [];
-    const spawnRadius = this.zombieAas.cfg.spawnRadius || 0.55;
-    const checkNav = this.navigation && (cols === this.colliders || cols === this.moveColliders);
-    const step = this.zombieAas.step({
-      playerPos,
-      playerForward,
-      zombies: this.enemies,
-      directorState,
-      aliveCount: this.aliveCount,
-      maxAlive: this.maxZombiesAlive,
-      colliders: cols,
-      canPlayerSee: (pt) => {
-        const sy = spawnFloorAt(pt.x, pt.z, cols);
-        return botLineOfSight(
-          { x: playerPos.x, y: playerFeetY, z: playerPos.z },
-          { x: pt.x, y: sy + 1.5, z: pt.z },
-          cols,
-          1.55
-        );
-      },
-      isValidSpawn: (pt) => {
-        const sy = spawnFloorAt(pt.x, pt.z, cols);
-        const [rx, rz] = resolveCircleBoxes(pt.x, pt.z, spawnRadius, cols, sy, STEP_UP, HEADROOM);
-        if (Math.abs(rx - pt.x) > 1e-4 || Math.abs(rz - pt.z) > 1e-4) return false;
-        if (checkNav) {
-          const c = this.navigation.cell(pt);
-          if (!this.navigation.isOpen(c.x, c.z)) return false;
-          if (this.navigation.multiLevel && Math.abs(this.navigation.heightAt(c.x, c.z) - sy) > 0.6) return false;
-          const path = this.navigation.findPath({ x: pt.x, y: sy, z: pt.z }, playerPos, playerFeetY);
-          if (path.length === 0) return false;
-          const end = path[path.length - 1];
-          const endCell = this.navigation.cell(end);
-          if (this.navigation.multiLevel
-            && Math.abs(this.navigation.heightAt(endCell.x, endCell.z) - playerFeetY) > this.navigation.maxClimb) {
-            return false;
-          }
-          if (Math.hypot(end.x - playerPos.x, end.z - playerPos.z) > this.navigation.cellSize * 2) {
-            return false;
-          }
-        }
-        return true;
-      },
-    });
-    for (const enemy of step.despawn) {
-      this.aasTransferQueue.push({
-        role: enemy.role,
-        health: enemy.maxHealth,
-        speed: enemy.speed,
-        damage: enemy.damage,
-        attackRange: enemy.attackRange,
-        attackRate: enemy.attackRate,
-        detectRange: enemy.detectRange,
-        shootRange: enemy.shootRange,
-        hitChance: enemy.hitChance,
-        windup: enemy.windupTime,
-        wanderer: true,
-      });
-      enemy.alive = false;
-      enemy.group.visible = false;
-      enemy.wander = null;
-    }
-    for (const spot of step.spawns) {
-      const sy = spawnFloorAt(spot.x, spot.z, cols);
-      const plan = this.aasTransferQueue.shift() || { ...zombieWavePlan(this.wave), role: 'walker', wanderer: true };
-      const spawn = new THREE.Vector3(spot.x, sy, spot.z);
-      let zombie = this.enemies.find((enemy) => enemy.kind === 'zombie' && !enemy.alive && !enemy.group.visible);
-      if (!zombie) zombie = this.registerEnemy(new Enemy(this.scene, spawn, this, 'zombie', plan));
-      else zombie.spawnAt(spawn, plan);
-    }
-    // If no valid safe spot exists at all while pendingTransfer blocks wave completion
-    // outside of Relax, prevent an infinite wave deadlock after a brief retry window.
-    if (step.blockedByNoSpot && this.waveQueue === 0 && this.aliveCount === 0) {
-      this.aasStallTimer += Math.max(0, dt);
-      if (this.aasStallTimer >= 2) {
-        this.zombieAas.pendingTransfer = 0;
-        this.aasTransferQueue = [];
-        this.aasStallTimer = 0;
-      }
-    } else {
-      this.aasStallTimer = 0;
-    }
-    return step;
+    return stepZombieAasSpawn(this, player, directorState, colliders, dt, Enemy);
   }
 
   onKill(enemy) {
@@ -1466,150 +842,11 @@ export class EnemyManager {
   }
 
   getNetworkState() {
-    return {
-      mode: this.mode,
-      wave: this.wave,
-      waveQueue: this.waveQueue,
-      waveIntermission: this.waveIntermission,
-      kills: this.kills,
-      enemies: this.enemies.map((enemy) => ({
-        id: enemy.netId,
-        kind: enemy.kind,
-        x: enemy.group.position.x,
-        y: enemy.group.position.y,
-        z: enemy.group.position.z,
-        yaw: enemy.group.rotation.y,
-        health: enemy.health,
-        maxHealth: enemy.maxHealth,
-        alive: enemy.alive,
-        animationTime: enemy.animationTime,
-        speed: enemy.speed,
-        role: enemy.role,
-        winding: enemy.windup > 0,
-        shots: enemy.shotSeq || 0,
-        shotTarget: enemy.lastShotTarget || null,
-      })),
-    };
+    return serializeEnemyNetworkState(this);
   }
 
   applyNetworkState(state) {
-    if (!state || !Array.isArray(state.enemies)) return;
-    const prevWave = this.wave;
-    const prevIntermission = this.waveIntermission;
-    this.mode = state.mode === 'zombie' ? 'zombie' : 'training';
-    this.wave = Math.max(0, Math.floor(Number(state.wave) || 0));
-    this.waveQueue = Math.max(0, Math.floor(Number(state.waveQueue) || 0));
-    this.waveIntermission = Math.max(0, Number(state.waveIntermission) || 0);
-    this.kills = Math.max(0, Math.floor(Number(state.kills) || 0));
-    this.score = this.kills;
-    if (this.mode === 'zombie' && prevWave > 0) {
-      if (prevIntermission === 0 && this.waveIntermission > 0 && this.wave === prevWave) {
-        this.onWaveCleared?.(this.wave);
-      } else if (this.wave > prevWave) {
-        this.onWaveStart?.(this.wave);
-      }
-    }
-
-    const firstSync = !this._netSynced;
-    const receivedIds = new Set();
-    let highestId = 0;
-    for (const remote of state.enemies) {
-      const id = remote?.id;
-      const x = Number(remote?.x);
-      const y = Number(remote?.y);
-      const z = Number(remote?.z);
-      if (typeof id !== 'number' || !Number.isInteger(id) || id < 1 || ![x, y, z].every(Number.isFinite)) continue;
-      const kind = remote.kind === 'zombie' ? 'zombie' : 'bot';
-      const maxHealth = Math.max(1, Number(remote.maxHealth) || 100);
-      const role = kind === 'zombie' && ['walker', 'stalker', 'breaker', 'caller'].includes(remote.role) ? remote.role : (kind === 'zombie' ? 'walker' : 'soldier');
-      let enemy = this.enemies.find((candidate) => candidate.netId === id);
-      const isNew = !enemy;
-      const rawShots = remote?.shots;
-      const remoteShots = typeof rawShots === 'number' && Number.isSafeInteger(rawShots) && rawShots >= 0 ? Math.min(rawShots, 1000000) : 0;
-      if (isNew) {
-        enemy = new Enemy(this.scene, new THREE.Vector3(x, y, z), this, kind, {
-          health: maxHealth,
-          speed: Math.max(0, Number(remote.speed) || 0),
-          role,
-        });
-        enemy.netId = id;
-        enemy.shotSeq = remoteShots;
-        this.enemies.push(enemy);
-      }
-
-      const suppressTransitions = isNew || firstSync;
-      const alive = remote.alive === true;
-      const wasAlive = !suppressTransitions && enemy.alive;
-      if (!suppressTransitions && alive && !wasAlive) {
-        enemy.spawnAt(new THREE.Vector3(x, y, z), {
-          health: maxHealth,
-          speed: Math.max(0, Number(remote.speed) || enemy.speed),
-          role,
-        });
-      }
-      if (remote.winding === true && !enemy.remoteWinding) enemy.animatedZombie?.attack();
-      enemy.remoteWinding = remote.winding === true;
-      enemy.alive = alive;
-      if (suppressTransitions && !alive) {
-        enemy.deathRemaining = 0;
-        enemy.group.visible = false;
-      } else if (!alive && wasAlive) {
-        const playingDeath = enemy.animatedZombie?.play?.('death', false);
-        if (playingDeath) {
-          const ownDeath = enemy.animatedZombie.puppet?.duration?.('death');
-          enemy.deathRemaining = ownDeath > 0 ? Math.min(5, Math.max(.4, ownDeath)) : Math.min(2.5, Math.max(.4, enemy.animatedZombie.oneShotRemaining));
-          enemy.group.visible = true;
-        } else {
-          enemy.deathRemaining = 0;
-          enemy.group.visible = false;
-        }
-        this.onKillEvent?.(enemy);
-      } else {
-        enemy.group.visible = alive || (enemy.deathRemaining || 0) > 0;
-      }
-      // LAN snapshots arrive at a lower rate than animation frames. Compute speed
-      // over the snapshot interval; local simulation is not run on the client.
-      const distance = Math.hypot(enemy.group.position.x - x, enemy.group.position.z - z);
-      const interval = this.elapsed - (enemy.netMotionAt ?? this.elapsed);
-      const speed = interval > 0 ? distance / interval : 0;
-      enemy.actualMoveSpeed = Number.isFinite(speed) && speed <= 20 ? speed : 0;
-      enemy.botMoving = enemy.actualMoveSpeed > .05 && distance > .025;
-      enemy.netMotionAt = this.elapsed;
-      enemy.group.position.set(x, y, z);
-      enemy.group.rotation.y = Number.isFinite(Number(remote.yaw)) ? Number(remote.yaw) : 0;
-      if (!suppressTransitions && remoteShots > (enemy.shotSeq || 0)) {
-        enemy.shotSeq = Math.min(remoteShots, (enemy.shotSeq || 0) + 32);
-        if (alive) {
-          enemy.operator?.shot();
-          enemy.animatedZombie?.shot?.();
-          const st = remote.shotTarget;
-          if (Array.isArray(st) && st.length >= 3 && [st[0], st[1], st[2]].every(Number.isFinite)) {
-            const targetPt = { x: Number(st[0]), y: Number(st[1]), z: Number(st[2]) };
-            const hit = !!st[3];
-            this.onBotShot?.(enemy.group.position, targetPt, hit, null);
-            this.spawnTracer(enemy.group.position, targetPt, hit);
-          }
-        }
-      } else if (remoteShots > (enemy.shotSeq || 0)) {
-        enemy.shotSeq = remoteShots;
-      }
-      enemy.maxHealth = maxHealth;
-      enemy.health = Math.max(0, Math.min(maxHealth, Number(remote.health) || 0));
-      if (Number.isFinite(Number(remote.animationTime))) enemy.animationTime = Number(remote.animationTime);
-      enemy.respawnAt = null;
-      receivedIds.add(id);
-      highestId = Math.max(highestId, id);
-    }
-
-    for (const enemy of this.enemies) {
-      if (!receivedIds.has(enemy.netId)) {
-        enemy.alive = false;
-        enemy.deathRemaining = 0;
-        enemy.group.visible = false;
-      }
-    }
-    this.nextNetId = Math.max(this.nextNetId, highestId + 1);
-    this._netSynced = true;
+    applyEnemyNetworkState(this, state, Enemy);
   }
 
   spawnTracer(from, to, hit = true, color = 0xff5533) {
@@ -1655,68 +892,16 @@ export class EnemyManager {
   }
 
   /**
-   * v1.9.3: bots used to walk straight through each other — eight fighters could stand in one square
-   * metre and their meshes interpenetrate. Movement is per-bot, so the cheapest honest fix is one
-   * pairwise pass after everyone has moved: overlapping pairs are pushed apart half each, through the
-   * same collision solver and map bounds that movement uses, and never onto a ledge they could not
-   * step onto. Cost is n(n-1)/2 cheap distance checks: 28 for eight bots, 120 for sixteen.
-   *
+   * v1.9.3: pairwise bot-bot separation pass after movement.
    * @returns {number} how many pairs were separated this frame
    */
   separateBots(colliders) {
-    const list = this.enemies;
-    if (list.length < 2) return 0;
-    const cols = colliders || this.moveColliders || this.colliders || [];
-    let pairs = 0;
-    for (let i = 0; i < list.length; i++) {
-      const a = list[i];
-      if (!a.alive || a.climb) continue;
-      const pa = a.group.position;
-      for (let j = i + 1; j < list.length; j++) {
-        const b = list[j];
-        if (!b.alive || b.climb) continue;
-        const pb = b.group.position;
-        const min = (a.radius + b.radius) * SEPARATION_SLACK;
-        const dx = pb.x - pa.x, dz = pb.z - pa.z;
-        const gap = Math.hypot(dx, dz);
-        if (gap >= min) continue;
-        // exactly stacked (same spawn point, or the same cover spot): pick a pair-specific direction so
-        // the pair does not stay fused staring at a zero-length normal
-        let nx, nz, overlap;
-        if (gap < 1e-4) {
-          const angle = i * 2.39996 + j * 1.7;
-          nx = Math.cos(angle); nz = Math.sin(angle); overlap = min;
-        } else {
-          nx = dx / gap; nz = dz / gap; overlap = min - gap;
-        }
-        const push = Math.min(overlap, SEPARATION_STEP) * .5;
-        this.shoveBot(a, -nx, -nz, push, cols);
-        this.shoveBot(b, nx, nz, push, cols);
-        pairs++;
-      }
-    }
-    return pairs;
+    return separateManagerBots(this, colliders);
   }
 
   /** Move one bot `amount` metres along a unit direction, solved against colliders and bounds. */
   shoveBot(bot, nx, nz, amount, colliders) {
-    if (!(amount > 0)) return false;
-    const p = bot.group.position, r = bot.radius;
-    const [rawX, rawZ] = resolveCircleBoxes(p.x + nx * amount, p.z + nz * amount, r, colliders, bot.floorY || 0, BOT_STEP_UP);
-    const x = clamp(rawX, -this.bounds + r, this.bounds - r);
-    const z = clamp(rawZ, -this.bounds + r, this.bounds - r);
-    if (this.climbable || this.multiLevel) {
-      const nextFloor = floorHeightAt(x, z, bot.floorY || 0, colliders, BOT_STEP_UP);
-      if (Math.abs(nextFloor - (bot.floorY || 0)) > BOT_STEP_UP) return false; // never shove onto a ledge
-      bot.floorY = nextFloor;
-      p.y = nextFloor;
-    }
-    // the walk cycle must not read this nudge as walking: the frame subtracts it back out
-    bot.shoveX = (bot.shoveX || 0) + (x - p.x);
-    bot.shoveZ = (bot.shoveZ || 0) + (z - p.z);
-    p.x = x;
-    p.z = z;
-    return true;
+    return shoveManagerBot(this, bot, nx, nz, amount, colliders);
   }
 
   /** v1.8: a sound happened at `pos`; the active bot director decides who hears it. */
@@ -1736,71 +921,19 @@ export class EnemyManager {
   }
 
   alertNearbyWanderers(origin, radius = ZOMBIE_WANDER.rippleRadius) {
-    if (!origin || !(radius > 0)) return 0;
-    let woken = 0;
-    for (const enemy of this.enemies) {
-      if (!enemy.alive || enemy.kind !== 'zombie' || enemy.alerted) continue;
-      const ep = enemy.group.position;
-      if (Math.hypot(ep.x - origin.x, ep.z - origin.z) <= radius && enemy.alert(false)) woken++;
-    }
-    return woken;
+    return alertNearbyZombieWanderers(this, origin, radius);
   }
 
   /** Roadmap 0.11: Caller scream wakes nearby wanderers and summons an immediate rear mob. */
   triggerCallerHorde(callerEnemy) {
-    if (!callerEnemy?.group?.position) return { woken: 0, mobCount: 0 };
-    const woken = this.alertNearbyWanderers(callerEnemy.group.position, 18);
-    const mobCount = this.zombieDirector.triggerImmediateMob(this.waveQueue, 3);
-    if (mobCount > 0) this.spawnCooldown = Math.min(this.spawnCooldown, 0.05);
-    this.onCallerTriggered?.(callerEnemy, mobCount, woken);
-    return { woken, mobCount };
+    return triggerZombieCallerHorde(this, callerEnemy);
   }
 
   /** The live bot director (S&D, team modes), or null in training/zombie. */
   get director() { return this.snd || this.team || this.ffa || this.br || null; }
 
   stepZombieDirector(dt, player) {
-    const candidates = Array.isArray(player) ? player : [player];
-    let primary = null;
-    let lowestRatio = Infinity;
-    for (const candidate of candidates) {
-      if (!candidate?.camera?.position || candidate.alive === false) continue;
-      const maxHp = Number.isFinite(candidate.maxHealth) && candidate.maxHealth > 0 ? candidate.maxHealth : 100;
-      const ratio = Number.isFinite(candidate.health) ? candidate.health / maxHp : 1;
-      if (!primary || ratio < lowestRatio) { primary = candidate; lowestRatio = ratio; }
-    }
-    const pos = primary?.camera?.position || null;
-    if (pos) { this.lastZombieTargetPos.x = pos.x; this.lastZombieTargetPos.z = pos.z; this.hasZombieTargetPos = true; }
-    const contactRange = this.zombieDirector.cfg.contactRange;
-    let engagedCount = 0;
-    for (const enemy of this.enemies) {
-      if (!enemy.alive || enemy.kind !== 'zombie' || !enemy.alerted) continue;
-      if (enemy.windup > 0) { engagedCount++; continue; }
-      const ep = enemy.group.position;
-      for (const candidate of candidates) {
-        const cp = candidate?.camera?.position;
-        if (!cp || candidate.alive === false) continue;
-        if (Math.hypot(ep.x - cp.x, ep.z - cp.z) <= contactRange) { engagedCount++; break; }
-      }
-    }
-    const prevState = this.zombieDirector.state;
-    const decision = this.zombieDirector.step({
-      dt,
-      engagedCount: this.waveIntermission > 0 ? 0 : engagedCount,
-      aliveCount: this.aliveCount,
-      waveQueue: this.waveQueue,
-      playerHealth: Number.isFinite(primary?.health) ? primary.health : null,
-      playerMaxHealth: Number.isFinite(primary?.maxHealth) ? primary.maxHealth : 100,
-      playerX: pos ? pos.x : NaN,
-      playerZ: pos ? pos.z : NaN,
-    });
-    if (prevState !== decision.state) {
-      if (prevState === DIRECTOR_STATES.RELAX && decision.state === DIRECTOR_STATES.BUILD_UP) {
-        this.spawnCooldown = Math.min(this.spawnCooldown, 0.15);
-      }
-      this.onDirectorStateChange?.(decision.state, prevState, decision.intensity);
-    }
-    return decision;
+    return stepZombieDirectorFrame(this, dt, player);
   }
 
   update(dt, player) {
