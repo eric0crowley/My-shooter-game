@@ -176,6 +176,7 @@ export function createMatchLifecycle({ state, deps }) {
     getMenuStage?.()?.trimForMatch?.();
     resetGame(state.activeMode);
     state.loadingMatchPrepared = true;
+    phase2?.onMatchStart?.(state.activeMode);
     precompileMatchShaders?.();
     bootDiagnostics.mark('match-audio');
     const audioEpoch = state.matchAudioEpoch;
@@ -252,7 +253,7 @@ export function createMatchLifecycle({ state, deps }) {
     const zResult = zombieResult || (mode === 'zombie' ? 'lose' : null);
     const result = gg === 'win' || sndResult === 'win' || teamResult === 'win' || brResult?.won || zResult === 'win' ? 'win'
       : gg === 'lose' || sndResult === 'lose' || teamResult === 'lose' || zResult === 'lose' || (brResult && !brResult.won) ? 'lose' : teamResult === 'draw' ? 'draw' : null;
-    const summary = Object.freeze({ mode, kills: enemyMgr.kills, deaths: matchStats.you.deaths, points: scoreKeeper.score,
+    const summary = Object.freeze({ mode, kills: enemyMgr.kills, deaths: matchStats?.you?.deaths || 0, points: scoreKeeper.score,
       wave: mode === 'zombie' ? enemyMgr.wave : 0, bestStreak: scoreKeeper.bestStreak, headshots: scoreKeeper.headshots,
       result, sndResult, teamResult, teamBonus: teamResult ? teamMatchBonus(teamResult) : 0,
       lanRole, endedAt: Date.now(), first: gg === 'win' || ((mode === 'snd' || isTeamMode(mode)) && matchStats.mvpRow(null) === matchStats.you) });

@@ -342,7 +342,7 @@ scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) o.shadow.mapSi
 const blobShadows = new BlobShadows(scene);
 const applyHighGraphics = createHdriController({ scene, renderer, assetUrl, debugFlags, world, preferences, shaderWarmup });
 window.addEventListener('pagehide', () => world?.dispose?.());
-mountMapPicker({ document, MENU_MAPS, MAPS, menuMapId, mapPreview, saveMapId, mapStorage, sessionStore, SESSION_MAP_KEY, world });
+mountMapPicker({ document, MAPS, menuMapId, opts: { maps: MENU_MAPS, current: menuMapId, preview: mapPreview, saveMapId, mapStorage, sessionStore, SESSION_MAP_KEY, world } });
 // Play tab = poster (only in landscape, where the menu-3 layout applies)
 const menuPoster = () => (startScreen.dataset.tab || 'play') === 'play' && innerWidth > innerHeight;
 const controls = new PointerLockControls(camera, document.body);
@@ -950,6 +950,7 @@ weapon.onHit = (info) => {
 };
 weapon.onShot = (id) => {
   player.breakShield(); // v1.9.4: shooting forfeits spawn protection
+  phase2?.onPlayerShot?.();
   secondaryFire.onShot(id);
   soundEffects.shot(id, weapon.loadout?.[id]?.model, !!weapon.current?.quiet);
   haptics.shot(id, { suppressed: !!weapon.current?.quiet });
@@ -1972,7 +1973,7 @@ onTap(document.getElementById('touch-altfire'), () => toggleFireMode());
 onTap(document.getElementById('touch-grenade'), () => throwGrenade());
 const phase2 = createPhase2Runtime({
   document, scene, camera, player, world, enemyMgr, barrels, weapon, soundEffects, combatFeed, cameraFeel, preferences,
-  matchStats, scoreKeeper, playerCard,
+  matchStats, scoreKeeper, playerCard, preferenceStorage, isTouchDevice, input,
   getElapsed: () => enemyMgr.elapsed, isRunning: () => running, isGameOver: () => gameOver,
   isFrozen: () => activeMode === 'snd' && snd && (snd.phase === 'prep' || (sndHold && sndActionOn)),
   onKill: ({ enemy, headshot }) => { if (enemy) creditKill(enemy, { headshot, explosion: false, melee: true }); },
@@ -2469,7 +2470,9 @@ function animateFrame(now) {
   // A static pause overlay needs one fresh world image, not continuous GPU work.
   if (!pauseFrameGate.tick(!running && !gameOver && pauseScreen.style.display !== 'none', window.innerWidth, window.innerHeight)) return;
   if (typeof navigator !== 'undefined' && navigator.getGamepads) {
-    stepGamepad(gamepadState, pickActiveGamepad(navigator.getGamepads()), elapsed, {
+    const activePad = pickActiveGamepad(navigator.getGamepads());
+    if (activePad) phase2?.notifyInput('gamepad');
+    stepGamepad(gamepadState, activePad, elapsed, {
       running, gameOver, frozen: activeMode === 'snd' && snd && (snd.phase === 'prep' || (sndHold && sndActionOn)),
       lookScale: preferences.lookSensitivity * aimSensitivityScale(), input,
       onLook: (dy, dp) => player.alive !== false && rotateView(dy, dp),

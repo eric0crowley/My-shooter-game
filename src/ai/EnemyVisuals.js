@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { createGltfLoader } from '../core/GltfLoader.js';
 import { assetUrl } from '../core/AssetUrl.js';
 import { buildLods, LOD_TABLE } from '../characters/CharacterOptimizer.js';
@@ -203,32 +202,18 @@ export async function loadOperatorAssets(manager) {
 }
 
 export async function loadRealZombieAssets(manager) {
-  const base = 'third-party/city-zombie/';
   try {
-    const loader = new FBXLoader();
-    const textureLoader = new THREE.TextureLoader();
-    const filenames = ['InfectedCityMan_City_Infected_Man_Body1', 'InfectedCityMan_City_Man_Infected_Outfit1'];
-    const [model, ...textures] = await Promise.all([
-      loader.loadAsync(assetUrl(base + 'model.fbx')),
-      ...filenames.flatMap(n => ['_BaseColor.png', '_Normal.png'].map(suffix => textureLoader.loadAsync(assetUrl(base + n + suffix))))
-    ]);
-    textures[0].colorSpace = textures[2].colorSpace = THREE.SRGBColorSpace;
-    model.traverse(object => {
-      if (!object.isSkinnedMesh) return;
-      const original = Array.isArray(object.material) ? object.material : [object.material];
-      const mapped = original.map(material => {
-        const body = material.name.toLowerCase().includes('body');
-        return new THREE.MeshStandardMaterial({ map: textures[body ? 0 : 2], normalMap: textures[body ? 1 : 3], roughness: .95 });
-      });
-      object.material = mapped.length === 1 ? mapped[0] : mapped;
-    });
+    const loader = createGltfLoader();
+    const gltf = await loader.loadAsync(assetUrl('third-party/ual-characters/zombie.glb'));
+    const model = gltf?.scene || gltf;
+    if (!model) return;
     model.animations = []; // Only our own procedural poses are used.
     manager.realZombieTemplate = model;
     if (manager.useRealZombies && manager.mode === 'zombie') {
       for (const enemy of manager.enemies) enemy.setRealZombie(model);
     }
   } catch (error) {
-    console.warn('City zombie failed to load; retaining fallback.', error);
+    console.warn('Zombie GLB failed to load; retaining fallback.', error);
   }
 }
 

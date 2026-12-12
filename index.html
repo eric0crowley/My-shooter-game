@@ -67,6 +67,12 @@
       <div id="flash-overlay" aria-hidden="true"></div>
       <div id="ping-marker" hidden aria-live="polite"></div>
       <div id="command-wheel" hidden role="menu" aria-label="فرمان‌های تاکتیکی"></div>
+      <aside id="tutorial-card" class="tutorial-card" hidden aria-live="polite">
+        <div class="tut-head"><small data-tut-title></small><button id="tutorial-skip-btn" type="button" aria-label="بستن آموزش">✕</button></div>
+        <strong data-tut-step></strong>
+        <span data-tut-hint></span>
+        <div class="tut-bar"><i data-tut-progress></i></div>
+      </aside>
       <div id="crosshair" aria-hidden="true"><span></span><i class="blocked"></i></div>
       <div id="hitmarker" aria-hidden="true">×</div>
       <div id="perf-stats" class="hud-panel" style="display:none" aria-label="آمار عملکرد"></div>
@@ -607,6 +613,7 @@
         <p id="pause-copy">برای ادامه، دکمهٔ ادامه را بزن.</p>
         <button id="resume-btn" class="primary-button" type="button">ادامهٔ بازی</button>
         <button id="pause-hud-btn" class="secondary-button" type="button">چیدمان دکمه‌های HUD</button>
+        <button id="pause-tutorial-btn" class="secondary-button" type="button">راهنمای آموزشی</button>
         <button id="pause-restart-btn" class="secondary-button" type="button">شروع دوباره</button>
         <button id="pause-menu-btn" class="secondary-button" type="button">بازگشت به منو</button>
       </div>
