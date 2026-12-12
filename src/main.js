@@ -36,6 +36,8 @@ import { matchReloadUrl, consumeOneShotStart } from './core/MatchReload.js';
 import { voteOptions, tallyVotes, VOTE_SECONDS, VOTE_MODES, VOTE_MODES_EN } from './ui/MapVote.js';
 import { Player } from './player/Player.js';
 import { Weapon, firstVisibleEnemyHit, findEnemyFromObject } from './player/Weapon.js';
+import { BallisticSystem, attachWeaponBallistics } from './combat/Ballistics.js';
+import { bindWeaponGunsmithContext } from './player/GunsmithView.js';
 import { EnemyManager } from './ai/EnemyManager.js';
 import { HUD } from './ui/HUD.js';
 import { buildHudUpdateState, createLowHealthController, createRadarUpdater, syncScopeAndOpticOverlay, updateAimBlockedState, updatePerfStatsOverlay } from './hud/FrameHud.js';
@@ -441,6 +443,9 @@ function setViewMode(mode) {
   if (viewMode.mode === 'tpp') ensurePlayerBody();
 }
 const weapon = new Weapon(camera, scene, () => [...enemyMgr.getMeshes(), ...barrels.getMeshes()], world.colliders);
+const ballistics = new BallisticSystem(scene);
+attachWeaponBallistics(weapon, ballistics);
+bindWeaponGunsmithContext(weapon);
 const secondaryFire = new SecondaryFireController(weapon);
 function syncTouchAltFireButton() {
   const btn = document.getElementById('touch-altfire');
@@ -2256,7 +2261,7 @@ const matchLifecycle = createMatchLifecycle({
     THREE, document, scene,
     getContextRecovery: () => contextRecovery, bootDiagnostics, debugFlags,
     world, MAPS, currentMapId, mapSupportsMode, normalizeMode,
-    player, weapon, grenades, barrels, controls, requestGamePointerLock,
+    player, weapon, ballistics, grenades, barrels, controls, requestGamePointerLock,
     enemyMgr, brRuntime, gunGame, snd,
     ensureTeamLayout, getTeamLayout: () => teamLayout, teamStartOptions, teamPlacePlayer, teamAnnounce,
     ensureFfaLayout, ffaStartOptions, ffaPlacePlayer, ffaThreats, pickFfaSpawn, ffaAnnounce,
@@ -2418,7 +2423,7 @@ const { stepFrameSimulation, presentFrame } = createFrameRunner({
   },
   deps: {
     document, scene, camera, renderer, controls,
-    world, player, weapon, grenades, barrels, shotEffects, killFx, explosionFx, shells,
+    world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells,
     enemyMgr, brRuntime, skyline, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
     secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,

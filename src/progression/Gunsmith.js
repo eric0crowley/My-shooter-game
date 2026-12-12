@@ -108,9 +108,15 @@ export function canEquip(build, attId, weaponSlot, level = 99) {
 export function buildStats(stats, build = {}) {
   const m = { damage: 1, fireRate: 1, spread: 1, range: 1, recoil: 1, mobility: 1, ads: 1, mag: 1, reload: 1, hip: 1 };
   let optic = null, laser = null, quiet = false, noFlash = false, muzzleDevice = null, underbarrel = null;
+  let barrelDevice = null, ammoDevice = null, reargripDevice = null, stockDevice = null;
   for (const id of Object.values(build || {})) {
     const a = getAttachment(id); if (!a) continue;
-    if (a.slot === 'muzzle') muzzleDevice = a.id; if (a.slot === 'underbarrel') underbarrel = a.id;
+    if (a.slot === 'muzzle') muzzleDevice = a.id;
+    if (a.slot === 'underbarrel') underbarrel = a.id;
+    if (a.slot === 'barrel') barrelDevice = a.id;
+    if (a.slot === 'ammo') ammoDevice = a.id;
+    if (a.slot === 'reargrip') reargripDevice = a.id;
+    if (a.slot === 'stock') stockDevice = a.id;
     for (const [k, v] of Object.entries(a.fx)) m[k] *= v;
     if (a.optic) optic = a.optic; if (a.laser) laser = a.laser;
     quiet ||= !!a.quiet; noFlash ||= !!a.noFlash;
@@ -131,6 +137,9 @@ export function buildStats(stats, build = {}) {
   if (optic && !stats.scoped) out.adsFov = optic.fov;
   out.optic = stats.scoped ? null : optic; out.laser = laser; out.quiet = quiet; out.noFlash = noFlash;
   out.muzzleDevice = muzzleDevice; out.underbarrel = underbarrel;
+  out.barrelDevice = barrelDevice; out.ammoDevice = ammoDevice;
+  out.reargripDevice = reargripDevice; out.stockDevice = stockDevice;
+  out.muzzleVelMul = barrelDevice === 'longbarrel' ? 1.15 : barrelDevice === 'shortbarrel' ? 0.88 : 1;
   out.attachments = Object.values(build || {}).filter(Boolean).length;
   return out;
 }

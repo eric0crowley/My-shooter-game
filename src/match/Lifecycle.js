@@ -3,7 +3,7 @@ export function createMatchLifecycle({ state, deps }) {
     THREE, document, scene,
     getContextRecovery, bootDiagnostics, debugFlags,
     world, MAPS, currentMapId, mapSupportsMode, normalizeMode,
-    player, weapon, grenades, barrels, controls, requestGamePointerLock,
+    player, weapon, ballistics, grenades, barrels, controls, requestGamePointerLock,
     enemyMgr, brRuntime, gunGame, snd,
     ensureTeamLayout, getTeamLayout, teamStartOptions, teamPlacePlayer, teamAnnounce,
     ensureFfaLayout, ffaStartOptions, ffaPlacePlayer, ffaThreats, pickFfaSpawn,
@@ -62,6 +62,7 @@ export function createMatchLifecycle({ state, deps }) {
     resetMobileAim();
     bootDiagnostics.mark('reset-effects');
     shotEffects.clear();
+    ballistics?.clear?.();
     killFx.clear(); state.skinStage = 1;
     explosionFx.clear();
     shells.clear();

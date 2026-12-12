@@ -138,7 +138,7 @@ export function createRadarUpdater({
   };
 }
 
-export function syncScopeAndOpticOverlay({ weapon, vis, opticReticle, scopeOverlay, scopeBreath, doc }) {
+export function syncScopeAndOpticOverlay({ weapon, vis, opticReticle, scopeOverlay, scopeBreath, doc, distance }) {
   const scoped = !!vis?.scopedOverlay;
   const optic = weapon.current?.optic;
   const opticOn = !!optic && !scoped && weapon.aimBlend > 0.6 && !!vis?.opticReady;
@@ -159,6 +159,13 @@ export function syncScopeAndOpticOverlay({ weapon, vis, opticReticle, scopeOverl
     scopeBreath.style.setProperty('--b', (weapon.breath ?? 1).toFixed(3));
     scopeBreath.classList.toggle('out', !!weapon.breathOut);
     scopeBreath.classList.toggle('hold', !!weapon.holdingBreath);
+  }
+  if (scoped && scopeOverlay) {
+    const rangeEl = scopeOverlay.__rofRangeEl ?? (scopeOverlay.__rofRangeEl = scopeOverlay.querySelector?.('#scope-range') || null);
+    if (rangeEl) {
+      const text = Number.isFinite(distance) && distance > 0 ? `${Math.round(distance)}m` : '--m';
+      if (rangeEl.__rofText !== text) { rangeEl.__rofText = text; rangeEl.textContent = text; }
+    }
   }
 }
 

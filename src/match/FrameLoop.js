@@ -6,7 +6,7 @@ const _zeroFlinch = { pitch: 0, yaw: 0, roll: 0 };
 export function createFrameRunner({ state, deps }) {
   const {
     document, scene, camera, renderer, controls,
-    world, player, weapon, grenades, barrels, shotEffects, killFx, explosionFx, shells,
+    world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells,
     enemyMgr, brRuntime, skyline, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
     secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
@@ -96,6 +96,7 @@ export function createFrameRunner({ state, deps }) {
       crouching: player.crouchBlend > .5,
       holdBreath: state.sprintHeld || getTouchHoldBreath(),
     });
+    ballistics?.update(dt);
     secondaryFire.update(dt);
     stabilizeReduceMotionFov(weapon, { reduceMotion: preferences.reduceMotion });
     stepInfiniteAmmo(weapon, grenades, lanRole ? null : preferences.mutators);
@@ -252,7 +253,7 @@ export function createFrameRunner({ state, deps }) {
       const vis = deps.viewPresentationState();
       const scoped = vis.scopedOverlay;
       player.groundSpeed = BASE_GROUND_SPEED * zombiePerks.getSpeedMul() * (weapon.current?.mobility || 1);
-      syncScopeAndOpticOverlay({ weapon, vis, opticReticle, scopeOverlay, scopeBreath, doc: document });
+      syncScopeAndOpticOverlay({ weapon, vis, opticReticle, scopeOverlay, scopeBreath, doc: document, distance: playerAim.lastSolution?.cameraDistance });
       weapon.view.visible = !scoped && !weapon.unarmed && !viewMode.thirdPerson && !((activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br') && player.alive === false);
       document.body.classList.toggle('tpp', viewMode.thirdPerson);
       deps.hud.setAimFeedback(weapon);

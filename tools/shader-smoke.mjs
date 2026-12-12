@@ -16,6 +16,7 @@ import { applyCanopyWind } from '../src/render/CanopyWind.js';
 import { applyWorldProjection } from '../src/render/PBR.js';
 import { addDecals, decalPlan } from '../src/render/Decals.js';
 import { skinMaterial } from '../src/progression/WeaponSkins.js';
+import { createParallaxReticleMaterial } from '../src/player/GunsmithView.js';
 import { operatorMaterial } from '../src/characters/OperatorSkins.js';
 import { zombieMaterial } from '../src/characters/ZombieLook.js';
 import { buildMap } from '../src/maps/index.js';
@@ -162,7 +163,10 @@ export function runStaticShaderSmoke() {
       }
     });
 
-    // 7. WeaponSkins, OperatorSkins, ZombieLook shader hooks
+    // 7. WeaponSkins, GunsmithView parallax reticle, OperatorSkins, ZombieLook shader hooks
+    checks.push(verifyShaderMaterial('GunsmithView:reticle:dot', createParallaxReticleMaterial({ reticle: 'dot', color: '#ff3b3b' })));
+    checks.push(verifyShaderMaterial('GunsmithView:reticle:holo', createParallaxReticleMaterial({ reticle: 'holo', color: '#ff5a3a' })));
+    checks.push(verifyShaderMaterial('GunsmithView:reticle:acog', createParallaxReticleMaterial({ reticle: 'acog', color: '#ffb43a' })));
     const skinMat = skinMaterial(new THREE.MeshStandardMaterial({ color: 0x555555 }), 'ember', { quality: 'high' });
     checks.push(verifyShaderMaterial('WeaponSkins:ember', skinMat, { requireCompileHook: true }));
 

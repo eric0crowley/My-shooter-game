@@ -185,6 +185,11 @@ body.playing #pause-btn {
 #scope-overlay .scope-h::before, #scope-overlay .scope-h::after { content: ''; position: absolute; top: -1.5px; height: 4px; width: 32%; background: #000; }
 #scope-overlay .scope-h::before { left: 0; } #scope-overlay .scope-h::after { right: 0; }
 #scope-overlay .scope-dot { width: 4px; height: 4px; border-radius: 50%; background: #d11; box-shadow: 0 0 4px #f33; }
+#scope-overlay .scope-mil { width: 14px; height: 1.5px; background: rgba(10, 10, 10, .92); box-shadow: 0 0 2px rgba(255, 255, 255, .25); }
+#scope-overlay .scope-mil.m1 { top: calc(50% + var(--r) * .12); }
+#scope-overlay .scope-mil.m2 { top: calc(50% + var(--r) * .25); width: 20px; }
+#scope-overlay .scope-mil.m3 { top: calc(50% + var(--r) * .4); width: 26px; }
+#scope-range { position: absolute; left: calc(50% + var(--r) * .24); top: calc(50% - 10px); font-size: 11px; font-weight: 700; color: rgba(215, 240, 225, .85); text-shadow: 0 1px 2px rgba(0, 0, 0, .9); direction: ltr; letter-spacing: .3px; }
 body.scoped #crosshair { opacity: 0 !important; }
 #scope-breath { position: absolute; left: 50%; bottom: calc(50% - var(--r) + 28px); transform: translateX(-50%); width: 150px; text-align: center; color: rgba(220, 235, 225, .7); font-size: 11px; --b: 1; }
 #scope-breath b { display: block; height: 3px; margin-bottom: 5px; border-radius: 2px; background: linear-gradient(90deg, #9fe7b4 calc(var(--b) * 100%), rgba(255,255,255,.15) 0); }
