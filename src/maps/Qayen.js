@@ -550,6 +550,7 @@ export function buildQayen(scene, { pbr = FLAT_PBR, tier = 'medium' } = {}) {
     cameraFar: 600,
     colliders,
     pickups,
+    barrelSpots: layout.barrelSpots,
     playerSpawn: layout.playerSpawn,
     attackerSpawns: layout.attackerSpawns,
     defenderSpawns: layout.defenderSpawns,

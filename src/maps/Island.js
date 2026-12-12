@@ -511,6 +511,7 @@ export function buildIsland(scene, options = {}) {
     cameraFar: 680,
     colliders,
     pickups,
+    barrelSpots: layout.barrelSpots,
     playerSpawn: layout.playerSpawn,
     attackerSpawns: layout.attackerSpawns,
     defenderSpawns: layout.defenderSpawns,

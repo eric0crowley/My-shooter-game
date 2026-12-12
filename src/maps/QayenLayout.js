@@ -255,6 +255,12 @@ export function qayenLayout() {
     trees: QAYEN_TREES,
     pois: QAYEN_POIS,
     pickups,
+    barrelSpots: [
+      { x: 85, z: -24 },
+      { x: -16, z: 14 },
+      { x: -42, z: 53 },
+      { x: 42, z: -53 },
+    ],
     playerSpawn: { x: -22, y: 1.7, z: 102 },
     attackerSpawns: [
       { x: -22, z: 104 },

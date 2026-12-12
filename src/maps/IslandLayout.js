@@ -237,6 +237,12 @@ export function islandLayout() {
     trees: ISLAND_TREES,
     pois: ISLAND_POIS,
     pickups,
+    barrelSpots: [
+      { x: -14, z: -84 },
+      { x: 14, z: -84 },
+      { x: -18, z: 16 },
+      { x: 42, z: -10 },
+    ],
     playerSpawn: { x: -20, y: 1.7, z: 114 },
     attackerSpawns: [
       { x: -24, z: 114 },

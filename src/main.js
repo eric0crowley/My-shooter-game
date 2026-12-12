@@ -388,7 +388,7 @@ const pointerLockRequest = new PointerLockRequest(controls.domElement, {
 scene.add(camera);
 
 // Barrels add their colliders before the enemy navigation grid is built.
-const barrels = new BarrelSystem(scene, world.barrelSpots, world.colliders, (position, options) => triggerExplosion(position, options));
+const barrels = new BarrelSystem(scene, world.barrelSpots ?? [], world.colliders, (position, options) => triggerExplosion(position, options));
 const player = new Player(camera, world.colliders, world.playerSpawn);
 if (world.playerSpawnYaw) camera.rotation.set(0, world.playerSpawnYaw, 0);
 // ---------- v0.9 first/third person ----------
