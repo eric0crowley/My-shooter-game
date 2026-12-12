@@ -139,6 +139,7 @@ export class SoundEffects {
     this.musicEnabled = true;
     this.musicVolume = .32;
     this.musicEl = null; this.musicKind = null; this.musicFade = null;
+    this.acousticProfile = { zoneType: 'open', indoor: 0, reverbGain: REVERB.outdoor, toneHz: 1800, slapDelay: 0.12, slapGain: 0.04 };
   }
 
   async unlock() {
@@ -161,14 +162,25 @@ export class SoundEffects {
       } else {
         this.master.connect(this.context.destination);
       }
-      // v1.4 room reverb send: a generated impulse response; louder indoors (setIndoor)
+      // v1.4 room reverb send: a generated impulse response; louder indoors (setIndoor / setAcousticProfile)
       try {
         const ctx = this.context, len = Math.floor(ctx.sampleRate * 1.5), ir = ctx.createBuffer(2, len, ctx.sampleRate);
         for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2) * (i < ctx.sampleRate * .012 ? i / (ctx.sampleRate * .012) : 1); }
         this.reverb = ctx.createConvolver(); this.reverb.buffer = ir;
         this.reverbSend = ctx.createGain(); this.reverbSend.gain.value = REVERB.outdoor;
-        this.master.connect(this.reverbSend); this.reverbSend.connect(this.reverb); this.reverb.connect(ctx.destination);
-      } catch { this.reverb = null; }
+        this.reverbTone = ctx.createBiquadFilter?.();
+        if (this.reverbTone) {
+          this.reverbTone.type = 'lowpass';
+          this.reverbTone.frequency.value = 1800;
+          this.master.connect(this.reverbSend);
+          this.reverbSend.connect(this.reverbTone);
+          this.reverbTone.connect(this.reverb);
+        } else {
+          this.master.connect(this.reverbSend);
+          this.reverbSend.connect(this.reverb);
+        }
+        this.reverb.connect(ctx.destination);
+      } catch { this.reverb = null; this.reverbTone = null; }
       this.noiseBuffer = this.context.createBuffer(1, Math.floor(this.context.sampleRate * 0.22), this.context.sampleRate);
       const samples = this.noiseBuffer.getChannelData(0);
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
@@ -279,6 +291,22 @@ export class SoundEffects {
     if (!this.reverbSend || Math.abs((this.indoor ?? -1) - v) < .05) return;
     this.indoor = v;
     this.reverbSend.gain.setTargetAtTime(REVERB.outdoor + (REVERB.indoor - REVERB.outdoor) * v, this.context.currentTime, .2);
+  }
+  /** AAA-P1-6: apply full dynamic acoustic zone profile (reverb wetness + tone cutoff + slapback params). */
+  setAcousticProfile(profile) {
+    if (!profile) return;
+    this.acousticProfile = profile;
+    const ind = Number.isFinite(profile.indoor) ? profile.indoor : 0;
+    if (this.reverbSend && this.context) {
+      const targetGain = Number.isFinite(profile.reverbGain) ? profile.reverbGain : (REVERB.outdoor + (REVERB.indoor - REVERB.outdoor) * ind);
+      this.indoor = ind;
+      this.reverbSend.gain.setTargetAtTime(targetGain, this.context.currentTime, .2);
+      if (this.reverbTone && Number.isFinite(profile.toneHz)) {
+        this.reverbTone.frequency.setTargetAtTime(profile.toneHz, this.context.currentTime, .2);
+      }
+    } else {
+      this.setIndoor(ind);
+    }
   }
   setMusicEnabled(on) { this.musicEnabled = !!on; if (!on) this.music(null); }
   music(kind) {
@@ -392,25 +420,39 @@ export class SoundEffects {
   sfx(name, { volume = .5, rate = 1, jitter = .03, delay = 0, position = null, listener = null, camera = null, range = 40, colliders = null, muffle = .5, priority = false } = {}) {
     const buffer = this.samples.get(`sfx:${name}`);
     if (!this.context || !this.master || !buffer) return false;
-    let k = 1, pan = 0, blocked = false;
+    let k = 1, pan = 0, blocked = false, elevation = null;
     if (position && listener) {
-      // v1.8.13: one model for distance, stereo pan and "is there a wall in between"
+      // v1.8.13 + AAA-P1-6: one model for distance, stereo pan, vertical elevation cue, and wall occlusion
       const mix = spatialize(position, listener, camera?.rotation?.y || 0, { range, colliders, muffle });
       if (mix.silent) return true;
-      k = mix.gain; pan = mix.pan; blocked = mix.occluded;
+      k = mix.gain; pan = mix.pan; blocked = mix.occluded; elevation = mix.elevation;
     }
     const source = this.context.createBufferSource();
     const gain = this.context.createGain();
     source.buffer = buffer;
-    source.playbackRate.value = rate * (1 - jitter + Math.random() * jitter * 2);
+    const pitchMul = elevation?.pitchMul ?? 1;
+    source.playbackRate.value = rate * pitchMul * (1 - jitter + Math.random() * jitter * 2);
     gain.gain.value = volume * k * this.loudness.gainFor(`sfx:${name}`);
     source.connect(gain);
     let out = gain;
     const chain = [gain];
-    if (blocked) {
+    if (blocked && typeof this.context.createBiquadFilter === 'function') {
       // behind a wall: keep it audible, take the edge off it (a wall is a lowpass, not a fade)
       const filter = this.context.createBiquadFilter();
       filter.type = 'lowpass'; filter.frequency.value = 1100; filter.Q.value = .6;
+      if (elevation?.band === 'below') filter.frequency.value = Math.min(950, elevation.brightHz);
+      out.connect(filter); out = filter; chain.push(filter);
+    } else if (elevation && elevation.band !== 'level' && typeof this.context.createBiquadFilter === 'function') {
+      const filter = this.context.createBiquadFilter();
+      if (elevation.band === 'above') {
+        filter.type = 'highshelf';
+        filter.frequency.value = 2800;
+        filter.gain.value = 3.5;
+      } else {
+        filter.type = 'lowpass';
+        filter.frequency.value = elevation.brightHz;
+        filter.Q.value = .5;
+      }
       out.connect(filter); out = filter; chain.push(filter);
     }
     if (position && camera && this.context.createStereoPanner) {
@@ -575,46 +617,80 @@ export class SoundEffects {
   shot(weaponId, modelId, quiet = false) {
     if (!this.context) return;
     const lv = licensedShotVoice(weaponId, modelId);
+    const ac = this.acousticProfile;
+    const addSlapback = () => {
+      if (!quiet && ac && ac.indoor > 0.35) {
+        const slapVol = Math.min(0.24, (ac.slapGain ?? 0.14) * (weaponId === 'sniper' ? 1.25 : 0.95));
+        const slapDelay = ac.slapDelay ?? 0.045;
+        this.sfx(Math.random() < .5 ? 'ak47_distant_a' : 'ak47_distant_b', { volume: slapVol, delay: slapDelay, rate: ac.zoneType === 'tunnel' ? 1.06 : 0.96, jitter: .04 });
+      }
+    };
     // v1.2 suppressor: quieter, higher, shorter-sounding shot
-    if (this.sfx(hz(lv.id), { volume: lv.volume * (quiet ? .32 : 1), rate: (lv.rate || 1) * (quiet ? 1.22 : 1), jitter: .025 })) return;
+    if (this.sfx(hz(lv.id), { volume: lv.volume * (quiet ? .32 : 1), rate: (lv.rate || 1) * (quiet ? 1.22 : 1), jitter: .025 })) { addSlapback(); return; }
     const voice = shotVoice(weaponId, modelId);
     if (this.sfx(voice.id, { volume: voice.volume, rate: voice.rate, jitter: .02 })) {
       if (weaponId === 'sniper') this.sfx('awp_bolt_1', { volume: .5, delay: .42 });
+      addSlapback();
       return;
     }
     const isShotgun = weaponId === 'shotgun';
     const isPistol = weaponId === 'pistol';
     const sampleVolume = isShotgun ? 0.52 : (isPistol ? 0.4 : 0.46);
-    if (this.playRecoveredSample(`shot:${weaponId}`, sampleVolume)) return;
+    if (this.playRecoveredSample(`shot:${weaponId}`, sampleVolume)) { addSlapback(); return; }
     this.tone(isShotgun ? 88 : (isPistol ? 145 : 112), isShotgun ? 0.19 : 0.12, 'sawtooth', isShotgun ? 0.2 : 0.12, isShotgun ? 38 : 62);
     this.noise(isShotgun ? 0.17 : 0.1, isShotgun ? 0.22 : (isPistol ? 0.14 : 0.09), isShotgun ? 1200 : 2600);
   }
 
   /**
-   * v1.8.16: three different confirmations, so you can tell what you did without reading the HUD.
-   *   body  — a dull tick (the old hitmarker)
-   *   head  — a brighter, higher tick plus the headshot ring
-   *   kill  — a short falling two-note chime on top of whichever tick it was
+   * v1.8.16 + AAA-P1-6: four distinct combat feedback layers:
+   *   body  — dull tick
+   *   armor — crisp ceramic/metallic plate crack
+   *   head  — varied high harmonic tick + skull ring
+   *   kill  — varied falling cadence depending on headshot / streak
    */
-  hit(headshot = false, killed = false) {
+  hit(headshot = false, killed = false, { armor = false, chain = 1 } = {}) {
     const body = () => {
-      if (this.sfx(hz('hitmarker'), { volume: .3, jitter: .03 })) return true;
-      this.sfx(pick('impact_flesh', 3), { volume: .18 });
-      this.tone(1080, 0.045, 'sine', 0.08, 740);
+      if (this.sfx(hz('hitmarker'), { volume: .3, jitter: .05 })) return true;
+      this.sfx(pick('impact_flesh', 3), { volume: .18, jitter: .06 });
+      this.tone(1040 + Math.random() * 120, 0.045, 'sine', 0.08, 720);
       return false;
     };
+    if (armor) this.armorCrack(killed);
     if (headshot) {
-      if (this.sfx(hz('hitmarker_head'), { volume: .42, jitter: 0 })) this.sfx(hz(`headshot_${Math.random() < .5 ? 0 : 1}`), { volume: .3 });
-      else if (!this.sfx('headshot', { volume: .42, jitter: .02 })) { body(); this.tone(1460, 0.055, 'sine', 0.045, 1180); }
+      if (this.sfx(hz('hitmarker_head'), { volume: .42, jitter: .03 })) this.sfx(hz(`headshot_${Math.random() < .5 ? 0 : 1}`), { volume: .3, jitter: .04 });
+      else if (!this.sfx('headshot', { volume: .42, jitter: .04 })) { body(); this.tone(1460 + Math.random() * 180, 0.055, 'sine', 0.048, 1180); }
     } else body();
-    if (killed) this.killConfirm();
+    if (killed) this.killConfirmWith({ headshot, chain });
+  }
+
+  /** AAA-P1-6: armor hit / break metallic ceramic crack. */
+  armorCrack(broken = false) {
+    const r = 1 + Math.floor(Math.random() * 3);
+    if (!this.tp(`impact_metal_${r}`, { volume: broken ? .34 : .22, rate: broken ? 1.25 : 1.05, jitter: .08 })) {
+      this.noise(0.055, broken ? 0.12 : 0.075, 3400);
+    }
+    this.tone(broken ? 1860 : 1420, broken ? 0.09 : 0.05, 'triangle', broken ? 0.09 : 0.06, broken ? 880 : 1080);
   }
 
   /** Kill confirmation: a short, unmistakable drop in pitch under the hitmarker. */
   killConfirm() {
-    this.tone(660, 0.075, 'triangle', 0.075, 495);
-    this.tone(392, 0.11, 'sine', 0.055, 300);
-    this.tp('achieve', { volume: .12, rate: 1.5 });
+    return this.killConfirmWith({});
+  }
+
+  /** Varied kill confirmation cadence for standard, headshot, or multi-kill finish. */
+  killConfirmWith({ headshot = false, chain = 1 } = {}) {
+    const pitchBoost = Math.min(1.24, 1 + Math.max(0, chain - 1) * 0.055);
+    this.tone((headshot ? 740 : 660) * pitchBoost, 0.075, 'triangle', 0.075, 495 * pitchBoost);
+    this.tone((headshot ? 466 : 392) * pitchBoost, 0.11, 'sine', 0.055, 300);
+    this.tp('achieve', { volume: headshot ? .15 : .12, rate: headshot ? 1.6 : 1.48, jitter: .04 });
+  }
+
+  /** AAA-P1-6: tactical radio squelch cue accompanying bilingual callouts. */
+  callout(_kind, { urgent = false } = {}) {
+    if (!this.context || !this.master) return false;
+    this.noise(0.032, 0.045, 2900);
+    this.tone(urgent ? 1320 : 1040, 0.05, 'sine', 0.04, urgent ? 1560 : 1180);
+    return true;
   }
 
   damage(amount = 10) {

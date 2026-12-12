@@ -361,7 +361,21 @@ export class Enemy {
     if (!this.alive || amount <= 0) return;
     const mut = this.manager?.mutators;
     if (mut?.headshotOnly && !info?.explosion && !info?.storm && info?.part !== 'head') return;
-    if (this.armorFilter && !info?.bypassArmor) amount = this.armorFilter(amount, info);
+    let armoredHit = false, armorBroken = false;
+    if (this.armorFilter && !info?.bypassArmor) {
+      const before = amount;
+      amount = this.armorFilter(amount, info);
+      if (amount < before) {
+        armoredHit = true;
+        armorBroken = !!this.lastArmorAbsorb?.broken;
+        this.lastArmorAbsorb = null;
+      }
+    } else if (this.role === 'breaker' && info?.part !== 'head' && !info?.storm) {
+      armoredHit = true;
+    }
+    if (armoredHit && this.manager && !info?.by) {
+      this.manager.lastPlayerArmorHit = { armor: true, broken: armorBroken };
+    }
     if (mut?.oneShot && !info?.storm && amount > 0) amount = Math.max(amount, this.health || 999);
     if (amount <= 0) return;
     this.lastHit = info;
@@ -1885,7 +1899,14 @@ export class EnemyManager {
     }
   }
 
+  consumePlayerArmorHit() {
+    const v = this.lastPlayerArmorHit || null;
+    this.lastPlayerArmorHit = null;
+    return v;
+  }
+
   reset() {
+    this.lastPlayerArmorHit = null;
     this.start(this.mode, this.sndOpts);
   }
 }

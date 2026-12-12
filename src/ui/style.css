@@ -1433,6 +1433,9 @@ body.radar-off #radar { display: none; }
 .feed-row.mate { border-right-color: #34c6ff; opacity: .85; }
 .feed-row.mate-down { border-right-color: #ff9f43; opacity: .92; }
 .feed-row.mate-down b { color: #ffd38a; }
+.feed-row.callout { border-right-color: #5eead4; opacity: .92; }
+.feed-row.callout i { color: #5eead4; }
+.feed-row.callout em { color: #e2faf5; font-weight: 600; }
 
 /* ---------- v0.5 low health + difficulty ---------- */
 #low-health { --low: 0; position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: calc(var(--low) * .9);

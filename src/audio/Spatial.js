@@ -56,14 +56,46 @@ export function occludedBy(position, listener, colliders = [], { ear = EAR, lowe
   return false;
 }
 
-/** One call that gives a caller everything: where to pan, how loud, and whether to muffle. */
+/**
+ * Vertical / elevation audio cue: sounds above the listener gain brighter upper harmonics
+ * and slight pitch lift; sounds below lose top-end air and sit slightly warmer/lower.
+ */
+export function elevationCue(position, listener, { threshold = 1.6 } = {}) {
+  if (!position || !listener) {
+    return { dy: 0, band: 'level', pitchMul: 1, brightHz: 18000 };
+  }
+  const dy = (position.y ?? 0) - (listener.y ?? 0);
+  if (dy >= threshold) {
+    const k = Math.min(1, (dy - threshold) / 6);
+    return {
+      dy,
+      band: 'above',
+      pitchMul: 1 + 0.1 * k,
+      brightHz: 18000,
+    };
+  }
+  if (dy <= -threshold) {
+    const k = Math.min(1, (-dy - threshold) / 6);
+    return {
+      dy,
+      band: 'below',
+      pitchMul: 1 - 0.1 * k,
+      brightHz: Math.round(4200 - 2100 * k),
+    };
+  }
+  return { dy, band: 'level', pitchMul: 1, brightHz: 18000 };
+}
+
+/** One call that gives a caller everything: where to pan, how loud, elevation cue, and whether to muffle. */
 export function spatialize(position, listener, yaw = 0, { range = 45, near = 6, colliders = null, muffle = 0.5 } = {}) {
   const base = attenuate(position, listener, { range, near });
   const blocked = occludedBy(position, listener, colliders || []);
+  const elevation = elevationCue(position, listener);
   return {
     pan: panFor(position, listener, yaw),
     gain: blocked ? base * muffle : base,
     occluded: blocked,
+    elevation,
     silent: base <= 0.001,
   };
 }

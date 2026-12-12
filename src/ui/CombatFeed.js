@@ -134,6 +134,19 @@ export class CombatFeedView {
     this.later(() => row.classList.add('fade'), 3800);
     this.later(() => row.remove(), 4400);
   }
+  /** AAA-P1-6: bilingual tactical radio callout line in #kill-feed. */
+  callout(text, kind = 'info') {
+    if (!this.feed || !text) return;
+    const row = document.createElement('div');
+    row.className = `feed-row callout callout-${kind}`;
+    const icon = document.createElement('i'); icon.textContent = '◉';
+    const msg = document.createElement('em'); msg.textContent = text;
+    row.append(icon, msg);
+    this.feed.prepend(row);
+    while (this.feed.children.length > 5) this.feed.lastChild.remove();
+    this.later(() => row.classList.add('fade'), 2100);
+    this.later(() => row.remove(), 2600);
+  }
   showBanner(title, sub = '', kind = 'wave') {
     if (!this.banner) return;
     this.banner.replaceChildren();

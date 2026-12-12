@@ -130,7 +130,11 @@ export class BrDirector extends SndDirector {
     if (bot.brChute) bot.brChute.visible = false;
     bot.brBaseDamage = bot.damage;
     bot.brBaseSpeed = bot.speed;
-    bot.armorFilter = (amount) => absorbBrArmor(bot.brInventory, amount).hpDamage;
+    bot.armorFilter = (amount) => {
+      const r = absorbBrArmor(bot.brInventory, amount);
+      if (r.absorbed > 0) bot.lastArmorAbsorb = { absorbed: r.absorbed, broken: r.remaining <= 0 };
+      return r.hpDamage;
+    };
     this.syncDownedVisual(bot);
   }
 

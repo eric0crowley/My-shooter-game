@@ -129,7 +129,9 @@ import { BrRuntime } from './modes/battleRoyale/BrRuntime.js';
 import { publishMatchRewardUi, weaponXpSummaryText } from './ui/MatchRewardUi.js';
 import { DomFlags } from './modes/DomFlags.js';
 import { DailyChallenges, renderDaily } from './progression/Daily.js';
-import { Ambience, indoorLevel } from './audio/Ambience.js';
+import { Ambience } from './audio/Ambience.js';
+import { resolveAcousticZone } from './audio/Acoustics.js';
+import { CalloutController } from './audio/Callouts.js';
 import { initMenuV2, MODE_CARDS } from './ui/MenuV2.js';
 import { MatchStats, boardHtml } from './modes/MatchStats.js';
 import { SPAWN_SHIELD, armSpawnShield, shieldFraction } from './player/SpawnShield.js';
@@ -566,7 +568,7 @@ const muzzleLights = new MuzzleLightPool(scene, { capacity: 3, viewLayer: VIEW_L
 const damageFlinch = new DamageFlinchController();
 const wallPullback = new WallPullbackController();
 const haptics = createHapticsController({ isTouch: () => isTouchDevice, isEnabled: () => preferences.haptics !== false });
-const reloadAudioSync = createReloadAudioSync({ resolveReloadPhase, soundEffects, onStage: stage => haptics.reloadStage(stage) });
+const reloadAudioSync = createReloadAudioSync({ resolveReloadPhase, soundEffects, onStage: stage => { haptics.reloadStage(stage); if (stage === 'mag-out') callouts.trigger('reload'); } });
 const _muzzlePos = new THREE.Vector3();
 // v1.9.4: cached DOM handles — these were looked up inside the per-frame / per-substep path
 const touchSprintBtn = document.getElementById('touch-sprint');
@@ -954,6 +956,7 @@ function throwGrenade() {
     return;
   }
   soundEffects.grenadeThrow();
+  if (typeof callouts !== 'undefined') callouts.trigger('grenade');
   updateHud();
 }
 
@@ -962,8 +965,11 @@ weapon.onHit = (info) => {
     for (const enemy of pendingKills) creditKill(enemy, { headshot: info.headshot });
     pendingKills = [];
   }
+  const armorHit = enemyMgr.consumePlayerArmorHit?.();
   hud.showHit(info);
   soundEffects.hit(info.headshot, info.killed);
+  if (armorHit?.armor) soundEffects.armorCrack(armorHit.broken);
+  if (armorHit?.broken) callouts.trigger('armorBreak');
   haptics.hit({ headshot: info.headshot, killed: info.killed });
   if (running) matchStats.hit(!!info.headshot);
 };
@@ -976,7 +982,7 @@ weapon.onShot = (id) => {
     weapon.muzzleWorld(_muzzlePos);
     muzzleLights.flash(_muzzlePos, { color: weapon.skinFx?.tracerColor ?? 0xffc872, intensity: id === 'shotgun' ? 7 : id === 'sniper' ? 7.5 : 5.2, quiet: !!weapon.current?.quiet });
   }
-  if (weapon.maxAmmo >= 6 && weapon.ammo > 0 && weapon.ammo <= 3) soundEffects.lowAmmoTick(weapon.ammo);
+  if (weapon.maxAmmo >= 6 && weapon.ammo > 0 && weapon.ammo <= 3) { soundEffects.lowAmmoTick(weapon.ammo); if (weapon.ammo === 2) callouts.trigger('lowAmmo'); }
   // v1.8: the bots hear the player's gunfire from where it came from (suppressed carries less)
   enemyMgr.hearAt(camera.position, 'shot', { suppressed: !!weapon.current?.quiet });
   playerBodyCtl?.shot();
@@ -1049,6 +1055,7 @@ enemyMgr.onBotGrenade = (bot, plan) => {
 const scoreKeeper = new ScoreKeeper();
 const matchStats = new MatchStats(); // v1.6 full results: K/D per player, accuracy, headshot %
 const combatFeed = new CombatFeedView(document);
+const callouts = new CalloutController({ soundEffects, combatFeed, getLang: () => preferences.lang, isEnabled: () => preferences.announcer !== false });
 let pendingKills = [];
 // EnemyManager netId is stable across respawns and LAN snapshots; labels are not IDs.
 const statsActor = e => e?.sndName ? { id: `bot:${e.netId}`, name: e.sndName, team: e.team } : null;
@@ -1065,6 +1072,7 @@ function creditKill(enemy, { headshot = false, explosion = false } = {}) {
   combatFeed.setScore(scoreKeeper.score);
   const line = preferences.announcer ? announcerLine({ chain: scoreKeeper.chain, headshot, firstBlood: scoreKeeper.kills === 1 }) : null;
   if (!(line && soundEffects.announce(line, { force: scoreKeeper.chain >= 3 })) && (result.streakName || (result.chainName && result.chainName !== 'دوبل کیل'))) soundEffects.tone(520, 0.22, 'sawtooth', 0.05, 1040);
+  if (!line && !explosion) callouts.trigger(scoreKeeper.chain >= 2 ? 'multiKill' : (headshot ? 'headshot' : 'enemyDown'));
   if (activeMode === 'gungame') gunGameKill();
   else if (!explosion) {
     // v1.2 Gunsmith: weapon XP — kills with a model unlock its attachments
@@ -1142,7 +1150,7 @@ function updateZoneLabel(dt) {
   if (!zoneEl || !world.zoneAt) return;
   zoneTimer -= dt; if (zoneTimer > 0) return;
   zoneTimer = .25;
-  { const v = world.indoor ?? indoorLevel(world.zoneAt(camera.position.x, camera.position.z)); currentIndoor = v; soundEffects.setIndoor(v); ambience.setIndoor(v); world.stormWeather?.setIndoor?.(v); } // v1.4 reverb + muffled ambience
+  { const ac = resolveAcousticZone({ mapId: currentMapId, zoneName: world.zoneAt(camera.position.x, camera.position.z), position: camera.position, colliders: world.colliders, forcedIndoor: world.indoor ?? null }); const v = ac.indoor; currentIndoor = v; soundEffects.setIndoor(v); soundEffects.setAcousticProfile(ac); ambience.setIndoor(v); world.stormWeather?.setIndoor?.(v); }
   const name = preferences.showRadar ? world.zoneAt(camera.position.x, camera.position.z) : null;
   if (name !== zoneName) { zoneName = name; zoneEl.textContent = name || ''; zoneEl.classList.toggle('on', !!name); }
   if (name && radarEl) { // follow the radar (it can be moved in the HUD editor)
