@@ -18,6 +18,7 @@ export class MatchStats {
       if (r?.name) this.add({ ...r, id: r.id ?? (names.get(r.name) > 1 ? `roster:${i}` : r.name) }, r.team === 'ally' ? 'ally' : 'enemy');
     });
     this.shots = 0; this.hits = 0; this.headHits = 0;
+    this.damageDealt = 0; this.meleeKills = 0; this.tacticalUses = 0;
   }
   add(actor, team = 'enemy', { you = false } = {}) {
     const name = typeof actor === 'object' ? actor.name : actor;
@@ -38,7 +39,13 @@ export class MatchStats {
   }
   get you() { return this.youRow; }
   shot() { this.shots++; }
-  hit(headshot = false) { this.hits++; if (headshot) this.headHits++; }
+  hit(headshot = false, damage = 0) {
+    this.hits++;
+    if (headshot) this.headHits++;
+    if (damage > 0) this.damageDealt += Number(damage) || 0;
+  }
+  tacticalUsed() { this.tacticalUses++; }
+  meleeKill() { this.meleeKills++; }
   /** A bot killed a bot (names as shown in the kill feed). */
   botKill(killer, victim, killerTeam = null) {
     const k = this.row(killer, killerTeam || undefined), v = this.row(victim, killerTeam ? (killerTeam === 'ally' ? 'enemy' : 'ally') : undefined);

@@ -1,6 +1,8 @@
 // v1.3 player card: name, avatar, frame (unlocked by level), level from XP and
 // career stats. Pure data helpers + a small DOM controller for the menu.
 
+import { DEFAULT_MMR, normalizeMmr, rankTierForMmr, computeMmrUpdate } from './SeasonalRank.js';
+
 export const PROFILE_KEY = 'rof-profile-v1';
 export const AVATARS = [
   { id: 'star', glyph: '★', bg: ['#ffcf6b', '#c4701f'] },
@@ -60,6 +62,7 @@ const STAT_KEYS = ['matches', 'kills', 'headshots', 'wins', 'bestScore', 'xp'];
 export function normalizeProfile(d = {}) {
   const stats = {};
   for (const k of STAT_KEYS) { const v = Math.floor(Number(d.stats?.[k])); stats[k] = Number.isFinite(v) && v > 0 ? v : 0; }
+  stats.mmr = normalizeMmr(d.stats?.mmr ?? DEFAULT_MMR);
   if (d.curve !== XP_CURVE_VERSION && stats.xp > 0) stats.xp = migrateLegacyXp(stats.xp);
   const name = String(d.name ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 14) || 'اپراتور';
   const avatar = AVATARS.some(a => a.id === d.avatar) ? d.avatar : 'star';
@@ -68,7 +71,7 @@ export function normalizeProfile(d = {}) {
   const frame = fr && fr.level <= level ? fr.id : 'none';
   return { name, avatar, frame, stats, curve: XP_CURVE_VERSION };
 }
-/** Adds one finished match; returns { profile, gained, levelUp }. */
+/** Adds one finished match; returns { profile, gained, levelUp, mmrUpdate }. */
 export function recordMatch(profile, match) {
   const p = normalizeProfile(profile), before = levelFromXp(p.stats.xp).level;
   const gained = matchXp(match);
@@ -76,8 +79,10 @@ export function recordMatch(profile, match) {
   if (match.won) p.stats.wins++;
   p.stats.bestScore = Math.max(p.stats.bestScore, match.score | 0);
   p.stats.xp += gained;
+  const mmrUpdate = match.ranked === false ? null : computeMmrUpdate(p.stats.mmr, match);
+  if (mmrUpdate) p.stats.mmr = mmrUpdate.newMmr;
   const after = levelFromXp(p.stats.xp).level;
-  return { profile: p, gained, levelUp: after > before ? after : 0 };
+  return { profile: p, gained, levelUp: after > before ? after : 0, mmrUpdate };
 }
 export function loadProfile(storage) {
   try { return normalizeProfile(JSON.parse(storage?.getItem(PROFILE_KEY) || '{}')); } catch { return normalizeProfile(); }
@@ -130,10 +135,12 @@ export class PlayerCardUI {
     d.querySelector('[data-card-xp]').textContent = lv.need ? `${faNum.format(lv.into)} / ${faNum.format(lv.need)} XP` : 'بیشترین سطح';
     d.querySelector('.card-xp i').style.width = `${Math.round(lv.progress * 100)}%`;
     const s = p.stats, kd = s.matches ? s.kills / s.matches : 0;
+    const tier = rankTierForMmr(s.mmr);
     d.querySelector('.card-stats').innerHTML = [
+      ['رتبه فصلی', `${tier.glyph} ${tier.fa} (${faNum.format(normalizeMmr(s.mmr))})`],
       ['بازی', s.matches], ['حذف', s.kills], ['هدشات', s.headshots], ['پیروزی', s.wins], ['رکورد امتیاز', s.bestScore],
       ['حذف در هر بازی', kd.toFixed(1)],
-    ].map(([k, v]) => `<span><small>${k}</small><strong>${typeof v === 'number' ? faNum.format(v) : new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(Number(v))}</strong></span>`).join('');
+    ].map(([k, v]) => `<span><small>${k}</small><strong>${typeof v === 'number' ? faNum.format(v) : typeof v === 'string' && !/^\d+(\.\d+)?$/.test(v) ? v : new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(Number(v))}</strong></span>`).join('');
     const avs = d.querySelector('.card-avatars'); avs.innerHTML = '';
     for (const a of AVATARS) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'card-pick' + (a.id === p.avatar ? ' on' : '');

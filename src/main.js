@@ -946,7 +946,7 @@ weapon.onHit = (info) => {
   if (armorHit?.armor) soundEffects.armorCrack(armorHit.broken);
   if (armorHit?.broken) callouts.trigger('armorBreak');
   haptics.hit({ headshot: info.headshot, killed: info.killed });
-  if (running) matchStats.hit(!!info.headshot);
+  if (running) matchStats.hit(!!info.headshot, info.damage || 0);
 };
 weapon.onShot = (id) => {
   player.breakShield(); // v1.9.4: shooting forfeits spawn protection
@@ -1035,10 +1035,11 @@ let pendingKills = [];
 // EnemyManager netId is stable across respawns and LAN snapshots; labels are not IDs.
 const statsActor = e => e?.sndName ? { id: `bot:${e.netId}`, name: e.sndName, team: e.team } : null;
 let remoteDamage = false; // LAN teammate damage: not our kill
-function creditKill(enemy, { headshot = false, explosion = false } = {}) {
+function creditKill(enemy, { headshot = false, explosion = false, melee = false } = {}) {
   const victim = enemy.kind === 'bot' ? 'bot' : (enemy.role || 'walker');
   const result = scoreKeeper.kill({ time: enemyMgr.elapsed || 0, victim, headshot, explosion });
   matchStats.playerKill(statsActor(enemy), { points: result.points, headshot });
+  phase2?.recordKillEvent?.({ enemy, headshot, explosion, melee, points: result.points });
   combatFeed.kill(result, weapon.name, { headshot, explosion });
   if (usesStreaks(activeMode) && !lanRole) streakEarned(streakTracker.onKill(scoreKeeper.streak));
   dailyEvent('kill'); if (headshot) dailyEvent('headshot'); if (enemy.kind === 'zombie') { dailyEvent('zombie'); zombieSession.onZombieKill(enemy, { headshot }); }
@@ -1971,9 +1972,10 @@ onTap(document.getElementById('touch-altfire'), () => toggleFireMode());
 onTap(document.getElementById('touch-grenade'), () => throwGrenade());
 const phase2 = createPhase2Runtime({
   document, scene, camera, player, world, enemyMgr, barrels, weapon, soundEffects, combatFeed, cameraFeel, preferences,
+  matchStats, scoreKeeper, playerCard,
   getElapsed: () => enemyMgr.elapsed, isRunning: () => running, isGameOver: () => gameOver,
   isFrozen: () => activeMode === 'snd' && snd && (snd.phase === 'prep' || (sndHold && sndActionOn)),
-  onKill: ({ enemy, headshot }) => { if (enemy) creditKill(enemy, { headshot, explosion: false }); },
+  onKill: ({ enemy, headshot }) => { if (enemy) creditKill(enemy, { headshot, explosion: false, melee: true }); },
   onTap,
 });
 {

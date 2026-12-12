@@ -19,7 +19,7 @@ export class PostMatchScreen {
   get available() { return !!(this.el && this.stage); }
 
   /** rows: MatchStats.table('ally'); result 'win'|'lose'|'draw'|null; score: [ally, enemy] or null. */
-  show({ rows, result = null, score = null, youSkin = null, playerLevel = 1, mvp = null, mvpId = null, youLabel = 'تو' }, onDone) {
+  show({ rows, result = null, score = null, youSkin = null, playerLevel = 1, mvp = null, mvpId = null, youLabel = 'تو', breakdownHtml = '' }, onDone) {
     if (!this.available || !rows?.length) { onDone?.(); return false; }
     const en = this.lang() === 'en';
     const num = n => (en ? String(n) : fa(n));
@@ -52,6 +52,8 @@ export class PostMatchScreen {
       box.append(card);
       return card;
     });
+    const extra = this.el.querySelector('.pm-extra');
+    if (extra) extra.innerHTML = breakdownHtml || '';
     this.el.style.display = 'flex';
     this.el.classList.remove('leaving');
     return true;

@@ -22,7 +22,7 @@ export function settleMatch(store, matchId, summary, journal = new DailyJournal(
       + (summary.sndResult ? (summary.sndResult === 'win' ? 120 : 40) : 0) + (summary.teamBonus || 0));
     const won = summary.result === 'win';
     const rec = summary.lanRole ? null : recordMatch(profile, { score: summary.points, kills: summary.kills,
-      headshots: summary.headshots, won, bonus: dailyBonus });
+      deaths: summary.deaths || 0, draw: summary.result === 'draw', headshots: summary.headshots, won, bonus: dailyBonus });
     if (rec) {
       if (!saveProfile(stage, rec.profile)) throw new Error('Profile staging failed');
       daily.pendingXp = 0; daily.save();

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { TacticalSystem, performQuickMelee, MELEE_COOLDOWN } from '../combat/TacticalGear.js';
 import { renderMapPicker, selectionUrlForMap } from '../ui/MapMenu.js';
+import { KillcamRecorder, renderPostMatchBreakdown } from '../combat/Killcam.js';
+import { TacticalCommsController, COMMAND_WHEEL_ITEMS } from '../ui/TacticalComms.js';
 
 export function createHdriController({ scene, renderer, assetUrl, debugFlags, world, preferences, shaderWarmup }) {
   let hdriRequested = false;
@@ -41,12 +43,14 @@ export function mountMapPicker({ document, MENU_MAPS, MAPS, menuMapId, mapPrevie
 export function createPhase2Runtime({
   document, scene, camera, player, world, enemyMgr, barrels,
   weapon, soundEffects, combatFeed, cameraFeel, preferences,
+  matchStats = null, scoreKeeper = null, playerCard = null,
   getElapsed, isRunning, isGameOver, isFrozen, onKill,
   onTap,
 }) {
   const flashEl = document.getElementById('flash-overlay');
   const tacticalBtn = document.getElementById('touch-tactical');
   const meleeBtn = document.getElementById('touch-melee');
+  const pingBtn = document.getElementById('touch-ping');
 
   const tactical = new TacticalSystem(scene, {
     colliders: () => world.colliders || [],
@@ -56,6 +60,12 @@ export function createPhase2Runtime({
     getElapsed,
     onSmokePop: () => soundEffects.ui?.('choose'),
     onFlashPop: () => soundEffects.explosion?.(0.55),
+  });
+
+  const killcam = new KillcamRecorder();
+  const comms = new TacticalCommsController({
+    document, scene, camera, colliders: () => world.colliders || [],
+    combatFeed, soundEffects, getLang: () => preferences.lang,
   });
 
   function syncTacticalUi() {
@@ -81,6 +91,7 @@ export function createPhase2Runtime({
     const origin = camera.position.clone().addScaledVector(dir, 0.55);
     const ok = tactical.throwFrom(origin, dir, tactical.selected);
     if (ok) {
+      matchStats?.tacticalUsed?.();
       soundEffects.ui?.('choose');
       combatFeed.showBanner(
         tactical.selected === 'smoke'
@@ -119,10 +130,43 @@ export function createPhase2Runtime({
       onHit: ({ enemy, damage, headshot, killed }) => {
         cameraFeel?.punch?.({ kick: 0.09, roll: -0.06, fovKick: -2.5 });
         soundEffects.hit?.(headshot);
-        if (killed) onKill?.({ enemy, headshot, weapon: 'melee', damage });
+        matchStats?.hit?.(headshot, damage);
+        if (killed) {
+          matchStats?.meleeKill?.();
+          onKill?.({ enemy, headshot, weapon: 'melee', damage });
+        }
       },
     });
     return res.hit;
+  }
+
+  function recordKillEvent({ enemy, headshot = false, explosion = false, melee = false, points = 100 } = {}) {
+    if (!enemy) return;
+    const ep = enemy.group?.position || enemy.position;
+    const distance = ep ? Math.hypot(ep.x - camera.position.x, ep.z - camera.position.z) : 0;
+    killcam.record({
+      killer: playerCard?.profile?.name || (preferences.lang === 'en' ? 'You' : 'تو'),
+      victim: enemy.sndName || (enemy.kind === 'zombie' ? 'Zombie' : 'Bot'),
+      weapon: melee ? (preferences.lang === 'en' ? 'Combat Knife' : 'چاقوی رزمی') : explosion ? (preferences.lang === 'en' ? 'Explosion' : 'انفجار') : (weapon?.name || 'Rifle'),
+      headshot,
+      melee,
+      distance,
+      chain: scoreKeeper?.chain || 1,
+      points,
+      time: getElapsed?.() || 0,
+      killerPos: camera.position,
+      victimPos: ep,
+    });
+  }
+
+  function buildPostMatchBreakdown(mmrUpdate = null) {
+    return renderPostMatchBreakdown({
+      stats: matchStats,
+      mmrUpdate,
+      potm: killcam.selectPotm(),
+      finalKill: killcam.selectFinalKill(),
+      lang: preferences.lang,
+    });
   }
 
   if (enemyMgr) {
@@ -144,26 +188,47 @@ export function createPhase2Runtime({
   if (typeof onTap === 'function') {
     onTap(tacticalBtn, () => throwTactical());
     onTap(meleeBtn, () => quickMelee());
+    onTap(pingBtn, () => comms.toggleWheel());
   }
 
   return {
     tactical,
+    killcam,
+    comms,
     throwTactical,
     swapTactical,
     quickMelee,
+    recordKillEvent,
+    buildPostMatchBreakdown,
     reset() {
       tactical.reset();
+      killcam.reset();
+      comms.reset();
       syncTacticalUi();
     },
     update(dt) {
       tactical.update(dt);
+      comms.update(dt);
       syncTacticalUi();
     },
     handleKeyDown(event) {
       if (event.repeat) return false;
+      if (comms.wheelOpen && event.code >= 'Digit1' && event.code <= 'Digit4') {
+        const idx = Number(event.code[5]) - 1;
+        if (COMMAND_WHEEL_ITEMS[idx]) {
+          comms.issueCommand(COMMAND_WHEEL_ITEMS[idx].id);
+          comms.setWheelOpen(false);
+          return true;
+        }
+      }
       if (event.code === 'KeyX') { quickMelee(); return true; }
       if (event.code === 'KeyZ') { throwTactical(); return true; }
       if (event.code === 'KeyN') { swapTactical(); return true; }
+      if (event.code === 'KeyY') {
+        if (comms.wheelOpen) { comms.setWheelOpen(false); }
+        else { comms.placePing('enemy'); comms.setWheelOpen(true); }
+        return true;
+      }
       return false;
     },
   };

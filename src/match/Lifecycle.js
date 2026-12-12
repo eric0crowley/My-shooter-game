@@ -252,7 +252,7 @@ export function createMatchLifecycle({ state, deps }) {
     const zResult = zombieResult || (mode === 'zombie' ? 'lose' : null);
     const result = gg === 'win' || sndResult === 'win' || teamResult === 'win' || brResult?.won || zResult === 'win' ? 'win'
       : gg === 'lose' || sndResult === 'lose' || teamResult === 'lose' || zResult === 'lose' || (brResult && !brResult.won) ? 'lose' : teamResult === 'draw' ? 'draw' : null;
-    const summary = Object.freeze({ mode, kills: enemyMgr.kills, points: scoreKeeper.score,
+    const summary = Object.freeze({ mode, kills: enemyMgr.kills, deaths: matchStats.you.deaths, points: scoreKeeper.score,
       wave: mode === 'zombie' ? enemyMgr.wave : 0, bestStreak: scoreKeeper.bestStreak, headshots: scoreKeeper.headshots,
       result, sndResult, teamResult, teamBonus: teamResult ? teamMatchBonus(teamResult) : 0,
       lanRole, endedAt: Date.now(), first: gg === 'win' || ((mode === 'snd' || isTeamMode(mode)) && matchStats.mvpRow(null) === matchStats.you) });
@@ -317,12 +317,15 @@ export function createMatchLifecycle({ state, deps }) {
       if (settlement.ok) set('final-winstreak', streak ? (result === 'win' && streak.cur > 1 ? `${numberFa.format(streak.cur)} 🔥` : numberFa.format(streak.cur)) : '—');
       const board = document.getElementById('final-board');
       const teamy = mode === 'snd' || isTeamMode(mode);
+      const mmrUpdate = settlement.ok ? settlement.value.rec?.mmrUpdate : null;
+      const breakdownHtml = phase2?.buildPostMatchBreakdown?.(mmrUpdate) || '';
       if (board) {
-        board.hidden = !teamy;
-        board.innerHTML = teamy ? boardHtml(matchStats, { result, lang: preferences.lang,
+        const tableHtml = teamy ? boardHtml(matchStats, { result, lang: preferences.lang,
           allyScore: mode === 'snd' ? snd.us : state.teamState?.score.ally, enemyScore: mode === 'snd' ? snd.them : state.teamState?.score.enemy }) : '';
+        board.hidden = !(tableHtml || breakdownHtml);
+        board.innerHTML = tableHtml + breakdownHtml;
       }
-      overScreen.classList.toggle('has-board', teamy);
+      overScreen.classList.toggle('has-board', teamy || !!breakdownHtml);
     }
     drawDaily();
     const bestEl = document.getElementById('final-best');
@@ -332,11 +335,14 @@ export function createMatchLifecycle({ state, deps }) {
     const showResults = () => { overScreen.style.display = 'flex'; startVote(); };
     // v1.6: team modes + S&D first line the squad up (likes, MVP), then the full results
     const teamy = mode === 'snd' || isTeamMode(mode);
+    const mmrUpdate = settlement.ok ? settlement.value.rec?.mmrUpdate : null;
+    const breakdownHtml = phase2?.buildPostMatchBreakdown?.(mmrUpdate) || '';
     if (teamy && postMatch.available && !debugFlags.has('nopostmatch')) {
       postMatch.lobbyMembers = lobbyMembers();
       postMatch.show({ rows: matchStats.table('ally'), result, mvpId: matchStats.mvpRow(result)?.id, youSkin: operatorMenu.skinId,
         playerLevel: levelFromXp(playerCard.profile.stats.xp).level, youLabel: preferences.lang === 'en' ? 'You' : (playerCard.profile.name || 'تو'),
-        score: mode === 'snd' ? [snd.us, snd.them] : state.teamState ? [state.teamState.score.ally, state.teamState.score.enemy] : null }, showResults);
+        score: mode === 'snd' ? [snd.us, snd.them] : state.teamState ? [state.teamState.score.ally, state.teamState.score.enemy] : null,
+        breakdownHtml }, showResults);
     } else showResults();
   }
 
