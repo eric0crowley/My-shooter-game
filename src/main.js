@@ -330,7 +330,7 @@ if (world.atmosphere) {
 }
 world.mood?.attachTargets?.({ scene, sky: skyDome, renderer, baseExposure: renderer.toneMappingExposure });
 // v0.3 map dressing (Poly Haven CC0 props) + HDRI image-based lighting.
-if (world.mapProps !== false) addMapProps(scene, world.colliders, assetUrl, { visuals: !debugFlags.has('noprops'), clutter: tierPreset().clutter !== false });
+if (world.mapProps !== false) addMapProps(scene, world.colliders, assetUrl, { visuals: !debugFlags.has('noprops'), clutter: tierPreset().clutter !== false, after: world.ready });
 const skyline = addSkyline(scene, assetUrl, { ...(world.skyline || {}), enabled: world.skyline !== false && tierPreset().skyline && !debugFlags.has('noskyline') && !debugFlags.has('noprops') });
 // Sun shadow resolution per tier.
 scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) o.shadow.mapSize.set(tierPreset().shadowMap, tierPreset().shadowMap); });

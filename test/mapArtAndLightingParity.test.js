@@ -47,8 +47,7 @@ test('AAA-P1-4: yard migrates from raw JPGs and GridHelper to PBRLibrary KTX2 an
   assert.ok(loadedUrls.some((u) => u.includes('textures/asphalt/1024/diff.ktx2')), 'yard loads KTX2 asphalt');
   assert.ok(loadedUrls.some((u) => u.includes('textures/concrete/1024/diff.ktx2')), 'yard loads KTX2 concrete');
   assert.ok(loadedUrls.some((u) => u.includes('textures/corrugated/1024/diff.ktx2')), 'yard loads KTX2 corrugated');
-  assert.ok(loadedUrls.some((u) => u.includes('textures/plate/1024/diff.ktx2')), 'yard loads KTX2 plate');
-  assert.ok(loadedUrls.some((u) => u.includes('textures/rustmetal/1024/diff.ktx2')), 'yard loads KTX2 rustmetal');
+  assert.equal(pbr.textures.size, 9, 'yard keeps KTX2 downloads within 3 sets × 3 maps (Qayen/Island parity)');
 
   let lines = 0, meshes = 0, instanced = 0, pbrWorldMaterials = 0;
   scene.traverse((o) => {
@@ -120,4 +119,20 @@ test('AAA-P1-4: buildLandmarkShadows produces single no-batch no-raycast Instanc
   assert.equal(mesh.receiveShadow, false);
   assert.equal(mesh.userData.noBatch, true);
   assert.equal(group.children.length, 1);
+});
+
+test('AAA-P1-4 Fix: PBRLibrary low tier caps Basis workers and MapProps sequences after world.ready', async () => {
+  const pbrSrc = readFileSync(new URL('../src/render/PBR.js', import.meta.url), 'utf8');
+  assert.match(pbrSrc, /setWorkerLimit\(this\.tier === 'low' \? 1 : 2\)/);
+
+  const propsSrc = readFileSync(new URL('../src/world/MapProps.js', import.meta.url), 'utf8');
+  assert.match(propsSrc, /Promise\.resolve\(after\)/);
+  assert.match(propsSrc, /for \(const id of ids\)/);
+  assert.match(propsSrc, /\['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'\]/);
+
+  const worldSrc = readFileSync(new URL('../src/world/World.js', import.meta.url), 'utf8');
+  assert.match(worldSrc, /const S = 512;/);
+  assert.match(worldSrc, /MeshLambertMaterial/);
+  assert.match(worldSrc, /tint\(wallMat/);
+  assert.match(worldSrc, /tint\(crateMat/);
 });

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeColoured } from '../render/StaticBatcher.js';
 import { FLAT_PBR } from '../render/PBR.js';
-import { BoxBatch } from '../maps/BoxBatch.js';
+import { BoxBatch, tint } from '../maps/BoxBatch.js';
 
 // Cover blocks of the training yard: [x, z, w, d, h] (exported for map previews).
 export const YARD_COVER = [
@@ -18,7 +18,7 @@ function canvas2d(w, h) {
 }
 
 function floorPaintTexture(size, anisotropy = 2) {
-  const S = 1024;
+  const S = 512;
   const H = size / 2;
   const k = S / size;
   const { canvas, ctx } = canvas2d(S, S);
@@ -28,12 +28,12 @@ function floorPaintTexture(size, anisotropy = 2) {
 
   // Subtle perimeter safety border
   ctx.strokeStyle = 'rgba(216, 184, 102, 0.36)';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 2;
   ctx.strokeRect?.(px(-27.5), pz(-27.5), 55 * k, 55 * k);
 
   // Center tactical yard axis + 10m / 20m range distance rings/ticks
   ctx.strokeStyle = 'rgba(225, 224, 210, 0.24)';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   ctx.beginPath?.();
   ctx.arc?.(px(0), pz(0), 6 * k, 0, Math.PI * 2);
   ctx.stroke?.();
@@ -67,23 +67,23 @@ function floorPaintTexture(size, anisotropy = 2) {
   return tex;
 }
 
-function signTexture(title, sub, { bg = '#1e2724', accent = '#d4a843', fg = '#eceae0', subFg = '#b7bdb0', w = 512, h = 160 } = {}) {
+function signTexture(title, sub, { bg = '#1e2724', accent = '#d4a843', fg = '#eceae0', subFg = '#b7bdb0', w = 256, h = 80 } = {}) {
   const { canvas, ctx } = canvas2d(w, h);
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = accent;
-  ctx.fillRect(0, 0, w, 10);
-  ctx.fillRect(0, h - 10, w, 10);
-  ctx.fillRect(0, 0, 10, h);
-  ctx.fillRect(w - 10, 0, 10, h);
+  ctx.fillRect(0, 0, w, 5);
+  ctx.fillRect(0, h - 5, w, 5);
+  ctx.fillRect(0, 0, 5, h);
+  ctx.fillRect(w - 5, 0, 5, h);
   ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect?.(18, 18, w - 36, h - 36);
+  ctx.lineWidth = 1;
+  ctx.strokeRect?.(9, 9, w - 18, h - 18);
   // Corner mounting rivets
   ctx.fillStyle = '#7e8680';
-  for (const [rx, ry] of [[26, 26], [w - 26, 26], [26, h - 26], [w - 26, h - 26]]) {
+  for (const [rx, ry] of [[13, 13], [w - 13, 13], [13, h - 13], [w - 13, h - 13]]) {
     ctx.beginPath?.();
-    ctx.arc?.(rx, ry, 4, 0, Math.PI * 2);
+    ctx.arc?.(rx, ry, 2, 0, Math.PI * 2);
     ctx.fill?.();
   }
   ctx.fillStyle = fg;
@@ -132,8 +132,7 @@ export function buildWorld(scene, options = {}) {
   scene.add(floorMarkings);
 
   // ---- Perimeter walls, coping & subtle interior light strips (batched via BoxBatch) ----
-  const wallMat = pbr.material('concrete', { color: 0xc2bcb0, metres: 3, macro: 0.16 });
-  const copingMat = pbr.material('concrete', { color: 0x999488, metres: 2.5, macro: 0.10 });
+  const wallMat = pbr.material('concrete', { color: 0xffffff, metres: 3, macro: 0.16 });
   const wallTrimMat = new THREE.MeshStandardMaterial({
     color: 0x327578,
     emissive: 0x12484b,
@@ -141,14 +140,14 @@ export function buildWorld(scene, options = {}) {
     roughness: 0.4,
     metalness: 0.35,
   });
-  const bandMat = pbr.material('rustmetal', { color: 0x383e3a, metres: 2.5, macro: 0.08 });
+  const crateMat = pbr.material('corrugated', { color: 0xffffff, metres: 2, macro: 0.10 });
 
   const wallBatch = new BoxBatch();
   const trimBatch = new BoxBatch();
 
   function addWall(cx, cz, w, d) {
-    wallBatch.add(wallMat, cx, wallH / 2, cz, w, wallH, d);
-    trimBatch.add(copingMat, cx, wallH + 0.07, cz, w + 0.16, 0.14, d + 0.16);
+    wallBatch.add(tint(wallMat, 0xc2bcb0), cx, wallH / 2, cz, w, wallH, d);
+    trimBatch.add(tint(wallMat, 0x999488), cx, wallH + 0.07, cz, w + 0.16, 0.14, d + 0.16);
     colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, minY: 0, maxY: wallH });
 
     const horizontal = w > d;
@@ -241,7 +240,7 @@ export function buildWorld(scene, options = {}) {
     texture.anisotropy = anisotropy;
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(4.6, 1.44),
-      new THREE.MeshStandardMaterial({ map: texture, roughness: 0.52, metalness: 0.12 }),
+      new THREE.MeshLambertMaterial({ map: texture }),
     );
     sign.position.set(x, 4.35, z);
     sign.rotation.y = angle;
@@ -250,7 +249,7 @@ export function buildWorld(scene, options = {}) {
     const backingDepth = 0.06;
     const frameX = x - Math.sin(angle) * 0.035;
     const frameZ = z - Math.cos(angle) * 0.035;
-    trimBatch.add(bandMat, frameX, 4.35, frameZ, 4.78, 1.60, backingDepth, angle);
+    trimBatch.add(tint(crateMat, 0x383e3a), frameX, 4.35, frameZ, 4.78, 1.60, backingDepth, angle);
   }
   addSign('SECTOR 01', 'NORTH FIRING BAY  ·  60×60 M', -13, -29.43, 0);
   addSign('RAGE OF FIGHT', 'TACTICAL PRACTICE  ·  WEST LANE', -29.43, -4, Math.PI / 2);
@@ -258,9 +257,7 @@ export function buildWorld(scene, options = {}) {
   wallBatch.build(scene, { castShadow: true, receiveShadow: true });
   trimBatch.build(scene, { castShadow: false, receiveShadow: true });
 
-  // ---- Cover (KTX2 corrugated metal + plate + rustmetal trim) ----
-  const crateMat = pbr.material('corrugated', { color: 0x9ea296, metres: 2, macro: 0.10 });
-  const crateTopMat = pbr.material('plate', { color: 0x677975, metres: 1.5, macro: 0.08 });
+  // ---- Cover (shared KTX2 corrugated PBR material tinted per-instance) ----
   const obstacleDefs = YARD_COVER;
 
   const markerMat = new THREE.MeshBasicMaterial({ color: 0xc2aa68 });
@@ -268,18 +265,22 @@ export function buildWorld(scene, options = {}) {
   // the original collider dimensions but avoids four draw calls per obstacle.
   const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
   const makeInstances = material => new THREE.InstancedMesh(boxGeometry, material, obstacleDefs.length);
-  const covers = makeInstances(crateMat), tops = makeInstances(crateTopMat);
-  const caps = makeInstances(bandMat), markers = makeInstances(markerMat);
+  const covers = makeInstances(crateMat), tops = makeInstances(crateMat);
+  const caps = makeInstances(crateMat), markers = makeInstances(markerMat);
   covers.castShadow = true; covers.receiveShadow = true;
+  const coverColor = new THREE.Color(0x9ea296);
+  const topColor = new THREE.Color(0x677975);
+  const trimColor = new THREE.Color(0x383e3a);
   const transform = new THREE.Object3D();
-  function place(mesh, i, x, y, z, sx, sy, sz) {
+  function place(mesh, i, x, y, z, sx, sy, sz, color = null) {
     transform.position.set(x, y, z); transform.scale.set(sx, sy, sz); transform.updateMatrix();
     mesh.setMatrixAt(i, transform.matrix);
+    if (color) mesh.setColorAt(i, color);
   }
   obstacleDefs.forEach(([x, z, w, d, h], i) => {
-    place(covers, i, x, h / 2, z, w, h, d);
-    place(tops, i, x, h + 0.035, z, Math.max(0.4, w * 0.58), 0.06, Math.max(0.3, d * 0.16));
-    place(caps, i, x, h - 0.12, z, w + 0.04, 0.12, d + 0.04);
+    place(covers, i, x, h / 2, z, w, h, d, coverColor);
+    place(tops, i, x, h + 0.035, z, Math.max(0.4, w * 0.58), 0.06, Math.max(0.3, d * 0.16), topColor);
+    place(caps, i, x, h - 0.12, z, w + 0.04, 0.12, d + 0.04, trimColor);
     place(markers, i, x - w * 0.25, Math.min(1.4, h * 0.52), z + d / 2 + 0.018, Math.min(0.65, w * 0.25), 0.10, 0.025);
     colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, minY: 0, maxY: h });
   });
@@ -290,10 +291,10 @@ export function buildWorld(scene, options = {}) {
 
   // Subtle corrugation on the forward faces makes the cover read as industrial
   // cargo rather than blank boxes, using one instanced mesh and no colliders.
-  const ribs = new THREE.InstancedMesh(boxGeometry, bandMat, obstacleDefs.length * 5);
+  const ribs = new THREE.InstancedMesh(boxGeometry, crateMat, obstacleDefs.length * 5);
   obstacleDefs.forEach(([x, z, w, d, h], i) => {
     for (let j = 0; j < 5; j++) {
-      place(ribs, i * 5 + j, x - w * 0.4 + j * w * 0.2, h / 2, z + d / 2 + 0.024, 0.042, h - 0.28, 0.035);
+      place(ribs, i * 5 + j, x - w * 0.4 + j * w * 0.2, h / 2, z + d / 2 + 0.024, 0.042, h - 0.28, 0.035, trimColor);
     }
   });
   ribs.computeBoundingSphere(); scene.add(ribs);

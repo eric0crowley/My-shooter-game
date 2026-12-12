@@ -103,7 +103,7 @@ export function applyWorldProjection(material, { metres = 3, macro = .15, mean =
  */
 export class PBRLibrary {
   constructor({ renderer = null, assetUrl = (p) => p, tier = 'medium', loader = null } = {}) {
-    this.renderer = renderer; this.assetUrl = assetUrl; this.cfg = pbrTierConfig(tier);
+    this.renderer = renderer; this.assetUrl = assetUrl; this.tier = tier; this.cfg = pbrTierConfig(tier);
     this.textures = new Map(); this.materials = new Map(); this.pending = [];
     this.loader = loader; this.ownsLoader = false; this.failed = false;
   }
@@ -113,7 +113,7 @@ export class PBRLibrary {
     if (this.loaderPromise) return this.loaderPromise;
     if (this.loader || !this.renderer) { this.loaderPromise = Promise.resolve(this.loader); return this.loaderPromise; }
     this.loaderPromise = import('three/examples/jsm/loaders/KTX2Loader.js').then(({ KTX2Loader }) => {
-      this.loader = new KTX2Loader().setTranscoderPath(this.assetUrl('basis/')).setWorkerLimit(2).detectSupport(this.renderer);
+      this.loader = new KTX2Loader().setTranscoderPath(this.assetUrl('basis/')).setWorkerLimit(this.tier === 'low' ? 1 : 2).detectSupport(this.renderer);
       this.ownsLoader = true;
       return this.loader;
     }).catch((error) => { this.failed = true; console.warn('KTX2 unavailable; flat materials.', error); return null; });

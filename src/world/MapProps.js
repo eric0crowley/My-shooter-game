@@ -97,7 +97,7 @@ export function isClutter([id, , , , collide]) {
   return !collide && w * d < .4;
 }
 
-export function addMapProps(scene, colliders, assetUrl, { visuals = true, clutter = true } = {}) {
+export function addMapProps(scene, colliders, assetUrl, { visuals = true, clutter = true, after = null } = {}) {
   for (const def of PROP_LAYOUT) {
     const box = propCollider(def);
     if (box) colliders.push(box);
@@ -109,14 +109,26 @@ export function addMapProps(scene, colliders, assetUrl, { visuals = true, clutte
   if (!visuals) return { group, ready: Promise.resolve(group) };
   const layout = clutter ? PROP_LAYOUT : PROP_LAYOUT.filter(d => !isClutter(d));
   const ids = [...new Set(layout.map(d => d[0]))];
-  const ready = Promise.all(ids.map(id => loader.loadAsync(assetUrl(PROP_DIR + id + '.glb'))
-    .then(gltf => [id, gltf.scene]).catch(() => [id, null])))
-    .then(async (entries) => {
-      await MeshoptSimplifier.ready.catch(() => {});
-      for (const [id, model] of entries) {
+  const ready = Promise.resolve(after).catch(() => {})
+    .then(() => MeshoptSimplifier.ready.catch(() => {}))
+    .then(async () => {
+      for (const id of ids) {
+        const gltf = await loader.loadAsync(assetUrl(PROP_DIR + id + '.glb')).catch(() => null);
+        const model = gltf?.scene;
         if (!model) continue;
         const defs = layout.filter(d => d[0] === id);
-        for (const mesh of buildPropInstances(id, model, defs)) group.add(mesh);
+        for (const mesh of buildPropInstances(id, model, defs)) {
+          if (!clutter && mesh.material) {
+            for (const slot of ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) {
+              mesh.material[slot]?.dispose?.();
+              mesh.material[slot] = null;
+            }
+            mesh.material.roughness = 0.85;
+            mesh.material.metalness = 0.15;
+            mesh.material.needsUpdate = true;
+          }
+          group.add(mesh);
+        }
         model.traverse((o) => { if (o.isMesh) o.geometry?.dispose?.(); });
       }
       return group;
