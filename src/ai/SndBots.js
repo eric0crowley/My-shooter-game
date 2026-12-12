@@ -22,7 +22,7 @@ const RETARGET = .15;
 export function markerTexture(color) {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d'); if (!g) return null;
+  const g = c.getContext('2d', { willReadFrequently: true }); if (!g) return null;
   g.fillStyle = color; g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 4;
   g.beginPath?.(); g.moveTo?.(32, 54); g.lineTo?.(10, 16); g.lineTo?.(54, 16); g.closePath?.(); g.fill?.(); g.stroke?.();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;

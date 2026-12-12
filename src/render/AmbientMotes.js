@@ -20,7 +20,7 @@ function createSoftMoteTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 32;
   canvas.height = 32;
-  const ctx = canvas.getContext?.('2d');
+  const ctx = canvas.getContext?.('2d', { willReadFrequently: true });
   if (!ctx || typeof ctx.createRadialGradient !== 'function') return null;
   const grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
   if (!grad || typeof grad.addColorStop !== 'function') return null;

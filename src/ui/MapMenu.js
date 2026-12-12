@@ -6,7 +6,7 @@ import { mapSupportsMode } from '../maps/MapCompatibility.js';
 const heightColor = (h) => (h < 1.4 ? '#c9b98a' : h < 2.8 ? '#5e9bc4' : h < 5.5 ? '#3b6f93' : '#7b8790');
 
 export function drawMapPreview(canvas, preview) {
-  const ctx = canvas.getContext('2d'); if (!ctx) return;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true }); if (!ctx) return;
   const S = canvas.width, H = preview.half, pad = 6, k = (S - pad * 2) / (H * 2 + 1);
   const px = (x) => pad + (x + H + .5) * k;
   ctx.fillStyle = '#0d171c'; ctx.fillRect(0, 0, S, S);

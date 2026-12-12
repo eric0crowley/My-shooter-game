@@ -153,7 +153,7 @@ export function buildWorld(scene) {
   function addSign(text, sub, x, z, angle) {
     const canvas = document.createElement('canvas');
     canvas.width = 512; canvas.height = 160;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.fillStyle = '#27332e'; ctx.fillRect(0, 0, 512, 160);
     ctx.fillStyle = '#bfa760'; ctx.fillRect(0, 0, 14, 160);
     ctx.fillStyle = '#e3e1d2'; ctx.font = 'bold 50px sans-serif'; ctx.fillText(text, 34, 68);

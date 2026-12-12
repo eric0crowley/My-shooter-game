@@ -243,7 +243,7 @@ export function decalAtlas(multiply = false) {
   const key = multiply ? 'm' : 'l';
   if (atlasCache[key]) return atlasCache[key];
   const S = 512; const canvas = document.createElement('canvas'); canvas.width = canvas.height = S;
-  drawAtlas(canvas.getContext('2d'), S, multiply);
+  drawAtlas(canvas.getContext('2d', { willReadFrequently: true }), S, multiply);
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 2;
   tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
   atlasCache[key] = tex; return tex;

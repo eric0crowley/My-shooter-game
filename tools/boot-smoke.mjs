@@ -82,6 +82,7 @@ export async function runBootSmoke({ timeoutMs = 45000 } = {}) {
   const port = server.address().port;
   const pageErrors = [];
   const consoleErrors = [];
+  const readPixelsWarnings = [];
   let browser = null;
   try {
     const launch = {
@@ -95,6 +96,7 @@ export async function runBootSmoke({ timeoutMs = 45000 } = {}) {
     page.on('pageerror', (err) => pageErrors.push(String(err)));
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
+      else if (msg.type() === 'warning' && /readpixels/i.test(msg.text())) readPixelsWarnings.push(msg.text());
     });
 
     await page.goto(`http://127.0.0.1:${port}/?boottrace=1`, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
@@ -111,6 +113,7 @@ export async function runBootSmoke({ timeoutMs = 45000 } = {}) {
 
     const diag = await page.evaluate(() => ({
       boot: typeof window.__rofBootDiagnostics === 'function' ? window.__rofBootDiagnostics() : null,
+      graphicsTier: document.body?.dataset?.graphicsTier || '',
       errorText: document.getElementById('error')?.textContent?.trim() || '',
       menuButtons: ['#start-training-btn', '#start-br-btn', '#start-zombie-btn']
         .map((sel) => ({ sel, ok: !!document.querySelector(sel) })),
@@ -119,13 +122,19 @@ export async function runBootSmoke({ timeoutMs = 45000 } = {}) {
     if (pageErrors.length) {
       throw new Error(`Uncaught pageerror during boot: ${pageErrors.join(' | ')}`);
     }
+    if (readPixelsWarnings.length) {
+      throw new Error(`Unexpected ReadPixels stall warning during boot: ${readPixelsWarnings.join(' | ')}`);
+    }
+    if (!diag.graphicsTier) {
+      throw new Error('Missing document.body.dataset.graphicsTier after boot');
+    }
     if (diag.errorText) {
       throw new Error(`Unexpected #error text during boot: ${diag.errorText}`);
     }
     for (const b of diag.menuButtons) {
       if (!b.ok) throw new Error(`Missing menu button after boot: ${b.sel}`);
     }
-    return { status: 'PASS', pageErrors, consoleErrors, diag };
+    return { status: 'PASS', pageErrors, consoleErrors, readPixelsWarnings, diag };
   } finally {
     await browser?.close();
     server?.close();
@@ -135,7 +144,7 @@ export async function runBootSmoke({ timeoutMs = 45000 } = {}) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   runBootSmoke()
     .then((res) => {
-      console.log(`Boot smoke PASS (pageErrors=${res.pageErrors.length}, consoleErrors=${res.consoleErrors.length})`);
+      console.log(`Boot smoke PASS (tier=${res.diag.graphicsTier}, pageErrors=${res.pageErrors.length}, consoleErrors=${res.consoleErrors.length}, readPixels=${res.readPixelsWarnings.length})`);
     })
     .catch((err) => {
       console.error('Boot smoke FAIL:', err?.message || err);

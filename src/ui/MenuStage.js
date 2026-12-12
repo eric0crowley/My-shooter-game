@@ -7,6 +7,7 @@ import { applySkin, updateSkinFx } from '../progression/WeaponSkins.js';
 import { assetUrl } from '../core/AssetUrl.js';
 import { getOperatorSkin } from '../characters/OperatorSkins.js';
 import { syncSoldierLobbyGun, updateSoldierLobbyGun } from './SoldierLobbyGun.js';
+import { precompileScene } from '../render/ShaderPrecompile.js';
 
 // Built-in weapon models (no separate CC0 file) used for the menu preview.
 // Offsets move the trigger to the origin so the gun sits in the hand bone.
@@ -21,11 +22,13 @@ const BUILTIN = {
 export class MenuStage {
   // Shares the game's WebGLRenderer (one GL context on low-memory phones);
   // `inputEl` receives drag-to-rotate gestures.
-  constructor(renderer, inputEl) {
+  constructor(renderer, inputEl, { tier = 'medium' } = {}) {
     this.renderer = renderer;
     this.inputEl = inputEl;
+    this.tier = tier;
     this.active = false;
     this.ready = false;
+    this.showcaseDirty = false;
     this.templates = new Map();
     this.pending = null;
     this.yaw = 0;
@@ -183,8 +186,22 @@ export class MenuStage {
       if (this.operatorSkin) this.setOperator(this.operatorSkin, { silent: true });
       if (this.pending) await this.setWeapon(...this.pending);
       if (this.squadMembers.length) await this.setSquad(this.squadMembers, this.squadMode);
+      precompileScene(this.renderer, this.scene, this.camera);
     })().catch((error) => { console.warn('Menu stage could not load the operator.', error); });
     return this.loading;
+  }
+
+  setTier(tier) {
+    this.tier = tier || 'medium';
+  }
+
+  /** Release lobby turntable clones (and on low-tier devices cached weapon templates) during matches. */
+  trimForMatch() {
+    if (this.showcaseSpin?.children?.length) {
+      this.showcaseSpin.clear();
+      this.showcaseDirty = true;
+    }
+    if (this.tier === 'low') this.templates.clear();
   }
 
   async template(slot, modelId) {
@@ -217,6 +234,7 @@ export class MenuStage {
     applySkin(this.actor.gun, skinId, skinOpts);
     // big turntable copy for the showcase, scaled to ~1.25 m and centred
     this.showcaseSpin.clear();
+    this.showcaseDirty = false;
     const big = tpl.clone(true);
     big.traverse(o => { if (o.isMesh && /arm|hand|glove|sleeve/i.test(o.name + (o.parent?.name || ''))) o.visible = false; });
     applySkin(big, skinId, skinOpts);
@@ -249,7 +267,8 @@ export class MenuStage {
     const { skinId, silent } = p;
     const skin = getOperatorSkin(skinId);
     if (!silent) { this.targetYaw = this.yaw = 0; this.lobbyYaw = 0; }
-    this.actor.setOperatorSkin(skin.id, { quality: 'high', gear: true, detail: 'hi' });
+    const low = this.tier === 'low';
+    this.actor.setOperatorSkin(skin.id, { quality: low ? 'medium' : 'high', gear: true, detail: low ? 'game' : 'hi' });
     this.actor.setIdleClip(this.library, skin.lobbyIdle || null);
     this.setupOwnLobby(skin, silent);
     this.foldedArms = !!skin.lobbyIdle; // arms-folded lobby pose: the rifle goes on the showcase only
@@ -398,7 +417,12 @@ export class MenuStage {
   setActive(active) {
     if (active === this.active) return;
     this.active = active;
-    if (active) { this.clock.getDelta(); this.resize(); void this.load(); }
+    if (active) {
+      this.clock.getDelta();
+      this.resize();
+      if (this.ready && this.showcaseDirty && this.pending) void this.setWeapon(...this.pending);
+      void this.load();
+    }
   }
 
   // Called from the game's animation loop instead of rendering the arena.

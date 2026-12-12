@@ -105,7 +105,7 @@ export class PBRLibrary {
   constructor({ renderer = null, assetUrl = (p) => p, tier = 'medium', loader = null } = {}) {
     this.renderer = renderer; this.assetUrl = assetUrl; this.cfg = pbrTierConfig(tier);
     this.textures = new Map(); this.materials = new Map(); this.pending = [];
-    this.loader = loader; this.failed = false;
+    this.loader = loader; this.ownsLoader = false; this.failed = false;
   }
 
   /** One shared KTX2Loader (a single transcoder worker pool) per library. */
@@ -114,6 +114,7 @@ export class PBRLibrary {
     if (this.loader || !this.renderer) { this.loaderPromise = Promise.resolve(this.loader); return this.loaderPromise; }
     this.loaderPromise = import('three/examples/jsm/loaders/KTX2Loader.js').then(({ KTX2Loader }) => {
       this.loader = new KTX2Loader().setTranscoderPath(this.assetUrl('basis/')).setWorkerLimit(2).detectSupport(this.renderer);
+      this.ownsLoader = true;
       return this.loader;
     }).catch((error) => { this.failed = true; console.warn('KTX2 unavailable; flat materials.', error); return null; });
     return this.loaderPromise;
@@ -160,7 +161,17 @@ export class PBRLibrary {
     return m;
   }
 
-  get ready() { return Promise.all(this.pending); }
+  get ready() {
+    const count = this.pending.length;
+    return Promise.all(this.pending).finally(() => {
+      if (this.pending.length === count && this.ownsLoader && this.loader && typeof this.loader.dispose === 'function') {
+        try { this.loader.dispose(); } catch { /* ignore */ }
+        this.loader = null;
+        this.loaderPromise = null;
+        this.ownsLoader = false;
+      }
+    });
+  }
 }
 
 /** Shared fallback library (no textures) so builders work in tests. */

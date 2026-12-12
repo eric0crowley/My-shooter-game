@@ -117,6 +117,7 @@ export function addMapProps(scene, colliders, assetUrl, { visuals = true, clutte
         if (!model) continue;
         const defs = layout.filter(d => d[0] === id);
         for (const mesh of buildPropInstances(id, model, defs)) group.add(mesh);
+        model.traverse((o) => { if (o.isMesh) o.geometry?.dispose?.(); });
       }
       return group;
     });
@@ -152,6 +153,7 @@ export function buildPropInstances(id, model, defs) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
   for (const [material, geos] of byMat) {
     let geo = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+    if (geos.length > 1) for (const g of geos) g.dispose();
     if (!geo) continue;
     if (ratio < .95) geo = simplifyGeometry(geo, ratio);
     material.envMapIntensity = .8;

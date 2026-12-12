@@ -24,6 +24,7 @@ export function createMatchLifecycle({ state, deps }) {
     installDevMatchDemos, viewMode, ensurePlayerBody, getPlayerBodyCtl,
     emoteItem, playMatchEmote, assistLos, offerPerks, runFeedDemo,
     input, camera, DomFlags, TeamMatchState, FfaState,
+    getMenuStage, precompileMatchShaders,
     startScreen, pauseScreen, overScreen, lanScreen, pauseCopy, rewardSavePanel,
     finalScore, finalLabel, finalWaveRow, finalWave,
   } = deps;
@@ -165,8 +166,10 @@ export function createMatchLifecycle({ state, deps }) {
     state.wasCrouched = false;
     state.activeMode = normalizeMode(mode);
     bootDiagnostics.mark('match-reset');
+    getMenuStage?.()?.trimForMatch?.();
     resetGame(state.activeMode);
     state.loadingMatchPrepared = true;
+    precompileMatchShaders?.();
     bootDiagnostics.mark('match-audio');
     const audioEpoch = state.matchAudioEpoch;
     void soundEffects.unlock().then(() => {

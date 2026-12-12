@@ -9,7 +9,7 @@ export const FLAG_COLORS = { ally: 0x3fa9ff, enemy: 0xff4a3d, none: 0xe8e2d0 };
 function letterTexture(letter) {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d'); if (!g) return null;
+  const g = c.getContext('2d', { willReadFrequently: true }); if (!g) return null;
   g.fillStyle = 'rgba(10,12,16,.72)'; g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fill();
   g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
   g.fillStyle = '#fff'; g.font = 'bold 34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(letter, 32, 34);

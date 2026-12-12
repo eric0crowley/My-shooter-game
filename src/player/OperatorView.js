@@ -86,7 +86,7 @@ export class KillCounter {
     n = Math.max(0, Math.min(999, n | 0));
     if (n === this.value || !this.canvas) return;
     this.value = n;
-    const g = this.canvas.getContext('2d'); if (!g) return;
+    const g = this.canvas.getContext('2d', { willReadFrequently: true }); if (!g) return;
     g.fillStyle = '#050607'; g.fillRect(0, 0, 128, 64);
     g.fillStyle = '#' + this.color.getHexString(); g.globalAlpha = .25; g.fillRect(4, 4, 120, 56); g.globalAlpha = 1;
     g.font = 'bold 44px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';

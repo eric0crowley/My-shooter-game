@@ -185,7 +185,7 @@ export function makeFlashTextures(n = 4, size = 128) {
   const out = [];
   for (let v = 0; v < n; v++) {
     const c = document.createElement('canvas'); c.width = c.height = size;
-    const g = c.getContext('2d'); if (!g) return out;
+    const g = c.getContext('2d', { willReadFrequently: true }); if (!g) return out;
     const m = size / 2, r = (a, b) => a + Math.random() * (b - a);
     g.globalCompositeOperation = 'lighter';
     const bias = r(0, 6.283), petals = 3 + (v % 3);

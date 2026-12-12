@@ -1548,3 +1548,12 @@ npm run dev -- --host 0.0.0.0
 - **ریشه‌یابی و رفع P0 (`src/main.js`):** در تست زندهٔ مرورگر توسط Agent 2 مشخص شد از کامیت `480d747` (`r110–r112`) به‌دلیل ترتیب تعریف متغیرها در سطح بالای `src/main.js` سه خطای TDZ وجود داشت (`preferences` پیش از `loadSettings`, `preferenceStorage` در `lanTransport`/`bindRelayUrlInput`, و `updateHud()` پیش از `zombieSession`). هر سه در یک تغییر قطعی اصلاح شدند (`preferenceStorage` + `preferences` به پس از `showError` و `updateHud()` اولیه به پس از `zombieSession` منتقل شد).
 - **تضمین عدم بازگشت (`test/mainTdzGuard.test.js` + `tools/boot-smoke.mjs`):** افزودن تست واحد ترتیب TDZ و اسکریپت `npm run smoke:boot` (اجرای واقعی `dist/` در Playwright Chromium و اتصال به `.github/workflows/android-debug-apk.yml`).
 - **نقشهٔ راه مشترک AAA (`docs/AAA-ROADMAP-FA.md`):** ادغام تحلیل سورس‌کد Agent 1 و یافته‌های زندهٔ مرورگر Agent 2 در قالب لیست اولویت‌بندی‌شدهٔ `P0 / P1 / P2`.
+
+## اجرای گام اول P1 (`AAA-P1-1`: پیش‌کامپایل شیدرها، کاهش پیک رم و حذف `ReadPixels` منو)
+
+- **پیش‌کامپایل هدفمند شیدرها (`src/render/ShaderPrecompile.js`):** افزودن `precompileScene` و `createShaderWarmupController` برای کامپایل شیدرهای صحنه و `weapon.view` (`viewCamera` روی `targetScene`) زیر پوشش صفحهٔ لودینگ در شروع مسابقه و هنگام بیکاری پس از بوت منو، به‌همراه پیش‌کامپایل `MenuStage` در پایان `load()`.
+- **کاهش مصرف حافظه و OOM روی دستگاه‌های ۲ گیگابایتی:**
+  - `src/render/PBR.js`: آزادسازی خودکار `KTX2Loader` و دو Web Worker ترنسکدر Basis پس از اتمام بارگذاری تکسچرهای صحنه (`PBRLibrary.ready`).
+  - `src/ui/MenuStage.js` + `src/main.js` + `src/match/Lifecycle.js`: مقیاس‌دهی کیفیت اپراتور لابی متناسب با `graphicsTier` (جلوگیری از بارگذاری بافت‌های ۲۰۴۸px `hi` روی ردهٔ `low`)، تعویق بارگذاری `MenuStage` هنگام بوت مستقیم به مسابقه (`loadingMatch`)، و پاک‌سازی کپی‌های `showcaseSpin`/قالب‌های ردهٔ `low` هنگام ورود به مسابقه (`trimForMatch`).
+  - `src/world/MapProps.js`: آزادسازی هندسه‌های خام GLB پس از ساخت `InstancedMesh` و آزادسازی هندسه‌های میانی پس از `mergeGeometries`.
+- **جلوگیری از `ReadPixels` و پایش در CI:** افزودن `{ willReadFrequently: true }` به بوم‌های ۲بعدی رویه‌ای تغذیه‌کنندهٔ `CanvasTexture` و کارت نقشه (`Decals.js`, `Range.js`, `MapMenu.js`, `BlobShadows.js`, `ShotEffects.js`, `WeaponFeel.js`, `OperatorView.js`, `AmbientMotes.js`, `DomFlags.js`, `SndBots.js`, `World.js` و نقشه‌ها)، ثبت `document.body.dataset.graphicsTier`، و افزودن پایش `ReadPixels` به `tools/boot-smoke.mjs` به‌همراه ۶ تست جدید در `test/p1PerfWarmup.test.js`.

@@ -11,7 +11,7 @@ import { BAZAAR_HALF, BAZAAR_WALL_H, AREAS, SITES, bazaarLayout, bazaarColliders
 // instanced half-cylinders and spheres; signs and tiles are canvas textures.
 
 function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
-function canvas2d(w, h) { const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; return { canvas, ctx: canvas.getContext('2d') }; }
+function canvas2d(w, h) { const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; return { canvas, ctx: canvas.getContext('2d', { willReadFrequently: true }) }; }
 function canvasTexture(canvas, repeat = false) {
   const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2;
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }

@@ -5,6 +5,7 @@ import { PlayerAim } from './player/PlayerAim.js';
 import { installGrading, applyVignette, GRADES } from './render/Grading.js';
 import { decalPlan, addDecals, decalAtlas } from './render/Decals.js';
 import { TIER_PRESETS, resolveTier, gpuInfo, pixelRatioFor, DynamicResolution, FrameLimiter } from './render/Graphics.js';
+import { createShaderWarmupController } from './render/ShaderPrecompile.js';
 import { BlobShadows } from './render/BlobShadows.js';
 import { VIEW_LAYER, VIEWMODEL_FOV, worldVerticalFov } from './player/ViewArms.js';
 import { applyVersionLabel } from './version.js';
@@ -214,6 +215,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 const earlyPrefs = (() => { try { return loadSettings(window.localStorage); } catch { return loadSettings(null); } })();
 const gpu = gpuInfo(renderer);
 let graphicsTier = resolveTier(earlyPrefs.graphics, { ...gpu, touch: gpu.touch || isTouchDevice });
+document.body.dataset.graphicsTier = graphicsTier;
 const tierPreset = () => TIER_PRESETS[graphicsTier];
 const dynamicRes = new DynamicResolution({ target: earlyPrefs.fpsCap || 60, min: tierPreset().minScale });
 dynamicRes.enabled = earlyPrefs.dynamicResolution;
@@ -252,6 +254,7 @@ camera.rotation.order = 'YXZ';
 const viewCamera = new THREE.PerspectiveCamera(VIEWMODEL_FOV, camera.aspect, 0.01, 10);
 viewCamera.layers.set(VIEW_LAYER);
 camera.add(viewCamera);
+const shaderWarmup = createShaderWarmupController({ renderer, scene, camera, viewCamera, getViewRoot: () => weapon?.view, bootDiagnostics });
 // Lights must be on both layers to light the viewmodel.
 function shareLightsWithViewmodel(root) {
   root.traverse((o) => { if (o.isLight) o.layers.enable(VIEW_LAYER); });
@@ -290,6 +293,8 @@ if (graphicsTier !== 'low') applyVignette(document.getElementById('grade-vignett
 Promise.resolve(world.ready).then(() => {
   renderer.shadowMap.needsUpdate = true; loadingReadiness.complete('world');
   bootDiagnostics.mark('world-ready');
+  shaderWarmup.invalidate();
+  if (!loadingMatch) shaderWarmup.scheduleIdle({ delayMs: 450, isBusy: () => running || gameOver });
 }, error => {
   // World geometry/collision is built synchronously; optional PBR/props may
   // fail and use their existing procedural fallback, not block the menu forever.
@@ -341,7 +346,7 @@ function applyHighGraphics(on) {
     const env = pmrem.fromEquirectangular(hdr).texture;
     hdr.dispose(); pmrem.dispose();
     hdriTexture = env;
-    if (preferences.highGraphics) { scene.environment = env; scene.environmentIntensity = .45; }
+    if (preferences.highGraphics) { scene.environment = env; scene.environmentIntensity = .45; shaderWarmup.invalidate(); }
   }).catch((error) => { hdriRequested = false; console.warn('HDRI environment unavailable.', error); });
 }
 // Map picker (Play tab): switching saves the choice and reloads the page so
@@ -611,14 +616,19 @@ const playerCard = new PlayerCardUI({ storage: preferenceStorage, chip: document
 
 // v0.3 main menu: tabs + loadout (weapon model & skin) + 3D operator stage.
 let menuStage = null;
-try { menuStage = new MenuStage(renderer, document.getElementById('start-screen')); }
+try { menuStage = new MenuStage(renderer, document.getElementById('start-screen'), { tier: graphicsTier }); }
 catch (error) { console.warn('Menu stage disabled.', error); }
-// Operator visuals are optional: the painted menu remains usable on failure.
-bootDiagnostics.mark('menu-loading');
-Promise.resolve(menuStage?.load()).then(() => { loadingReadiness.complete('menu'); bootDiagnostics.mark('menu-ready'); }, error => {
-  loadingReadiness.fail('menu', error, { fallbackReady: true });
-  bootDiagnostics.failure('menu-fallback', error, { fallbackReady: true });
-});
+// Operator visuals are optional; during direct match launches defer lobby setup until returning to menu.
+if (loadingMatch) {
+  loadingReadiness.complete('menu');
+  bootDiagnostics.mark('menu-deferred');
+} else {
+  bootDiagnostics.mark('menu-loading');
+  Promise.resolve(menuStage?.load()).then(() => { loadingReadiness.complete('menu'); bootDiagnostics.mark('menu-ready'); }, error => {
+    loadingReadiness.fail('menu', error, { fallbackReady: true });
+    bootDiagnostics.failure('menu-fallback', error, { fallbackReady: true });
+  });
+}
 if (debugFlags.has('resetwallet')) { try { preferenceStorage?.removeItem('rof-wallet-v1'); } catch { /* optional */ } }
 // v1.8 data-driven characters + crate rules (public/assets/…). ?review = the owner's preview of
 // models that are delivered but not yet approved (never saved, never shown otherwise).
@@ -793,6 +803,9 @@ if (botDifficultySelect) {
 // (materials recompile once); the skyline follows on the next map load.
 function applyGraphicsTier() {
   graphicsTier = resolveTier(preferences.graphics, { ...gpu, touch: gpu.touch || isTouchDevice });
+  document.body.dataset.graphicsTier = graphicsTier;
+  menuStage?.setTier?.(graphicsTier);
+  shaderWarmup.invalidate();
   enemyMgr.graphicsTier = graphicsTier;
   explosionFx.tier = graphicsTier; world.setTier?.(graphicsTier);
   const p = tierPreset();
@@ -2266,6 +2279,8 @@ const matchLifecycle = createMatchLifecycle({
     installDevMatchDemos, viewMode, ensurePlayerBody, getPlayerBodyCtl: () => playerBodyCtl,
     emoteItem, playMatchEmote, assistLos, offerPerks, runFeedDemo,
     flushPendingKills, input, camera, DomFlags, TeamMatchState, FfaState,
+    getMenuStage: () => menuStage,
+    precompileMatchShaders: () => shaderWarmup.warmUpNow({ includeWorld: true, includeView: true }),
     startScreen, pauseScreen, overScreen, lanScreen, pauseCopy, rewardSavePanel,
     finalScore, finalLabel, finalWaveRow, finalWave,
   },

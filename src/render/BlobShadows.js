@@ -6,7 +6,7 @@ import * as THREE from 'three';
 function blobTexture() {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d'); if (!g) return null;
+  const g = c.getContext('2d', { willReadFrequently: true }); if (!g) return null;
   const grad = g.createRadialGradient(32, 32, 2, 32, 32, 31);
   grad.addColorStop(0, 'rgba(0,0,0,0.62)'); grad.addColorStop(.55, 'rgba(0,0,0,0.32)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = grad; g.fillRect(0, 0, 64, 64);

@@ -26,7 +26,7 @@ function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; 
 
 function canvas2d(w, h) {
   const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
-  return { canvas, ctx: canvas.getContext('2d') };
+  return { canvas, ctx: canvas.getContext('2d', { willReadFrequently: true }) };
 }
 function canvasTexture(canvas, repeatX = 1, repeatY = 1) {
   const t = new THREE.CanvasTexture(canvas);

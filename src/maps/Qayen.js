@@ -250,7 +250,7 @@ function buildRoadMeshes(root, roads) {
 function tilePanelMaterial() {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 256;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.fillStyle = '#145a7d';
   ctx.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 256; y += 32) {

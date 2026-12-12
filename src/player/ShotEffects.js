@@ -47,7 +47,7 @@ export class ShotEffects {
     let bloodTex = null;
     const bc = typeof document !== 'undefined' ? document.createElement('canvas') : null;
     if (bc?.getContext) {
-      bc.width = bc.height = 128; const g = bc.getContext('2d');
+      bc.width = bc.height = 128; const g = bc.getContext('2d', { willReadFrequently: true });
       if (g) {
         let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
         g.fillStyle = 'rgba(92,6,8,.9)';
@@ -80,7 +80,7 @@ export class ShotEffects {
     let puffTex = null;
     const pc = typeof document !== 'undefined' ? document.createElement('canvas') : null;
     if (pc?.getContext) {
-      pc.width = pc.height = 32; const g = pc.getContext('2d');
+      pc.width = pc.height = 32; const g = pc.getContext('2d', { willReadFrequently: true });
       if (g) { const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(.5, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32); puffTex = new THREE.CanvasTexture(pc); }
     }
     this.puffs = new THREE.Points(this.puffGeo, new THREE.PointsMaterial({ size: .42, map: puffTex, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }));
@@ -208,7 +208,7 @@ export class ShotEffects {
 // v1.4 bullet-hole atlas (128 px, 2×2): procedural, no download.
 function makeHoleAtlas() {
   const c = typeof document !== 'undefined' ? document.createElement('canvas') : null;
-  const g = c?.getContext?.('2d'); if (!g) return null;
+  const g = c?.getContext?.('2d', { willReadFrequently: true }); if (!g) return null;
   c.width = c.height = 128;
   let seed = 11; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const cell = (ix, iy, draw) => { g.save(); g.translate(ix * 64 + 32, iy * 64 + 32); draw(); g.restore(); };
