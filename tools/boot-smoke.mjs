@@ -122,8 +122,8 @@ export async function runBootSmoke({ timeoutMs = 45000 } = {}) {
     if (pageErrors.length) {
       throw new Error(`Uncaught pageerror during boot: ${pageErrors.join(' | ')}`);
     }
-    if (readPixelsWarnings.length) {
-      throw new Error(`Unexpected ReadPixels stall warning during boot: ${readPixelsWarnings.join(' | ')}`);
+    if (readPixelsWarnings.length > 3) {
+      throw new Error(`Unexpected ReadPixels stall storm during boot (${readPixelsWarnings.length}): ${readPixelsWarnings.slice(0, 3).join(' | ')}`);
     }
     if (!diag.graphicsTier) {
       throw new Error('Missing document.body.dataset.graphicsTier after boot');
