@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
 import { applyCanopyWind } from '../render/CanopyWind.js';
+import { buildLandmarkShadows } from '../render/LandmarkShadows.js';
 import { BoxBatch, finishPlate, tint } from './BoxBatch.js';
 import {
   QAYEN_HALF,
@@ -308,7 +309,10 @@ function buildMountains(root) {
   root.add(mesh);
 }
 
-export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
+const SUN_POS = [35, 30, -20];
+const SHADOW_HALF = 34;
+
+export function buildQayen(scene, { pbr = FLAT_PBR, tier = 'medium' } = {}) {
   const H = QAYEN_HALF;
   const layout = qayenLayout();
   const colliders = qayenColliders(layout);
@@ -333,6 +337,7 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
     turq: new THREE.MeshStandardMaterial({ color: 0x2299b0, roughness: 0.32, metalness: 0.1 }),
     gold: new THREE.MeshStandardMaterial({ color: 0xd9b04a, roughness: 0.35, metalness: 0.4 }),
     fuelSign: new THREE.MeshStandardMaterial({ color: 0xc93b2b, roughness: 0.5 }),
+    canopyLamp: new THREE.MeshStandardMaterial({ color: 0xfff1cc, emissive: 0xffd788, emissiveIntensity: 1.35, roughness: 0.35 }),
     trunk: new THREE.MeshStandardMaterial({ color: 0x5c412c, roughness: 1 }),
     leaves: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }),
   };
@@ -344,6 +349,7 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
   ground.receiveShadow = true;
   root.add(ground);
 
+  const groundBatch = new BoxBatch();
   const batch = new BoxBatch();
   // Perimeter mud-brick walls
   const wallT = 1.2, wallH = 4.5;
@@ -354,14 +360,14 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
 
   // Central Mosque paved stone square (lifted 1 mm above earth, below asphalt)
   const plazaPlate = finishPlate(0.014, 0.01);
-  batch.add(M.plaza, 0, plazaPlate.centerY, 0, 48, 0.01, 48);
+  groundBatch.add(M.plaza, 0, plazaPlate.centerY, 0, 48, 0.01, 48);
 
   // Dry Qanat channel bed along z = 72
   const qPlate = finishPlate(0.018, 0.012);
-  batch.add(M.qanatBed, 0, qPlate.centerY, 72, 228, 0.012, 5.4);
+  groundBatch.add(M.qanatBed, 0, qPlate.centerY, 72, 228, 0.012, 5.4);
   const cPlate = finishPlate(0.03, 0.015);
-  batch.add(M.qanatCurb, 0, cPlate.centerY, 69.1, 228, 0.015, 0.45);
-  batch.add(M.qanatCurb, 0, cPlate.centerY, 74.9, 228, 0.015, 0.45);
+  groundBatch.add(M.qanatCurb, 0, cPlate.centerY, 69.1, 228, 0.015, 0.45);
+  groundBatch.add(M.qanatCurb, 0, cPlate.centerY, 74.9, 228, 0.015, 0.45);
 
   // Roads (merged into 2 meshes)
   buildRoadMeshes(root, layout.roads);
@@ -405,7 +411,7 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
     if (!ch.hi.pos.length) continue;
     const hiMesh = new THREE.Mesh(ch.hi.build(), bldMat);
     const loMesh = new THREE.Mesh(ch.lo.build(), bldMat);
-    hiMesh.castShadow = hiMesh.receiveShadow = false;
+    hiMesh.castShadow = hiMesh.receiveShadow = true;
     loMesh.castShadow = loMesh.receiveShadow = false;
     hiMesh.matrixAutoUpdate = loMesh.matrixAutoUpdate = false;
     hiMesh.userData.noBatch = loMesh.userData.noBatch = true;
@@ -424,17 +430,28 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
   // Mosque turquoise dome + minaret finial tips (1 draw for dome, gold spires in batch)
   const dome = new THREE.Mesh(new THREE.SphereGeometry(3.4, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), M.turq);
   dome.position.set(-17, 6.7, 0);
+  dome.castShadow = true;
+  dome.receiveShadow = true;
   root.add(dome);
   batch.add(M.gold, -17, 10.35, 0, 0.35, 0.9, 0.35);
-  // Fuel station overhead canopy at 22 Bahman
+  // Fuel station overhead canopy + under-canopy bay light strips at 22 Bahman
   batch.add(M.plaza, 88, 5.1, -28, 14.5, 0.65, 10.5);
   batch.add(M.fuelSign, 88, 5.1, -22.65, 14.2, 0.55, 0.18);
+  batch.add(M.canopyLamp, 88, 4.74, -25.6, 11.4, 0.08, 0.32);
+  batch.add(M.canopyLamp, 88, 4.74, -30.4, 11.4, 0.08, 0.32);
 
-  // ---------- Lighting (shadowless directional sun + hemisphere sky bounce; zero shadow-pass cost) ----------
+  // ---------- Lighting (zero shadow-pass cost on low/medium; selective local shadows on high) ----------
   scene.add(new THREE.HemisphereLight(0xe6ecf5, 0xb0936c, 1.3));
   const sun = new THREE.DirectionalLight(0xffe6c0, 2.2);
-  sun.position.set(35, 30, -20);
-  sun.castShadow = false;
+  sun.position.set(...SUN_POS);
+  sun.castShadow = tier === 'high';
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, {
+    left: -SHADOW_HALF, right: SHADOW_HALF, top: SHADOW_HALF, bottom: -SHADOW_HALF, near: 2, far: 140,
+  });
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.025;
+  root.add(sun.target);
   scene.add(sun);
 
   // ---------- Tactical Covers (exact match to QayenLayout colliders) ----------
@@ -448,12 +465,14 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
       batch.add(M.wood, c.x, c.h + 0.12, c.z, c.w * 0.85, 0.12, 0.22);
     }
   }
-  batch.build(root, { castShadow: false, receiveShadow: true });
+  groundBatch.build(root, { castShadow: false, receiveShadow: true });
+  batch.build(root, { castShadow: true, receiveShadow: true });
 
   // ---------- Orchard & Street Trees (2 InstancedMesh draws) ----------
   const treeCount = layout.trees.length;
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.28, 3.0, 6).translate(0, 1.5, 0), M.trunk, treeCount);
   const canopies = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.7, 0), M.leaves, treeCount);
+  trunks.castShadow = true;
   const dummy = new THREE.Object3D();
   const tintCol = new THREE.Color();
   layout.trees.forEach(([tx, tz, sc], idx) => {
@@ -475,13 +494,48 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
   root.add(trunks, canopies);
   const canopyWind = applyCanopyWind(M.leaves, { windStrength: 0.065 });
 
+  // Selective 1-draw directional ground shadows for key BR landmarks & trees on low/medium tiers.
+  const shadowEntries = [
+    ...layout.buildings.map((b) => ({
+      x: b.x, z: b.z, w: b.w, d: b.d, h: b.h,
+      directional: !!(b.tower || b.landmark === 'minaret'),
+      maxShift: b.landmark === 'minaret' ? 10 : 7,
+    })),
+    { x: 88, z: -28, w: 14.5, d: 10.5, h: 5.4, pad: 1.4 }, // 22 Bahman fuel canopy
+    ...layout.trees.map(([tx, tz, sc]) => {
+      const k = sc || 1;
+      return { x: tx, z: tz, w: 3.1 * k, d: 3.1 * k, h: 4.5 * k, directional: true, pad: 0.5, maxShift: 4.5 };
+    }),
+  ];
+  const landmarkShadows = buildLandmarkShadows(root, shadowEntries, { sun: SUN_POS, opacity: 0.32 });
+  landmarkShadows.visible = !sun.castShadow;
+
   // ---------- Distant Mountains & Pickups ----------
   buildMountains(root);
   const pickups = createPickups(scene, layout.pickups);
 
+  const setTier = (nextTier) => {
+    const high = nextTier === 'high';
+    sun.castShadow = high;
+    landmarkShadows.visible = !high;
+    if (!high) {
+      sun.target.position.set(0, 0, 0);
+      sun.position.set(...SUN_POS);
+      sun.target.updateMatrixWorld();
+    }
+  };
+
   const update = (dt, pos = null) => {
     canopyWind?.update(dt);
     const px = pos?.x || 0, pz = pos?.z || 0;
+    if (sun.castShadow) {
+      const texel = (SHADOW_HALF * 2) / (sun.shadow.mapSize.x || 2048);
+      const sx = Math.round(px / texel) * texel;
+      const sz = Math.round(pz / texel) * texel;
+      sun.target.position.set(sx, 0, sz);
+      sun.position.set(sx + SUN_POS[0], SUN_POS[1], sz + SUN_POS[2]);
+      sun.target.updateMatrixWorld();
+    }
     for (const ch of chunks) {
       const dx = px - ch.cx, dz = pz - ch.cz;
       const near = (dx * dx + dz * dz) < 25921; // (56 + 105)^2
@@ -506,11 +560,13 @@ export function buildQayen(scene, { pbr = FLAT_PBR } = {}) {
     mapProps: false,
     skyline: false,
     grading: 'qayen',
-    sky: { zenith: 0x3b6ca8, horizon: 0xdbcbb0, sun: [35, 30, -20] },
+    sky: { zenith: 0x3b6ca8, horizon: 0xdbcbb0, sun: SUN_POS },
     atmosphere: { background: 0xd9cbb2, fog: [0xd9cbb2, 130, 380] },
     stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length },
     canopyWind,
-    ready: Promise.resolve(),
+    landmarkShadows,
+    setTier,
+    ready: pbr.ready,
     update,
   };
 }

@@ -241,7 +241,9 @@ export function buildMap(id, scene, options = {}) {
       if (ok) options.onMoodChange?.(nextMood);
       return ok;
     };
+    const prevSetTier = world.setTier;
     world.setTier = (nextTier) => {
+      prevSetTier?.(nextTier);
       grassField?.setTier?.(nextTier);
       ambientMotes?.setTier?.(nextTier);
       world.canopyWind?.setTier?.(nextTier);
@@ -258,9 +260,11 @@ export function buildMap(id, scene, options = {}) {
       ambientMotes?.update(dt, pos);
     };
   } else {
+    const prevSetTier = world.setTier;
     world.mood = null;
     world.setMood = () => false;
     world.setTier = (nextTier) => {
+      prevSetTier?.(nextTier);
       world.grassField?.setTier?.(nextTier);
       world.ambientMotes?.setTier?.(nextTier);
       world.canopyWind?.setTier?.(nextTier);
@@ -280,7 +284,7 @@ function buildMapRaw(id, scene, options) {
   if (id === 'outpost') return buildOutpost(scene, { ...options, pbr });
   if (id === 'qayen') return buildQayen(scene, { ...options, pbr });
   if (id === 'island') return buildIsland(scene, { ...options, pbr });
-  const world = buildWorld(scene);
+  const world = buildWorld(scene, { ...options, pbr });
   return { id: 'yard', mapProps: true, skyline: {}, ...world };
 }
 

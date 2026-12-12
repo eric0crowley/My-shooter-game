@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
 import { applyCanopyWind } from '../render/CanopyWind.js';
+import { buildLandmarkShadows } from '../render/LandmarkShadows.js';
 import { BoxBatch, finishPlate, tint } from './BoxBatch.js';
 import {
   ISLAND_HALF,
@@ -260,8 +261,12 @@ function buildOceanAndArchipelago(root) {
   return oceanMat;
 }
 
+const SUN_POS = [30, 45, 20];
+const SHADOW_HALF = 34;
+
 export function buildIsland(scene, options = {}) {
   const pbr = options.pbr || FLAT_PBR;
+  const tier = options.tier || 'medium';
   const layout = islandLayout();
   const colliders = islandColliders(layout);
   const root = new THREE.Group();
@@ -293,6 +298,7 @@ export function buildIsland(scene, options = {}) {
   buildTerrainMesh(root);
   const oceanMat = buildOceanAndArchipelago(root);
 
+  const groundBatch = new BoxBatch();
   const batch = new BoxBatch();
 
   // Coastal reef sea-wall boulders along the ±140 perimeter (matches collider wall)
@@ -318,11 +324,11 @@ export function buildIsland(scene, options = {}) {
 
   // Helipad concrete apron & H markings in the Northern Radar Base
   const apron = finishPlate(0.015, 0.015);
-  batch.add(M.concrete, 0, apron.centerY, -94, 16, 0.015, 16);
+  groundBatch.add(M.concrete, 0, apron.centerY, -94, 16, 0.015, 16);
   const mark = finishPlate(0.03, 0.01);
-  batch.add(M.helipad, -2.5, mark.centerY, -94, 0.8, 0.01, 6.2);
-  batch.add(M.helipad, 2.5, mark.centerY, -94, 0.8, 0.01, 6.2);
-  batch.add(M.helipad, 0, mark.centerY, -94, 5.0, 0.01, 0.8);
+  groundBatch.add(M.helipad, -2.5, mark.centerY, -94, 0.8, 0.01, 6.2);
+  groundBatch.add(M.helipad, 2.5, mark.centerY, -94, 0.8, 0.01, 6.2);
+  groundBatch.add(M.helipad, 0, mark.centerY, -94, 5.0, 0.01, 0.8);
 
   // ---------- Chunked Building Meshes (3×3 LOD chunks, 93.3×93.3 m) ----------
   const bldMat = createIslandBuildingMaterial();
@@ -355,7 +361,7 @@ export function buildIsland(scene, options = {}) {
     if (!ch.hi.pos.length) continue;
     const hiMesh = new THREE.Mesh(ch.hi.build(), bldMat);
     const loMesh = new THREE.Mesh(ch.lo.build(), bldMat);
-    hiMesh.castShadow = hiMesh.receiveShadow = false;
+    hiMesh.castShadow = hiMesh.receiveShadow = true;
     loMesh.castShadow = loMesh.receiveShadow = false;
     hiMesh.matrixAutoUpdate = loMesh.matrixAutoUpdate = false;
     hiMesh.userData.noBatch = loMesh.userData.noBatch = true;
@@ -374,6 +380,7 @@ export function buildIsland(scene, options = {}) {
   const dishMat = M.metal.material.clone(); dishMat.color.setHex(M.metal.color);
   const dish = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8, 0, Math.PI, 0, Math.PI * 0.55), dishMat);
   dish.rotation.x = Math.PI * 0.35;
+  dish.castShadow = true;
   dish.userData.noBatch = true;
   radarPivot.add(dish);
   root.add(radarPivot);
@@ -387,7 +394,8 @@ export function buildIsland(scene, options = {}) {
             : M.crate;
     batch.add(mat, c.x, c.h / 2, c.z, c.w, c.h, c.d);
   }
-  batch.build(root, { castShadow: false, receiveShadow: true });
+  groundBatch.build(root, { castShadow: false, receiveShadow: true });
+  batch.build(root, { castShadow: true, receiveShadow: true });
 
   // ---------- Instanced Palm & Pine Forest (3 InstancedMesh draws) ----------
   const pines = layout.trees.filter((t) => t[3] === 0);
@@ -395,6 +403,7 @@ export function buildIsland(scene, options = {}) {
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.28, 3.8, 6).translate(0, 1.9, 0), M.trunk, layout.trees.length);
   const pineCans = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 3.8, 7), M.foliage, Math.max(1, pines.length));
   const palmCans = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.85, 0), M.foliage, Math.max(1, palms.length));
+  trunks.castShadow = true;
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
 
@@ -431,14 +440,47 @@ export function buildIsland(scene, options = {}) {
   if (palms.length) root.add(palmCans);
   const canopyWind = applyCanopyWind(M.foliage, { windStrength: 0.085 });
 
-  // ---------- Lighting (shadowless coastal sun + hemisphere sky/foliage bounce; zero shadow-pass cost) ----------
+  // ---------- Lighting (zero shadow-pass cost on low/medium; selective local shadows on high) ----------
   scene.add(new THREE.HemisphereLight(0xd9effc, 0x6c7d55, 1.35));
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.35);
-  sun.position.set(30, 45, 20);
-  sun.castShadow = false;
+  sun.position.set(...SUN_POS);
+  sun.castShadow = tier === 'high';
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, {
+    left: -SHADOW_HALF, right: SHADOW_HALF, top: SHADOW_HALF, bottom: -SHADOW_HALF, near: 2, far: 160,
+  });
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.025;
+  root.add(sun.target);
   scene.add(sun);
 
+  // Selective 1-draw directional ground shadows for key BR landmarks & trees on low/medium tiers.
+  const shadowEntries = [
+    ...layout.buildings.map((b) => ({
+      x: b.x, z: b.z, w: b.w, d: b.d, h: Math.max(2.6, b.h - (b.baseY || 0)), baseY: b.baseY || 0,
+      directional: b.landmark === 'radio-tower' || b.landmark === 'radar-mast' || b.landmark === 'ruin-obelisk',
+      maxShift: b.landmark === 'radio-tower' ? 9.5 : 6.5,
+    })),
+    ...layout.trees.map(([tx, tz, sc]) => {
+      const k = sc || 1;
+      return { x: tx, z: tz, w: 3.0 * k, d: 3.0 * k, h: 4.8 * k, directional: true, pad: 0.5, maxShift: 4.2 };
+    }),
+  ];
+  const landmarkShadows = buildLandmarkShadows(root, shadowEntries, { sun: SUN_POS, opacity: 0.30 });
+  landmarkShadows.visible = !sun.castShadow;
+
   const pickups = createPickups(scene, layout.pickups);
+
+  const setTier = (nextTier) => {
+    const high = nextTier === 'high';
+    sun.castShadow = high;
+    landmarkShadows.visible = !high;
+    if (!high) {
+      sun.target.position.set(0, 0, 0);
+      sun.position.set(...SUN_POS);
+      sun.target.updateMatrixWorld();
+    }
+  };
 
   let clock = 0;
   const update = (dt, pos = null) => {
@@ -447,6 +489,14 @@ export function buildIsland(scene, options = {}) {
     radarPivot.rotation.y = clock * 0.7;
     oceanMat.roughness = 0.25 + Math.sin(clock * 1.4) * 0.04;
     const px = pos?.x || 0, pz = pos?.z || 0;
+    if (sun.castShadow) {
+      const texel = (SHADOW_HALF * 2) / (sun.shadow.mapSize.x || 2048);
+      const sx = Math.round(px / texel) * texel;
+      const sz = Math.round(pz / texel) * texel;
+      sun.target.position.set(sx, 0, sz);
+      sun.position.set(sx + SUN_POS[0], SUN_POS[1], sz + SUN_POS[2]);
+      sun.target.updateMatrixWorld();
+    }
     for (const ch of chunks) {
       const dx = px - ch.cx, dz = pz - ch.cz;
       const near = (dx * dx + dz * dz) < 32761; // (66 + 115)^2
@@ -471,11 +521,13 @@ export function buildIsland(scene, options = {}) {
     mapProps: false,
     skyline: false,
     grading: 'island',
-    sky: { zenith: 0x2665a8, horizon: 0xaedcf2, sun: [30, 45, 20] },
+    sky: { zenith: 0x2665a8, horizon: 0xaedcf2, sun: SUN_POS },
     atmosphere: { background: 0x9bd2ec, fog: [0xaedcf2, 140, 440] },
     stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length },
     canopyWind,
-    ready: Promise.resolve(),
+    landmarkShadows,
+    setTier,
+    ready: pbr.ready,
     update,
   };
 }

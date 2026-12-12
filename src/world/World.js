@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeColoured } from '../render/StaticBatcher.js';
+import { FLAT_PBR } from '../render/PBR.js';
+import { BoxBatch } from '../maps/BoxBatch.js';
 
 // Cover blocks of the training yard: [x, z, w, d, h] (exported for map previews).
 export const YARD_COVER = [
@@ -8,53 +10,130 @@ export const YARD_COVER = [
   [-18, 0, 3, 8, 3], [0, 18, 8, 3, 3], [0, -18, 8, 3, 3],
 ];
 
-// Lightweight training arena. Poly Haven CC0 textures via OpenStrike are
-// bundled in public/openstrike and load locally on web and Capacitor.
-export function buildWorld(scene) {
+function canvas2d(w, h) {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  return { canvas, ctx: canvas.getContext('2d', { willReadFrequently: true }) };
+}
+
+function floorPaintTexture(size, anisotropy = 2) {
+  const S = 1024;
+  const H = size / 2;
+  const k = S / size;
+  const { canvas, ctx } = canvas2d(S, S);
+  const px = x => (x + H) * k;
+  const pz = z => (z + H) * k;
+  ctx.clearRect?.(0, 0, S, S);
+
+  // Subtle perimeter safety border
+  ctx.strokeStyle = 'rgba(216, 184, 102, 0.36)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect?.(px(-27.5), pz(-27.5), 55 * k, 55 * k);
+
+  // Center tactical yard axis + 10m / 20m range distance rings/ticks
+  ctx.strokeStyle = 'rgba(225, 224, 210, 0.24)';
+  ctx.lineWidth = 2;
+  ctx.beginPath?.();
+  ctx.arc?.(px(0), pz(0), 6 * k, 0, Math.PI * 2);
+  ctx.stroke?.();
+
+  ctx.textAlign = 'center';
+  ctx.font = `bold ${Math.round(1.15 * k)}px sans-serif`;
+  for (const [label, z] of [['20 M', -20], ['10 M', -10], ['10 M', 10], ['20 M', 20]]) {
+    ctx.fillStyle = 'rgba(224, 222, 210, 0.34)';
+    ctx.fillRect(px(-26), pz(z) - 0.06 * k, 3.2 * k, 0.12 * k);
+    ctx.fillRect(px(22.8), pz(z) - 0.06 * k, 3.2 * k, 0.12 * k);
+    ctx.fillStyle = 'rgba(218, 184, 102, 0.52)';
+    ctx.fillText(label, px(-24.4), pz(z) - 0.35 * k);
+    ctx.fillText(label, px(24.4), pz(z) - 0.35 * k);
+  }
+
+  // Spawn lane safety hatches (north / south)
+  ctx.fillStyle = 'rgba(214, 174, 84, 0.32)';
+  for (const sz of [1, -1]) {
+    for (let i = 0; i < 8; i++) {
+      ctx.save?.();
+      ctx.translate?.(px(-6.2 + i * 1.65), pz(sz * 27.9));
+      ctx.rotate?.(Math.PI / 4);
+      ctx.fillRect(-0.12 * k, -1.0 * k, 0.24 * k, 2.0 * k);
+      ctx.restore?.();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = anisotropy;
+  return tex;
+}
+
+function signTexture(title, sub, { bg = '#1e2724', accent = '#d4a843', fg = '#eceae0', subFg = '#b7bdb0', w = 512, h = 160 } = {}) {
+  const { canvas, ctx } = canvas2d(w, h);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = accent;
+  ctx.fillRect(0, 0, w, 10);
+  ctx.fillRect(0, h - 10, w, 10);
+  ctx.fillRect(0, 0, 10, h);
+  ctx.fillRect(w - 10, 0, 10, h);
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect?.(18, 18, w - 36, h - 36);
+  // Corner mounting rivets
+  ctx.fillStyle = '#7e8680';
+  for (const [rx, ry] of [[26, 26], [w - 26, 26], [26, h - 26], [w - 26, h - 26]]) {
+    ctx.beginPath?.();
+    ctx.arc?.(rx, ry, 4, 0, Math.PI * 2);
+    ctx.fill?.();
+  }
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'center';
+  ctx.font = `bold ${Math.round(h * 0.34)}px sans-serif`;
+  ctx.fillText(title, w / 2, h * 0.52);
+  if (sub) {
+    ctx.fillStyle = subFg;
+    ctx.font = `bold ${Math.round(h * 0.155)}px sans-serif`;
+    ctx.fillText(sub, w / 2, h * 0.78);
+  }
+  return canvas;
+}
+
+// Lightweight training arena backed by the shared KTX2 PBRLibrary (world-projected UVs).
+export function buildWorld(scene, options = {}) {
+  const pbr = options.pbr || FLAT_PBR;
   const colliders = [];
   const size = 60;
   const half = size / 2;
   const wallH = 6;
   const wallT = 1;
+  const anisotropy = pbr?.cfg?.anisotropy ?? 2;
 
-  // Textures are shared between meshes, not loaded once per cover object.
-  const loader = new THREE.TextureLoader();
-  function tile(file, x, y) {
-    const texture = loader.load(`${import.meta.env?.BASE_URL || '/'}openstrike/textures/${file}.jpg`);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(x, y);
-    texture.anisotropy = 2;
-    return texture;
-  }
-  const asphalt = tile('asphalt', 24, 24);
-  const concrete = tile('concrete', 2, 1);
-  const metal = tile('metal', 2, 1);
-
-  // ---- Floor ----
-  const floorMat = new THREE.MeshStandardMaterial({
-    color: 0xaaa79a,
-    map: asphalt,
-    roughness: 0.94,
-    metalness: 0.08,
-  });
+  // ---- Floor (KTX2 world-projected asphalt + clean painted tactical markings) ----
+  const floorMat = pbr.material('asphalt', { color: 0x92938c, metres: 4, macro: 0.18 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(size, size), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const grid = new THREE.GridHelper(size, 30, 0x426369, 0x30434a);
-  grid.position.y = 0.025;
-  const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
-  for (const material of gridMaterials) {
-    material.transparent = true;
-    material.opacity = 0.07;
-    material.depthWrite = false;
-  }
-  scene.add(grid);
+  const floorMarkings = new THREE.Mesh(
+    new THREE.PlaneGeometry(size, size),
+    new THREE.MeshBasicMaterial({
+      map: floorPaintTexture(size, anisotropy),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    }),
+  );
+  floorMarkings.rotation.x = -Math.PI / 2;
+  floorMarkings.position.y = 0.018;
+  floorMarkings.renderOrder = 1;
+  floorMarkings.raycast = () => {};
+  scene.add(floorMarkings);
 
-  // ---- Perimeter walls and subtle interior light strips ----
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xc3beb0, map: concrete, emissive: 0x292821, roughness: 0.95, metalness: 0.02 });
+  // ---- Perimeter walls, coping & subtle interior light strips (batched via BoxBatch) ----
+  const wallMat = pbr.material('concrete', { color: 0xc2bcb0, metres: 3, macro: 0.16 });
+  const copingMat = pbr.material('concrete', { color: 0x999488, metres: 2.5, macro: 0.10 });
   const wallTrimMat = new THREE.MeshStandardMaterial({
     color: 0x327578,
     emissive: 0x12484b,
@@ -62,27 +141,28 @@ export function buildWorld(scene) {
     roughness: 0.4,
     metalness: 0.35,
   });
+  const bandMat = pbr.material('rustmetal', { color: 0x383e3a, metres: 2.5, macro: 0.08 });
+
+  const wallBatch = new BoxBatch();
+  const trimBatch = new BoxBatch();
 
   function addWall(cx, cz, w, d) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), wallMat);
-    wall.position.set(cx, wallH / 2, cz);
-    wall.castShadow = true;
-    wall.receiveShadow = true;
-    scene.add(wall);
+    wallBatch.add(wallMat, cx, wallH / 2, cz, w, wallH, d);
+    trimBatch.add(copingMat, cx, wallH + 0.07, cz, w + 0.16, 0.14, d + 0.16);
     colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, minY: 0, maxY: wallH });
 
-    // A narrow emissive stripe sits on the arena-facing wall surface.
     const horizontal = w > d;
-    const strip = new THREE.Mesh(
-      horizontal
-        ? new THREE.BoxGeometry(w - 2, 0.055, 0.035)
-        : new THREE.BoxGeometry(0.035, 0.055, d - 2),
-      wallTrimMat
-    );
     const innerX = cx - Math.sign(cx || 1) * (horizontal ? 0 : w / 2);
     const innerZ = cz - Math.sign(cz || 1) * (horizontal ? d / 2 : 0);
-    strip.position.set(innerX, wallH - 0.85, innerZ);
-    scene.add(strip);
+    trimBatch.add(
+      wallTrimMat,
+      innerX,
+      wallH - 0.85,
+      innerZ,
+      horizontal ? w - 2 : 0.035,
+      0.055,
+      horizontal ? 0.035 : d - 2,
+    );
   }
 
   addWall(0, -half, size, wallT);
@@ -93,19 +173,25 @@ export function buildWorld(scene) {
   // Background structures sit outside the playable boundary; they are
   // cosmetic, do not alter routes and are drawn as a single instanced mesh.
   const skylineDefs = [
-    [-26,-39,9,9,14],[-14,-40,8,9,18],[-2,-40,10,9,11],[13,-40,11,9,16],[26,-39,8,8,13],
-    [-39,-26,9,9,13],[-40,-13,9,9,19],[-40,2,9,10,12],[-39,17,9,10,15],
-    [39,-27,9,8,15],[40,-15,9,9,12],[40,0,9,11,18],[39,16,9,10,13],
-    [-25,39,8,9,12],[-10,40,10,9,16],[6,40,10,9,12],[22,39,9,8,17],
+    [-26, -39, 9, 9, 14], [-14, -40, 8, 9, 18], [-2, -40, 10, 9, 11], [13, -40, 11, 9, 16], [26, -39, 8, 8, 13],
+    [-39, -26, 9, 9, 13], [-40, -13, 9, 9, 19], [-40, 2, 9, 10, 12], [-39, 17, 9, 10, 15],
+    [39, -27, 9, 8, 15], [40, -15, 9, 9, 12], [40, 0, 9, 11, 18], [39, 16, 9, 10, 13],
+    [-25, 39, 8, 9, 12], [-10, 40, 10, 9, 16], [6, 40, 10, 9, 12], [22, 39, 9, 8, 17],
   ];
-  const skyline = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
-    new THREE.MeshStandardMaterial({color:0x71817c, roughness:1}), skylineDefs.length);
+  const skyline = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: 0x71817c, roughness: 1 }),
+    skylineDefs.length,
+  );
   const skylineTransform = new THREE.Object3D();
-  skylineDefs.forEach(([x,z,w,d,h],i) => {
-    skylineTransform.position.set(x,h/2,z); skylineTransform.scale.set(w,h,d);
-    skylineTransform.updateMatrix(); skyline.setMatrixAt(i,skylineTransform.matrix);
+  skylineDefs.forEach(([x, z, w, d, h], i) => {
+    skylineTransform.position.set(x, h / 2, z);
+    skylineTransform.scale.set(w, h, d);
+    skylineTransform.updateMatrix();
+    skyline.setMatrixAt(i, skylineTransform.matrix);
   });
-  skyline.computeBoundingSphere(); scene.add(skyline);
+  skyline.computeBoundingSphere();
+  scene.add(skyline);
 
   // Painted lane dashes make routes and spacing legible
   // without adding colliders or draw calls (single InstancedMesh).
@@ -116,7 +202,7 @@ export function buildWorld(scene) {
   const dashes = new THREE.InstancedMesh(dashGeometry, paint, dashTransforms.length);
   const dashTransform = new THREE.Object3D();
   dashTransforms.forEach(([x, z], i) => {
-    dashTransform.position.set(x, .03, z);
+    dashTransform.position.set(x, 0.03, z);
     dashTransform.rotation.set(-Math.PI / 2, 0, 0);
     dashTransform.updateMatrix();
     dashes.setMatrixAt(i, dashTransform.matrix);
@@ -148,37 +234,36 @@ export function buildWorld(scene) {
   detailGroup.add(masts, lamps, rangeMarks);
   scene.add(detailGroup);
 
-  // Navigation signs are generated offline in the browser; no external fonts,
-  // network calls or additional image files are needed.
-  function addSign(text, sub, x, z, angle) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512; canvas.height = 160;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.fillStyle = '#27332e'; ctx.fillRect(0, 0, 512, 160);
-    ctx.fillStyle = '#bfa760'; ctx.fillRect(0, 0, 14, 160);
-    ctx.fillStyle = '#e3e1d2'; ctx.font = 'bold 50px sans-serif'; ctx.fillText(text, 34, 68);
-    ctx.fillStyle = '#b6b9a5'; ctx.font = '24px sans-serif'; ctx.fillText(sub, 36, 117);
-    const texture = new THREE.CanvasTexture(canvas);
+  // Clean framed tactical signage (steel backing + lit CanvasTexture face).
+  function addSign(title, sub, x, z, angle) {
+    const texture = new THREE.CanvasTexture(signTexture(title, sub));
     texture.colorSpace = THREE.SRGBColorSpace;
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.44), new THREE.MeshBasicMaterial({ map: texture }));
-    sign.position.set(x, 4.35, z); sign.rotation.y = angle; scene.add(sign);
+    texture.anisotropy = anisotropy;
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.6, 1.44),
+      new THREE.MeshStandardMaterial({ map: texture, roughness: 0.52, metalness: 0.12 }),
+    );
+    sign.position.set(x, 4.35, z);
+    sign.rotation.y = angle;
+    sign.receiveShadow = true;
+    scene.add(sign);
+    const backingDepth = 0.06;
+    const frameX = x - Math.sin(angle) * 0.035;
+    const frameZ = z - Math.cos(angle) * 0.035;
+    trimBatch.add(bandMat, frameX, 4.35, frameZ, 4.78, 1.60, backingDepth, angle);
   }
-  addSign('SECTOR 01', 'TRAINING AREA  /  NORTH', -13, -29.45, 0);
-  addSign('RAGE OF FIGHT', 'TACTICAL PRACTICE  /  WEST', -29.45, -4, Math.PI / 2);
+  addSign('SECTOR 01', 'NORTH FIRING BAY  ·  60×60 M', -13, -29.43, 0);
+  addSign('RAGE OF FIGHT', 'TACTICAL PRACTICE  ·  WEST LANE', -29.43, -4, Math.PI / 2);
 
-  // ---- Cover ----
-  const crateMat = new THREE.MeshStandardMaterial({ color: 0xa8a99a, map: metal, emissive: 0x252820, roughness: 0.84, metalness: 0.12 });
-  const crateTopMat = new THREE.MeshStandardMaterial({
-    color: 0x75847f,
-    emissive: 0x192c2c,
-    emissiveIntensity: 0.36,
-    roughness: 0.62,
-    metalness: 0.2,
-  });
+  wallBatch.build(scene, { castShadow: true, receiveShadow: true });
+  trimBatch.build(scene, { castShadow: false, receiveShadow: true });
+
+  // ---- Cover (KTX2 corrugated metal + plate + rustmetal trim) ----
+  const crateMat = pbr.material('corrugated', { color: 0x9ea296, metres: 2, macro: 0.10 });
+  const crateTopMat = pbr.material('plate', { color: 0x677975, metres: 1.5, macro: 0.08 });
   const obstacleDefs = YARD_COVER;
 
-  const bandMat = new THREE.MeshStandardMaterial({ color: 0x343b36, roughness: 0.8, metalness: 0.16 });
-  const markerMat = new THREE.MeshBasicMaterial({ color: 0xbaa568 });
+  const markerMat = new THREE.MeshBasicMaterial({ color: 0xc2aa68 });
   // The same eleven cover shapes use four instanced meshes. This preserves
   // the original collider dimensions but avoids four draw calls per obstacle.
   const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
@@ -188,17 +273,17 @@ export function buildWorld(scene) {
   covers.castShadow = true; covers.receiveShadow = true;
   const transform = new THREE.Object3D();
   function place(mesh, i, x, y, z, sx, sy, sz) {
-    transform.position.set(x,y,z); transform.scale.set(sx,sy,sz); transform.updateMatrix();
-    mesh.setMatrixAt(i,transform.matrix);
+    transform.position.set(x, y, z); transform.scale.set(sx, sy, sz); transform.updateMatrix();
+    mesh.setMatrixAt(i, transform.matrix);
   }
   obstacleDefs.forEach(([x, z, w, d, h], i) => {
-    place(covers,i,x,h/2,z,w,h,d);
-    place(tops,i,x,h+.035,z,Math.max(.4,w*.58),.06,Math.max(.3,d*.16));
-    place(caps,i,x,h-.12,z,w+.04,.12,d+.04);
-    place(markers,i,x-w*.25,Math.min(1.4,h*.52),z+d/2+.018,Math.min(.65,w*.25),.10,.025);
-    colliders.push({ minX: x-w/2, maxX: x+w/2, minZ: z-d/2, maxZ: z+d/2, minY: 0, maxY: h });
+    place(covers, i, x, h / 2, z, w, h, d);
+    place(tops, i, x, h + 0.035, z, Math.max(0.4, w * 0.58), 0.06, Math.max(0.3, d * 0.16));
+    place(caps, i, x, h - 0.12, z, w + 0.04, 0.12, d + 0.04);
+    place(markers, i, x - w * 0.25, Math.min(1.4, h * 0.52), z + d / 2 + 0.018, Math.min(0.65, w * 0.25), 0.10, 0.025);
+    colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, minY: 0, maxY: h });
   });
-  for (const instances of [covers,tops,caps,markers]) {
+  for (const instances of [covers, tops, caps, markers]) {
     instances.computeBoundingSphere();
     scene.add(instances);
   }
@@ -206,9 +291,9 @@ export function buildWorld(scene) {
   // Subtle corrugation on the forward faces makes the cover read as industrial
   // cargo rather than blank boxes, using one instanced mesh and no colliders.
   const ribs = new THREE.InstancedMesh(boxGeometry, bandMat, obstacleDefs.length * 5);
-  obstacleDefs.forEach(([x,z,w,d,h], i) => {
-    for (let j=0; j<5; j++) {
-      place(ribs,i*5+j,x-w*.4+j*w*.2,h/2,z+d/2+.024,.042,h-.28,.035);
+  obstacleDefs.forEach(([x, z, w, d, h], i) => {
+    for (let j = 0; j < 5; j++) {
+      place(ribs, i * 5 + j, x - w * 0.4 + j * w * 0.2, h / 2, z + d / 2 + 0.024, 0.042, h - 0.28, 0.035);
     }
   });
   ribs.computeBoundingSphere(); scene.add(ribs);
@@ -235,12 +320,15 @@ export function buildWorld(scene) {
   sun.shadow.camera.right = 40;
   sun.shadow.camera.top = 40;
   sun.shadow.camera.bottom = -40;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
   scene.add(sun);
 
   return {
     colliders,
     bounds: half,
     pickups,
+    ready: pbr.ready,
     sky: { zenith: 0x3b6891, horizon: 0xbacbd4, sun: [20, 40, 10] },
     atmosphere: { background: 0x9cb3bd, fog: [0xa9bcc4, 42, 155] },
     // Explosive barrels sit beside cover so they are a tactical choice, not
@@ -271,8 +359,8 @@ export function pickupGeometry(type) {
   const color = isHealth ? 0x9deb78 : 0xffc85c, ink = 0x17211d;
   const at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
   const parts = [[isHealth ? new THREE.OctahedronGeometry(0.34, 0) : new THREE.BoxGeometry(0.52, 0.34, 0.42), color, null]];
-  if (isHealth) parts.push([new THREE.BoxGeometry(0.09, 0.32, 0.055), ink, at(0, 0, .3)], [new THREE.BoxGeometry(0.32, 0.09, 0.055), ink, at(0, 0, .3)]);
-  else for (let i = -1; i <= 1; i++) parts.push([new THREE.BoxGeometry(0.055, 0.22, 0.04), ink, at(i * .13, 0, .22)]);
+  if (isHealth) parts.push([new THREE.BoxGeometry(0.09, 0.32, 0.055), ink, at(0, 0, 0.3)], [new THREE.BoxGeometry(0.32, 0.09, 0.055), ink, at(0, 0, 0.3)]);
+  else for (let i = -1; i <= 1; i++) parts.push([new THREE.BoxGeometry(0.055, 0.22, 0.04), ink, at(i * 0.13, 0, 0.22)]);
   return (PICKUP_GEOS[type] = mergeColoured(parts, new THREE.MeshBasicMaterial()).geometry);
 }
 
