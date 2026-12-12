@@ -738,6 +738,10 @@ document.getElementById('hud-edit-btn')?.addEventListener('click', () => {
   startScreen.style.visibility = 'hidden';
   new HudEditor({ layouts: hudLayouts, isTouch: isTouchDevice, onClose: () => { startScreen.style.visibility = ''; } }).open();
 });
+document.getElementById('pause-hud-btn')?.addEventListener('click', () => {
+  pauseScreen.style.display = 'none';
+  new HudEditor({ layouts: hudLayouts, isTouch: isTouchDevice, onClose: () => { applyHudLayout(); pauseScreen.style.display = 'flex'; } }).open();
+});
 mainMenu.onTab = (id) => {
   if (id !== 'operator' && operatorPreview) { operatorPreview = null; menuStage?.setOperator(operatorMenu.skinId, { silent: true }); operatorMenu.focus = operatorMenu.skinId; operatorMenu.render(); }
   menuStage?.setShowcase(id === 'loadout'); menuStage?.setSquadVisible(id !== 'operator' && id !== 'loadout'); };

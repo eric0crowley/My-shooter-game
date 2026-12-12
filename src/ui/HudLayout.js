@@ -29,8 +29,53 @@ export const HUD_ELEMENTS = [
   { id: 'touch-sprint', label: 'دویدن', touch: true },
   { id: 'touch-crouch', label: 'نشستن', touch: true },
   { id: 'touch-grenade', label: 'نارنجک', touch: true },
+  { id: 'touch-altfire', label: 'حالت آتش', touch: true },
+  { id: 'touch-melee', label: 'ضربهٔ چاقو', touch: true },
+  { id: 'touch-tactical', label: 'نارنجک تاکتیکی', touch: true },
+  { id: 'touch-ping', label: 'پینگ و فرمان', touch: true },
   { id: 'view-toggle', label: 'دید اول/سوم‌شخص' },
 ];
+
+export const HUD_PRESETS = Object.freeze({
+  classic: Object.freeze({
+    id: 'classic',
+    label: 'دو شست کلاسیک',
+    layout: Object.freeze({}),
+  }),
+  claw4: Object.freeze({
+    id: 'claw4',
+    label: '۴ انگشتی (Claw)',
+    layout: Object.freeze({
+      'touch-fire': { x: -64, y: -48, s: 1.05, o: 0.9 },
+      'touch-aim': { x: 4, y: -40, s: 1.05, o: 0.92 },
+      'touch-jump': { x: 2, y: -22, s: 0.95, o: 0.9 },
+      'touch-crouch': { x: -2, y: -12, s: 0.95, o: 0.9 },
+      'touch-melee': { x: -10, y: -26, s: 0.95, o: 0.9 },
+      'touch-tactical': { x: -12, y: -12, s: 0.9, o: 0.88 },
+      'touch-ping': { x: -4, y: 12, s: 0.88, o: 0.88 },
+    }),
+  }),
+  compact: Object.freeze({
+    id: 'compact',
+    label: 'جمع‌وجور',
+    layout: Object.freeze({
+      'move-pad': { x: 2, y: -2, s: 0.9, o: 0.85 },
+      'touch-fire': { x: -2, y: -2, s: 0.9, o: 0.88 },
+      'touch-aim': { x: 3, y: 3, s: 0.85, o: 0.85 },
+      'touch-reload': { x: 2, y: 3, s: 0.85, o: 0.85 },
+      'touch-switch': { x: 1, y: 3, s: 0.85, o: 0.85 },
+      'touch-jump': { x: 0, y: 3, s: 0.85, o: 0.85 },
+      'touch-melee': { x: 2, y: 1, s: 0.85, o: 0.85 },
+      'touch-tactical': { x: 1, y: 1, s: 0.85, o: 0.85 },
+      'touch-ping': { x: 0, y: 1, s: 0.82, o: 0.82 },
+    }),
+  }),
+});
+
+export function presetLayout(presetId) {
+  const preset = HUD_PRESETS[presetId];
+  return preset ? normalizeLayout(preset.layout) : null;
+}
 const IDS = HUD_ELEMENTS.map(e => e.id);
 
 export const DEFAULT_ENTRY = Object.freeze({ x: 0, y: 0, s: 1, o: 1 });
@@ -161,6 +206,7 @@ export class HudEditor {
       <div class="he-row he-top">
         <strong>ویرایش چیدمان HUD</strong>
         <div class="he-slots" role="tablist" aria-label="چیدمان‌های ذخیره‌شده"></div>
+        <div class="he-presets" role="group" aria-label="پیش‌تنظیم‌های لمسی"></div>
         <label class="he-snap"><input type="checkbox" /> چسبیدن به شبکه</label>
       </div>
       <div class="he-row he-sel">
@@ -170,6 +216,7 @@ export class HudEditor {
         <button type="button" class="he-reset-one">بازنشانی این</button>
       </div>
       <div class="he-row he-actions">
+        <button type="button" class="he-copy-slot">کپی از اسلات دیگر</button>
         <button type="button" class="he-export">کپی کد چیدمان</button>
         <button type="button" class="he-import">واردکردن کد</button>
         <button type="button" class="he-reset-all">پیش‌فرض</button>
@@ -181,19 +228,26 @@ export class HudEditor {
       <p class="he-safety" role="status" aria-live="polite"></p>`;
     this.doc.body.append(this.bar);
     const q = (s) => this.bar.querySelector(s);
-    this.ui = { scale: q('.he-scale'), scaleV: q('.he-scale-v'), opacity: q('.he-opacity'), opacityV: q('.he-opacity-v'), name: q('.he-name'), msg: q('.he-msg'), slots: q('.he-slots'), snap: q('.he-snap input'), safety: q('.he-safety') };
+    this.ui = { scale: q('.he-scale'), scaleV: q('.he-scale-v'), opacity: q('.he-opacity'), opacityV: q('.he-opacity-v'), name: q('.he-name'), msg: q('.he-msg'), slots: q('.he-slots'), presets: q('.he-presets'), snap: q('.he-snap input'), safety: q('.he-safety') };
     this.ui.snap.checked = this.layouts.snap;
     this.ui.snap.addEventListener('change', () => { this.layouts.snap = this.ui.snap.checked; });
     this.ui.scale.addEventListener('input', () => this.patch({ s: this.ui.scale.value / 100 }));
     this.ui.opacity.addEventListener('input', () => this.patch({ o: this.ui.opacity.value / 100 }));
     q('.he-reset-one').addEventListener('click', () => { if (this.selected) { delete this.draft[this.selected]; this.refresh(); } });
     q('.he-reset-all').addEventListener('click', () => { this.draft = {}; this.refresh(); this.flash('چیدمان پیش‌فرض برگشت'); });
+    q('.he-copy-slot').addEventListener('click', () => {
+      const next = (this.layouts.active + 1) % LAYOUT_SLOTS;
+      this.draft = structuredClone(this.layouts.slots[next] || {});
+      this.selected = null; this.refresh();
+      this.flash(`از چیدمان ${faNum.format(next + 1)} کپی شد`);
+    });
     q('.he-export').addEventListener('click', () => this.exportCode());
     q('.he-import').addEventListener('click', () => this.importCode());
     q('.he-dock').addEventListener('click', () => { this.bar.classList.toggle('dock-bottom'); this.scheduleSafety(); });
     q('.he-cancel').addEventListener('click', () => this.close(false));
     q('.he-save').addEventListener('click', () => this.close(true));
     this.renderSlots();
+    this.renderPresets();
     this.handles = HUD_ELEMENTS.map((meta) => {
       const el = this.doc.getElementById(meta.id); if (!el) return null;
       el.classList.add('hud-editable'); el.dataset.hudLabel = meta.label;
@@ -218,6 +272,22 @@ export class HudEditor {
         this.layouts.slots[this.layouts.active] = normalizeLayout(this.draft);
         this.layouts.active = i; this.draft = structuredClone(this.layouts.current);
         this.renderSlots(); this.refresh();
+      });
+      return b;
+    }));
+  }
+
+  renderPresets() {
+    if (!this.ui?.presets) return;
+    this.ui.presets.replaceChildren(...Object.values(HUD_PRESETS).map((preset) => {
+      const b = this.doc.createElement('button');
+      b.type = 'button'; b.className = 'he-preset';
+      b.textContent = preset.label;
+      b.addEventListener('click', () => {
+        this.draft = presetLayout(preset.id) || {};
+        this.selected = null;
+        this.refresh();
+        this.flash(`پیش‌تنظیم «${preset.label}» اعمال شد`);
       });
       return b;
     }));

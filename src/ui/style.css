@@ -1561,6 +1561,9 @@ body.hud-editing #kill-feed:empty::before{content:'فهرست حذف';display:bl
 #hud-editor input[type=range]{width:110px}
 #hud-editor output{min-width:2.6rem;color:#aab3bf}
 #hud-editor .he-snap{display:inline-flex;gap:.3rem;align-items:center}
+#hud-editor .he-slots,#hud-editor .he-presets{display:inline-flex;flex-wrap:wrap;gap:.3rem}
+#hud-editor .he-preset{font-size:.72rem;background:#ffffff0d;border-color:#ffd38a3d}
+#hud-editor .he-preset:hover{border-color:#ffb43a;background:#ffb43a24}
 
 /* v0.8 map picker */
 .map-label { margin: 4px 0 7px; color: var(--muted); font-size: 12px; text-align: right; }
