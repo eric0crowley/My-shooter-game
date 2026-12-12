@@ -147,7 +147,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`Boot smoke PASS (tier=${res.diag.graphicsTier}, pageErrors=${res.pageErrors.length}, consoleErrors=${res.consoleErrors.length}, readPixels=${res.readPixelsWarnings.length})`);
     })
     .catch((err) => {
-      console.error('Boot smoke FAIL:', err?.message || err);
+      const msg = err?.message || String(err);
+      if (process.env.GITHUB_ACTIONS) console.log(`::error::Boot smoke FAIL: ${msg}`);
+      console.error('Boot smoke FAIL:', msg);
       process.exitCode = 1;
     });
 }
