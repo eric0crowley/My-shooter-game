@@ -26,7 +26,7 @@ export function createFrameRunner({ state, deps }) {
     applyPixelRatio, renderWorldPasses, viewCamera, decals, decalProbe, shouldClearBootSentinel,
     clearBootSentinel, bootStorage, bootDiagnostics, loadingReadiness, loadingMatch, devShot,
     dynamicRes, updatePerfStatsOverlay, perfStats, perfReport, performanceMeter, perfTelemetry,
-    debugFlags, perfBreakdown, endGame, sndActionEl, sndActionLabel,
+    debugFlags, perfBreakdown, endGame, sndActionEl, sndActionLabel, phase2,
     visualVelocity, tppOffset, shakeOffset, renderEye, renderSafetyOffset, renderSafeEnd,
   } = deps;
 
@@ -163,6 +163,7 @@ export function createFrameRunner({ state, deps }) {
     barrels.update(dt, isBarrelTrigger);
     explosionFx.update(dt);
     state.cameraShake = Math.max(0, state.cameraShake - dt * 1.8);
+    phase2?.update?.(dt);
     enemyMgr.update(dt, getEnemyTargets());
     if (state.activeMode === 'zombie' && player.alive !== false) zombieAudio.update(dt, enemyMgr.enemies, camera.position);
     if (!state.running || state.gameOver) return false;

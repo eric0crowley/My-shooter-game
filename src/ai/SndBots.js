@@ -236,7 +236,13 @@ export class SndDirector {
       return true;
     }
 
+    // AAA-P2-2: bots deploy a tactical smoke/flash once per life in S&D when blinded or flanking
     const memory = bot.lastKnownPlayer;
+    if (!bot.tacticalUsed && typeof this.m.onBotTactical === 'function' && memory && (now - memory.at) <= BOT_GRENADE.memoryTime && (bot.blindFor || 0) > 1.2) {
+      bot.tacticalUsed = true;
+      const kind = bot.health < bot.maxHealth * 0.55 ? 'smoke' : 'flash';
+      this.m.onBotTactical(bot, kind, memory);
+    }
     if (!memory || now - memory.at > BOT_GRENADE.memoryTime) { bot.blindFor = 0; return false; }
     const from = bot.group.position;
     const distance = Math.hypot(memory.x - from.x, memory.z - from.z);

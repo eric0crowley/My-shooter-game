@@ -132,6 +132,7 @@ export class Enemy {
     this.inContact = false; this.reactionLeft = 0; this.contactTime = 0; this.lostContact = 0; this.lastTargetPos = null; this.targetSpeed = 0;
     // v1.8.15: a new life means a fresh grenade and no memory of where the player was killed from
     this.grenade = null; this.grenadeTarget = null; this.lastKnownPlayer = null; this.blindFor = 0;
+    this.flashedUntil = 0; this.tacticalUsed = false;
     // v1.8.16: and no slide cooldown carried over from the last life
     this.slide = { t: 0, dur: BOT_SLIDE.duration, cooldown: 0, active: false };
     this.animAccum = 0;
@@ -498,8 +499,19 @@ export class Enemy {
       if (distance > this.shootRange || !canSeeTarget) {
         const beforeX = from.x, beforeZ = from.z;
         const feet = target.y - (targetPlayer.eyeNow?.() ?? 1.7);
-        if (!(this.manager.climbable && !canSeeTarget && feet - (this.floorY || 0) > STEP_UP - 0.1 && this.climbToward(target, feet, dt, colliders, bounds)))
-          this.navigateToward(target, dt, colliders, bounds, distance, canSeeTarget, feet);
+        const climbedHigh = this.manager.climbable && !canSeeTarget && feet - (this.floorY || 0) > STEP_UP - 0.1 && this.climbToward(target, feet, dt, colliders, bounds);
+        if (!climbedHigh) this.navigateToward(target, dt, colliders, bounds, distance, canSeeTarget, feet);
+        // AAA-P2-2: bots mantle over climbable low cover when blocked while moving
+        if (!this.climb && this.manager.climbable && (this.motion?.blocked || 0) >= 0.14) {
+          const probeX = from.x + Math.sin(this.group.rotation.y) * 1.3;
+          const probeZ = from.z + Math.cos(this.group.rotation.y) * 1.3;
+          for (const c of (this.manager.allClimbSurfaces || this.manager.climbSurfaces || [])) {
+            if (c.maxY > (this.floorY || 0) + 0.3 && c.maxY <= (this.floorY || 0) + 1.8 &&
+                probeX >= c.minX - 0.5 && probeX <= c.maxX + 0.5 && probeZ >= c.minZ - 0.5 && probeZ <= c.maxZ + 0.5) {
+              if (this.climbToward({ x: (c.minX + c.maxX) * 0.5, z: (c.minZ + c.maxZ) * 0.5 }, c.maxY, dt, colliders, bounds)) break;
+            }
+          }
+        }
         if (!canSeeTarget) {
           const mx = from.x - beforeX, mz = from.z - beforeZ;
           if (Math.abs(mx) + Math.abs(mz) > 1e-4) this.group.rotation.y = Math.atan2(mx, mz);

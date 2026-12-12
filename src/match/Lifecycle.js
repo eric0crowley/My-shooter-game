@@ -25,7 +25,7 @@ export function createMatchLifecycle({ state, deps }) {
     installDevMatchDemos, viewMode, ensurePlayerBody, getPlayerBodyCtl,
     emoteItem, playMatchEmote, assistLos, offerPerks, runFeedDemo,
     input, camera, DomFlags, TeamMatchState, FfaState,
-    getMenuStage, precompileMatchShaders,
+    getMenuStage, precompileMatchShaders, phase2,
     startScreen, pauseScreen, overScreen, lanScreen, pauseCopy, rewardSavePanel,
     finalScore, finalLabel, finalWaveRow, finalWave,
   } = deps;
@@ -148,6 +148,7 @@ export function createMatchLifecycle({ state, deps }) {
     state.pendingKills = [];
     combatFeed.clear();
     lowHealthEl?.style.setProperty('--low', '0');
+    phase2?.reset?.();
     enemyMgr.botDifficulty = preferences.botDifficulty;
     if (typeof applyMatchMutators === 'function') applyMatchMutators({ player, enemyMgr, mutators: lanRole ? null : preferences.mutators });
     updateHud();

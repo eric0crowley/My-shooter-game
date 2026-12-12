@@ -30,7 +30,8 @@ import { GunsmithStore } from './progression/Gunsmith.js';
 import { reactiveStage, stageReact } from './progression/SkinFx.js';
 import { resolveCircleBoxes, segmentBoxEntry } from './core/collision.js';
 import { pickAssistTarget, assistSlowdown, assistPull, assistSnap, assistTargetForEnemy, AutoFire, gyroDelta } from './player/AimAssist.js';
-import { renderMapPicker, updateMapCompatibility, alignSelectedMap, selectionUrlForMap, drawMapPreview } from './ui/MapMenu.js';
+import { updateMapCompatibility, alignSelectedMap, drawMapPreview } from './ui/MapMenu.js';
+import { createHdriController, mountMapPicker, createPhase2Runtime } from './match/Phase2Runtime.js';
 import { mapSupportsMode } from './maps/MapCompatibility.js';
 import { matchReloadUrl, consumeOneShotStart } from './core/MatchReload.js';
 import { voteOptions, tallyVotes, VOTE_SECONDS, VOTE_MODES, VOTE_MODES_EN } from './ui/MapVote.js';
@@ -115,7 +116,6 @@ import { PERK_KEYS, rollPerks, perkModifiers } from './combat/Perks.js';
 import { addMapProps } from './world/MapProps.js';
 import { batchStaticMeshes } from './render/StaticBatcher.js';
 import { addSkyline } from './render/Skyline.js';
-import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { assetUrl } from './core/AssetUrl.js';
 import { loadCatalog, CATALOG_URL, getItem, getCatalog } from './characters/CharacterCatalog.js';
 import { loadOwnRigPack } from './characters/OwnRig.js';
@@ -340,41 +340,9 @@ const skyline = addSkyline(scene, assetUrl, { ...(world.skyline || {}), enabled:
 // Sun shadow resolution per tier.
 scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) o.shadow.mapSize.set(tierPreset().shadowMap, tierPreset().shadowMap); });
 const blobShadows = new BlobShadows(scene);
-// HDRI image-based lighting is opt-in ("high graphics"): building the PMREM
-// map and recompiling every material is too heavy for weak phones.
-let hdriRequested = false;
-let hdriTexture = null;
-function applyHighGraphics(on) {
-  if (!on) { scene.environment = null; return; }
-  if (hdriTexture) { scene.environment = hdriTexture; scene.environmentIntensity = .45; return; }
-  if (hdriRequested || debugFlags.has('nohdri')) return;
-  hdriRequested = true;
-  new RGBELoader().loadAsync(assetUrl('third-party/polyhaven/hanger_exterior_cloudy_1k.hdr')).then((hdr) => {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const env = pmrem.fromEquirectangular(hdr).texture;
-    hdr.dispose(); pmrem.dispose();
-    hdriTexture = env;
-    world?.registerDisposable?.(() => { hdriTexture?.dispose?.(); hdriTexture = null; });
-    if (preferences.highGraphics) { scene.environment = env; scene.environmentIntensity = .45; shaderWarmup.invalidate(); }
-  }).catch((error) => { hdriRequested = false; console.warn('HDRI environment unavailable.', error); });
-}
+const applyHighGraphics = createHdriController({ scene, renderer, assetUrl, debugFlags, world, preferences, shaderWarmup });
 window.addEventListener('pagehide', () => world?.dispose?.());
-// Map picker (Play tab): switching saves the choice and reloads the page so
-// every static system (navigation grid, radar, colliders) is rebuilt cleanly.
-renderMapPicker(document.getElementById('map-grid'), {
-  maps: MENU_MAPS, current: menuMapId, preview: mapPreview,
-  onPick(id) {
-    const saved = saveMapId(id, mapStorage);
-    try { sessionStore?.removeItem(SESSION_MAP_KEY); } catch { /* private mode */ }
-    document.getElementById('map-grid')?.classList.add('loading');
-    world?.dispose?.();
-    location.replace(selectionUrlForMap(location.href, id, saved));
-  },
-});
-{
-  const label = document.getElementById('map-current-label');
-  if (label) label.textContent = '— ' + (MAPS.find(m => m.id === menuMapId)?.name || '');
-}
+mountMapPicker({ document, MENU_MAPS, MAPS, menuMapId, mapPreview, saveMapId, mapStorage, sessionStore, SESSION_MAP_KEY, world });
 // Play tab = poster (only in landscape, where the menu-3 layout applies)
 const menuPoster = () => (startScreen.dataset.tab || 'play') === 'play' && innerWidth > innerHeight;
 const controls = new PointerLockControls(camera, document.body);
@@ -1762,6 +1730,7 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'KeyG' && !event.repeat) throwGrenade();
   if (event.code === 'KeyH' && !event.repeat) toggleFireMode();
   if (event.code === 'KeyV' && !event.repeat) weapon.inspect();
+  if (phase2?.handleKeyDown(event)) return;
   if (event.code === 'KeyT' && !event.repeat) setViewMode(viewMode.mode === 'tpp' ? 'fpp' : 'tpp');
   if (event.code === 'KeyB' && !event.repeat) toggleEmotePanel();
   if (event.code === 'KeyU' && activeMode === 'zombie' && !event.repeat) { zombieSession.toggleShop(); return; }
@@ -2000,6 +1969,13 @@ onTap(document.getElementById('touch-switch'), () => {
 });
 onTap(document.getElementById('touch-altfire'), () => toggleFireMode());
 onTap(document.getElementById('touch-grenade'), () => throwGrenade());
+const phase2 = createPhase2Runtime({
+  document, scene, camera, player, world, enemyMgr, barrels, weapon, soundEffects, combatFeed, cameraFeel, preferences,
+  getElapsed: () => enemyMgr.elapsed, isRunning: () => running, isGameOver: () => gameOver,
+  isFrozen: () => activeMode === 'snd' && snd && (snd.phase === 'prep' || (sndHold && sndActionOn)),
+  onKill: ({ enemy, headshot }) => { if (enemy) creditKill(enemy, { headshot, explosion: false }); },
+  onTap,
+});
 {
   const viewBtn = document.getElementById('view-toggle');
   viewBtn?.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
@@ -2302,6 +2278,7 @@ const matchLifecycle = createMatchLifecycle({
     flushPendingKills, input, camera, DomFlags, TeamMatchState, FfaState,
     getMenuStage: () => menuStage,
     precompileMatchShaders: () => shaderWarmup.warmUpNow({ includeWorld: true, includeView: true }),
+    phase2,
     startScreen, pauseScreen, overScreen, lanScreen, pauseCopy, rewardSavePanel,
     finalScore, finalLabel, finalWaveRow, finalWave,
   },
@@ -2463,7 +2440,7 @@ const { stepFrameSimulation, presentFrame } = createFrameRunner({
     postMatch, startScreen, menuPoster, applyPixelRatio, renderWorldPasses, viewCamera, decals, decalProbe,
     shouldClearBootSentinel, clearBootSentinel, bootStorage, bootDiagnostics, loadingReadiness, loadingMatch, devShot,
     dynamicRes, updatePerfStatsOverlay, perfStats, perfReport, performanceMeter, perfTelemetry,
-    debugFlags, perfBreakdown, endGame, sndActionEl, sndActionLabel,
+    debugFlags, perfBreakdown, endGame, sndActionEl, sndActionLabel, phase2,
     visualVelocity, tppOffset, shakeOffset, renderEye, renderSafetyOffset, renderSafeEnd,
   },
 });
