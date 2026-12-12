@@ -478,6 +478,11 @@ export function createMoodController({
     if (grassField?.uniforms?.uTipGlow) {
       grassField.uniforms.uTipGlow.value = baseTipGlow * cfg.tipGlowMul;
     }
+    if (grassField?.uniforms?.uWetness) {
+      const targetWet = currentMood === 'storm' ? 0.92 : 0.0;
+      const curWet = grassField.uniforms.uWetness.value || 0;
+      grassField.uniforms.uWetness.value = curWet + (targetWet - curWet) * 0.15;
+    }
     if (canopyWind?.uniforms?.uWindStrength) {
       const canopyActive = typeof canopyWind.isActive === 'function' ? canopyWind.isActive() : true;
       canopyWind.uniforms.uWindStrength.value = canopyActive ? canopyWind.baseWind * cfg.windMul * gustFactor : 0;

@@ -7,7 +7,7 @@ export function createFrameRunner({ state, deps }) {
   const {
     document, scene, camera, renderer, controls,
     world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells,
-    enemyMgr, brRuntime, skyline, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
+    enemyMgr, brRuntime, skyline, updateSky, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
     secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
     lanTransport, getLanRole, getLanMatchStarted, getLocalLanId, getLocalPlayerName,
@@ -32,6 +32,10 @@ export function createFrameRunner({ state, deps }) {
   const isBarrelTrigger = (p) =>
     (camera.position.x - p.x) ** 2 + (camera.position.z - p.z) ** 2 < 2.56 ||
     enemyMgr.enemies.some(e => e.alive && (e.group.position.x - p.x) ** 2 + (e.group.position.z - p.z) ** 2 < 1.44);
+
+  const _grassMovers = Array.from({ length: 12 }, () => ({ x: 0, z: 0, dx: 0, dz: 1, radius: 1.25, strength: 0.78 }));
+  const _activeMovers = [];
+  const _grassExtra = { camera, movers: _activeMovers };
 
   function stepFrameSimulation(dt) {
     if (!state.running || state.gameOver) return false;
@@ -78,7 +82,23 @@ export function createFrameRunner({ state, deps }) {
     visualVelocity.x += dxVisual; visualVelocity.z += dzVisual;
     const moveSpeed = dt > 0 ? Math.hypot(dxVisual, dzVisual) / dt : 0;
     skyline.update(dt);
-    world.update?.(dt, camera.position);
+    updateSky?.(dt);
+    _activeMovers.length = 0;
+    const enemies = enemyMgr?.enemies;
+    if (enemies) {
+      const cx = camera.position.x, cz = camera.position.z;
+      for (let i = 0; i < enemies.length && _activeMovers.length < _grassMovers.length; i++) {
+        const e = enemies[i];
+        if (!e?.alive || !e.group?.position) continue;
+        const ex = e.group.position.x, ez = e.group.position.z;
+        if ((ex - cx) * (ex - cx) + (ez - cz) * (ez - cz) > 2304) continue;
+        const slot = _grassMovers[_activeMovers.length];
+        slot.x = ex; slot.z = ez;
+        slot.dx = e.velocity?.x ?? 0; slot.dz = e.velocity?.z ?? 1;
+        _activeMovers.push(slot);
+      }
+    }
+    world.update?.(dt, camera.position, _grassExtra);
     {
       // v1.2 reactive camo: 3 stages by kill streak (mythic level 5/6 unlock stages 2/3)
       const fx = weapon.skinFx, stage = reactiveStage(scoreKeeper.streak || 0, fx?.stages || 1);

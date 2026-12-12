@@ -205,6 +205,8 @@ export function buildMap(id, scene, options = {}) {
         heightAt: resolvedHeightAt,
         palette: atmoCfg.palette,
         windStrength: atmoCfg.windStrength,
+        sunDir: world.sky?.sun || null,
+        tiled: world.id === 'island' || world.id === 'qayen',
         onTierChange: (nextTier) => ambientMotes?.setTier?.(nextTier),
       })
       : null;
@@ -252,11 +254,11 @@ export function buildMap(id, scene, options = {}) {
     world.canopyWind?.setTier?.(options.tier || 'medium');
 
     const prevUpdate = world.update;
-    world.update = (dt, pos) => {
-      prevUpdate?.(dt, pos);
+    world.update = (dt, pos, extra = null) => {
+      prevUpdate?.(dt, pos, extra);
       stormWeather?.update(dt, pos);
       moodController.update(dt);
-      grassField?.update(dt, pos);
+      grassField?.update(dt, pos, extra);
       ambientMotes?.update(dt, pos);
     };
   } else {

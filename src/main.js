@@ -91,7 +91,7 @@ import { PlayerCardUI, levelFromXp } from './progression/PlayerCard.js';
 import { lobbySquad } from './ui/Squad.js';
 import { PostMatchScreen } from './ui/PostMatch.js';
 import { showLoadingTip, renderLoadingScreen, setLoadingPercent, loadingPercent, rotateTipCard, skipLoadingTips } from './ui/LoadingTips.js';
-import { addSky, setSkyColors } from './render/Sky.js';
+import { addSky, setSkyColors, setSkyTier, updateSky } from './render/Sky.js';
 import { PerformanceMeter } from './core/PerformanceMeter.js';
 import { PerfReport } from './core/PerfReport.js';
 import { EnemyVisualCuller } from './render/EnemyCulling.js';
@@ -290,6 +290,7 @@ const worldMaxY = Math.max(16, (world?.colliders?.reduce((m, c) => Math.max(m, N
 bootDiagnostics.mark('world-built');
 // v1.0 per-map sky colours + simple grading (exposure); KTX2 textures stream in.
 if (world.sky) setSkyColors(skyDome, world.sky);
+setSkyTier(skyDome, graphicsTier);
 // v1.0.1 colour grading baked into the tone-mapping chunk (0 extra passes).
 const gradeName = world.grading || currentMapId;
 installGrading(gradeName);
@@ -821,7 +822,7 @@ function applyGraphicsTier() {
   menuStage?.setTier?.(graphicsTier);
   shaderWarmup.invalidate();
   enemyMgr.graphicsTier = graphicsTier;
-  explosionFx.tier = graphicsTier; world.setTier?.(graphicsTier);
+  explosionFx.tier = graphicsTier; world.setTier?.(graphicsTier); setSkyTier(skyDome, graphicsTier);
   const p = tierPreset();
   dynamicRes.min = p.minScale; dynamicRes.reset();
   applyPixelRatio();
@@ -2424,7 +2425,7 @@ const { stepFrameSimulation, presentFrame } = createFrameRunner({
   deps: {
     document, scene, camera, renderer, controls,
     world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells,
-    enemyMgr, brRuntime, skyline, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
+    enemyMgr, brRuntime, skyline, updateSky: (dt) => updateSky(skyDome, dt), cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
     secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
     lanTransport, getLanRole: () => lanRole, getLanMatchStarted: () => lanMatchStarted,
