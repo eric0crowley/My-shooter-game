@@ -118,14 +118,14 @@ test('GP1-4: Range colliders allow thin plywood wallbangs and block thick concre
 
 test('GP1-5: HUD hitmarker states, SoundEffects tiers, and main.js mobile sprintOut gate are wired', () => {
   const css = fs.readFileSync('src/ui/style.css', 'utf8');
-  const mainSrc = fs.readFileSync('src/main.js', 'utf8');
+  const inputSrc = fs.readFileSync('src/match/InputAndMobileBinder.js', 'utf8');
   const sfxSrc = fs.readFileSync('src/audio/SoundEffects.js', 'utf8');
 
   assert.match(css, /#hitmarker\[data-hit-type="head"\]/);
   assert.match(css, /#hitmarker\[data-hit-type="kill"\]/);
   assert.match(sfxSrc, /killConfirm\s*\(/);
-  assert.match(mainSrc, /weapon\.sprintOut\?\.locked/);
-  assert.match(mainSrc, /assistTargetForEnemy\s*\(/);
+  assert.match(inputSrc, /weapon\.sprintOut\?\.locked/);
+  assert.match(inputSrc, /assistTargetForEnemy\s*\(/);
 });
 
 test('GP1-6: Player movement, slide, and collision stay bounded inside Range colliders', () => {

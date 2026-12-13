@@ -86,6 +86,8 @@ export const IMPACT_FX = {
   metal: { sparks: 9, debris: 0, debrisColor: [1, .8, .4], puff: 0, puffColor: [.5, .5, .5], hole: 1, sound: 'metal' },
   wood: { sparks: 0, debris: 6, debrisColor: [.62, .45, .26], puff: 1, puffColor: [.6, .5, .38], hole: 2, sound: 'wood' },
   dirt: { sparks: 0, debris: 3, debrisColor: [.6, .5, .36], puff: 4, puffColor: [.78, .66, .48], hole: 3, sound: 'dirt' },
+  sand: { sparks: 0, debris: 4, debrisColor: [.84, .72, .52], puff: 4, puffColor: [.9, .79, .58], hole: 3, sound: 'dirt' },
+  flesh: { sparks: 0, debris: 5, debrisColor: [.52, .05, .05], puff: 1, puffColor: [.38, .05, .05], hole: -1, sound: 'dirt' },
   cloth: { sparks: 0, debris: 3, debrisColor: [.72, .6, .42], puff: 2, puffColor: [.82, .74, .6], hole: 3, sound: 'dirt' },
   water: { sparks: 0, debris: 7, debrisColor: [.8, .9, .95], puff: 2, puffColor: [.9, .95, 1], hole: -1, sound: 'water', splash: true },
   glass: { sparks: 2, debris: 6, debrisColor: [.8, .9, .92], puff: 0, puffColor: [.9, .9, .9], hole: 0, sound: 'metal' },

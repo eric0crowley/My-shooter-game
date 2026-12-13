@@ -186,7 +186,11 @@ export function buildBazaar(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
 
   // ---------- timcheh (B): portal, pillar bases, lamps ----------
   batch.add(M.coping, 20, .1, -12, 3.6, .2, 2.6);
-  for (const [x, z] of [[15.6, -16.4], [24.4, -16.4], [15.6, -7.6], [24.4, -7.6]]) { batch.add(M.coping, x, .25, z, 1.2, .5, 1.2); batch.add(M.coping, x, 5.8, z, 1.2, .4, 1.2); }
+  for (const [x, z] of [[15.6, -16.4], [24.4, -16.4], [15.6, -7.6], [24.4, -7.6]]) {
+    batch.addPillarTrim(M.kahgelB, x, z, 0, 6.0, .95, { trimMat: M.coping });
+  }
+  batch.addDoorFrame(M.woodDark, 18, 0, -3.1, 3.8, 3.8, .28, { axis: 'z', trimMat: M.coping, jamb: .22 });
+  batch.addConduitRun(M.woodDark, 18, 4.9, 25, 18, -3, { thickness: .12, hangerStep: 6 });
   for (const [x, z] of [[16, -12], [24, -12], [20, -16], [20, -8]]) { batch.add(M.iron, x, 5.4, z, .03, 1.4, .03); batch.add(M.lamp, x, 4.6, z, .36, .34, .36); }
 
   // ---------- props (cover) ----------
@@ -289,13 +293,16 @@ export function buildBazaar(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   const carpetMats = [0, 1, 2].map(i => new THREE.MeshStandardMaterial({ map: canvasTexture(carpetCanvas(i * 7 + 3)), roughness: .95, side: THREE.DoubleSide }));
   carpets.forEach((c, i) => plane(carpetMats[i % 3], c.x, 1.55, c.z, c.rot, 1.2, 1.8));
 
-  // ---------- pickups / light: late-afternoon Tehran sun ----------
+  // ---------- pickups / light: late-afternoon Tehran sun + cool covered-bazaar interior fill ----------
   const pickups = createPickups(scene, layout.pickups);
-  scene.add(new THREE.HemisphereLight(0xe3e9f2, 0x9a8466, 1.35));
+  scene.add(new THREE.HemisphereLight(0xdbe8f7, 0x9a8466, 1.35));
   const sun = new THREE.DirectionalLight(0xffdcb0, 2.7);
   sun.position.set(-30, 40, 16); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, far: 130 });
   sun.shadow.bias = -.0004; sun.shadow.normalBias = .02; scene.add(sun);
+  const bazaarFill = new THREE.PointLight(0xffcc88, 1.4, 24, 1.5);
+  bazaarFill.position.set(18, 4.1, 10);
+  scene.add(bazaarFill);
 
   return {
     id: 'bazaar',

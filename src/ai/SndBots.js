@@ -6,12 +6,14 @@
 // never hit an ally (EnemyManager.getMeshes excludes them).
 
 import * as THREE from 'three';
+import { markSelectiveGlow } from '../render/SelectiveGlow.js';
 import { getBotDifficulty, botHitChance, botDamage, reactionTime, DEFAULT_BOT_DIFFICULTY } from './BotDifficulty.js';
 import { SND, SND_NAMES, sndAssignments } from '../modes/SearchDestroy.js';
 import { spawnFloorAt } from '../core/collision.js';
 import { canBotShoot, loseBotContact } from './BotCombat.js';
-import { pickCover, personaFor, shouldRetreat, hears } from './BotTactics.js';
+import { pickCover, personaFor, shouldRetreat, coverPeekPoint, hears } from './BotTactics.js';
 import { shareSquadContact, activeSquadAssist, coordinateEngagement } from './BotCoordination.js';
+import { isSegmentBlockedBySmoke } from '../combat/TacticalGear.js';
 
 import { BOT_GRENADE, shouldThrow, planLob, allyInBlast, canSeePoint } from './BotGrenade.js';
 import { BOT_SLIDE, shouldSlide, beginSlide } from './BotSlide.js';
@@ -85,7 +87,7 @@ export class SndDirector {
     body.position.y = .08; g.add(body);
     const pad = new THREE.Mesh(new THREE.BoxGeometry(.18, .02, .12), new THREE.MeshStandardMaterial({ color: 0x111111 })); pad.position.set(-.06, .17, 0); g.add(pad);
     this.bombLight = new THREE.Mesh(new THREE.SphereGeometry(.035, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
-    this.bombLight.position.set(.12, .18, 0); g.add(this.bombLight);
+    this.bombLight.position.set(.12, .18, 0); markSelectiveGlow(this.bombLight); g.add(this.bombLight);
     g.visible = false; scene.add(g); this.bombMesh = g;
   }
 
@@ -276,8 +278,8 @@ export class SndDirector {
   }
 
   /**
-   * Losing a firefight? back into cover instead of strafing in the open. Returns true when the bot
-   * spent this frame retreating (the caller then skips the normal strafe).
+   * Losing a firefight? back into cover instead of strafing in the open, then
+   * alternate crouch-hide behind cover with brief lateral peeks.
    */
   tryCover(bot, threat, colliders, bounds, dt, distance) {
     if (typeof bot.navigateToward !== 'function' || !threat) return false;
@@ -286,20 +288,81 @@ export class SndDirector {
     const sinceDamaged = now - (bot.lastDamagedAt ?? -9);
     if (!shouldRetreat(bot.health, bot.maxHealth || 100, persona, { sinceDamaged, distance })) {
       bot.cover = null;
+      bot.coverPhase = null;
       return false;
     }
-    if (!bot.cover || this.m.elapsed > (bot.coverUntil || 0)) {
+    if (!bot.cover || now > (bot.coverUntil || 0)) {
       bot.cover = pickCover({ from: bot.group.position, threat, colliders, maxDist: 18 });
-      bot.coverUntil = now + persona.coverHold;
+      bot.coverUntil = now + persona.coverHold + 1.4;
+      bot.coverPhase = 'hide';
+      bot.coverPhaseUntil = now + 0.75;
+      bot.coverPeekSide = (bot.slot & 1) ? 1 : -1;
     }
     if (!bot.cover) return false;
     const d = Math.hypot(bot.cover.x - bot.group.position.x, bot.cover.z - bot.group.position.z);
-    if (d < .7) { bot.cover = null; return false; }   // arrived: turn and fight again
+    if (d < 0.75) {
+      if (now >= (bot.coverPhaseUntil || 0)) {
+        if (bot.coverPhase === 'hide') {
+          bot.coverPhase = 'peek';
+          bot.coverPhaseUntil = now + 0.95;
+        } else {
+          bot.coverPhase = 'hide';
+          bot.coverPhaseUntil = now + 0.85;
+        }
+      }
+      bot.group.rotation.y = Math.atan2(threat.x - bot.group.position.x, threat.z - bot.group.position.z);
+      if (bot.coverPhase === 'peek') {
+        const peek = coverPeekPoint(bot.cover, threat, bot.coverPeekSide || 1, 0.95);
+        if (peek) {
+          const pd = Math.hypot(peek.x - bot.group.position.x, peek.z - bot.group.position.z);
+          if (pd > 0.25) {
+            const speed = bot.speed;
+            bot.speed = speed * 0.85;
+            bot.moveToward(peek, dt, colliders, bounds, pd, true);
+            bot.speed = speed;
+          }
+        }
+        return false; // allow firing while peeking
+      }
+      bot.botCrouch = true;
+      bot.botMoving = false;
+      return true;
+    }
     const speed = bot.speed;
     bot.speed = speed * 1.3;
     bot.navigateToward(bot.cover, dt, colliders, bounds, d, false);
     bot.speed = speed;
     bot.group.rotation.y = Math.atan2(threat.x - bot.group.position.x, threat.z - bot.group.position.z);
+    return true;
+  }
+
+  /** Pillar 4: Evade live frag grenades within 7.5m by sprinting/sliding perpendicular/away. */
+  tryEvadeHazard(bot, dt, colliders, bounds) {
+    const hazards = this.m.activeHazards;
+    if (!hazards?.length) return false;
+    const from = bot.group.position;
+    let nearest = null;
+    let bestD2 = 7.5 * 7.5;
+    for (let i = 0; i < hazards.length; i++) {
+      const h = hazards[i];
+      if (!h?.pos || h.fuse <= 0.05) continue;
+      const dx = from.x - h.pos.x;
+      const dz = from.z - h.pos.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD2) { bestD2 = d2; nearest = h.pos; }
+    }
+    if (!nearest) return false;
+    const dx = from.x - nearest.x;
+    const dz = from.z - nearest.z;
+    const dist = Math.hypot(dx, dz) || 0.1;
+    const gx = Math.max(-bounds + 1, Math.min(bounds - 1, from.x + (dx / dist) * 6.5));
+    const gz = Math.max(-bounds + 1, Math.min(bounds - 1, from.z + (dz / dist) * 6.5));
+    const speed = bot.speed;
+    bot.speed = speed * 1.35;
+    bot.moveToward({ x: gx, z: gz }, dt, colliders, bounds, 6.5, true);
+    bot.speed = speed;
+    bot.botMoving = true;
+    bot.group.rotation.y = Math.atan2(gx - from.x, gz - from.z);
     return true;
   }
 
@@ -361,6 +424,26 @@ export class SndDirector {
     if (st.phase === 'prep' || st.phase === 'over') return;
     const persona = bot.persona || (bot.persona = personaFor(bot.slot ?? 0));
     const from = bot.group.position;
+    const now = Number.isFinite(this.m.elapsed) ? this.m.elapsed : 0;
+    // Pillar 4: Flashbang stagger — blind lateral stumble without accurate fire
+    if ((bot.flashedUntil || 0) > now) {
+      const side = (bot.slot & 1) ? 1 : -1;
+      const sx = from.x + Math.cos(bot.group.rotation.y) * side * 2.0;
+      const sz = from.z - Math.sin(bot.group.rotation.y) * side * 2.0;
+      const speed = bot.speed;
+      bot.speed = speed * 0.55;
+      bot.moveToward({ x: sx, z: sz }, dt, colliders, bounds, 2, true);
+      bot.speed = speed;
+      bot.group.rotation.y += side * dt * 2.4;
+      bot.botMoving = true;
+      return;
+    }
+    // Pillar 4: Frag grenade evasion — sprint away from live grenades within blast threat radius
+    if (this.tryEvadeHazard(bot, dt, colliders, bounds)) {
+      st.cancelPlant?.(bot.slot);
+      st.cancelDefuse?.(bot.slot);
+      return;
+    }
     // v1.8.15: cooking someone out of cover — while the pin is out the bot stands still and stops
     // shooting, which is the player's cue to move.
     if (this.updateGrenade(bot, dt, player, colliders)) return;
@@ -473,6 +556,43 @@ export class SndDirector {
       return;
     }
     loseBotContact(bot, dt);
+    // Pillar 4: Smoke flank & suppression fire toward recent memory when LOS breaks briefly
+    if (bot.lastKnownPlayer && (now - bot.lastKnownPlayer.at) < 2.6) {
+      const mem = bot.lastKnownPlayer;
+      const memDist = Math.hypot(mem.x - from.x, mem.z - from.z);
+      if (memDist > 2.5 && memDist <= bot.shootRange) {
+        const smoked = isSegmentBlockedBySmoke(
+          { x: from.x, y: (from.y || 0) + 1.5, z: from.z },
+          { x: mem.x, y: (mem.y || 1.3), z: mem.z },
+        );
+        if (smoked) {
+          // Flank laterally around smoke rather than walking blindly through it
+          const side = (bot.slot & 1) ? 1 : -1;
+          const fx = from.x + Math.cos(bot.group.rotation.y) * side * 3.5;
+          const fz = from.z - Math.sin(bot.group.rotation.y) * side * 3.5;
+          const speed = bot.speed;
+          bot.speed = speed * 0.88;
+          bot.moveToward({ x: fx, z: fz }, dt, colliders, bounds, 3.5, true);
+          bot.speed = speed;
+          bot.group.rotation.y = Math.atan2(mem.x - from.x, mem.z - from.z);
+        }
+        bot.suppressCooldown = Math.max(0, (bot.suppressCooldown || 0) - dt);
+        if (bot.suppressCooldown <= 0 && (bot.attackCooldown || 0) <= 0 && memDist < 34) {
+          bot.suppressCooldown = smoked ? 1.45 : 0.95;
+          bot.attackCooldown = 0.35;
+          bot.group.rotation.y = Math.atan2(mem.x - from.x, mem.z - from.z);
+          const aimJitter = {
+            x: mem.x + (Math.random() - 0.5) * 1.4,
+            y: Math.max(0.8, (mem.y || 1.3) + (Math.random() - 0.5) * 0.5),
+            z: mem.z + (Math.random() - 0.5) * 1.4,
+          };
+          this.hear(from, 'shot', { suppressed: !!bot.suppressed, by: bot });
+          this.m.onBotShot?.(from, aimJitter, false, player);
+          bot.operator?.shot();
+          this.m.spawnTracer(from, aimJitter, false);
+        }
+      }
+    }
     if ((bot.motion?.blocked || 0) >= 0.34) {
       bot.stuckElapsed = (bot.stuckElapsed || 0) + dt;
       if (bot.stuckElapsed > 1.2) {

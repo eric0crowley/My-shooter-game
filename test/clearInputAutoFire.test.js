@@ -5,14 +5,14 @@ import vm from 'node:vm';
 
 // Exercise the real reset functions and their ordering with the same hold-button
 // release semantics as the touch fire binding, without relying on a device.
-const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/match/InputAndMobileBinder.js', import.meta.url), 'utf8');
 function block(start, end) {
   const a = source.indexOf(start), b = source.indexOf(end, a);
   assert.ok(a >= 0 && b > a, `missing source block ${start}`);
   return source.slice(a, b);
 }
-const code = block('function clearInput() {', '\n// v1.9.8: progress recovery') + '\n' +
-  block('function resetMobileAim() {', '\nfunction updateMobileAim(');
+const code = block('  function clearInput() {', '\n  function updateMobileAim(').replace(/\bstate\./g, '') + '\n' +
+  block('  function resetMobileAim() {', '\n  function clearInput(');
 
 for (const manualHeld of [false, true]) {
   test(`clearInput disables automatic fire when manual touch is ${manualHeld ? 'held' : 'not held'}`, () => {

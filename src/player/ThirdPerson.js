@@ -326,12 +326,13 @@ export class PlayerBody {
       puppet.holdRate = THREE.MathUtils.clamp(speed / HOLD_RUN_SPEED, .5, 1.6);
     }
     this.actor.tick(dt);
-    // Upper body follows the camera pitch and the remaining yaw twist (world axes: works on any skeleton).
-    // E3: clamp torso twist and vertical pitch so rapid camera turns or steep look angles
-    // never over-rotate the third-person spine/head chain unnaturally.
     const rawTwist = Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw));
     const twist = Math.max(-0.85, Math.min(0.85, rawTwist));
     const clampedPitch = Math.max(-0.85, Math.min(0.85, pitch));
+    // Slide guard: tuck torso twist and pitch during slides so TPP arms do not clip through the chest/clavicle.
+    const slideTuck = sliding && !aiming && !firing;
+    const spineTwist = slideTuck ? Math.max(-0.48, Math.min(0.48, twist)) : twist;
+    const spinePitch = slideTuck ? clampedPitch * 0.45 : clampedPitch;
     const spine = this.spineBones;
     if (spine.length && !this.emoteId) {
       this.group.updateMatrixWorld(true);
@@ -340,10 +341,11 @@ export class PlayerBody {
       spine.forEach((b, i) => {
         const k = share[i] ?? .3;
         b.getWorldQuaternion(_qa);
-        _qa.premultiply(_qb.setFromAxisAngle(_up, twist * k)).premultiply(_qb.setFromAxisAngle(_ax, clampedPitch * .8 * k));
+        _qa.premultiply(_qb.setFromAxisAngle(_up, spineTwist * k)).premultiply(_qb.setFromAxisAngle(_ax, spinePitch * .8 * k));
         b.parent.getWorldQuaternion(_qb); b.quaternion.copy(_qb.invert().multiply(_qa)); b.updateMatrixWorld(true);
       });
     }
-    this.rifle?.update(dt, { yaw, pitch: clampedPitch, mode: rifleMode, weight: this.emoteId ? 0 : 1 });
+    const rifleWeight = this.emoteId ? 0 : (slideTuck ? 0.58 : 1);
+    this.rifle?.update(dt, { yaw, pitch: spinePitch, mode: rifleMode, weight: rifleWeight });
   }
 }

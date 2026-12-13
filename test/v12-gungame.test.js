@@ -70,7 +70,8 @@ test('gun game wiring: menu card, HUD panel, weapon lock, death → respawn inst
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /id="start-gungame-btn"/); assert.match(html, /id="gg-panel"/); assert.match(html, /id="over-title"/);
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.match(main, /player\.onDeath = \(\) => \{ if \(activeMode === 'gungame' && !gameOver\) gunGameDeath\(\); else endGame\(\); \}/);
+  const combat = readFileSync(new URL('../src/match/CombatFeedbackBinder.js', import.meta.url), 'utf8');
+  assert.match(combat, /activeMode === 'gungame'\) \{ gunGameDeath\(\);/);
   // v1.5 menu 2: the card selects the mode, launchMode() starts it
   assert.match(main, /function launchMode\(mode\) \{[\s\S]*?startGame\(mode\);\n\}/);
   assert.match(main, /initMenuV2\(startScreen, \{[\s\S]*?launch: launchMode/);

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR, applyWorldProjection } from '../render/PBR.js';
 import { BoxBatch, finishPlate } from './BoxBatch.js';
+import { markSelectiveGlow } from '../render/SelectiveGlow.js';
 import {
   METRO_HALF, HALL_X, CONC_Y, PLAT_Y, CEIL_Y, HALL_Z, STEP, TRACKS, PLATFORMS, STAIRS_X, TRAIN, SIGN_BEAM, SITES,
   metroLayout, metroColliders, metroZoneAt,
@@ -206,9 +207,10 @@ export function buildMetro(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   batch.add(beamMat, 0, (SIGN_BEAM.minY + SIGN_BEAM.maxY) / 2, 0, 2 * X, SIGN_BEAM.maxY - SIGN_BEAM.minY, SIGN_BEAM.maxZ - SIGN_BEAM.minZ);
   for (const x of [-16, 0, 16]) batch.add(M.steel, x, (SIGN_BEAM.maxY + CEIL_Y) / 2, 0, .12, CEIL_Y - SIGN_BEAM.maxY, .12); // hangers
 
-  // ---------- ceiling: vault, beams, fluorescent strips ----------
+  // ---------- ceiling: vault, beams, fluorescent strips + cable trays ----------
   ceil.add(ceilMat, 0, CEIL_Y + .2, 0, 2 * X + 2, .4, 2 * H + 2);
   for (let z = -H + 3; z < H; z += 6) ceil.add(ceilMat, 0, CEIL_Y - .25, z, 2 * X, .5, .5, 0, 0xc8c8c8);
+  for (const cx of [-13, 13]) ceil.addConduitRun(beamMat, cx, CEIL_Y - .72, -HALL_Z + 2, cx, HALL_Z - 2, { thickness: .11, hangerStep: 6, ceilingY: CEIL_Y });
   for (const x of [-16.5, -8, 0, 8, 16.5]) for (let z = -HALL_Z + 2; z < HALL_Z - 1; z += 4) ceil.add(lamp, x, CEIL_Y - .56, z, .22, .06, 2.6);
   for (const x of [-15, -5, 5, 15]) for (const s of [1, -1]) for (let k = 0; k < 3; k++) ceil.add(lamp, x, CEIL_Y - .56, s * (HALL_Z + 3 + k * 4), 1.6, .06, 1.6);
 
@@ -295,14 +297,18 @@ export function buildMetro(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
 
   const meshes = batch.build(root);
   const ceilMeshes = ceil.build(root, { castShadow: false, receiveShadow: true });
+  for (const cm of ceilMeshes) if (cm.material === lamp) markSelectiveGlow(cm);
 
-  // ---------- light ----------
+  // ---------- light: cool fluorescent station ceiling vs warm floor bounce ----------
   const pickups = createPickups(scene, layout.pickups);
-  scene.add(new THREE.HemisphereLight(0xf4f6ff, 0x5a5346, 1.55));
-  const top = new THREE.DirectionalLight(0xfff4e2, 1.5);
+  scene.add(new THREE.HemisphereLight(0xd9ecff, 0x625342, 1.55));
+  const top = new THREE.DirectionalLight(0xeef6ff, 1.45);
   top.position.set(6, 30, 9); top.castShadow = true; top.shadow.mapSize.set(1024, 1024);
   Object.assign(top.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 60 });
   top.shadow.bias = -.0005; top.shadow.normalBias = .02; scene.add(top);
+  const ticketFill = new THREE.PointLight(0xffdfb0, 1.25, 28, 1.4);
+  ticketFill.position.set(0, CONC_Y + 2.8, 0);
+  scene.add(ticketFill);
   void r;
 
   return {

@@ -159,15 +159,19 @@ export function buildRange(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     batch.add(M.concrete, x, RANGE_WALL_H + .06, z, w + .14, .12, d + .14);
     batch.add(M.concrete, x, .2, z, w + .06, .4, d + .06);
   }
-  // wall pilasters every 6 m
+  // wall pilasters every 6 m with architectural plinth & cornice capitals
   for (let t = -H + 3; t < H; t += 6) {
-    for (const [x, z] of [[t, -H], [t, H], [-H, t], [H, t]]) batch.add(M.wall, x, RANGE_WALL_H / 2 + .05, z, 1.2, RANGE_WALL_H + .1, 1.2);
+    for (const [x, z] of [[t, -H], [t, H], [-H, t], [H, t]]) {
+      batch.addPillarTrim(M.wall, x, z, 0, RANGE_WALL_H + .1, 1.15, { trimMat: M.concrete });
+    }
   }
 
   // ---------- central watchtower (landmark) ----------
   {
     const { x, z, base, h, top } = TOWER, half = base / 2;
     batch.add(M.concrete, x, h / 2, z, base, h, base);
+    batch.addCorniceBand(M.concrete, x, h + .08, z, base, base, .24, .16);
+    batch.addDoorFrame(M.dark, x, 0, z + half + .04, 1.35, 2.2, .16, { axis: 'z', trimMat: M.concrete });
     batch.add(M.red, x, h - .2, z, base + .02, .18, base + .02);
     // yellow steel legs + braces
     const legTop = top - 1.9;

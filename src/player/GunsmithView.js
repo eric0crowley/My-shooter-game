@@ -114,13 +114,18 @@ export function createParallaxReticleMaterial(optic = { reticle: 'dot', color: '
       varying vec2 vParallax;
       void main() {
         vec2 centered = vUv - 0.5;
-        float rim = 1.0 - smoothstep(0.36, 0.48, length(centered));
+        float dist = length(centered);
+        float rim = 1.0 - smoothstep(0.36, 0.48, dist);
+        float rimVignette = smoothstep(0.28, 0.47, dist);
         vec2 uv = vUv - vParallax;
         float inBounds = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
         vec4 tex = texture2D(uMap, clamp(uv, 0.0, 1.0));
-        float alpha = tex.a * rim * inBounds * uOpacity;
+        float retAlpha = tex.a * rim * inBounds * uOpacity;
+        float glassAlpha = rimVignette * 0.24 * (1.0 - step(0.49, dist));
+        float alpha = max(retAlpha, glassAlpha);
         if (alpha < 0.01) discard;
-        gl_FragColor = vec4(uColor * (1.25 + tex.r * 0.4), alpha);
+        vec3 col = mix(vec3(0.02, 0.04, 0.06), uColor * (1.28 + tex.r * 0.42), clamp(retAlpha / max(alpha, 0.001), 0.0, 1.0));
+        gl_FragColor = vec4(col, alpha);
       }
     `,
     transparent: true,

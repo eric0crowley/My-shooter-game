@@ -351,10 +351,11 @@ test('LAN client EnemyManager plays death anim/audio, footsteps, and zombie wave
 
 test('LAN client weapon.onEnemyHit splits >75 sniper/headshot damage through sendEnemyDamage', () => {
   const sendSlice = extractSlice('function sendEnemyDamage(', 'function triggerExplosion(');
-  const hitStart = mainSrc.indexOf('weapon.onEnemyHit =');
-  const hitEnd = mainSrc.indexOf('player.onDamage =', hitStart);
+  const combatSrc = readFileSync(new URL('../src/match/CombatFeedbackBinder.js', import.meta.url), 'utf8');
+  const hitStart = combatSrc.indexOf('weapon.onEnemyHit =');
+  const hitEnd = combatSrc.indexOf('player.onDamage =', hitStart);
   assert.ok(hitStart > 0 && hitEnd > hitStart);
-  const hitSlice = mainSrc.slice(hitStart, hitEnd);
+  const hitSlice = combatSrc.slice(hitStart, hitEnd);
 
   const sent = [];
   const ctx = {

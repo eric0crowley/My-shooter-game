@@ -29,7 +29,7 @@ import { KillFx } from './combat/KillFx.js';
 import { GunsmithStore } from './progression/Gunsmith.js';
 import { reactiveStage, stageReact } from './progression/SkinFx.js';
 import { resolveCircleBoxes, segmentBoxEntry } from './core/collision.js';
-import { pickAssistTarget, assistSlowdown, assistPull, assistSnap, assistTargetForEnemy, AutoFire, gyroDelta } from './player/AimAssist.js';
+import { AutoFire, gyroDelta, pickAssistTarget, assistSlowdown, assistPull, assistSnap, assistTargetForEnemy } from './player/AimAssist.js';
 import { updateMapCompatibility, alignSelectedMap, drawMapPreview } from './ui/MapMenu.js';
 import { createHdriController, mountMapPicker, createPhase2Runtime } from './match/Phase2Runtime.js';
 import { mapSupportsMode } from './maps/MapCompatibility.js';
@@ -38,12 +38,22 @@ import { voteOptions, tallyVotes, VOTE_SECONDS, VOTE_MODES, VOTE_MODES_EN } from
 import { Player } from './player/Player.js';
 import { Weapon, firstVisibleEnemyHit, findEnemyFromObject } from './player/Weapon.js';
 import { BallisticSystem, attachWeaponBallistics } from './combat/Ballistics.js';
+import { KillcamRingBuffer } from './combat/Killcam.js';
+import { KillcamReplayController } from './ui/KillcamReplay.js';
+import { WeaponMotionLayer } from './player/WeaponMotionLayer.js';
 import { bindWeaponGunsmithContext } from './player/GunsmithView.js';
 import { EnemyManager } from './ai/EnemyManager.js';
 import { HUD } from './ui/HUD.js';
 import { buildHudUpdateState, createLowHealthController, createRadarUpdater, syncScopeAndOpticOverlay, updateAimBlockedState, updatePerfStatsOverlay } from './hud/FrameHud.js';
 import { createMatchLifecycle } from './match/Lifecycle.js';
 import { createFrameRunner } from './match/FrameLoop.js';
+import { createLobbyMenuBinding } from './match/LobbyMenuBinder.js';
+import { createSettingsBinding } from './match/SettingsBinder.js';
+import { createModeControllers } from './match/ModeControllersBinder.js';
+import { createInputAndMobileBinding } from './match/InputAndMobileBinder.js';
+import { setupRendererAndWorld } from './match/WorldBootSetup.js';
+import { bindCombatEvents } from './match/CombatFeedbackBinder.js';
+import { createBlobShadowSources, createContextRecoveryBinding } from './match/ContextAndShadows.js';
 import { createFppArmsController } from './player/FppArmsController.js';
 import { createFppBodySampleController } from './player/OwnerVisibility.js';
 import { radarAllies } from './ui/RadarActors.js';
@@ -75,6 +85,7 @@ import { stepSimulation } from './core/SimulationTime.js';
 import { ContextRecovery } from './core/ContextRecovery.js';
 import { renderPerkChoices } from './ui/PerkChoices.js';
 import { renderWorldPasses } from './render/WorldPasses.js';
+import { SelectiveGlow } from './render/SelectiveGlow.js';
 import { PauseFrameGate } from './render/PauseFrameGate.js';
 import { LoadingReadiness } from './core/LoadingReadiness.js';
 import { BootDiagnostics, loadingStatusText } from './core/BootDiagnostics.js';
@@ -206,143 +217,32 @@ document.body.classList.toggle('touch-device', isTouchDevice);
 
 // ---------- Renderer / scene / camera ----------
 const canvas = document.getElementById('game');
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: !isTouchDevice,
-    powerPreference: 'high-performance',
-  });
-} catch (error) {
-  showError('مرورگر از WebGL پشتیبانی نمی‌کند. لطفاً با مرورگر به‌روزتری بازی را باز کن.');
-  throw error;
-}
-renderer.setSize(window.innerWidth, window.innerHeight);
-// v0.9 graphics tier (auto-detected from the GPU or chosen in Settings).
 const earlyPrefs = (() => { try { return loadSettings(window.localStorage); } catch { return loadSettings(null); } })();
-const gpu = gpuInfo(renderer);
-let graphicsTier = resolveTier(earlyPrefs.graphics, { ...gpu, touch: gpu.touch || isTouchDevice });
-document.body.dataset.graphicsTier = graphicsTier;
-const tierPreset = () => TIER_PRESETS[graphicsTier];
-const dynamicRes = new DynamicResolution({ target: earlyPrefs.fpsCap || 60, min: tierPreset().minScale });
-dynamicRes.enabled = earlyPrefs.dynamicResolution;
-const frameLimiter = new FrameLimiter(earlyPrefs.fpsCap);
-let menuSharp = false; // v1.1.2: lobby renders at full device pixels (max 2)
-function applyPixelRatio() {
-  const pr = menuSharp
-    ? Math.min(window.devicePixelRatio || 1, graphicsTier === 'low' ? 1.5 : 2)
-    : pixelRatioFor(graphicsTier, window.devicePixelRatio || 1, dynamicRes.enabled ? dynamicRes.scale : 1);
-  if (Math.abs(renderer.getPixelRatio() - pr) > .001) renderer.setPixelRatio(pr);
-}
-applyPixelRatio();
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.info.autoReset = false;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = tierPreset().shadows !== 'off';
-renderer.shadowMap.type = tierPreset().shadows === 'dynamic' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-// 'static' tier: the world never moves, so the sun shadow map is rendered once.
-renderer.shadowMap.autoUpdate = tierPreset().shadows === 'dynamic';
-renderer.shadowMap.needsUpdate = true;
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x83918a);
-scene.fog = new THREE.Fog(0x83918a, 48, 100);
-
-const camera = new THREE.PerspectiveCamera(
-  worldVerticalFov(window.innerWidth / window.innerHeight),
-  window.innerWidth / window.innerHeight,
-  0.1,
-  200
-);
-camera.rotation.order = 'YXZ';
-// v0.9 viewmodel camera: a child of the world camera that only sees the gun +
-// arms layer, with its own fixed FOV and a 1 cm near plane.
-const viewCamera = new THREE.PerspectiveCamera(VIEWMODEL_FOV, camera.aspect, 0.01, 10);
-viewCamera.layers.set(VIEW_LAYER);
-camera.add(viewCamera);
-const shaderWarmup = createShaderWarmupController({ renderer, scene, camera, viewCamera, getViewRoot: () => weapon?.view, bootDiagnostics });
-// Lights must be on both layers to light the viewmodel.
-function shareLightsWithViewmodel(root) {
-  root.traverse((o) => { if (o.isLight) o.layers.enable(VIEW_LAYER); });
-}
-
-// ---------- World + actors ----------
-const skyDome = addSky(scene);
 const debugFlags = new URLSearchParams(location.search);
-applyVersionLabel(); // v1.8.4: menu/footer show the version the build actually is (version.json)
-// v1.7 mobile aiming state (declared early: resetGame/pause may run before the touch section)
-let assistPick = null, assistLookT = 0, fireHeld = false, autoFiring = false, assistAimWas = false;
-const autoFire = new AutoFire();
-const assistEye = { x: 0, y: 0, z: 0 };
-let gyroPending = { yaw: 0, pitch: 0 }, gyroLastT = 0, gyroListening = false, ambience = null;
-// v0.8: map registry (training yard / harbor). Chosen in the Play tab.
-let mapStorage = null;
-try { mapStorage = window.localStorage; } catch { /* storage blocked */ }
-let sessionStore = null; try { sessionStore = sessionStorage; } catch { /* private mode */ }
-const currentMapId = resolveMapId(location.search, mapStorage, sessionStore);
-// the map on the menu card (when the training yard is loaded, the player's chosen map)
-const menuMapId = MENU_MAPS.some(m => m.id === currentMapId) ? currentMapId : savedMenuMap(mapStorage);
-bootDiagnostics.mark('world-building');
-let world;
-try { world = buildMap(currentMapId, scene, { assetUrl, renderer, tier: graphicsTier, onThunder: (d) => ambience?.triggerThunder?.(d), onMoodChange: (m) => ambience?.setWeatherMood?.(m) }); }
-catch (error) { fatalBootFailure = true; loadingMatchRejected = true; if (loadingScreen) loadingScreen.style.display = 'none'; showError(`Error: ${error?.message || error}`); throw error; }
-advanceBootSentinel(bootStorage, 'world-built');
-const worldMaxY = Math.max(16, (world?.colliders?.reduce((m, c) => Math.max(m, Number.isFinite(c?.maxY) ? c.maxY : 0), 0) || 0) + 6);
-bootDiagnostics.mark('world-built');
-// v1.0 per-map sky colours + simple grading (exposure); KTX2 textures stream in.
-if (world.sky) setSkyColors(skyDome, world.sky);
-setSkyTier(skyDome, graphicsTier);
-// v1.0.1 colour grading baked into the tone-mapping chunk (0 extra passes).
-const gradeName = world.grading || currentMapId;
-installGrading(gradeName);
-renderer.toneMappingExposure = (GRADES[gradeName] || GRADES.neutral).exposure;
-if (graphicsTier !== 'low') applyVignette(document.getElementById('grade-vignette'), (GRADES[gradeName] || GRADES.neutral).vignette);
-Promise.resolve(world.ready).then(() => {
-  renderer.shadowMap.needsUpdate = true; loadingReadiness.complete('world');
-  bootDiagnostics.mark('world-ready');
-  shaderWarmup.invalidate();
-  if (!loadingMatch) shaderWarmup.scheduleIdle({ delayMs: 450, isBusy: () => running || gameOver });
-}, error => {
-  // World geometry/collision is built synchronously; optional PBR/props may
-  // fail and use their existing procedural fallback, not block the menu forever.
-  console.warn('World visuals unavailable; using the built fallback scene.', error);
-  loadingReadiness.fail('world', error, { fallbackReady: true });
-  bootDiagnostics.failure('world-fallback', error, { fallbackReady: true });
+let running = false, gameOver = false, menuSharp = false, ambience = null;
+const worldBoot = setupRendererAndWorld({
+  THREE, document, window, location, canvas, earlyPrefs, preferences, isTouchDevice,
+  bootStorage, bootSession, loadingScreen, loadingReadiness, bootDiagnostics, debugFlags, loadingMatch, showError,
+  setFatalBootFailure: (v) => { fatalBootFailure = v; },
+  setLoadingMatchRejected: (v) => { loadingMatchRejected = v; },
+  getRunning: () => running, getGameOver: () => gameOver, getMenuSharp: () => menuSharp, getAmbience: () => ambience,
+  deps: {
+    TIER_PRESETS, resolveTier, gpuInfo, pixelRatioFor, DynamicResolution, FrameLimiter,
+    createShaderWarmupController, VIEW_LAYER, VIEWMODEL_FOV, worldVerticalFov,
+    addSky, setSkyColors, setSkyTier, applyVersionLabel,
+    buildMap, resolveMapId, saveMapId, MAPS, mapPreview, MENU_MAPS, savedMenuMap, SESSION_MAP_KEY,
+    advanceBootSentinel, installGrading, applyVignette, GRADES,
+    batchStaticMeshes, decalPlan, addDecals, decalAtlas, addMapProps, addSkyline,
+    BlobShadows, SelectiveGlow, createHdriController, mountMapPicker, assetUrl,
+  },
 });
-// v0.9 mobile: merge static same-material world meshes (draw calls).
-// v1.9.5: the merged result was never read — only the merging had an effect.
-if (!debugFlags.has('nobatch')) batchStaticMeshes(scene);
-// v1.0.1 decals (stains, cracks, contact AO, labels, dry grass): 2–3 instanced draws.
-const decals = debugFlags.has('nodecals') ? null : (() => {
-  const theme = { range: 'desert', harbor: 'harbor', yard: 'yard' }[currentMapId] || 'desert';
-  const plan = decalPlan(world.colliders, {
-    half: world.bounds, theme, seed: currentMapId.length * 31 + 7,
-    keepClear: [world.playerSpawn, ...world.enemySpawns], extras: world.decalExtras || [],
-  });
-  if (graphicsTier === 'low') plan.grass.length = 0; // alpha-test defeats early-Z on weak GPUs
-  return addDecals(scene, plan, { debug: debugFlags.has('decaldebug') });
-})();
-if (debugFlags.has('decalatlas')) {
-  for (const [i, m] of [[0, true], [1, false]]) {
-    const c = decalAtlas(m).image; c.style.cssText = `position:fixed;z-index:999;top:90px;left:${10 + i * 300}px;width:280px;height:280px;background:#f0f;`; document.body.appendChild(c);
-  }
-}
-if (world.cameraFar && camera.far < world.cameraFar) { camera.far = world.cameraFar; camera.updateProjectionMatrix(); }
-if (world.atmosphere) {
-  scene.background = new THREE.Color(world.atmosphere.background);
-  scene.fog = new THREE.Fog(...world.atmosphere.fog);
-}
-world.mood?.attachTargets?.({ scene, sky: skyDome, renderer, baseExposure: renderer.toneMappingExposure });
-// v0.3 map dressing (Poly Haven CC0 props) + HDRI image-based lighting.
-if (world.mapProps !== false) addMapProps(scene, world.colliders, assetUrl, { visuals: !debugFlags.has('noprops'), clutter: tierPreset().clutter !== false, after: world.ready });
-const skyline = addSkyline(scene, assetUrl, { ...(world.skyline || {}), enabled: world.skyline !== false && tierPreset().skyline && !debugFlags.has('noskyline') && !debugFlags.has('noprops') });
-// Sun shadow resolution per tier.
-scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow) o.shadow.mapSize.set(tierPreset().shadowMap, tierPreset().shadowMap); });
-const blobShadows = new BlobShadows(scene);
-const applyHighGraphics = createHdriController({ scene, renderer, assetUrl, debugFlags, world, preferences, shaderWarmup });
-window.addEventListener('pagehide', () => world?.dispose?.());
-mountMapPicker({ document, MAPS, menuMapId, opts: { maps: MENU_MAPS, current: menuMapId, preview: mapPreview, saveMapId, mapStorage, sessionStore, SESSION_MAP_KEY, world } });
+const {
+  renderer, gpu, scene, camera, viewCamera, skyDome, world, worldMaxY,
+  decals, skyline, blobShadows, selectiveGlow, shaderWarmup, dynamicRes, frameLimiter,
+  mapStorage, sessionStore, currentMapId, menuMapId,
+  tierPreset, applyPixelRatio, applyHighGraphics, shareLightsWithViewmodel,
+} = worldBoot;
+let graphicsTier = worldBoot.getGraphicsTier();
 // Play tab = poster (only in landscape, where the menu-3 layout applies)
 const menuPoster = () => (startScreen.dataset.tab || 'play') === 'play' && innerWidth > innerHeight;
 const controls = new PointerLockControls(camera, document.body);
@@ -417,6 +317,7 @@ function setViewMode(mode) {
   if (viewMode.mode === 'tpp') ensurePlayerBody();
 }
 const weapon = new Weapon(camera, scene, () => [...enemyMgr.getMeshes(), ...barrels.getMeshes()], world.colliders);
+worldBoot.bindWeapon(weapon);
 const ballistics = new BallisticSystem(scene);
 attachWeaponBallistics(weapon, ballistics);
 bindWeaponGunsmithContext(weapon);
@@ -538,30 +439,50 @@ const cameraFeel = new CameraFeel();
 const muzzleLights = new MuzzleLightPool(scene, { capacity: 3, viewLayer: VIEW_LAYER });
 const damageFlinch = new DamageFlinchController();
 const wallPullback = new WallPullbackController();
+const weaponMotion = new WeaponMotionLayer();
+const killcamRing = new KillcamRingBuffer();
+const killcamReplay = new KillcamReplayController({ document });
+let lastDamageSource = null;
 const haptics = createHapticsController({ isTouch: () => isTouchDevice, isEnabled: () => preferences.haptics !== false });
 const reloadAudioSync = createReloadAudioSync({ resolveReloadPhase, soundEffects, onStage: stage => { haptics.reloadStage(stage); if (stage === 'mag-out') callouts.trigger('reload'); } });
 const _muzzlePos = new THREE.Vector3();
 // v1.9.4: cached DOM handles — these were looked up inside the per-frame / per-substep path
 const touchSprintBtn = document.getElementById('touch-sprint');
-// v1.9.4: the thumb pad's rect, cached for the length of a drag (a pointermove used to force a layout
-// read 60-120 times a second). The cache is dropped when the layout, window or touch scale changes.
-let movePadRect = null;
-function invalidateMovePadRect() { movePadRect = null; }
 const scopeOverlay = document.getElementById('scope-overlay');
 const opticReticle = document.getElementById('optic-reticle');
 const scopeBreath = document.getElementById('scope-breath');
 let touchHoldBreath = false;
-// Look sensitivity follows the zoom (scoped rifles) or eases a little in ADS.
-function zoomSensitivityScale() {
-  const w = weapon.current;
-  if (w?.scoped) return THREE.MathUtils.lerp(1, (w.adsFov || 56) / 75, weapon.aimBlend);
-  if (w?.optic && w.adsFov < 40) return THREE.MathUtils.lerp(1, Math.max(.45, w.adsFov / 60), weapon.aimBlend); // ACOG
-  return 1 - .25 * weapon.aimBlend;
-}
-// v1.3 player-tuned ADS multiplier on top of the zoom-matched scale
-function aimSensitivityScale() { return zoomSensitivityScale() * THREE.MathUtils.lerp(1, preferences.adsSensitivity, weapon.aimBlend); }
 let crouchToggle = false;
 let stepDistance = 0;
+let lookPointerId = null;
+let previousLookPoint = null;
+let movePointerId = null;
+const heldButtonResets = [];
+const startScreen = document.getElementById('start-screen');
+const pauseScreen = document.getElementById('pause-screen');
+const overScreen = document.getElementById('game-over');
+const finalScore = document.getElementById('final-score');
+const finalLabel = document.getElementById('final-label');
+const finalWaveRow = document.getElementById('final-wave-row');
+const finalWave = document.getElementById('final-wave');
+const pauseCopy = document.getElementById('pause-copy');
+const movePad = document.getElementById('move-pad');
+const moveKnob = document.getElementById('move-knob');
+const lanScreen = document.getElementById('lan-screen');
+const lanStatus = document.getElementById('lan-status');
+const lanHostSetup = document.getElementById('lan-host-setup');
+const lanJoinSetup = document.getElementById('lan-join-setup');
+const lanAddressValue = document.getElementById('lan-address-value');
+const lanHostInput = document.getElementById('lan-host-input');
+const lanPlayerList = document.getElementById('lan-player-list');
+const lanStartMatchButton = document.getElementById('lan-start-match-btn');
+const input = { forward: false, back: false, left: false, right: false, jump: false, moveX: 0, moveY: 0, aim: 0, sprint: false };
+const keyMap = { KeyW: 'forward', KeyS: 'back', KeyA: 'left', KeyD: 'right', Space: 'jump', ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right' };
+let inputBinding = null;
+const invalidateMovePadRect = () => inputBinding?.invalidateMovePadRect?.();
+const syncGyroListener = () => inputBinding?.syncGyroListener?.();
+const aimSensitivityScale = () => inputBinding?.aimSensitivityScale?.() ?? 1;
+const assistLos = (eye, p) => inputBinding?.assistLos?.(eye, p) ?? true;
 const shakeOffset = new THREE.Vector3();
 // v1.9.5: one scratch velocity instead of a fresh Vector3 every frame.
 const visualVelocity = new THREE.Vector3();
@@ -635,97 +556,19 @@ if (getCatalog().testVisualsOnly) {
   if (lightweight) { lightweight.checked = false; lightweight.closest('label').style.display = 'none'; }
 }
 const wallet = new Wallet(preferenceStorage);
-// This is a read-only UI view. Only staged transactions may persist daily state.
 const daily = new DailyChallenges({ getItem: key => preferenceStorage.getItem(key), setItem() {} });
-const cosmeticSwatch = (s) => (s?.kind ? itemSwatch(s, SKIN_SWATCH, assetUrl) : SKIN_SWATCH(s));
 const gunsmithStore = new GunsmithStore(preferenceStorage); // v1.2 attachments + weapon levels
 weapon.setBuilds(gunsmithStore.builds);
-const mainMenu = new MainMenu(document.getElementById('start-screen'), {
-  storage: preferenceStorage,
-  isOwned: (id) => debugFlags.has('allskins') || wallet.owns(id), // ?allskins = QA view only, never saved
-  mythic: {
-    level: (id) => wallet.mythicLevel(id),
-    cards: () => wallet.cards,
-    upgrade: (id) => { const l = wallet.upgradeMythic(id); if (l) { weapon.setFxLevels(wallet.levels); soundEffects.crateWin?.('mythic'); crateMenu?.updateCoins?.(); } return l; },
-  },
-  gunsmith: { store: gunsmithStore, onChange: () => weapon.setBuilds(gunsmithStore.builds) },
-  onLoadoutChange: (loadout, slot) => {
-    weapon.setFxLevels(wallet.levels);
-    weapon.setLoadout(loadout); weapon.onConfigSync?.();
-    menuStage?.setWeapon(slot, loadout[slot].model, loadout[slot].skin, loadout[slot]);
-  },
+const lobbyBinding = createLobbyMenuBinding({
+  document, startScreen, pauseScreen, preferenceStorage, debugFlags, wallet, gunsmithStore,
+  weapon, soundEffects, playerCard, preferences, numberFa,
+  getMenuStage: () => menuStage, getPlayerBodyCtl: () => playerBodyCtl, getGraphicsTier: () => graphicsTier,
+  invalidateMovePadRect, applyLayout, setTouchScale, HudLayouts, HudEditor, MainMenu, CrateMenu,
+  OperatorMenu, PostMatchScreen, lobbySquad, levelFromXp, getItem, getOperatorSkin, getProgression,
+  armTint, itemSwatch, SKIN_SWATCH, assetUrl, isTouchDevice,
 });
-weapon.setFxLevels(wallet.levels);
-weapon.setLoadout(mainMenu.loadout); weapon.onConfigSync?.();
-// Skins equipped before v0.7 stay unlocked (no one loses what they had).
-for (const entry of Object.values(mainMenu.loadout)) if (entry?.skin) wallet.owned.add(entry.skin);
-wallet.save();
-mainMenu.renderLoadout();
-const crateMenu = new CrateMenu(document.getElementById('start-screen'), {
-  wallet,
-  swatch: cosmeticSwatch,
-  sound: {
-    open: () => soundEffects.crateOpen(),
-    tick: () => soundEffects.crateTick(),
-    reveal: (r) => soundEffects.crateWin(r),
-  },
-  onWin: () => { mainMenu.renderLoadout(); operatorMenu.render(); },
-  onEquip: (skin) => { if (getItem(skin.id)) { operatorMenu.equip(skin.id); mainMenu.showTab('operator'); } else mainMenu.equipSkin(skin.id); },
-});
-// v1.1 operator skins: lobby stage, third-person body and first-person arms.
-const operatorMenu = new OperatorMenu(document.getElementById('start-screen'), {
-  storage: preferenceStorage, swatch: SKIN_SWATCH, url: assetUrl,
-  isOwned: (id) => debugFlags.has('allskins') || wallet.owns(id),
-  level: () => levelFromXp(playerCard.profile.stats.xp).level,
-  rules: () => getProgression().unlocks,
-  onChange: (id) => { operatorPreview = null; applyOperatorLook(id, true); },
-  onPreview: (id) => { operatorPreview = id; soundEffects.ui('choose'); menuStage?.setOperator(id); },
-  onLocked: () => mainMenu.showTab('crates'),
-  onEmote: (e) => { soundEffects.ui('choose'); menuStage?.playEmote(e.clip, e.loop); },
-});
-let operatorPreview = null; // a locked operator/skin being tried on in the lobby (never saved)
-function applyOperatorLook(id = operatorMenu.skinId, fromMenu = false) {
-  const skin = getOperatorSkin(id);
-  if (fromMenu) soundEffects.ui('choose');
-  menuStage?.setOperator(skin.id, { silent: !fromMenu });
-  const glow = Object.values(skin.glow || {})[0]?.[0] ?? 0xffa640;
-  weapon.setOperatorLook(armTint(skin.id), skin.killCounter ? glow : null);
-  playerBodyCtl?.actor?.setOperatorSkin(skin.id, { team: 'ally', quality: graphicsTier, gear: graphicsTier !== 'low' });
-}
-if (debugFlags.get('operator')) operatorMenu.equip(debugFlags.get('operator')); // dev: ?operator=op-ghost
-else applyOperatorLook();
-const hudLayouts = new HudLayouts(preferenceStorage);
-const applyHudLayout = () => {
-  setTouchScale(preferences.touchScale); // the HUD editor applies layouts itself; it must agree
-  applyLayout(hudLayouts.current, document, { touchScale: preferences.touchScale });
-  invalidateMovePadRect?.(); // the thumb pad may have moved or resized (v1.9.4 cached rect)
-};
-applyHudLayout();
-document.getElementById('hud-edit-btn')?.addEventListener('click', () => {
-  const startScreen = document.getElementById('start-screen');
-  startScreen.style.visibility = 'hidden';
-  new HudEditor({ layouts: hudLayouts, isTouch: isTouchDevice, onClose: () => { startScreen.style.visibility = ''; } }).open();
-});
-document.getElementById('pause-hud-btn')?.addEventListener('click', () => {
-  pauseScreen.style.display = 'none';
-  new HudEditor({ layouts: hudLayouts, isTouch: isTouchDevice, onClose: () => { applyHudLayout(); pauseScreen.style.display = 'flex'; } }).open();
-});
-mainMenu.onTab = (id) => {
-  if (id !== 'operator' && operatorPreview) { operatorPreview = null; menuStage?.setOperator(operatorMenu.skinId, { silent: true }); operatorMenu.focus = operatorMenu.skinId; operatorMenu.render(); }
-  menuStage?.setShowcase(id === 'loadout'); menuStage?.setSquadVisible(id !== 'operator' && id !== 'loadout'); };
-// v1.6 squad: two teammates beside the operator in the lobby (name + level tags), and the post-match line-up
-function lobbyMembers() {
-  const level = levelFromXp(playerCard.profile.stats.xp).level;
-  return lobbySquad({ count: 2, playerLevel: level, playerSkin: operatorMenu.skinId })
-    .map(m => ({ ...m, levelText: preferences.lang === 'en' ? `Lv ${m.level}` : `سطح ${numberFa.format(m.level)}` }));
-}
-if (menuStage) {
-  menuStage.setTagLayer(document.getElementById('squad-tags'));
-  menuStage.setSquadVisible(true);
-  void menuStage.setSquad(lobbyMembers(), 'lobby');
-}
-const postMatch = new PostMatchScreen(document.getElementById('post-match'), menuStage, { lang: () => preferences.lang, sound: () => soundEffects.ui('choose'), seconds: debugFlags.has('pmhold') ? 1e9 : undefined });
-menuStage?.setWeapon('rifle', mainMenu.loadout.rifle.model, mainMenu.loadout.rifle.skin, mainMenu.loadout.rifle);
+const { mainMenu, crateMenu, operatorMenu, postMatch, lobbyMembers } = lobbyBinding;
+const applyHudLayout = () => lobbyBinding.applyHudLayout();
 const perfStats = document.getElementById('perf-stats');
 const performanceMeter = new PerformanceMeter();
 // v1.9: a rolling frame-time history, so a player can send real numbers instead of "it is laggy"
@@ -776,6 +619,12 @@ optimizeButton?.addEventListener('click', () => {
 });
 displayPreferences();
 applyFov(); applyPalette();
+let settingsBinding = null;
+const applyGraphicsTier = () => settingsBinding?.applyGraphicsTier();
+const dailyEvent = (ev, amount = 1) => settingsBinding?.dailyEvent(ev, amount);
+const recoverDailyProgress = () => settingsBinding?.recoverDailyProgress() ?? false;
+const drawDaily = () => settingsBinding?.drawDaily();
+const updateZoneLabel = (dt) => settingsBinding?.updateZoneLabel(dt, { camera, currentMapId, resolveAcousticZone });
 if (debugFlags.has('firemode')) { const v = debugFlags.get('firemode') === 'manual' ? 'manual' : 'auto'; devOverrides.fireMode = { dev: v, stored: preferences.fireMode }; preferences.fireMode = v; } // dev: ?firemode=auto (not saved)
 if (debugFlags.has('lang')) { const v = debugFlags.get('lang') === 'en' ? 'en' : 'fa'; devOverrides.lang = { dev: v, stored: preferences.lang }; preferences.lang = v; } // dev: ?lang=en (not saved)
 if (debugFlags.has('colorblind')) { const v = debugFlags.get('colorblind') || 'deutan'; devOverrides.colorblind = { dev: v, stored: preferences.colorblind }; preferences.colorblind = v; applyPalette(); }
@@ -783,86 +632,6 @@ translatePage(document, preferences.lang);
 if (bootRecovery.recovered) showError(bootRecoveryMessage(bootRecovery, preferences.lang));
 if (preferences.lang === 'en') { const l = document.getElementById('map-current-label'); if (l) l.textContent = '— ' + (MAPS.find(m => m.id === currentMapId)?.en || ''); }
 applyHighGraphics(tierPreset().hdri);
-const botDifficultySelect = document.getElementById('bot-difficulty');
-if (botDifficultySelect) {
-  botDifficultySelect.value = preferences.botDifficulty;
-  botDifficultySelect.addEventListener('change', () => {
-    preferences.botDifficulty = botDifficultySelect.value; saveSettings(preferenceStorage, preferences);
-    enemyMgr.botDifficulty = preferences.botDifficulty;
-  });
-}
-// Switching tier live: pixel ratio, shadow mode and HDRI change at once
-// (materials recompile once); the skyline follows on the next map load.
-function applyGraphicsTier() {
-  graphicsTier = resolveTier(preferences.graphics, { ...gpu, touch: gpu.touch || isTouchDevice });
-  document.body.dataset.graphicsTier = graphicsTier;
-  menuStage?.setTier?.(graphicsTier);
-  shaderWarmup.invalidate();
-  enemyMgr.graphicsTier = graphicsTier;
-  explosionFx.tier = graphicsTier; world.setTier?.(graphicsTier); setSkyTier(skyDome, graphicsTier);
-  const p = tierPreset();
-  dynamicRes.min = p.minScale; dynamicRes.reset();
-  applyPixelRatio();
-  const wantShadows = p.shadows !== 'off';
-  if (renderer.shadowMap.enabled !== wantShadows) {
-    renderer.shadowMap.enabled = wantShadows;
-    scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
-  }
-  renderer.shadowMap.type = p.shadows === 'dynamic' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = p.shadows === 'dynamic';
-  scene.traverse((o) => { if (o.isDirectionalLight && o.castShadow && o.shadow.mapSize.x !== p.shadowMap) { o.shadow.mapSize.set(p.shadowMap, p.shadowMap); o.shadow.map?.dispose(); o.shadow.map = null; } });
-  renderer.shadowMap.needsUpdate = true;
-  preferences.highGraphics = p.hdri;
-  applyHighGraphics(p.hdri);
-  displayPreferences();
-}
-graphicsSelect?.addEventListener('change', () => {
-  preferences.graphics = graphicsSelect.value; saveSettings(preferenceStorage, preferences); applyGraphicsTier();
-});
-fpsCapSelect?.addEventListener('change', () => {
-  preferences.fpsCap = Number(fpsCapSelect.value); saveSettings(preferenceStorage, preferences);
-  frameLimiter.set(preferences.fpsCap); dynamicRes.target = preferences.fpsCap || 60; dynamicRes.reset(dynamicRes.scale);
-});
-dynamicResToggle?.addEventListener('change', () => {
-  preferences.dynamicResolution = dynamicResToggle.checked; saveSettings(preferenceStorage, preferences);
-  dynamicRes.enabled = preferences.dynamicResolution; dynamicRes.reset(); applyPixelRatio();
-});
-lookSlider.addEventListener('input', () => {
-  preferences.lookSensitivity = Math.max(.5, Math.min(1.8, Number(lookSlider.value) / 100));
-  displayPreferences(); saveSettings(preferenceStorage, preferences);
-});
-reduceMotion.addEventListener('change', () => { preferences.reduceMotion = reduceMotion.checked; saveSettings(preferenceStorage, preferences); applyAccessibility(preferences, document); world.stormWeather?.setAccessibility?.(preferences); });
-showRadar.addEventListener('change', () => {
-  preferences.showRadar = showRadar.checked; saveSettings(preferenceStorage, preferences);
-  displayPreferences();
-});
-const musicToggle = document.getElementById('music-toggle');
-const announcerToggle = document.getElementById('announcer-toggle');
-if (musicToggle) {
-  musicToggle.checked = preferences.music;
-  soundEffects.setMusicEnabled(preferences.music);
-  musicToggle.addEventListener('change', () => {
-    preferences.music = musicToggle.checked; saveSettings(preferenceStorage, preferences);
-    soundEffects.setMusicEnabled(preferences.music);
-    if (preferences.music && !running) void soundEffects.unlock().then(() => {
-      if (!running && startScreen.style.display !== 'none' && preferences.music) soundEffects.music('menu');
-    }).catch(() => {});
-  });
-}
-const goreSelect = document.getElementById('gore-level');
-if (goreSelect) {
-  goreSelect.value = preferences.gore;
-  goreSelect.addEventListener('change', () => { preferences.gore = goreSelect.value; saveSettings(preferenceStorage, preferences); });
-}
-if (announcerToggle) {
-  announcerToggle.checked = preferences.announcer;
-  announcerToggle.addEventListener('change', () => { preferences.announcer = announcerToggle.checked; saveSettings(preferenceStorage, preferences); });
-}
-showStats.addEventListener('change', () => {
-  preferences.showStats = showStats.checked; saveSettings(preferenceStorage, preferences);
-  performanceMeter.reset(); perfStats.textContent = '';
-  if (!preferences.showStats) perfStats.style.display = 'none';
-});
 
 function updateHud() {
   hud.update(player, weapon, buildHudUpdateState({
@@ -941,7 +710,7 @@ weapon.onHit = (info) => {
     pendingKills = [];
   }
   const armorHit = enemyMgr.consumePlayerArmorHit?.();
-  hud.showHit(info);
+  hud.showHit({ ...info, armor: !!armorHit?.armor, armorBroken: !!armorHit?.broken });
   soundEffects.hit(info.headshot, info.killed);
   if (armorHit?.armor) soundEffects.armorCrack(armorHit.broken);
   if (armorHit?.broken) callouts.trigger('armorBreak');
@@ -1067,157 +836,80 @@ function ggEquip() {
   syncTouchAimButton();
   updateHud();
 }
-function gunGameKill() {
-  if (gameOver || gunGame.finished) return;
-  const r = gunGame.playerKill();
-  if (r.won) { queueMicrotask(() => { if (!gameOver) endGame({ gg: 'win' }); }); return; }
-  if (r.promoted) {
-    dailyEvent('gglevel');
-    soundEffects.tone(660, 0.12, 'triangle', 0.07, 1320);
-    combatFeed.showBanner(gunGame.isFinal ? 'سلاح آخر!' : `سلاح ${numberFa.format(gunGame.level + 1)} از ${numberFa.format(GUN_LADDER.length)}`, ggTierName(r.tier), gunGame.isFinal ? 'streak' : 'clear');
-    ggEquip();
-  }
-  updateHud();
-}
-function gunGameDeath() {
-  soundEffects.death();
-  const attacker = enemyMgr.lastAttacker;
-  const r = gunGame.playerDied(Number.isInteger(attacker?.slot) ? attacker.slot : null);
-  scoreKeeper.died();
-  clearInput(); weapon.setTrigger(false);
-  if (r?.won) { endGame({ gg: 'lose' }); return; }
-  document.body.classList.add('gg-dead');
-  combatFeed.showBanner('کشته شدی', r ? `${r.bot.name} رفت سلاح ${numberFa.format(r.bot.level + 1)}` : 'بازگشت به میدان…', 'wave');
-  ggRespawn = GG_RESPAWN_DELAY;
-  updateHud();
-}
-function gunGameRespawn() {
-  const bots = enemyMgr.enemies.filter(e => e.alive).map(e => e.group.position);
-  const points = [world.playerSpawn, ...world.enemySpawns];
-  const p = pickRespawn(points, bots);
-  const spawn = new THREE.Vector3(p.x, world.playerSpawn.y, p.z);
-  player.reset(spawn, openYaw(p, world.colliders)); // face open ground, roughly towards the middle
-  document.body.classList.remove('gg-dead');
-  ggEquip();
-}
-function updateGunGame(dt) {
-  if (ggRespawn > 0) { ggRespawn -= dt; if (ggRespawn <= 0) { ggRespawn = 0; gunGameRespawn(); } }
-  const r = gunGame.update(dt);
-  if (r?.won) { endGame({ gg: 'lose' }); return; }
-  if (r && r.bot.level === GUN_LADDER.length - 1) combatFeed.showBanner(`${r.bot.name} به سلاح آخر رسید!`, 'عجله کن', 'wave');
-  if (r) updateHud();
-}
-// ---------- v1.3 zone name under the radar (maps with named areas) ----------
-const zoneEl = document.getElementById('zone-label'), radarEl = document.getElementById('radar');
+// ---------- v1.3 zone name under the radar + settings binding ----------
+const radarEl = document.getElementById('radar');
 radarEl?.addEventListener('click', (e) => { if (activeMode === 'br' && running && !gameOver) { e.preventDefault(); e.stopPropagation(); brRuntime.toggleMap({ requestLock: () => !isTouchDevice && requestGamePointerLock() }); } });
 ambience = new Ambience(soundEffects); // v1.4 per-map ambient audio
 ambience.setVolume(preferences.ambienceVolume); ambience.setWeatherMood(world.mood?.getMood?.() || 'calm');
 let ambiencePaused = false, matchAudioEpoch = 0;
-// Use the same match lifecycle token that protects delayed audio. A timeout
-// from an abandoned match must never announce inside its replacement.
 function scheduleMatchEffect(callback, delay) {
   const epoch = matchAudioEpoch;
-  return setTimeout(() => {
-    if (epoch === matchAudioEpoch && !gameOver) callback();
-  }, delay);
+  return setTimeout(() => { if (epoch === matchAudioEpoch && !gameOver) callback(); }, delay);
 }
-let zoneTimer = 0, zoneName = null, currentIndoor = 0; // v1.8.17: how enclosed the player is right now
-document.body.classList.toggle('has-zone', !!world.zoneAt);
-function updateZoneLabel(dt) {
-  if (!zoneEl || !world.zoneAt) return;
-  zoneTimer -= dt; if (zoneTimer > 0) return;
-  zoneTimer = .25;
-  { const ac = resolveAcousticZone({ mapId: currentMapId, zoneName: world.zoneAt(camera.position.x, camera.position.z), position: camera.position, colliders: world.colliders, forcedIndoor: world.indoor ?? null }); const v = ac.indoor; currentIndoor = v; soundEffects.setIndoor(v); soundEffects.setAcousticProfile(ac); ambience.setIndoor(v); world.stormWeather?.setIndoor?.(v); }
-  const name = preferences.showRadar ? world.zoneAt(camera.position.x, camera.position.z) : null;
-  if (name !== zoneName) { zoneName = name; zoneEl.textContent = name || ''; zoneEl.classList.toggle('on', !!name); }
-  if (name && radarEl) { // follow the radar (it can be moved in the HUD editor)
-    const r = radarEl.getBoundingClientRect();
-    zoneEl.style.left = `${Math.round(r.left + r.width / 2)}px`; zoneEl.style.top = `${Math.round(r.bottom + 3)}px`;
-  }
-}
-// ---------- v1.4 daily challenges ----------
-function dailyEvent(ev, amount = 1) {
-  const result = dailyJournal.submit(ev, amount, Date.now());
-  displayDailyRecovery(result); drawDaily();
-  if (!result.ok && running) pauseGame();
-}
-function displayDailyRecovery(result) {
-  if (result.ok || result.completed?.length) {
-    Object.assign(wallet, new Wallet(preferenceStorage)); daily.load();
-    crateMenu.updateCoins();
-    for (const c of result.completed || []) {
-      setTimeout(() => combatFeed.showBanner('چالش روزانه انجام شد!', `${c.text} · +${numberFa.format(c.coins)} ◈`, 'streak'), 700);
-      soundEffects.tone(990, .2, 'triangle', .07, 1480);
-    }
-  }
-  const status = document.getElementById('daily-save-status');
-  if (status) {
-    status.hidden = result.ok;
-    const text = status.querySelector('p');
-    if (text) text.textContent = dailyJournal.volatile.length
-      ? 'ذخیره رد شد؛ بخشی از رویدادها فقط در حافظه است. پیش از خروج دوباره تلاش کن. Unsaved events: retry before leaving.'
-      : 'رویدادها در صف بازیابی ذخیره‌اند؛ ثبت جایزه هنوز کامل نشده است. Recovery pending: retry save.';
-  }
-}
-function recoverDailyProgress() {
-  const result = dailyJournal.recover(); displayDailyRecovery(result); drawDaily(); return result.ok;
-}
-document.getElementById('daily-save-retry')?.addEventListener('click', recoverDailyProgress);
-displayDailyRecovery(bootDailyRecovery);
-const dailyEl = document.getElementById('daily-panel');
-const drawDaily = () => renderDaily(dailyEl, daily, (n) => numberFa.format(n));
-drawDaily();
-/** "M4 · level 3 (12/15)" for the weapons used this match. */
+let currentIndoor = 0; // v1.8.17: how enclosed the player is right now
+settingsBinding = createSettingsBinding({
+  THREE, document, renderer, scene, world, skyDome, enemyMgr, explosionFx, selectiveGlow, shaderWarmup,
+  dynamicRes, frameLimiter, performanceMeter, perfStats, soundEffects, ambience,
+  preferences, preferenceStorage, saveSettings, applyAccessibility, applyHighGraphics,
+  applyPixelRatio, resolveTier, gpu, isTouchDevice,
+  getGraphicsTier: () => graphicsTier, setGraphicsTier: (t) => { graphicsTier = t; },
+  tierPreset, getMenuStage: () => menuStage, displayPreferences,
+  elements: { lookSlider, reduceMotion, showStats, showRadar, graphicsSelect, fpsCapSelect, dynamicResToggle },
+  dailyJournal, bootDailyRecovery, daily, wallet, Wallet, crateMenu, combatFeed, numberFa, renderDaily,
+  startScreen, getRunning: () => running, pauseGame: () => pauseGame(),
+  onAcousticIndoor: {
+    setSkyTier,
+    onIndoor: (v, ac) => { currentIndoor = v; soundEffects.setIndoor(v); soundEffects.setAcousticProfile(ac); },
+  },
+});
 const weaponXpSummary = () => weaponXpSummaryText(matchWeaponKills, gunsmithStore, numberFa);
-// ---------- v1.4 killstreaks ----------
-const streakBtn = document.getElementById('streak-btn');
-function updateStreakButton() {
-  if (!streakBtn) return;
-  const id = usesStreaks(activeMode) && !lanRole ? streakTracker.next : null, s = id && getStreak(id);
-  streakBtn.hidden = !s;
-  if (s) { streakBtn.querySelector('span').textContent = s.icon; streakBtn.querySelector('small').textContent = s.name; streakBtn.dataset.count = streakTracker.ready.length > 1 ? numberFa.format(streakTracker.ready.length) : ''; }
+
+// ---------- Mode controllers (Gun Game / Team / FFA / S&D / Streaks) ----------
+function ensureTeamLayout() {
+  if (teamLayout) return teamLayout;
+  const nav = enemyMgr.navigation, half = world.bounds;
+  const spawns = teamSpawns(world, nav);
+  teamLayout = { ...spawns, flags: pickFlagSpots(nav, half, world.flagSpots), hills: pickHillSpots(nav, half, spawns) };
+  return teamLayout;
 }
-function streakEarned(ids) {
-  for (const id of ids) {
-    const s = getStreak(id);
-    combatFeed.showBanner(`${s.name} آماده است`, isTouchDevice ? 'دکمهٔ بالا-راست را بزن' : 'کلید ۵', 'streak');
-    soundEffects.tone(880, .16, 'triangle', .07, 1320);
-  }
-  if (ids.length) updateStreakButton();
+function teamPlacePlayer(spot = null) {
+  const p = spot || teamLayout.ally[0];
+  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), 0);
+  player.health = player.maxHealth;
+  armPlayerShield();
+  document.body.classList.remove('gg-dead');
 }
-/** Point the crosshair is on (ground or the first collider), max 70 m. */
-function aimPoint() {
-  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
-  const p = camera.position.clone();
-  for (let d = 0; d < 70; d += .5) {
-    p.addScaledVector(dir, .5);
-    if (p.y <= 0) return { x: p.x, z: p.z };
-    for (const b of world.colliders) if (p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ && p.y < b.maxY && p.y > (b.minY || 0)) return { x: p.x - dir.x, z: p.z - dir.z };
-  }
-  return { x: camera.position.x + dir.x * 25, z: camera.position.z + dir.z * 25 };
+function ffaPlacePlayer(spot = null) {
+  const p = spot || modeCtl.ensureFfaLayout().spawns[0] || { x: 0, z: 0 };
+  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), 0);
+  player.health = player.maxHealth;
+  armPlayerShield();
+  document.body.classList.remove('gg-dead');
 }
-function useStreak() {
-  if (!running || gameOver || !usesStreaks(activeMode) || player.alive === false) return;
-  const id = streakTracker.use(); if (!id) return;
-  dailyEvent('streak');
-  const s = getStreak(id), now = enemyMgr.elapsed;
-  if (id === 'resupply') {
-    weapon.refill(); grenades.count = Math.max(grenades.count, 4); player.health = player.maxHealth;
-    soundEffects.pickup();
-  } else if (id === 'uav') {
-    uavUntil = now + s.duration;
-    soundEffects.tone(420, .5, 'sine', .05, 840);
-  } else if (id === 'airstrike') {
-    const t = aimPoint();
-    airstrikePoints(t, camera.rotation.y).forEach((q, i) => strikeQueue.push({ at: now + 2.2 + i * .22, x: q.x, z: q.z }));
-    soundEffects.noise?.(2.4, .07, 700);
-  } else if (id === 'barrage') {
-    const targets = enemyMgr.enemies.filter(e => e.alive && e.team !== 'ally').sort(() => Math.random() - .5).slice(0, 3);
-    targets.forEach((e, k) => { for (let i = 0; i < 3; i++) strikeQueue.push({ at: now + 2.5 + k * 1.1 + i * .25, follow: e, ox: (Math.random() - .5) * 3, oz: (Math.random() - .5) * 3 }); });
-    soundEffects.noise?.(1.6, .06, 500);
-  }
-  combatFeed.showBanner(s.name, id === 'airstrike' ? 'هواپیما در راه است' : id === 'barrage' ? 'توپخانه شلیک کرد' : s.text, 'streak');
-  updateStreakButton(); updateHud();
+function sndPlacePlayer() {
+  const side = snd.playerSide;
+  const p = (side === 'att' ? world.attackerSpawns : world.defenderSpawns)[0];
+  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), side === 'att' ? 0 : Math.PI);
+  player.health = player.maxHealth;
+  armPlayerShield();
+  weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); weapon.onConfigSync?.();
+  weapon.reset(); weapon.setTrigger(false);
+  grenades.reset();
+  bootDiagnostics.mark('reset-hud');
+  resetPickups(world.pickups, { enabled: false });
+  document.body.classList.remove('gg-dead');
+  sndHold = false;
+}
+function sndBombExploded() {
+  const p = snd.bomb.pos; if (!p) return;
+  const pos = new THREE.Vector3(p.x, .4, p.z);
+  explosionFx.spawn(pos, 9);
+  soundEffects.explosion(pos, camera.position, { colliders: world.colliders });
+  const d = camera.position.distanceTo(pos);
+  cameraShake = Math.max(cameraShake, Math.max(0, 1 - d / 30));
+  if (player.alive && d < 9) player.damage(400, pos);
+  for (const b of enemyMgr.enemies) if (b.alive && Math.hypot(b.group.position.x - p.x, b.group.position.z - p.z) < 9) { b.lastHit = { by: { sndName: 'بمب', team: snd.teamOf('att') } }; b.health = 0; b.die(); }
+  if (enemyMgr.snd?.bombMesh) enemyMgr.snd.bombMesh.visible = false;
 }
 function updateStrikes() {
   if (!strikeQueue.length) return;
@@ -1228,86 +920,6 @@ function updateStrikes() {
     const x = q.follow ? q.follow.group.position.x + q.ox : q.x, z = q.follow ? q.follow.group.position.z + q.oz : q.z;
     triggerExplosion(new THREE.Vector3(x, .3, z), { radius: 5.5, maxDamage: 200, source: 'airstrike', selfDamage: false });
   }
-}
-if (streakBtn) streakBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); useStreak(); });
-addEventListener('keydown', (e) => { if (e.code === 'Digit5' && running) useStreak(); });
-{
-  const menuEl = document.getElementById('streak-menu');
-  const draw = () => renderStreakMenu(menuEl, streakPrefs, (p) => { streakPrefs = normalizeStreakPrefs(p); saveStreakPrefs(preferenceStorage, streakPrefs); draw(); }, (n) => numberFa.format(n));
-  draw();
-}
-// ---------- v1.9.4 spawn protection ----------
-// Armed wherever the player is placed on the map. Walking away from the spawn point or firing ends
-// it early (see src/player/SpawnShield.js), so it protects a spawn, not a camping spot.
-const spawnShieldEl = document.getElementById('spawn-shield');
-let spawnShieldPaint = -1;
-function armPlayerShield(duration = SPAWN_SHIELD.duration) {
-  armSpawnShield(player.shield, camera.position, duration);
-  spawnShieldPaint = -1;
-  if (running) combatFeed.showBanner('محافظت تولد', `${numberFa.format(SPAWN_SHIELD.duration)} ثانیه مصونیت — با شلیک یا حرکت تمام می‌شود`, 'streak');
-}
-function paintPlayerShield(dt) {
-  const shield = player.shield;
-  if (!running || !shieldFraction(shield)) {
-    if (spawnShieldPaint !== 0) { spawnShieldPaint = 0; spawnShieldEl?.classList.remove('on'); spawnShieldEl?.style.setProperty('--shield', '0'); }
-    return;
-  }
-  const fraction = shieldFraction(shield);
-  if (Math.abs(fraction - spawnShieldPaint) < .02) return; // the CSS transition does the smoothing
-  spawnShieldPaint = fraction;
-  spawnShieldEl?.style.setProperty('--shield', fraction.toFixed(3));
-  spawnShieldEl?.classList.add('on');
-}
-
-// ---------- v1.4 Team Deathmatch / Domination ----------
-function ensureTeamLayout() {
-  if (teamLayout) return teamLayout;
-  const nav = enemyMgr.navigation, half = world.bounds;
-  const spawns = teamSpawns(world, nav);
-  teamLayout = { ...spawns, flags: pickFlagSpots(nav, half, world.flagSpots), hills: pickHillSpots(nav, half, spawns) };
-  return teamLayout;
-}
-function teamStartOptions() { return { state: teamState, layout: ensureTeamLayout() }; }
-function teamPlacePlayer(spot = null) {
-  const p = spot || teamLayout.ally[0];
-  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), 0) // allies spawn on +z and look toward -z;
-  player.health = player.maxHealth;
-  armPlayerShield();
-  document.body.classList.remove('gg-dead');
-}
-function teamPlayerDied() {
-  soundEffects.death();
-  scoreKeeper.died();
-  clearInput(); weapon.setTrigger(false);
-  const by = enemyMgr.lastAttacker;
-  matchStats.playerDied(statsActor(by));
-  if (teamState.addKill('enemy')) updateHud();
-  combatFeed.botKill(by?.sndName || 'دشمن', 'تو', { killerAlly: false });
-  document.body.classList.add('gg-dead');
-  combatFeed.showBanner('کشته شدی', `بازگشت تا ${numberFa.format(TEAM.respawn)} ثانیه`, 'wave');
-  teamRespawn = TEAM.respawn;
-  updateHud();
-}
-function teamRespawnPlayer() {
-  const threats = enemyMgr.enemies.filter(e => e.alive && e.team === 'enemy').map(e => e.group.position);
-  let best = teamLayout.ally[0], bd = -1;
-  for (const p of teamLayout.ally) { const d = threats.length ? Math.min(...threats.map(t => Math.hypot(t.x - p.x, t.z - p.z))) : 99; if (d > bd) { bd = d; best = p; } }
-  teamPlacePlayer(best);
-  // A team respawn must use the player's saved selection, not transient state.
-  weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); weapon.onConfigSync?.();
-  weapon.reset(); weapon.setTrigger(false); grenades.reset();
-}
-function teamHudStats() {
-  const s = teamState;
-  return { mode: s.mode, us: s.score.ally, them: s.score.enemy, limit: s.cfg.scoreLimit, phase: s.phase, timer: s.phase === 'prep' ? s.timer : s.clock,
-    flags: s.flags.map(f => ({ name: f.name, owner: f.owner, progress: f.progress, contested: f.contested })),
-    dead: teamRespawn > 0 ? teamRespawn : 0, hillClock: s.mode === 'hp' ? s.hillClock : 0 };
-}
-function teamAnnounce() {
-  const sub = teamState.mode === 'dom' ? `پرچم‌های A، B و C را بگیر · تا ${numberFa.format(DOM.scoreLimit)} امتیاز`
-    : teamState.mode === 'hp' ? `منطقه را نگه دار؛ هر ثانیه یک امتیاز · هر ${numberFa.format(HP.rotate)} ثانیه جابه‌جا می‌شود · تا ${numberFa.format(HP.scoreLimit)}`
-    : `اولین تیم با ${numberFa.format(TDM.scoreLimit)} حذف برنده است`;
-  combatFeed.showBanner(`${TEAM_LABEL[teamState.mode]} · ۴ در برابر ۴`, sub, 'wave');
 }
 function updateTeam(dt) {
   const dir = enemyMgr.team; if (!dir || !teamState) return;
@@ -1322,7 +934,6 @@ function updateTeam(dt) {
       if (mine) { scoreKeeper.score += 100; combatFeed.setScore(scoreKeeper.score); dailyEvent('flag'); }
       soundEffects.tone(ours ? 760 : 300, .18, 'triangle', .06, ours ? 1140 : 220);
     } else if (ev.type === 'neutral' && ev.team === 'ally') soundEffects.tone(560, .1, 'triangle', .04, 700);
-    // v1.5 Hardpoint
     else if (ev.type === 'hill-held') {
       const ours = ev.team === 'ally';
       if (ours && player.alive !== false && teamState.flagAt(camera.position.x, camera.position.z, playerFeetPosition(player).y)) { scoreKeeper.score += 50; combatFeed.setScore(scoreKeeper.score); dailyEvent('flag'); }
@@ -1340,132 +951,66 @@ function updateTeam(dt) {
   teamFlagsFx?.update(dt, teamState.flags);
   if (teamState.phase === 'live') updateHud();
 }
-function teamRadarMarks() {
-  const col = { ally: '#3fa9ff', enemy: '#ff4a3d' };
-  return teamState.flags.map(f => ({ x: f.x, z: f.z, label: f.name, color: f.contested ? '#ffc04a' : col[f.owner] || '#e8e2d0' }));
+
+const modeCtl = createModeControllers({
+  THREE, document, world, camera, player, weapon, grenades, enemyMgr, explosionFx, soundEffects,
+  combatFeed, scoreKeeper, matchStats, statsActor, numberFa,
+  clearInput: () => clearInput(), updateHud: () => updateHud(), endGame: (o) => endGame(o),
+  dailyEvent, scheduleMatchEffect, getMainMenu: () => mainMenu, debugFlags, isTouchDevice,
+  preferences, preferenceStorage,
+  state: {
+    get running() { return running; }, get gameOver() { return gameOver; }, get activeMode() { return activeMode; },
+    get lanRole() { return lanRole; }, gunGame, snd, streakTracker,
+    get streakPrefs() { return streakPrefs; }, set streakPrefs(v) { streakPrefs = v; },
+    get ggRespawn() { return ggRespawn; }, set ggRespawn(v) { ggRespawn = v; },
+    get uavUntil() { return uavUntil; }, set uavUntil(v) { uavUntil = v; },
+    get strikeQueue() { return strikeQueue; },
+    get teamState() { return teamState; }, getTeamLayout: () => teamLayout,
+    get teamRespawn() { return teamRespawn; }, set teamRespawn(v) { teamRespawn = v; },
+    get ffaState() { return ffaState; },
+    get ffaLayout() { return ffaLayout; }, set ffaLayout(v) { ffaLayout = v; },
+    get ffaRespawn() { return ffaRespawn; }, set ffaRespawn(v) { ffaRespawn = v; },
+    get sndHold() { return sndHold; }, set sndHold(v) { sndHold = v; },
+    get sndBeep() { return sndBeep; }, set sndBeep(v) { sndBeep = v; },
+    get sndActionOn() { return sndActionOn; }, set sndActionOn(v) { sndActionOn = v; },
+  },
+  constants: { GUN_LADDER, GG_RESPAWN_DELAY, TEAM, TDM, DOM, HP, TEAM_LABEL, FFA, SND, SND_REASON },
+  helpers: {
+    ggTierName, ggEquip, pickRespawn, openYaw, teamSpawns, pickFlagSpots,
+    pickFfaSpawn, ffaRanking, playerFeetPosition,
+    usesStreaks, getStreak, airstrikePoints, renderStreakMenu, normalizeStreakPrefs, saveStreakPrefs,
+    triggerExplosion, sndPlacePlayer, teamPlacePlayer, ffaPlacePlayer,
+  },
+});
+const {
+  gunGameKill, gunGameDeath, updateGunGame, updateStreakButton, streakEarned,
+  teamPlayerDied, teamRespawnPlayer, teamHudStats, teamAnnounce, teamRadarMarks,
+  ensureFfaLayout, ffaStartOptions, ffaThreats, ffaPlayerDied, ffaAnnounce, updateFfa,
+  sndHudStats, sndStartOptions, sndPlayerDied, sndAnnounceRound, sndRadarMarks,
+} = modeCtl;
+const updateSnd = (dt) => modeCtl.updateSnd(dt, { sndBombExploded, sndActionEl, sndActionLabel });
+
+// ---------- v1.9.4 spawn protection ----------
+const spawnShieldEl = document.getElementById('spawn-shield');
+let spawnShieldPaint = -1;
+function armPlayerShield(duration = SPAWN_SHIELD.duration) {
+  armSpawnShield(player.shield, camera.position, duration);
+  spawnShieldPaint = -1;
+  if (running) combatFeed.showBanner('محافظت تولد', `${numberFa.format(SPAWN_SHIELD.duration)} ثانیه مصونیت — با شلیک یا حرکت تمام می‌شود`, 'streak');
 }
-// ---------- v1.8 Free-for-all ----------
-function ensureFfaLayout() {
-  if (ffaLayout) return ffaLayout;
-  const nav = enemyMgr.navigation;
-  const spawns = teamSpawns(world, nav);
-  const all = [];
-  for (const p of [...spawns.ally, ...spawns.enemy]) {
-    if (all.every(a => Math.hypot(a.x - p.x, a.z - p.z) > 4)) all.push({ x: p.x, z: p.z });
+function paintPlayerShield() {
+  const shield = player.shield;
+  if (!running || !shieldFraction(shield)) {
+    if (spawnShieldPaint !== 0) { spawnShieldPaint = 0; spawnShieldEl?.classList.remove('on'); spawnShieldEl?.style.setProperty('--shield', '0'); }
+    return;
   }
-  ffaLayout = { spawns: all, flags: pickFlagSpots(nav, world.bounds, world.flagSpots), centre: { x: 0, z: 0 } };
-  return ffaLayout;
+  const fraction = shieldFraction(shield);
+  if (Math.abs(fraction - spawnShieldPaint) < .02) return;
+  spawnShieldPaint = fraction;
+  spawnShieldEl?.style.setProperty('--shield', fraction.toFixed(3));
+  spawnShieldEl?.classList.add('on');
 }
-function ffaStartOptions() { return { state: ffaState, layout: ensureFfaLayout() }; }
-function ffaPlacePlayer(spot = null) {
-  const p = spot || ensureFfaLayout().spawns[0] || { x: 0, z: 0 };
-  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), 0);
-  player.health = player.maxHealth;
-  armPlayerShield();
-  document.body.classList.remove('gg-dead');
-}
-function ffaThreats() {
-  const list = enemyMgr.enemies.filter(e => e.alive).map(e => e.group.position);
-  return list;
-}
-function ffaPlayerDied() {
-  soundEffects.death();
-  scoreKeeper.died();
-  clearInput(); weapon.setTrigger(false);
-  const by = enemyMgr.lastAttacker;
-  matchStats.playerDied(statsActor(by));
-  if (ffaState && by?.ffaId) ffaState.addKill(by.ffaId, 'player');
-  combatFeed.botKill(by?.sndName || 'دشمن', 'تو', { killerAlly: false });
-  document.body.classList.add('gg-dead');
-  combatFeed.showBanner('کشته شدی', `بازگشت تا ${numberFa.format(FFA.respawn)} ثانیه`, 'wave');
-  ffaRespawn = FFA.respawn;
-  updateHud();
-}
-function ffaRespawnPlayer() {
-  const spot = pickFfaSpawn(ensureFfaLayout().spawns, ffaThreats(), { fallback: { x: 0, z: 0 } });
-  ffaPlacePlayer(spot);
-  weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); weapon.onConfigSync?.();
-  weapon.reset(); weapon.setTrigger(false); grenades.reset();
-}
-function ffaAnnounce() {
-  combatFeed.showBanner('همه علیه همه', `۸ نفر، هر کس برای خودش · اولین نفر با ${numberFa.format(FFA.scoreLimit)} حذف`, 'wave');
-}
-function updateFfa(dt) {
-  if (!ffaState) return;
-  if (ffaRespawn > 0) { ffaRespawn -= dt; if (ffaRespawn <= 0) { ffaRespawn = 0; ffaRespawnPlayer(); } }
-  for (const ev of ffaState.update(dt)) {
-    if (ev.type === 'live') { combatFeed.showBanner('برو!', 'همه علیه همه', 'clear'); soundEffects.matchStart(); }
-    else if (ev.type === 'over') { endGame({ team: ev.winner === 'player' ? 'win' : 'lose', ffa: ffaRanking(ffaState.leaderboard()) }); return; }
-  }
-  if (ffaState.over && !gameOver) { endGame({ team: ffaState.winner === 'player' ? 'win' : 'lose', ffa: ffaRanking(ffaState.leaderboard()) }); return; }
-  if (ffaState.phase === 'live') updateHud();
-}
-// ---------- v1.3 Search & Destroy ----------
-function sndHudStats() {
-  const dir = enemyMgr.snd, side = snd.playerSide;
-  const allies = dir.teamBots('ally'), enemies = dir.teamBots('enemy');
-  return {
-    round: snd.round, side, us: snd.us, them: snd.them, phase: snd.phase, timer: snd.timer,
-    fuse: snd.bomb.fuse, site: snd.bomb.site || '',
-    allyAlive: allies.filter(b => b.alive).length + (player.alive !== false ? 1 : 0), allyTotal: allies.length + 1,
-    enemyAlive: enemies.filter(b => b.alive).length, enemyTotal: enemies.length,
-    carrier: snd.bomb.state === 'carried' && snd.bomb.carrier === 'player' && player.alive !== false,
-  };
-}
-function sndStartOptions() {
-  return { state: snd, layout: { sites: world.sites, attackerSpawns: world.attackerSpawns, defenderSpawns: world.defenderSpawns } };
-}
-function sndPlacePlayer() {
-  const side = snd.playerSide;
-  const p = (side === 'att' ? world.attackerSpawns : world.defenderSpawns)[0];
-  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), side === 'att' ? 0 : Math.PI);
-  player.health = player.maxHealth;
-  armPlayerShield();
-  weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); weapon.onConfigSync?.();
-  weapon.reset(); weapon.setTrigger(false);
-  grenades.reset();
-  bootDiagnostics.mark('reset-hud');
-  resetPickups(world.pickups, { enabled: false });
-  document.body.classList.remove('gg-dead');
-  sndHold = false;
-}
-function sndPlayerDied() {
-  soundEffects.death();
-  scoreKeeper.died();
-  clearInput(); weapon.setTrigger(false); sndHold = false;
-  const droppedFeet = playerFeetPosition(player);
-  droppedFeet.y = player.floorY ?? droppedFeet.y; // settle on the current support, not camera height
-  const r = snd.actorDied('player', droppedFeet);
-  if (r?.dropped) enemyMgr.snd?.syncBombMesh();
-  const by = enemyMgr.lastAttacker;
-  matchStats.playerDied(statsActor(by));
-  combatFeed.botKill(by?.sndName || 'دشمن', 'تو', { killerAlly: false });
-  document.body.classList.add('gg-dead');
-  if (snd.phase !== 'end') combatFeed.showBanner('کشته شدی', r?.dropped ? 'بمب افتاد — هم‌تیمی‌ها برش می‌دارند' : 'تماشای هم‌تیمی تا راند بعد', 'wave');
-  updateHud();
-}
-function sndRoundBanner() {
-  const won = snd.roundWinner === 'ally';
-  const title = snd.over ? (snd.over === 'ally' ? 'پیروزی!' : 'شکست') : (won ? 'راند را بردید' : 'راند را باختید');
-  combatFeed.showBanner(title, `${SND_REASON[snd.reason] || ''} · ${numberFa.format(snd.us)} : ${numberFa.format(snd.them)}`, won ? 'clear' : 'wave');
-  soundEffects.tone(won ? 660 : 300, .35, won ? 'triangle' : 'sawtooth', .07, won ? 990 : 200);
-}
-function sndAnnounceRound() {
-  const side = snd.playerSide === 'att' ? 'حمله' : 'دفاع';
-  const sub = snd.playerSide === 'att' ? 'بمب را در سایت A یا B بکار' : 'از سایت‌ها دفاع کن';
-  combatFeed.showBanner(`راند ${numberFa.format(snd.round)} · ${side}`, snd.isMatchPoint ? 'امتیاز مسابقه!' : sub, 'wave');
-}
-function sndBombExploded() {
-  const p = snd.bomb.pos; if (!p) return;
-  const pos = new THREE.Vector3(p.x, .4, p.z);
-  explosionFx.spawn(pos, 9);
-  soundEffects.explosion(pos, camera.position, { colliders: world.colliders });
-  const d = camera.position.distanceTo(pos);
-  cameraShake = Math.max(cameraShake, Math.max(0, 1 - d / 30));
-  if (player.alive && d < 9) player.damage(400, pos);
-  for (const b of enemyMgr.enemies) if (b.alive && Math.hypot(b.group.position.x - p.x, b.group.position.z - p.z) < 9) { b.lastHit = { by: { sndName: 'بمب', team: snd.teamOf('att') } }; b.health = 0; b.die(); }
-  if (enemyMgr.snd?.bombMesh) enemyMgr.snd.bombMesh.visible = false;
-}
+const teamStartOptions = () => ({ state: teamState, layout: ensureTeamLayout() });
 enemyMgr.onSndEvent = (event, bot) => {
   if (activeMode !== 'snd') return;
   const ally = bot?.team === 'ally';
@@ -1477,198 +1022,56 @@ enemyMgr.onSndEvent = (event, bot) => {
     combatFeed.showBanner('بمب خنثی شد', ally ? `${bot.sndName} خنثی کرد` : 'دشمن بمب را خنثی کرد', ally ? 'clear' : 'wave');
   } else if (event === 'pickup' && ally) combatFeed.botKill(bot.sndName, 'بمب را برداشت', { killerAlly: true });
 };
-function updateSnd(dt) {
-  const dir = enemyMgr.snd; if (!dir || !snd) return;
-  const pos = playerFeetPosition(player), alive = player.alive !== false;
-  // pick up a dropped bomb by walking over it
-  if (alive && snd.playerSide === 'att' && snd.bomb.state === 'dropped' && snd.tryPickup('player', pos)) {
-    dir.syncBombMesh(); combatFeed.showBanner('بمب را برداشتی', 'برو سمت سایت A یا B', 'clear');
-  }
-  // hold-to-plant / hold-to-defuse
-  const canPlant = alive && snd.canPlant('player', pos);
-  const canDefuse = alive && snd.playerSide === 'def' && snd.canDefuse(pos);
-  let progress = 0;
-  if (sndHold && canPlant) {
-    const r = snd.plantTick('player', dt, pos); progress = r?.progress || 0;
-    if (r?.done) { dir.syncBombMesh(); enemyMgr.onSndEvent('planted', { team: 'ally', sndName: 'تو' }); scoreKeeper.score += 100; combatFeed.setScore(scoreKeeper.score); }
-  } else snd.cancelPlant('player');
-  if (sndHold && canDefuse) {
-    const r = snd.defuseTick('player', dt, pos); progress = r?.progress || 0;
-    if (r?.done) { enemyMgr.onSndEvent('defused', { team: 'ally', sndName: 'تو' }); scoreKeeper.score += 150; combatFeed.setScore(scoreKeeper.score); }
-  } else snd.cancelDefuse('player');
-  sndActionOn = canPlant || canDefuse;
-  if (sndActionEl) {
-    sndActionEl.classList.toggle('on', sndActionOn);
-    sndActionEl.classList.toggle('defuse', canDefuse);
-    sndActionEl.style.setProperty('--p', progress.toFixed(3));
-    const label = canDefuse ? 'خنثی' : 'کاشتن';
-    if (sndActionLabel.textContent !== label) sndActionLabel.textContent = label;
-  }
-  // planted bomb beeps faster as the fuse burns
-  if (snd.phase === 'planted') {
-    sndBeep -= dt;
-    if (sndBeep <= 0) {
-      sndBeep = Math.max(.18, snd.bomb.fuse / SND.fuse * 1.4);
-      const p = snd.bomb.pos, d = Math.hypot(pos.x - p.x, pos.z - p.z);
-      soundEffects.tone(1500, .06, 'square', Math.max(.015, .07 - d * .0015), 1500);
-    }
-  }
-  const events = snd.update(dt, dir.alive(player));
-  for (const ev of events) {
-    if (ev === 'live') { combatFeed.showBanner('برو!', snd.playerSide === 'att' ? 'حمله' : 'دفاع', 'clear'); soundEffects.matchStart(); }
-    // dev: ?sndsite[=A|B] puts you on a site's plant spot when the round goes live; ?sndhold holds the action
-    if (ev === 'live' && debugFlags.has('sndsite')) { const site = world.sites[debugFlags.get('sndsite') || 'A'] || world.sites.A; const q = site.plants[0]; player.reset(new THREE.Vector3(q.x, (site.y ?? 0) + player.eyeHeight, q.z), 0); if (debugFlags.has('sndhold')) sndHold = true; }
-    else if (ev === 'end') { if (snd.bomb.state === 'exploded') sndBombExploded(); sndRoundBanner(); if (snd.roundWinner === 'ally') dailyEvent('sndround'); }
-    else if (ev === 'round') { dir.beginRound(); sndPlacePlayer(); sndAnnounceRound(); }
-    else if (ev === 'half') scheduleMatchEffect(() => { if (activeMode === 'snd') combatFeed.showBanner('تعویض نیمه', 'حالا شما مدافع هستید', 'streak'); }, 1600);
-    else if (ev === 'match') { endGame({ snd: snd.over === 'ally' ? 'win' : 'lose' }); return; }
-  }
-  // spectate a living teammate while dead
-  if (!alive) {
-    const mate = dir.teamBots('ally').find(b => b.alive);
-    if (mate) {
-      const y = mate.group.rotation.y, mp = mate.group.position;
-      camera.position.lerp(new THREE.Vector3(mp.x - Math.sin(y) * 2.6, 2.5, mp.z - Math.cos(y) * 2.6), Math.min(1, dt * 6));
-      camera.rotation.set(-.32, y + Math.PI, 0, 'YXZ');
-    }
-  }
-}
-// A gun kill is confirmed by weapon.onHit in the same frame (with the
-// headshot flag); anything still pending at frame end came from explosions.
-function flushPendingKills() {
-  for (const enemy of pendingKills) creditKill(enemy, { explosion: true });
-  pendingKills = [];
-}
-enemyMgr.onKillEvent = (enemy) => {
-  if ((activeMode === 'snd' || isTeamMode(activeMode)) && (enemy.team === 'ally' || enemy.lastHit?.by)) { // a bot made this kill
-    const by = enemy.lastHit?.by;
-    combatFeed.botKill(by?.sndName || '—', enemy.sndName || 'ربات', { killerAlly: by?.team === 'ally' });
-    matchStats.botKill(statsActor(by), statsActor(enemy), by?.team || null);
-    if (enemy.group) soundEffects.bodyfall(enemy.group.position, camera.position, camera);
-    return;
-  }
-  if (enemy.kind === 'zombie' && enemy.group) soundEffects.zombieDie(enemy.group.position, camera.position, camera, enemy.role);
-  if (enemy.group) soundEffects.bodyfall(enemy.group.position, camera.position, camera);
-  const heal = zombiePerks.getKillHeal();
-  if (heal && player.alive && lanRole !== 'client' && !remoteDamage) player.health = Math.min(player.maxHealth, player.health + heal);
-  if (lanRole === 'client') return;
-  if (remoteDamage) { combatFeed.teammateKill?.(enemy); return; }
-  soundEffects.tone(680, 0.09, 'triangle', 0.06, 920);
-  pendingKills.push(enemy);
-};
-enemyMgr.onZombieMob = (wave) => { soundEffects.waveStart(wave); combatFeed.showBanner('هجوم از پشت!', 'مراقب پشت سرت باش', 'wave'); };
-enemyMgr.onCallerTriggered = () => { soundEffects.waveStart(enemyMgr.wave); combatFeed.showBanner('فریاد هجوم‌آور!', 'گلهٔ زامبی‌ها تحریک شدند', 'wave'); };
-enemyMgr.onZombieTelegraph = (enemy) => { if (enemy.group) soundEffects.zombieAttack(enemy.group.position, camera.position, camera, enemy.role); };
-enemyMgr.onWaveStart = (wave) => {
-  soundEffects.waveStart(wave);
-  const sub = wave >= 3 && wave % 3 === 0 ? 'غول‌پیکر در راه است' : wave === 2 ? 'زامبی‌های دونده اضافه شدند' : 'آماده باش';
-  combatFeed.showBanner(`موج ${numberFa.format(wave)}`, sub, 'wave');
-};
-// Dev-only: ?feeddemo drives the real kill hooks so the feed can be checked
-// without aiming in the sandbox browser.
-function runFeedDemo() {
-  const victim = () => ({ kind: activeMode === 'zombie' ? 'zombie' : 'bot', role: ['walker', 'stalker', 'breaker'][Math.floor(Math.random() * 3)] });
-  const gun = (headshot) => () => { enemyMgr.onKillEvent(victim()); weapon.onHit({ killed: true, headshot }); };
-  const boom = () => enemyMgr.onKillEvent(victim());
-  [[3000, gun(true)], [5500, gun(false)], [8000, boom], [10500, gun(false)], [13000, gun(true)]]
-    .forEach(([ms, fn]) => setTimeout(() => { if (!gameOver) fn(); }, ms));
-}
-enemyMgr.onWaveCleared = (wave) => {
-  const zRes = activeMode === 'zombie' ? zombieSession.onWaveCleared(wave) : null;
-  if (activeMode === 'zombie' && lanRole !== 'client' && !zRes?.victory) offerPerks();
-  const bonus = 100 * wave;
-  scoreKeeper.score += bonus;
-  combatFeed.setScore(scoreKeeper.score);
-  combatFeed.showBanner(`موج ${numberFa.format(wave)} پاک شد`, `پاداش +${numberFa.format(bonus)}`, 'clear');
-};
-weapon.onEnemyHit = (enemy, amount, point, dir, part) => {
-  if (enemy.alive === false && weapon.skinFx?.kill) killFx.play(enemy, weapon.skinFx.kill, weapon.skinFx.killPower);
-  if (point && dir) shotEffects.bloodHit(point, dir, { gore: preferences.gore, headshot: part === 'head', kill: enemy.alive === false, floorY: enemy.group?.position?.y || 0 });
-  sendEnemyDamage(enemy, amount);
-};
-player.onDamage = (amount, source) => {
-  hud.showDamage();
-  const bearing = source ? relativeBearing(camera.position, camera.rotation.y, source) : 0;
-  if (source) hud.showDamageDirection(bearing);
-  soundEffects.damage(amount);
-  const flinch = weapon.flinch(amount, { reduceMotion: preferences.reduceMotion });
-  if (flinch) cameraFeel.addTrauma(.18 * flinch);
-  damageFlinch.trigger(amount, bearing, { reduceMotion: preferences.reduceMotion, scoped: !!(weapon.scoped && weapon.aimBlend > 0.5) });
-  haptics.damage(amount);
-};
-player.onDeath = () => { if (activeMode === 'gungame' && !gameOver) gunGameDeath(); else endGame(); };
-{ const base = player.onDeath; player.onDeath = () => { if (activeMode === 'snd' && !gameOver) sndPlayerDied(); else base(); }; } // v1.3 S&D: spectate until the round ends
-{ const base = player.onDeath; player.onDeath = () => { if (isTeamMode(activeMode) && !gameOver) teamPlayerDied(); else base(); }; } // v1.4 team modes: respawn
-{ const base = player.onDeath; player.onDeath = () => { if (activeMode === 'ffa' && !gameOver) ffaPlayerDied(); else base(); }; } // v1.8 free-for-all: respawn
-{ const base = player.onDeath; player.onDeath = () => { if (activeMode === 'br' && !gameOver) brRuntime.onPlayerDeath({ player, soundEffects, scoreKeeper, clearInput, weapon, enemyMgr, matchStats, statsActor, combatFeed, endGame }); else base(); }; }
-player.onLand = (speed) => { soundEffects.land(speed, groundSurface()); weapon.land(speed); cameraFeel.land(speed); };
+const { flushPendingKills, runFeedDemo } = bindCombatEvents({
+  camera, player, weapon, enemyMgr, hud, shotEffects, killFx, damageFlinch, weaponMotion, killcamRing, killcamReplay, cameraFeel, haptics,
+  soundEffects, combatFeed, scoreKeeper, matchStats, statsActor, callouts, preferences, numberFa,
+  isTeamMode, relativeBearing, groundSurface, sendEnemyDamage, creditKill,
+  getPhase2: () => phase2, getZombiePerks: () => zombiePerks, getZombieSession: () => zombieSession,
+  offerPerks: () => offerPerks(), gunGameDeath, teamPlayerDied, ffaPlayerDied, sndPlayerDied,
+  brRuntime, clearInput, endGame: (o) => endGame(o),
+  state: {
+    get running() { return running; }, set running(v) { running = v; },
+    get activeMode() { return activeMode; },
+    get gameOver() { return gameOver; },
+    get lanRole() { return lanRole; },
+    get remoteDamage() { return remoteDamage; },
+    get lastDamageSource() { return lastDamageSource; }, set lastDamageSource(v) { lastDamageSource = v; },
+    get pendingKills() { return pendingKills; }, set pendingKills(v) { pendingKills = v; },
+  },
+});
 
 // ---------- State and input ----------
-const input = { forward: false, back: false, left: false, right: false, jump: false, moveX: 0, moveY: 0, aim: 0, sprint: false };
-const keyMap = { KeyW: 'forward', KeyS: 'back', KeyA: 'left', KeyD: 'right', Space: 'jump', ArrowUp: 'forward', ArrowDown: 'back', ArrowLeft: 'left', ArrowRight: 'right' };
-
-let running = false;
-let gameOver = false;
-// All immediate attacks share the same guard as the S&D movement freeze.
 function canPlayerAttack() {
   if (!running || gameOver || player.alive === false) return false;
   return !(activeMode === 'snd' && snd && (snd.phase === 'prep' || (sndHold && sndActionOn)));
 }
 weapon.canFire = canPlayerAttack;
-let lookPointerId = null;
-let previousLookPoint = null;
-let movePointerId = null;
-const heldButtonResets = [];
 
-const startScreen = document.getElementById('start-screen');
-const pauseScreen = document.getElementById('pause-screen');
-const overScreen = document.getElementById('game-over');
-const finalScore = document.getElementById('final-score');
-const finalLabel = document.getElementById('final-label');
-const finalWaveRow = document.getElementById('final-wave-row');
-const finalWave = document.getElementById('final-wave');
-const pauseCopy = document.getElementById('pause-copy');
-const movePad = document.getElementById('move-pad');
-const moveKnob = document.getElementById('move-knob');
-const lanScreen = document.getElementById('lan-screen');
-const lanStatus = document.getElementById('lan-status');
-const lanHostSetup = document.getElementById('lan-host-setup');
-const lanJoinSetup = document.getElementById('lan-join-setup');
-const lanAddressValue = document.getElementById('lan-address-value');
-const lanHostInput = document.getElementById('lan-host-input');
-const lanPlayerList = document.getElementById('lan-player-list');
-const lanStartMatchButton = document.getElementById('lan-start-match-btn');
+const clearInput = () => inputBinding?.clearInput();
+const pauseGame = () => inputBinding?.pauseGame();
+const resumeFromPause = () => inputBinding?.resumeFromPause();
+const resetMobileAim = () => inputBinding?.resetMobileAim();
+const updateMobileAim = (dt, frozen) => inputBinding?.updateMobileAim(dt, frozen);
+const syncTouchAimButton = () => inputBinding?.syncTouchAimButton();
+const rotateView = (y, p) => inputBinding?.rotateView(y, p);
+const startVote = () => inputBinding?.startVote();
+const stopVote = () => inputBinding?.stopVote();
+const onTap = (el, fn) => el?.addEventListener('pointerdown', (event) => { event.preventDefault(); event.stopPropagation(); fn(event); });
 
-function clearInput() {
-  // Disarm auto-fire before touch hold releases: their callback otherwise
-  // restores the previous automatic trigger while the game is stopping.
-  resetMobileAim();
-  input.forward = false;
-  input.back = false;
-  input.left = false;
-  input.right = false;
-  input.jump = false;
-  input.moveX = 0;
-  input.moveY = 0;
-  movePointerId = null;
-  weapon.setTrigger(false);
-  weapon.setAim(false);
-  input.aim = 0;
-  input.sprint = false;
-  input.crouch = false;
-  crouchToggle = false;
-  document.getElementById('touch-crouch')?.setAttribute('aria-pressed', 'false');
-  sprintHeld = false;
-  sprintToggle = false;
-  resetSprintControl(sprintCtl);
-  moveStickMag = 0;
-  document.body.classList.remove('sprinting');
-  document.getElementById('touch-aim').setAttribute('aria-pressed', 'false');
-  touchSprintBtn?.setAttribute('aria-pressed', 'false');
-  for (const reset of heldButtonResets) reset();
-  moveKnob.style.transform = 'translate(0, 0)';
-  lookPointerId = null;
-  previousLookPoint = null;
+// ---------- Zombie perks & session ----------
+const BASE_GROUND_SPEED = player.groundSpeed;
+const zombiePerks = createZombiePerkController({ perkPicker: document.getElementById('perk-picker'), REGEN, perkModifiers, rollPerks, renderPerkChoices, getActiveMode: () => activeMode, player, weapon, combatFeed, soundEffects, numberFa, updateHud });
+const { regenConfig, offerPerks, choosePerk, updatePerkPicker, resetPerks } = zombiePerks;
+const zombieSession = createZombieSessionController({ scene, document, getActiveMode: () => activeMode, getLanRole: () => lanRole, getRunning: () => running, getGameOver: () => gameOver, isTouchDevice, requestGamePointerLock, controls, player, weapon, grenades, combatFeed, soundEffects, numberFa, updateHud, baseDamageMul: () => zombiePerks.getDamageMul(), endGame });
+
+const lowHealthEl = document.getElementById('low-health');
+const lowHealthCtl = createLowHealthController({ lowHealthEl, lowHealthLevel, soundEffects });
+function showMainMenu() {
+  startScreen.style.display = '';
+  lowHealthCtl.reset();
+  document.getElementById('damage-vignette')?.classList.remove('active');
+  document.getElementById('damage-direction')?.replaceChildren();
+  document.body.classList.remove('zombie-mode'); zombieSession.closeShop({ lock: false });
 }
 
 // v1.9.8: progress recovery — the replacement for the cloud backup turned off in 1.9.6.
@@ -1708,269 +1111,18 @@ const lanGlue = createLanGlue({
   helpers: { parseLanQrPayload, takePendingLanRejoin, lanLobbyReloadUrl, createLanUiController, runRelayLobbyAction, oneShotLanRejoin },
 });
 const {
-  getLocalPlayerState, getLanPlayersSnapshot, buildHostStatePacket, tickNet, getEnemyTargets, closeLanSession,
-  leaveLanLobby, startLanMatch, startHostedMatch, lanRejoinBoot,
+  getLocalPlayerState, getLanPlayersSnapshot, buildHostStatePacket, tickNet, getEnemyTargets, closeLanSession, lanRejoinBoot,
 } = lanGlue;
 
-document.addEventListener('keydown', (event) => {
-  if (event.code === 'Escape' && zombieSession.isShopOpen()) { zombieSession.closeShop(); return; }
-  if (event.code === 'Escape' && isTouchDevice && running) { pauseGame(); return; }
-
-  const action = keyMap[event.code];
-  if (action && running) {
-    input[action] = true;
-    if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault();
-  }
-  if (!running) return;
-
-  const perkKey = PERK_KEYS.indexOf(event.code);
-  if (perkKey >= 0 && zombiePerks.isOpen() && !event.repeat) { choosePerk(perkKey); return; }
-  if (event.code === 'KeyF' && !event.repeat) weapon.setAim(!weapon.aimHeld);
-  if (event.code === 'KeyR') weapon.startReload();
-  if (event.code >= 'Digit1' && event.code <= 'Digit4') weapon.switchTo(Number(event.code[5]) - 1);
-  if (event.code === 'KeyQ') weapon.switchNext();
-  if (event.code === 'KeyG' && !event.repeat) throwGrenade();
-  if (event.code === 'KeyH' && !event.repeat) toggleFireMode();
-  if (event.code === 'KeyV' && !event.repeat) weapon.inspect();
-  if (phase2?.handleKeyDown(event)) return;
-  if (event.code === 'KeyT' && !event.repeat) setViewMode(viewMode.mode === 'tpp' ? 'fpp' : 'tpp');
-  if (event.code === 'KeyB' && !event.repeat) toggleEmotePanel();
-  if (event.code === 'KeyU' && activeMode === 'zombie' && !event.repeat) { zombieSession.toggleShop(); return; }
-  if (event.code === 'KeyM' && !event.repeat) { brRuntime.toggleMap({ requestLock: () => !isTouchDevice && requestGamePointerLock() }); return; }
-  if (event.code === 'KeyC' || event.code === 'ControlLeft') { input.crouch = true; if (event.code === 'ControlLeft') event.preventDefault(); }
-  if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') sprintHeld = true;
-});
-
-document.addEventListener('keyup', (event) => {
-  const action = keyMap[event.code];
-  if (action) input[action] = false;
-  if (event.code === 'KeyC' || event.code === 'ControlLeft') input.crouch = crouchToggle;
-  if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') sprintHeld = false;
-});
-
-document.addEventListener('mousedown', (event) => {
-  if (!running || event.target.closest('button')) return;
-  if (event.button === 0) weapon.setTrigger(true);
-  if (event.button === 2) { event.preventDefault(); weapon.setAim(true); }
-});
-document.addEventListener('mouseup', (event) => {
-  if (event.button === 0) weapon.setTrigger(false);
-  if (event.button === 2) weapon.setAim(false);
-});
-document.addEventListener('contextmenu', (event) => { if (running) event.preventDefault(); });
-
-document.addEventListener('wheel', (event) => {
-  if (!running) return;
-  event.preventDefault();
-  if (event.deltaY > 0) weapon.switchNext();
-  else if (event.deltaY < 0) weapon.switchPrev();
-}, { passive: false });
-
-// Left virtual joystick: the strength of the drag also controls movement speed.
-// v1.9.4: the pad's rect is cached for the length of a drag. A pointermove used to force a layout read
-// on every touch event (60-120 times a second); the pad only moves when the layout, the window or the
-// touch-button scale changes, so the cache is dropped on those.
-function updateMoveStick(event) {
-  const rect = movePadRect || (movePadRect = movePad.getBoundingClientRect());
-  const centerX = rect.left + rect.width / 2;
-  const centerY = rect.top + rect.height / 2;
-  const maxDistance = rect.width * 0.31;
-  const stick = analogStick(event.clientX - centerX, event.clientY - centerY, maxDistance);
-  moveKnob.style.transform = `translate(${stick.knobX}px, ${stick.knobY}px)`;
-  input.moveX = stick.x;
-  input.moveY = stick.forward;
-  moveStickMag = stick.mag || 0;
-}
-
-movePad.addEventListener('pointerdown', (event) => {
-  if (!running || !isTouchDevice || movePointerId !== null) return;
-  event.preventDefault();
-  movePointerId = event.pointerId;
-  movePad.setPointerCapture(event.pointerId);
-  updateMoveStick(event); // picks up the cached rect, measured on the first event of the drag
-});
-movePad.addEventListener('pointermove', (event) => {
-  if (event.pointerId === movePointerId) {
-    event.preventDefault();
-    updateMoveStick(event);
-  }
-});
-function releaseMoveStick(event) {
-  if (event.pointerId !== movePointerId) return;
-  movePointerId = null;
-  input.moveX = 0;
-  input.moveY = 0;
-  moveStickMag = 0;
-  moveKnob.style.transform = 'translate(0, 0)';
-}
-movePad.addEventListener('pointerup', releaseMoveStick);
-movePad.addEventListener('pointercancel', releaseMoveStick);
-movePad.addEventListener('lostpointercapture', releaseMoveStick);
-
-function applyTouchLook(dx, dy) {
-  if (dx || dy) assistLookT = .15; // v1.7: the player is actively aiming → rotational assist may help
-  const slow = aimAssistOn() ? assistSlowdown(assistPick, weapon.aimBlend || 0) : 1;
-  const sensitivity = (window.innerWidth < 600 ? 0.0042 : 0.0036) * preferences.lookSensitivity * aimSensitivityScale() * slow;
-  camera.rotation.y -= dx * sensitivity;
-  camera.rotation.x = THREE.MathUtils.clamp(
-    camera.rotation.x - dy * sensitivity,
-    -Math.PI / 2 + 0.035,
-    Math.PI / 2 - 0.035
-  );
-}
-
-// Dragging on the open right side of a touch screen turns the camera.
-canvas.addEventListener('pointerdown', (event) => {
-  if (!isTouchDevice || event.pointerType === 'mouse' || !running || lookPointerId !== null) return;
-  if (event.clientX < window.innerWidth * 0.4) return;
-  event.preventDefault();
-  lookPointerId = event.pointerId;
-  previousLookPoint = { x: event.clientX, y: event.clientY };
-  canvas.setPointerCapture(event.pointerId);
-});
-canvas.addEventListener('pointermove', (event) => {
-  if (event.pointerId !== lookPointerId || !previousLookPoint) return;
-  const dx = event.clientX - previousLookPoint.x;
-  const dy = event.clientY - previousLookPoint.y;
-  previousLookPoint = { x: event.clientX, y: event.clientY };
-  applyTouchLook(dx, dy);
-});
-function releaseLook(event) {
-  if (event.pointerId !== lookPointerId) return;
-  lookPointerId = null;
-  previousLookPoint = null;
-}
-canvas.addEventListener('pointerup', releaseLook);
-canvas.addEventListener('pointercancel', releaseLook);
-canvas.addEventListener('lostpointercapture', releaseLook);
-
-// v1.9.5: the pointer plumbing lives in src/ui/HoldButton.js (tested on its own);
-// this wrapper injects the game state it cannot see.
-function bindHoldButton(button, onPress, onRelease, dragToLook = false) {
+function bindHoldButton(button, onPress, onRelease, dragToLook = false, onDrag = null) {
   return bindHoldButtonRaw(button, {
-    onPress,
-    onRelease,
-    dragToLook,
+    onPress, onRelease, dragToLook,
     isRunning: () => running,
-    onDrag: applyTouchLook,
+    onDrag: onDrag || (() => {}),
     resets: heldButtonResets,
   });
 }
 
-bindHoldButton(
-  document.getElementById('touch-fire'),
-  () => { fireHeld = true; weapon.setTrigger(true); },
-  () => { fireHeld = false; weapon.setTrigger(autoFiring); },
-  true
-);
-
-// ---------- v1.7 mobile aiming: aim assist, simple (auto) fire, gyroscope ----------
-function aimAssistOn() { return isTouchDevice && preferences.aimAssist; }
-function autoFireOn() { return isTouchDevice && preferences.fireMode === 'auto'; }
-function assistLos(eye, p) {
-  for (const b of world.colliders) if (segmentBoxEntry(eye, p, b) !== null) return false;
-  return true;
-}
-function assistTargets() {
-  const out = [], crouching = (player.crouchBlend || 0) > .5;
-  for (const e of enemyMgr.enemies) {
-    if (!e.alive || !e.group.visible || e.team === 'ally') continue;
-    out.push(assistTargetForEnemy(e, crouching));
-  }
-  return out;
-}
-function rotateView(dYaw, dPitch) {
-  camera.rotation.y += dYaw;
-  camera.rotation.x = THREE.MathUtils.clamp(camera.rotation.x + dPitch, -Math.PI / 2 + 0.035, Math.PI / 2 - 0.035);
-}
-function onDeviceMotion(e) {
-  const now = performance.now(), dt = gyroLastT ? Math.min(.1, (now - gyroLastT) / 1000) : 0;
-  gyroLastT = now;
-  if (!running || preferences.gyro === 'off' || !e.rotationRate) return;
-  const angle = screen.orientation?.angle ?? window.orientation ?? 90;
-  const d = gyroDelta(e.rotationRate, dt, angle, preferences.gyroSensitivity);
-  gyroPending.yaw += d.yaw; gyroPending.pitch += d.pitch;
-}
-function syncGyroListener() {
-  const want = isTouchDevice && preferences.gyro !== 'off';
-  if (want && !gyroListening) { window.addEventListener('devicemotion', onDeviceMotion); gyroListening = true; }
-  else if (!want && gyroListening) { window.removeEventListener('devicemotion', onDeviceMotion); gyroListening = false; }
-  gyroPending = { yaw: 0, pitch: 0 }; gyroLastT = 0;
-}
-function resetMobileAim() {
-  assistPick = null; assistLookT = 0; autoFire.reset(); gyroPending = { yaw: 0, pitch: 0 };
-  if (autoFiring) { autoFiring = false; if (!fireHeld) weapon.setTrigger(false); }
-}
-function updateMobileAim(dt, frozen) {
-  assistLookT = Math.max(0, assistLookT - dt);
-  // Gyro first (it is the player's own input), scaled like touch look.
-  const gyroOn = preferences.gyro === 'always' || (preferences.gyro === 'ads' && weapon.aimHeld);
-  if (gyroOn && !frozen && player.alive !== false) {
-    const k = aimSensitivityScale();
-    rotateView(gyroPending.yaw * k, gyroPending.pitch * k);
-    if (Math.abs(gyroPending.yaw) + Math.abs(gyroPending.pitch) > 1e-4) assistLookT = Math.max(assistLookT, .1);
-  }
-  gyroPending.yaw = 0; gyroPending.pitch = 0;
-  const assist = aimAssistOn(), auto = autoFireOn();
-  if ((!assist && !auto) || player.alive === false || frozen || gameOver) { if (assistPick || autoFiring) resetMobileAim(); return; }
-  const cp = camera.position; assistEye.x = cp.x; assistEye.y = cp.y; assistEye.z = cp.z;
-  const ads = weapon.aimBlend || 0;
-  assistPick = pickAssistTarget({ eye: assistEye, yaw: camera.rotation.y, pitch: camera.rotation.x, targets: assistTargets(), ads, range: weapon.current?.range || 100, los: assistLos });
-  if (assist) {
-    if (weapon.aimHeld && !assistAimWas) { const s = assistSnap(assistPick); rotateView(s.yaw, s.pitch); }
-    const active = assistLookT > 0 || movePointerId !== null || weapon.triggerDown;
-    const d = assistPull(assistPick, dt, { ads, active });
-    rotateView(d.yaw, d.pitch);
-  }
-  assistAimWas = weapon.aimHeld;
-  if (auto) {
-    const w = weapon.current;
-    let blocked = !!(w?.reloading || weapon.busy || input.sprint || weapon.sprintOut?.locked || player.mantling);
-    let onTarget = !!assistPick?.onTarget;
-    if ((onTarget || autoFiring) && !blocked) {
-      // Check the nominal eye/shoulder shot even in release grace: a wall can
-      // hide the assist target before it is considered for the on-target ray.
-      const shot = playerAim.resolve(null, null, w?.range || 100, 'auto-fire').shot;
-      const actor = shot.hit && findEnemyFromObject(shot.hit.object);
-      const enemyHit = !!(actor && actor.alive !== false && actor.team !== 'ally' && enemyMgr.enemies.includes(actor));
-      if (onTarget) {
-        onTarget = enemyHit;
-        if (!onTarget) blocked = true;
-      } else if (shot.kind === 'cover' || shot.kind === 'ground' || (shot.kind === 'target' && !enemyHit)) {
-        blocked = true;
-      }
-    }
-    const want = autoFire.update(dt, onTarget, { scoped: !!w?.scoped, scopedReady: weapon.scoped, blocked });
-    if (want !== autoFiring) { autoFiring = want; if (!fireHeld) weapon.setTrigger(want); }
-    // Semi-auto guns: pull again as soon as the gun is ready (one press = one shot).
-    else if (want && !fireHeld && w && !w.auto && weapon.firedThisPress && w.cooldown <= 0) { weapon.setTrigger(false); weapon.setTrigger(true); }
-  } else if (autoFiring) { autoFiring = false; autoFire.reset(); if (!fireHeld) weapon.setTrigger(false); }
-}
-syncGyroListener();
-bindHoldButton(document.getElementById('touch-jump'), () => { input.jump = true; }, () => { input.jump = false; });
-// The weapon owns ADS state; UI attributes only reflect it. Tier promotion,
-// respawn and other input paths can change aiming without a touch-button tap.
-function syncTouchAimButton() {
-  document.getElementById('touch-aim')?.setAttribute('aria-pressed', String(!!weapon.aimHeld));
-}
-// v1.6.2: action buttons react on pointerdown — while the left thumb holds the stick,
-// Android WebView often swallows the second finger's "click" (crouch/slide never fired).
-function onTap(el, fn) {
-  el?.addEventListener('pointerdown', (event) => { event.preventDefault(); event.stopPropagation(); fn(event); });
-}
-onTap(document.getElementById('touch-aim'), () => {
-  if (!running) return;
-  weapon.setAim(!weapon.aimHeld);
-  syncTouchAimButton();
-});
-onTap(document.getElementById('touch-reload'), () => {
-  if (running) weapon.startReload();
-});
-onTap(document.getElementById('touch-switch'), () => {
-  if (running) weapon.switchNext();
-});
-onTap(document.getElementById('touch-altfire'), () => toggleFireMode());
-onTap(document.getElementById('touch-grenade'), () => throwGrenade());
 const phase2 = createPhase2Runtime({
   document, scene, camera, player, world, enemyMgr, barrels, weapon, soundEffects, combatFeed, cameraFeel, preferences,
   matchStats, scoreKeeper, playerCard, preferenceStorage, isTouchDevice, input,
@@ -1985,33 +1137,48 @@ const phase2 = createPhase2Runtime({
   viewBtn?.addEventListener('click', (e) => { e.stopPropagation(); setViewMode(viewMode.mode === 'tpp' ? 'fpp' : 'tpp'); });
   setViewMode(viewMode.mode);
 }
-// v1.8 emotes in a match (own-rig operators). FPP switches to TPP for the emote and back afterwards.
 const emoteCtl = createEmoteController({
   document, getOperatorSkin, getSkinId: () => operatorMenu.skinId, loadOwnRigPack, assetUrl,
   isRunning: () => running, isPlayerAlive: () => player.alive, getViewMode: () => viewMode.mode, setViewMode,
   ensurePlayerBody, getPlayerBodyCtl: () => playerBodyCtl,
 });
 const { emoteItem, refreshEmoteButton, closeEmotePanel, toggleEmotePanel, playMatchEmote } = emoteCtl;
-onTap(document.getElementById('touch-crouch'), (event) => {
-  if (!running) return;
-  crouchToggle = !crouchToggle; input.crouch = crouchToggle;
-  event.currentTarget.setAttribute('aria-pressed', String(crouchToggle));
+const pauseRestartBtn = document.getElementById('pause-restart-btn');
+
+inputBinding = createInputAndMobileBinding({
+  THREE, document, window, location, canvas, camera, controls, world, player, weapon, enemyMgr, playerAim,
+  brRuntime, zombieSession, zombiePerks, soundEffects, preferences, isTouchDevice, input, keyMap, PERK_KEYS,
+  choosePerk, throwGrenade, toggleFireMode, setViewMode, getViewMode: () => viewMode.mode,
+  toggleEmotePanel, closeEmotePanel, getEmoteCtl: () => emoteCtl, getPhase2: () => phase2,
+  getMainMenu: () => mainMenu, getMatchLifecycle: () => matchLifecycle, getLanGlue: () => lanGlue,
+  bindHoldButton, movePad, moveKnob, touchSprintBtn, startScreen, pauseScreen, overScreen, lanScreen, pauseRestartBtn,
+  MAPS, MENU_MAPS, VOTE_SECONDS, VOTE_MODES, VOTE_MODES_EN, mapPreview, drawMapPreview, voteOptions, tallyVotes,
+  isTeamMode, numberFa, currentMapId, mapStorage, sessionStore, saveMapId, matchReloadUrl, showError,
+  segmentBoxEntry, assistTargetForEnemy, assistSlowdown, pickAssistTarget, assistSnap, assistPull, findEnemyFromObject,
+  AutoFireController: AutoFire, analogStick, gyroDelta, toggleSprintControl, resetSprintControl, sprintCtl,
+  createMapVoteController, installBackHandler,
+  getKillcamReplay: () => killcamReplay,
+  state: {
+    get running() { return running; }, set running(v) { running = v; },
+    get gameOver() { return gameOver; },
+    get activeMode() { return activeMode; },
+    get lanRole() { return lanRole; },
+    get lanMatchStarted() { return lanMatchStarted; },
+    get retryMatchReward() { return retryMatchReward; },
+    get movePointerId() { return movePointerId; }, set movePointerId(v) { movePointerId = v; },
+    get lookPointerId() { return lookPointerId; }, set lookPointerId(v) { lookPointerId = v; },
+    get previousLookPoint() { return previousLookPoint; }, set previousLookPoint(v) { previousLookPoint = v; },
+    get moveStickMag() { return moveStickMag; }, set moveStickMag(v) { moveStickMag = v; },
+    get sprintHeld() { return sprintHeld; }, set sprintHeld(v) { sprintHeld = v; },
+    get sprintToggle() { return sprintToggle; }, set sprintToggle(v) { sprintToggle = v; },
+    get crouchToggle() { return crouchToggle; }, set crouchToggle(v) { crouchToggle = v; },
+    get touchHoldBreath() { return touchHoldBreath; }, set touchHoldBreath(v) { touchHoldBreath = v; },
+    heldButtonResets,
+    requestGamePointerLock: () => requestGamePointerLock(),
+  },
 });
-{
-  // While scoped the sprint button doubles as "hold breath" (press and hold).
-  const sprintBtn = touchSprintBtn;
-  onTap(sprintBtn, () => {
-    if (!running) return;
-    if (weapon.scoped) { touchHoldBreath = true; return; } // scoped: hold breath while pressed
-    sprintToggle = toggleSprintControl(sprintCtl);
-    sprintBtn.setAttribute('aria-pressed', String(sprintToggle));
-  });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) sprintBtn.addEventListener(ev, () => { touchHoldBreath = false; });
-}
 
 // ---------- Start / pause / restart flow ----------
-// Desktop simulation still starts only after Three's real lock event (or an
-// already-held lock). Preparation and Promise resolution are NOT acquisition.
 function requestGamePointerLock() {
   if (!contextRecovery.canRender || retryMatchReward) return;
   startScreen.style.display = 'none';
@@ -2027,7 +1194,6 @@ const enterGame = () => matchLifecycle.enterGame();
 let wasCrouched = false;
 const startGame = (mode = 'training', opts = {}) => matchLifecycle.startGame(mode, opts);
 const resetGame = (mode = activeMode) => matchLifecycle.resetGame(mode);
-const returnToMenu = () => matchLifecycle.returnToMenu();
 const endGame = (opts = {}) => matchLifecycle.endGame(opts);
 
 controls.addEventListener('lock', enterGame);
@@ -2041,14 +1207,8 @@ controls.addEventListener('unlock', () => {
 });
 
 const showIncompatibleMapError = (mode = 'snd') => matchLifecycle.showIncompatibleMapError(mode);
-// v1.5 menu 2: a card tap selects the mode, a second tap / PLAY / Enter starts it.
 function launchMode(mode) {
-  // Never silently replace the selected map. S&D needs authored bomb sites; BR needs Island/Qayen.
-  if (!mapSupportsMode(mode, MAPS.find(m => m.id === menuMapId))) {
-    showIncompatibleMapError(mode);
-    return;
-  }
-  // All modes, including bot training, use the player's chosen map.
+  if (!mapSupportsMode(mode, MAPS.find(m => m.id === menuMapId))) { showIncompatibleMapError(mode); return; }
   const want = mapForMode(mode, menuMapId);
   if (want !== currentMapId && !lanRole) {
     const url = matchReloadUrl(location.href, want, mode, sessionStore);
@@ -2067,7 +1227,7 @@ const menuV2 = initMenuV2(startScreen, {
   visible: () => startScreen.style.display !== 'none' && !document.getElementById('player-card')?.offsetParent,
 });
 syncMenuPlayCompat(menuV2?.selected);
-{ // footer: season + the same version string as the top bar
+{
   const v = document.querySelector('#start-screen .brand-version')?.textContent || '';
   for (const el of document.querySelectorAll('[data-footer-version]')) el.textContent = v;
 }
@@ -2080,137 +1240,6 @@ if (sndActionEl) {
 }
 addEventListener('keydown', (e) => { if (e.code === 'KeyE' && (activeMode === 'snd' || activeMode === 'br') && running) sndHold = true; });
 addEventListener('keyup', (e) => { if (e.code === 'KeyE') sndHold = false; });
-function sndRadarMarks() {
-  const out = [];
-  for (const s of Object.values(world.sites || {})) out.push({ x: s.x, z: s.z, label: s.name, color: snd?.bomb.site === s.name ? '#ff4a3d' : '#ffb347' });
-  const b = snd?.bomb;
-  if (b && (b.state === 'planted' || (b.state === 'dropped' && snd.playerSide === 'att'))) out.push({ x: b.pos.x, z: b.pos.z, label: '✹', color: '#ff4a3d', fill: 'rgba(60,0,0,.8)' });
-  return out;
-}
-
-const resumeFromPause = () => {
-  void soundEffects.unlock().catch(() => {});
-  if (isTouchDevice) enterGame();
-  else requestGamePointerLock();
-};
-const pauseRestartBtn = document.getElementById('pause-restart-btn');
-document.getElementById('resume-btn').addEventListener('click', resumeFromPause);
-pauseRestartBtn?.addEventListener('click', () => {
-  if (retryMatchReward || lanRole === 'client') return;
-  pauseScreen.style.display = 'none';
-  if (lanRole === 'host' && lanMatchStarted) { void startHostedMatch(); return; }
-  startGame(activeMode);
-});
-document.getElementById('pause-btn').addEventListener('click', pauseGame);
-document.getElementById('pause-menu-btn').addEventListener('click', returnToMenu);
-document.getElementById('game-over-menu-btn').addEventListener('click', returnToMenu);
-installBackHandler({
-  getState: () => ({
-    playerCardOpen: !document.getElementById('player-card')?.hidden,
-    bigMapOpen: brRuntime.isMapOpen(),
-    hudEditorOpen: document.body.classList.contains('hud-editing'),
-    emotePanelOpen: emoteCtl.isPanelOpen(),
-    crateOddsOpen: !document.getElementById('crate-odds')?.hidden,
-    lanOpen: lanScreen.style.display !== 'none',
-    running, gameOver,
-    pauseOpen: pauseScreen.style.display !== 'none',
-    gameOverOpen: overScreen.style.display !== 'none',
-    menuOpen: startScreen.style.display !== 'none',
-    menuTab: startScreen.dataset.tab || 'play',
-  }),
-  handlers: {
-    'close-player-card': () => document.querySelector('[data-card-close]')?.click(),
-    'close-big-map': () => brRuntime.toggleMap(),
-    'close-hud-editor': () => document.querySelector('.hud-ed-done')?.click(),
-    'close-emote-panel': closeEmotePanel,
-    'close-crate-odds': () => { const el = document.getElementById('crate-odds'); if (el) el.hidden = true; },
-    'leave-lan': () => void leaveLanLobby(),
-    pause: pauseGame,
-    resume: resumeFromPause,
-    'return-menu': returnToMenu,
-    'menu-play-tab': () => mainMenu.showTab('play'),
-  },
-});
-// ---------- v1.3 end-of-match vote: 3 map + mode options, bots vote too ----------
-const mapVoteCtl = createMapVoteController({
-  document, MAPS, VOTE_SECONDS, VOTE_MODES, VOTE_MODES_EN,
-  mapPreview, drawMapPreview, getVoteOptions: () => voteOptions(MENU_MAPS, currentMapId, activeMode), tallyVotes, isTeamMode, numberFa, soundEffects,
-  getLang: () => preferences.lang, getLanRole: () => lanRole, getActiveMode: () => activeMode,
-});
-let vote = null;
-function stopVote() { vote = mapVoteCtl.stopVote(); }
-function startVote() { vote = mapVoteCtl.startVote(); }
-function resolveVote() { return mapVoteCtl.resolveVote(); }
-function playVoteWinner() {
-  if (retryMatchReward) return false;
-  const r = resolveVote(); if (!r) return false;
-  const o = vote.options[r.winner];
-  stopVote();
-  if (o.map === currentMapId) { startGame(o.mode); return true; }
-  saveMapId(o.map, mapStorage); // URL fallback still carries the winner when persistence is blocked.
-  location.replace(matchReloadUrl(location.href, o.map, o.mode, sessionStore));
-  return true;
-}
-document.getElementById('restart-btn').addEventListener('click', () => {
-  if (retryMatchReward) return;
-  if (!lanRole && vote && playVoteWinner()) return;
-  if (lanRole === 'client') {
-    returnToMenu();
-    return;
-  }
-  if (lanRole === 'host' && lanMatchStarted) {
-    void (async () => {
-      try {
-        await lanTransport.send({ type: 'start', mode: activeMode, map: currentMapId });
-        startLanMatch(activeMode);
-      } catch (error) {
-        showError(error?.message || 'شروع دوبارهٔ بازی شبکه‌ای ناموفق بود.');
-      }
-    })();
-    return;
-  }
-  resetGame();
-  if (isTouchDevice) enterGame();
-  else {
-    overScreen.style.display = 'none';
-    requestGamePointerLock();
-  }
-});
-
-function pauseGame() {
-  if (!running || gameOver) return;
-  zombieSession.closeShop({ lock: false });
-  if (pauseRestartBtn) pauseRestartBtn.hidden = lanRole === 'client';
-  resetMobileAim();
-  if (isTouchDevice) {
-    clearInput();
-    running = false;
-    document.body.classList.remove('playing');
-    pauseScreen.style.display = 'flex';
-  } else {
-    controls.unlock();
-  }
-}
-
-// ---------- Zombie perks (pick 1 of 3 after each cleared wave) ----------
-const BASE_GROUND_SPEED = player.groundSpeed;
-const zombiePerks = createZombiePerkController({ perkPicker: document.getElementById('perk-picker'), REGEN, perkModifiers, rollPerks, renderPerkChoices, getActiveMode: () => activeMode, player, weapon, combatFeed, soundEffects, numberFa, updateHud });
-const { regenConfig, offerPerks, choosePerk, updatePerkPicker, resetPerks } = zombiePerks;
-const zombieSession = createZombieSessionController({ scene, document, getActiveMode: () => activeMode, getLanRole: () => lanRole, getRunning: () => running, getGameOver: () => gameOver, isTouchDevice, requestGamePointerLock, controls, player, weapon, grenades, combatFeed, soundEffects, numberFa, updateHud, baseDamageMul: () => zombiePerks.getDamageMul(), endGame });
-
-// Low-health treatment: red/dark vignette that pulses with a heartbeat.
-const lowHealthEl = document.getElementById('low-health');
-const lowHealthCtl = createLowHealthController({ lowHealthEl, lowHealthLevel, soundEffects });
-// v1.1.2: one way back to the lobby. Clears inline display (the CSS grid layout
-// was being overridden by 'flex') and every combat overlay that sits under the
-// menu — a leftover low-health vignette tinted the menu red after a death.
-function showMainMenu() {
-  startScreen.style.display = '';
-  lowHealthCtl.reset();
-  document.getElementById('damage-vignette')?.classList.remove('active');
-  document.getElementById('damage-direction')?.replaceChildren();
-  document.body.classList.remove('zombie-mode'); zombieSession.closeShop({ lock: false });
-}
 
 // C20: failure UI is DOM-based and remains available during a GPU interruption.
 const rewardSavePanel = document.getElementById('reward-save-error');
@@ -2268,7 +1297,7 @@ const matchLifecycle = createMatchLifecycle({
     zombiePerks, zombieSession, zombieAudio, streakTracker, updateStreakButton,
     scoreKeeper, matchStats, statsActor, combatFeed, lowHealthEl,
     opticReticle, shotEffects, killFx, explosionFx, shells, cameraFeel,
-    muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
+    muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion, killcamRing, killcamReplay,
     performanceMeter, perfReport, soundEffects, ambience, mainMenu,
     preferences, preferenceStorage, dailyJournal, recoverDailyProgress,
     createMatchId, settleMatch, loadBest, teamMatchBonus, publishMatchReward,
@@ -2302,83 +1331,31 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   viewCamera.aspect = camera.aspect; viewCamera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  selectiveGlow?.resize(window.innerWidth, window.innerHeight);
   applyPixelRatio();
 });
 
-function* blobShadowSources() {
-  for (const e of enemyMgr.enemies) {
-    if (!e.alive || !e.group?.visible) continue;
-    const p = e.group.position;
-    yield { x: p.x, y: Math.max(0, p.y), z: p.z, r: .42 };
-  }
-  // The local player gets a contact shadow in FPP too (seen when looking down,
-  // CODM-style presence) — feet = eye minus the current (crouch-blended) eye height.
-  if (player.alive !== false) {
-    const eyeH = player.eyeNow();
-    yield { x: player.camera.position.x, y: Math.max(0, player.camera.position.y - eyeH), z: player.camera.position.z, r: .4 };
-  }
-  for (const a of networkPlayers.actors.values()) if (a.group.visible) yield { x: a.group.position.x, y: a.group.position.y, z: a.group.position.z, r: .42 };
-}
+const blobShadowSources = createBlobShadowSources({ enemyMgr, player, networkPlayers });
 
-// World first, then the viewmodel over a cleared depth buffer (no wall clipping,
-// FOV independent). Shadow maps are not re-rendered for the second pass.
 const decalProbe = createDecalProbe({ debugFlags, renderer, decals, scene, camera });
 const gamepadState = createGamepadState();
-// ?shots (dev): press P to POST the WebGL canvas to the preview server (tools/preview-server.py).
 const devShot = createDevShot(renderer);
-// ?layoutaudit (dev, with tools/preview-server.py): POST the boxes of every visible HUD/menu/touch element
-// to /__log so tools/layout-audit.py can draw them over a canvas shot and flag overlaps at phone sizes.
-// ?autostart=training|zombie starts a match once the menu is up.
 let pendingAutoStart = null;
 try { pendingAutoStart = sessionStorage.getItem('rof-autostart'); sessionStorage.removeItem('rof-autostart'); } catch { /* private mode */ }
 pendingAutoStart = lanRejoinBoot ? null : (debugFlags.get('autostart') || oneShotStart || pendingAutoStart);
-// Explicit QA delay remains opt-in, never the production default.
 const autoStartNotBefore = performance.now() + Math.max(0, Number(debugFlags.get('autodelay')) || 0);
 installLayoutProbe({ debugFlags, devShot });
 installShotProbes({ debugFlags, camera, getMenuStage: () => menuStage, shotEffects, preferences, THREE });
-// ?autoshot=<ms> (dev, with tools/preview-server.py): a canvas shot every <ms> while a match runs
 installShotBindings({ devShot, debugFlags, isRunning: () => running });
 let firstWorldFramePending = true;
 
 const clock = new THREE.Clock();
 const pauseFrameGate = new PauseFrameGate();
-// C25: Three restores its internal GPU resources; game state stays paused.
-const contextPanel = document.getElementById('context-recovery');
-const contextMessage = document.getElementById('context-message');
-document.getElementById('context-reload')?.addEventListener('click', () => location.reload());
-const contextRecovery = new ContextRecovery(canvas, {
-  lost: () => {
-    const wasPlaying = running;
-    running = false; clearInput(); weapon.setTrigger(false); resetMobileAim();
-    document.body.classList.remove('playing');
-    ambience.setPaused(true);
-    if (controls.isLocked) controls.unlock();
-    if (wasPlaying && !gameOver) pauseScreen.style.display = 'flex';
-    if (contextPanel) contextPanel.hidden = false;
-    if (contextMessage) contextMessage.textContent = preferences.lang === 'en'
-      ? 'Graphics interrupted. The game is paused while the GPU recovers.'
-      : 'ارتباط گرافیکی قطع شد. بازی تا بازیابی گرافیک متوقف است.';
-  },
-  restored: () => {
-    pauseFrameGate.invalidate();
-    renderer.resetState();
-    renderer.setSize(window.innerWidth, window.innerHeight); applyPixelRatio();
-    renderer.shadowMap.needsUpdate = true;
-    frameLimiter.set(preferences.fpsCap); clock.getDelta();
-    if (contextPanel) contextPanel.hidden = true;
-    // No enterGame here: Resume requires an explicit gesture after recovery.
-  },
-  failed: error => {
-    bootDiagnostics.failure('graphics-failed', error);
-    console.warn('Graphics recovery failed.', error);
-    if (contextPanel) contextPanel.hidden = false;
-    if (contextMessage) contextMessage.textContent = preferences.lang === 'en'
-      ? 'Graphics could not recover. Reloading starts a new session; the current match will be lost.'
-      : 'بازیابی گرافیک ناموفق بود. بارگذاری دوباره، مسابقهٔ جاری را از بین می‌برد.';
-  },
+const contextRecovery = createContextRecoveryBinding({
+  ContextRecovery, document, window, location, canvas, renderer, controls, weapon, ambience,
+  pauseFrameGate, frameLimiter, clock, pauseScreen, preferences, bootDiagnostics, applyPixelRatio,
+  clearInput, resetMobileAim, getRunning: () => running, setRunning: (v) => { running = v; }, getGameOver: () => gameOver,
 });
-// Cover a loss during top-level async boot, before these game listeners existed.
-if (renderer.getContext().isContextLost()) contextRecovery.onLost({ preventDefault() {} });
 let lastMenuVisible = null;
 const updateRadar = createRadarUpdater({
   radar, camera, enemyMgr, barrels, grenades, brRuntime, shouldShowEnemyOnRadar, radarAllies,
@@ -2415,13 +1392,14 @@ const { stepFrameSimulation, presentFrame } = createFrameRunner({
     get bootSentinelCleared() { return bootSentinelCleared; }, set bootSentinelCleared(v) { bootSentinelCleared = v; },
     get loadingDone() { return loadingDone; },
     get loadingMatchPrepared() { return loadingMatchPrepared; },
+    get lastDamageSource() { return lastDamageSource; }, set lastDamageSource(v) { lastDamageSource = v; },
     get loadingMatchRejected() { return loadingMatchRejected; },
     get fatalBootFailure() { return fatalBootFailure; },
   },
   deps: {
     document, scene, camera, renderer, controls,
     world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells,
-    enemyMgr, brRuntime, skyline, updateSky: (dt) => updateSky(skyDome, dt), cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
+    enemyMgr, brRuntime, skyline, updateSky: (dt) => updateSky(skyDome, dt), cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion, killcamRing, killcamReplay,
     secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
     buildHostStatePacket, tickNet,
@@ -2440,7 +1418,7 @@ const { stepFrameSimulation, presentFrame } = createFrameRunner({
     getTouchHoldBreath: () => touchHoldBreath,
     viewMode, TPP, constrainCamera, devBodyYaw, BASE_GROUND_SPEED, zombiePerks,
     opticReticle, scopeOverlay, scopeBreath, graphicsTier, getMenuStage: () => menuStage,
-    postMatch, startScreen, menuPoster, applyPixelRatio, renderWorldPasses, viewCamera, decals, decalProbe,
+    postMatch, startScreen, menuPoster, applyPixelRatio, renderWorldPasses, viewCamera, selectiveGlow, decals, decalProbe,
     shouldClearBootSentinel, clearBootSentinel, bootStorage, bootDiagnostics, loadingReadiness, loadingMatch, devShot,
     dynamicRes, updatePerfStatsOverlay, perfStats, perfReport, performanceMeter, perfTelemetry,
     debugFlags, perfBreakdown, endGame, sndActionEl, sndActionLabel, phase2,

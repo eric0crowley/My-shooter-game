@@ -45,6 +45,48 @@ export class BoxBatch {
     const q = new THREE.Quaternion().setFromUnitVectors(UP, dir);
     return this.addRotated(material, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, thickness, length, thickness, q, color);
   }
+  /** Architectural column with plinth base and upper cornice capital (zero extra draw calls). */
+  addPillarTrim(material, x, z, bottomY, height, width = 0.5, { trimMat = material, color = null, trimColor = null } = {}) {
+    const plinthH = Math.min(0.28, height * 0.12);
+    const capH = Math.min(0.24, height * 0.1);
+    this.add(material, x, bottomY + height / 2, z, width, height, width, 0, color);
+    this.add(trimMat, x, bottomY + plinthH / 2, z, width + 0.14, plinthH, width + 0.14, 0, trimColor);
+    this.add(trimMat, x, bottomY + height - capH / 2, z, width + 0.16, capH, width + 0.16, 0, trimColor);
+    return this;
+  }
+  /** Recessed doorway frame (left/right jamb pilasters + header lintel). */
+  addDoorFrame(material, x, bottomY, z, width, height, depth = 0.28, { axis = 'z', trimMat = material, jamb = 0.16, color = null } = {}) {
+    const halfW = width / 2;
+    if (axis === 'z') {
+      this.add(material, x - halfW, bottomY + height / 2, z, jamb, height, depth, 0, color);
+      this.add(material, x + halfW, bottomY + height / 2, z, jamb, height, depth, 0, color);
+      this.add(trimMat, x, bottomY + height + jamb * 0.55, z, width + jamb * 2, jamb * 1.1, depth + 0.06, 0, color);
+    } else {
+      this.add(material, x, bottomY + height / 2, z - halfW, depth, height, jamb, 0, color);
+      this.add(material, x, bottomY + height / 2, z + halfW, depth, height, jamb, 0, color);
+      this.add(trimMat, x, bottomY + height + jamb * 0.55, z, depth + 0.06, jamb * 1.1, width + jamb * 2, 0, color);
+    }
+    return this;
+  }
+  /** Overhead utility conduit/pipe run with optional ceiling hangers. */
+  addConduitRun(material, x1, y, z1, x2, z2, { thickness = 0.07, hangerStep = 4, ceilingY = null, color = null } = {}) {
+    this.beam(material, [x1, y, z1], [x2, y, z2], thickness, color);
+    if (ceilingY !== null && ceilingY > y + 0.05) {
+      const dist = Math.hypot(x2 - x1, z2 - z1);
+      const steps = Math.max(1, Math.floor(dist / Math.max(1.5, hangerStep)));
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const hx = x1 + (x2 - x1) * t;
+        const hz = z1 + (z2 - z1) * t;
+        this.add(material, hx, (y + ceilingY) / 2, hz, thickness * 0.55, ceilingY - y, thickness * 0.55, 0, color);
+      }
+    }
+    return this;
+  }
+  /** Upper architectural cornice / ledge band. */
+  addCorniceBand(material, x, y, z, w, d, overhang = 0.14, thickness = 0.16, color = null) {
+    return this.add(material, x, y, z, w + overhang, thickness, d + overhang, 0, color);
+  }
   get count() { let n = 0; for (const l of this.parts.values()) n += l.length; return n; }
   build(parent, { castShadow = true, receiveShadow = true } = {}) {
     const o = new THREE.Object3D(); const meshes = []; const c = new THREE.Color();

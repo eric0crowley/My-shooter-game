@@ -11,14 +11,14 @@ import { ViewModeController } from '../src/player/ThirdPerson.js';
 
 // Exercise the actual main-loop functions with real Three.js actors, raycasts,
 // PlayerAim and AutoFire; input/trigger and surrounding application are faked.
-const src = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+const src = readFileSync(new URL('../src/match/InputAndMobileBinder.js', import.meta.url), 'utf8');
 const excerpt = (a, b) => {
   const x = src.indexOf(a), y = src.indexOf(b, x);
   if (x < 0 || y < 0) throw Error('Missing main integration function: ' + a);
   return src.slice(x, y);
 };
-const targetsFn = excerpt('function assistTargets() {', '\nfunction rotateView(');
-const mobileFn = excerpt('function updateMobileAim(dt, frozen) {', '\nsyncGyroListener();');
+const targetsFn = excerpt('  function assistTargets() {', '\n  function rotateView(').replace(/\bstate\./g, '');
+const mobileFn = excerpt('  function updateMobileAim(dt, frozen) {', '\n  syncGyroListener();').replace(/\bstate\./g, '');
 const buildStep = new Function('ctx', `
   const { THREE, camera, player, weapon, world, enemyMgr, preferences, playerAim, autoFire,
     assistEye, pickAssistTarget, assistPull, assistSnap, assistTargetForEnemy, segmentBoxEntry, findEnemyFromObject } = ctx;

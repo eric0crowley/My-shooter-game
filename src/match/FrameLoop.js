@@ -7,8 +7,8 @@ export function createFrameRunner({ state, deps }) {
   const {
     document, scene, camera, renderer, controls,
     world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells,
-    enemyMgr, brRuntime, skyline, updateSky, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
-    secondaryFire, blobShadows, enemyVisualCuller,
+    enemyMgr, brRuntime, skyline, updateSky, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion,
+    killcamRing, killcamReplay, secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
     buildHostStatePacket, tickNet,
     lanTransport, getLanRole, getLanMatchStarted, getLocalLanId, getLocalPlayerName,
@@ -23,7 +23,7 @@ export function createFrameRunner({ state, deps }) {
     soundEffects, input, sndFrozenInput, stamina, isTouchDevice, touchSprintBtn, getTouchHoldBreath,
     viewMode, TPP, constrainCamera, devBodyYaw, BASE_GROUND_SPEED, zombiePerks,
     opticReticle, scopeOverlay, scopeBreath, graphicsTier, getMenuStage, postMatch, startScreen, menuPoster,
-    applyPixelRatio, renderWorldPasses, viewCamera, decals, decalProbe, shouldClearBootSentinel,
+    applyPixelRatio, renderWorldPasses, viewCamera, selectiveGlow, decals, decalProbe, shouldClearBootSentinel,
     clearBootSentinel, bootStorage, bootDiagnostics, loadingReadiness, loadingMatch, devShot,
     dynamicRes, updatePerfStatsOverlay, perfStats, perfReport, performanceMeter, perfTelemetry,
     debugFlags, perfBreakdown, endGame, sndActionEl, sndActionLabel, phase2,
@@ -129,6 +129,19 @@ export function createFrameRunner({ state, deps }) {
     }
     muzzleLights?.update(dt);
     damageFlinch?.update(dt, { reduceMotion: preferences.reduceMotion });
+    {
+      const yaw = camera.rotation.y;
+      const side = player.vel.x * Math.cos(yaw) - player.vel.z * Math.sin(yaw);
+      weaponMotion?.update(dt, {
+        weapon,
+        yaw,
+        pitch: camera.rotation.x,
+        sprinting: !!(input.sprint && !player.sliding),
+        onGround: !!(player.onGround || player.mantling),
+        strafe: side / 9,
+        reduceMotion: preferences.reduceMotion,
+      });
+    }
     wallPullback?.update(dt, {
       eye: playerAim.eye,
       forward: playerAim.forward,
@@ -160,11 +173,24 @@ export function createFrameRunner({ state, deps }) {
     state.fxClock += dt; killFx.update(dt, state.fxClock);
     shells.update(dt);
     grenades.update(dt);
+    enemyMgr.activeHazards = grenades.live?.length ? grenades.live : null;
     barrels.update(dt, isBarrelTrigger);
     explosionFx.update(dt);
     state.cameraShake = Math.max(0, state.cameraShake - dt * 1.8);
     phase2?.update?.(dt);
     enemyMgr.update(dt, getEnemyTargets());
+    if (killcamRing && player.alive !== false) {
+      const kSrc = state.lastDamageSource || enemyMgr.enemies?.find(e => e?.alive && e.team !== 'ally' && e.group?.position)?.group?.position || null;
+      killcamRing.sample(dt, {
+        time: enemyMgr.elapsed || 0,
+        playerPos: camera.position,
+        playerYaw: camera.rotation.y,
+        playerPitch: camera.rotation.x,
+        killerPos: kSrc,
+        shotFlash: (weapon.flashTime || 0) > 0 ? 1 : 0,
+        weaponId: weapon.current?.id || 'rifle',
+      });
+    }
     if (state.activeMode === 'zombie' && player.alive !== false) zombieAudio.update(dt, enemyMgr.enemies, camera.position);
     if (!state.running || state.gameOver) return false;
     if (state.activeMode === 'gungame') { updateGunGame(dt); if (!state.running || state.gameOver) return false; }
@@ -197,7 +223,7 @@ export function createFrameRunner({ state, deps }) {
 
   function renderWorldAndViewmodel() {
     if (state.firstWorldFramePending) bootDiagnostics.mark('first-world-render-enter');
-    renderWorldPasses(renderer, scene, camera, viewCamera, weapon.view.visible);
+    renderWorldPasses(renderer, scene, camera, viewCamera, weapon.view.visible, selectiveGlow);
     if (state.firstWorldFramePending) {
       state.firstWorldFramePending = false;
       bootDiagnostics.mark('first-world-render-return');
@@ -266,6 +292,7 @@ export function createFrameRunner({ state, deps }) {
       } else if (viewMode.mode === 'tpp' || (running && fppBodyEnabled)) ensurePlayerBody();
       if (running && !gameOver && !viewMode.thirdPerson && !weapon.unarmed && !fppScoped) {
         wallPullback?.applyToView(weapon.view, { reduceMotion: preferences.reduceMotion });
+        weaponMotion?.applyToView(weapon.view, { aimBlend: weapon.aimBlend || 0, reduceMotion: preferences.reduceMotion });
       }
       updateFppArms(elapsed);
       emoteCtl.syncReturnToFpp();
@@ -339,7 +366,13 @@ export function createFrameRunner({ state, deps }) {
     // v1.5 menu 3: the Play tab is a painted poster (home-bg + hero) that covers
     // the canvas, so the 3D operator only renders on the other tabs — the lobby
     // costs the phone almost nothing while it sits on Play.
-    if (menuVisible && menuStage) { renderer.info.reset(); if (postVisible || !menuPoster()) menuStage.render(); state.menuFrameRendered = true; }
+    if (killcamReplay?.active) {
+      killcamReplay.update(wallElapsed, camera);
+      const prevVis = weapon.view.visible;
+      weapon.view.visible = false;
+      renderWorldPasses(renderer, scene, camera, viewCamera, false, selectiveGlow);
+      weapon.view.visible = prevVis;
+    } else if (menuVisible && menuStage) { renderer.info.reset(); if (postVisible || !menuPoster()) menuStage.render(); state.menuFrameRendered = true; }
     else renderWorldAndViewmodel();
     if (!state.bootSentinelCleared && shouldClearBootSentinel({
       readinessReady: loadingReadiness.ready, loadingDone: state.loadingDone, loadingMatch: !!loadingMatch,
@@ -351,6 +384,7 @@ export function createFrameRunner({ state, deps }) {
       clearBootSentinel(bootStorage);
     }
     if (devShot.pending) devShot.capture();
+    weaponMotion?.revertView(weapon.view);
     wallPullback?.revertView(weapon.view);
     camera.position.sub(renderSafetyOffset);
     camera.position.sub(shakeOffset);

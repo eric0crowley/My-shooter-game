@@ -6,15 +6,16 @@ import { Weapon } from '../src/player/Weapon.js';
 // Exercise the production touch binding and Gun Game equip function, together
 // with Weapon's real tier transition. The DOM and sound/UI observers are fake.
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-function sliceBetween(start, end) {
-  const a = main.indexOf(start), b = main.indexOf(end, a);
+const inputSrc = readFileSync(new URL('../src/match/InputAndMobileBinder.js', import.meta.url), 'utf8');
+function sliceBetween(src, start, end) {
+  const a = src.indexOf(start), b = src.indexOf(end, a);
   if (a < 0 || b < 0) throw new Error(`Production function not found: ${start}`);
-  return main.slice(a, b);
+  return src.slice(a, b);
 }
-const binding = sliceBetween('function onTap(el, fn) {', "\nonTap(document.getElementById('touch-reload')");
-const equip = sliceBetween('function ggEquip() {', '\nfunction gunGameKill()');
-const helperStart = main.indexOf('function syncTouchAimButton() {');
-const helper = helperStart < 0 ? '' : sliceBetween('function syncTouchAimButton() {', '\nfunction onTap(el, fn) {');
+const binding = sliceBetween(inputSrc, '  function onTap(el, fn) {', "\n  onTap(document.getElementById('touch-reload')").replace(/\bstate\./g, '');
+const equip = sliceBetween(main, 'function ggEquip() {', '\n// ---------- v1.3 zone name');
+const helperStart = inputSrc.indexOf('  function syncTouchAimButton() {');
+const helper = helperStart < 0 ? '' : sliceBetween(inputSrc, '  function syncTouchAimButton() {', '\n  function onTap(el, fn) {');
 
 function fixture() {
   const attrs = { 'aria-pressed': 'false' }, handlers = {};

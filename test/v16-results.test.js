@@ -69,8 +69,10 @@ test('results: scoreboard markup — both teams, scores, you + MVP rows, Persian
 test('results: wired into the game-over screen', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const modeSrc = readFileSync(new URL('../src/match/ModeControllersBinder.js', import.meta.url), 'utf8');
+  const combatSrc = readFileSync(new URL('../src/match/CombatFeedbackBinder.js', import.meta.url), 'utf8');
   const lifecycle = readFileSync(new URL('../src/match/Lifecycle.js', import.meta.url), 'utf8');
-  const combined = main + '\n' + lifecycle;
+  const combined = `${main}\n${modeSrc}\n${combatSrc}\n${lifecycle}`;
   const css = readFileSync(new URL('../src/ui/style.css', import.meta.url), 'utf8');
   for (const id of ['final-acc', 'final-hsrate', 'final-winstreak', 'final-board']) assert.match(html, new RegExp(`id="${id}"`), id);
   for (const hook of ['matchStats.shot()', 'matchStats.hit(', 'matchStats.playerKill(', 'matchStats.botKill(', 'matchStats.playerDied(', 'matchStats.reset(', 'settleMatch(', 'boardHtml(']) assert.ok(combined.includes(hook), hook);

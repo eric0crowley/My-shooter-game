@@ -72,9 +72,9 @@ const HEAD_PROP_RE = /(helmet|hat|head|mask|visor|hair)/i;
  */
 export function resolveFppBodyPlacement({ eyeNow, yaw = 0, crouchBlend = 0, sliding = false, out }) {
   const c = Math.max(0, Math.min(1, Number.isFinite(crouchBlend) ? crouchBlend : 0));
-  const setback = sliding ? 0.32 : 0.16 + 0.08 * c;
+  const setback = sliding ? 0.38 : 0.16 + 0.08 * c;
   out.x = eyeNow.x + Math.sin(yaw) * setback;
-  out.y = eyeNow.y;
+  out.y = sliding ? eyeNow.y - 0.04 : eyeNow.y;
   out.z = eyeNow.z + Math.cos(yaw) * setback;
   return out;
 }

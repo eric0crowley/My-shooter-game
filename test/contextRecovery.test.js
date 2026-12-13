@@ -74,9 +74,10 @@ test('C25 render fault pauses once, stays blocked on unsolicited GPU restore, ne
   f.events.dispatchEvent(new Event('webglcontextrestored')); assert.equal(f.r.canRender, false);
 });
 test('C25 animation exception routes to a blocking fault instead of repeating the broken frame', () => {
+  const ctxSrc = readFileSync(new URL('../src/match/ContextAndShadows.js', import.meta.url), 'utf8');
   assert.match(main, /try \{ animateFrame\(now\); \} catch \(error\) \{ contextRecovery.fail\(error\); \}/);
-  const loss = main.slice(main.indexOf('const contextRecovery ='), main.indexOf('// Cover a loss'));
-  assert.match(loss, /running = false; clearInput\(\); weapon.setTrigger\(false\)/);
-  assert.match(loss, /ambience.setPaused\(true\)/);
+  const loss = ctxSrc.slice(ctxSrc.indexOf('const contextRecovery ='), ctxSrc.indexOf('if (renderer.getContext()'));
+  assert.match(loss, /setRunning\(false\);\s*clearInput\(\);\s*weapon\.setTrigger\(false\)/);
+  assert.match(loss, /ambience\.setPaused\(true\)/);
   assert.doesNotMatch(loss, /endGame\(|settleMatch\(|enterGame\(\)/);
 });

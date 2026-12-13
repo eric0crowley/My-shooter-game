@@ -29,9 +29,11 @@ test('selected map is respected in training and other modes', () => {
   assert.equal(resolveMapId('?map=metro', store, session), 'metro', 'URL still wins');
   assert.equal(resolveMapId('', mem({ [MAP_STORAGE_KEY]: 'yard' })), DEFAULT_MAP, 'old saves of the yard fall back');
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const worldBoot = readFileSync(new URL('../src/match/WorldBootSetup.js', import.meta.url), 'utf8');
+  const inputSrc = readFileSync(new URL('../src/match/InputAndMobileBinder.js', import.meta.url), 'utf8');
   assert.match(main, /const want = mapForMode\(mode, menuMapId\);/);
-  assert.match(main, /maps: MENU_MAPS, current: menuMapId/);
-  assert.match(main, /voteOptions\(MENU_MAPS, currentMapId, activeMode\)/);
+  assert.match(worldBoot, /maps: MENU_MAPS, current: menuMapId/);
+  assert.match(inputSrc, /voteOptions\(MENU_MAPS, currentMapId, state\.activeMode\)/);
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(html, /<small>فصل صفر<\/small><strong>نسخهٔ بتا<\/strong>/, 'no invented season name');
   assert.doesNotMatch(html, /عملیات صحرا/);

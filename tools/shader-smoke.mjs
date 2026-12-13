@@ -17,6 +17,7 @@ import { applyWorldProjection } from '../src/render/PBR.js';
 import { addDecals, decalPlan } from '../src/render/Decals.js';
 import { skinMaterial } from '../src/progression/WeaponSkins.js';
 import { createParallaxReticleMaterial } from '../src/player/GunsmithView.js';
+import { SelectiveGlow } from '../src/render/SelectiveGlow.js';
 import { operatorMaterial } from '../src/characters/OperatorSkins.js';
 import { zombieMaterial } from '../src/characters/ZombieLook.js';
 import { buildMap } from '../src/maps/index.js';
@@ -177,6 +178,10 @@ export function runStaticShaderSmoke() {
     checks.push(verifyShaderMaterial('ZombieLook:runner:skin', zSkinMat, { requireCompileHook: true }));
     const zOutfitMat = zombieMaterial(new THREE.MeshStandardMaterial({ name: 'outfit', color: 0x446644 }), 'runner');
     checks.push(verifyShaderMaterial('ZombieLook:runner:outfit', zOutfitMat, { requireCompileHook: true }));
+
+    const glow = new SelectiveGlow({ width: 320, height: 180, enabled: true });
+    checks.push(verifyShaderMaterial('SelectiveGlow:bloom', glow.material));
+    glow.dispose();
 
     // 8. Map-specific custom shader hooks across atmosphere maps + tiers
     for (const mapId of ['island', 'qayen', 'persepolis']) {

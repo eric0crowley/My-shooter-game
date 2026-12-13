@@ -38,6 +38,10 @@ export class MenuStage {
     this.scene.fog = new THREE.Fog(0x07090c, 6, 14);
     this.camera = new THREE.PerspectiveCamera(32, 1, .1, 50);
     this.clock = new THREE.Clock();
+    this.camPosGoal = new THREE.Vector3(0, 1.25, 5.6);
+    this.camLookGoal = new THREE.Vector3(0, .98, 0);
+    this.camLookCur = new THREE.Vector3(0, .98, 0);
+    this.camSnapped = false;
     // v1.6 squad: teammates beside the operator (lobby) or a line-up after a team match
     this.squad = new THREE.Group(); this.scene.add(this.squad);
     this.mates = []; this.squadMembers = []; this.squadMode = 'lobby'; this.squadVisible = true; this.tagLayer = null;
@@ -132,22 +136,28 @@ export class MenuStage {
       this.camera.clearViewOffset();
       // operators in the upper two thirds, the cards under their feet
       const z = this.camera.aspect > 1.6 ? 6.4 : this.camera.aspect > 1.15 ? 7.4 : 11;
-      this.camera.position.set(0, 1.3, z);
-      this.camera.lookAt(0, .55, 0);
+      this.camPosGoal.set(0, 1.3, z);
+      this.camLookGoal.set(0, .55, 0);
       this.pivot.position.x = this.youX || 0;
     } else if (free) {
       const W = free.W, H = innerHeight, centre = free.width / 2;
       // v1.5: closer on short landscape phones so the operator fills the free area (~75 % of the height)
       const near = H < 560 ? 4.5 : 5.6;
-      this.camera.position.set(0, 1.25, near);
-      this.camera.lookAt(0, .98, 0);
+      this.camPosGoal.set(0, 1.25, near);
+      this.camLookGoal.set(0, .98, 0);
       this.camera.setViewOffset(W, H, W / 2 - centre, 0, W, H);
       this.pivot.position.x = 0;
     } else {
       this.camera.clearViewOffset();
-      this.camera.position.set(wide ? .95 : 0, 1.3, wide ? 5.6 : 6.2);
-      this.camera.lookAt(wide ? .95 : 0, .98, 0);
+      this.camPosGoal.set(wide ? .95 : 0, 1.3, wide ? 5.6 : 6.2);
+      this.camLookGoal.set(wide ? .95 : 0, .98, 0);
       this.pivot.position.x = wide ? -.05 : 0;
+    }
+    if (!this.camSnapped || this.squadMode === 'lineup') {
+      this.camera.position.copy(this.camPosGoal);
+      this.camLookCur.copy(this.camLookGoal);
+      this.camera.lookAt(this.camLookCur);
+      this.camSnapped = true;
     }
     this.camera.updateProjectionMatrix();
     // Showcase anchored in screen space: centre of the free area left of the
@@ -442,6 +452,16 @@ export class MenuStage {
     this.updateEntryFx(dt);
     this.focus += (this.focusTarget - this.focus) * (1 - Math.exp(-5 * dt));
     const f = this.focus * this.focus * (3 - 2 * this.focus);
+    // Smooth 3D lobby camera easing + gentle idle framing breath
+    const tCam = performance.now() * 0.0007;
+    const camEase = 1 - Math.exp(-6.5 * dt);
+    const breathX = this.squadMode === 'lineup' ? 0 : Math.sin(tCam) * 0.045 * (1 - f * 0.7);
+    const breathY = this.squadMode === 'lineup' ? 0 : Math.cos(tCam * 1.3) * 0.025 * (1 - f * 0.7);
+    this.camera.position.x += (this.camPosGoal.x + breathX - this.camera.position.x) * camEase;
+    this.camera.position.y += (this.camPosGoal.y + breathY - this.camera.position.y) * camEase;
+    this.camera.position.z += (this.camPosGoal.z - 0.55 * f - this.camera.position.z) * camEase;
+    this.camLookCur.lerp(this.camLookGoal, camEase);
+    this.camera.lookAt(this.camLookCur);
     this.spin += dt * .45;
     this.showcase.visible = f > .02;
     this.showcase.scale.setScalar((.6 + .4 * f) * (this.showcaseFit || 1));

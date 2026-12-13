@@ -29,8 +29,9 @@ test('showMainMenu clears combat overlays that tinted the lobby red', () => {
 });
 
 test('menu renders at full device pixels; matches keep dynamic resolution', () => {
+  const worldBoot = readFileSync(new URL('../src/match/WorldBootSetup.js', import.meta.url), 'utf8');
   const frameLoop = readFileSync(new URL('../src/match/FrameLoop.js', import.meta.url), 'utf8');
-  assert.match(main, /menuSharp\s*\n?\s*\?\s*Math\.min\(window\.devicePixelRatio/);
+  assert.match(worldBoot, /getMenuSharp\(\)\s*\n?\s*\?\s*Math\.min\(window\.devicePixelRatio/);
   assert.match(frameLoop, /state\.menuSharp = menuVisible;\s*\n\s*applyPixelRatio\(\);/);
 });
 

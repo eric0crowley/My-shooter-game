@@ -87,10 +87,11 @@ test('slide v1.6.2: faster and lower than the v1.1.1 slide, ends standing when s
 
 test('touch action buttons fire on pointerdown (second finger while the stick is held)', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const inputSrc = readFileSync(new URL('../src/match/InputAndMobileBinder.js', import.meta.url), 'utf8');
   for (const id of ['touch-crouch', 'touch-aim', 'touch-reload', 'touch-switch', 'touch-grenade']) {
-    assert.match(main, new RegExp(`onTap\\(document\\.getElementById\\('${id}'\\)`), id);
-    assert.doesNotMatch(main, new RegExp(`getElementById\\('${id}'\\)\\??\\.addEventListener\\('click'`), `${id} no click`);
+    assert.match(inputSrc, new RegExp(`onTap\\(document\\.getElementById\\('${id}'\\)`), id);
+    assert.doesNotMatch(inputSrc, new RegExp(`getElementById\\('${id}'\\)\\??\\.addEventListener\\('click'`), `${id} no click`);
   }
-  assert.match(main, /onTap\(sprintBtn/);
+  assert.match(inputSrc, /onTap\(sprintBtn/);
   assert.match(main, /player\.onMantle = /);
 });

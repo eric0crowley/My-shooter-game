@@ -32,15 +32,16 @@ test('one-shot start is validated and consumed without dropping other flags', ()
 });
 
 test('actual post-match vote chooses its winner even when persistent storage is blocked', () => {
-  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  const start = main.indexOf('function playVoteWinner() {'); const end = main.indexOf("document.getElementById('restart-btn')",start);
+  const inputSrc = readFileSync(new URL('../src/match/InputAndMobileBinder.js', import.meta.url), 'utf8');
+  const start = inputSrc.indexOf('  function playVoteWinner() {'); const end = inputSrc.indexOf("  document.getElementById('restart-btn')", start);
   assert.ok(start >= 0 && end > start);
   let target = null, started = null, stopped = false;
   const ctx = { retryMatchReward: false, resolveVote: () => ({ winner: 0 }), vote: { options: [{ map:'bazaar', mode:'snd' }] },
     stopVote: () => { stopped = true; }, currentMapId: 'range', saveMapId: () => false, mapStorage: null,
     matchReloadUrl, sessionStore: blocked, location: { href:'https://game.test/?map=range', replace: u => target = u },
-    startGame: mode => { started = mode; }, activeMode:'training' };
-  const actual = vm.runInNewContext(`(${main.slice(start,end).trim()})`, ctx);
+    getMatchLifecycle: () => ({ startGame: mode => { started = mode; } }), activeMode:'training' };
+  const body = inputSrc.slice(start, end).replace(/\bstate\.retryMatchReward\b/g, 'retryMatchReward').trim();
+  const actual = vm.runInNewContext(`(${body})`, ctx);
   assert.equal(actual(), true); assert.equal(stopped, true); assert.equal(started, null);
   const u = new URL(target); assert.equal(u.searchParams.get('map'), 'bazaar'); assert.equal(u.searchParams.get('rof-start-once'), 'snd');
 });

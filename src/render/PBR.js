@@ -47,9 +47,10 @@ export function applyWorldProjection(material, { metres = 3, macro = .15, mean =
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uWorldTexScale;\nvarying vec3 vPbrWorld;')
+      .replace('#include <common>', '#include <common>\nuniform float uWorldTexScale;\nvarying vec3 vPbrWorld;\nvarying vec3 vPbrLocal;')
       .replace('#include <fog_vertex>', `#include <fog_vertex>
       {
+        vPbrLocal = position;
         vec4 wpP = vec4(transformed, 1.0);
         vec3 wnP = objectNormal;
         #ifdef USE_INSTANCING
@@ -77,7 +78,7 @@ export function applyWorldProjection(material, { metres = 3, macro = .15, mean =
         vPbrWorld = wpP.xyz;
       }`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uMacro;\nuniform vec3 uTexMean;\nuniform float uLumaMode;\nvarying vec3 vPbrWorld;\n' + NOISE)
+      .replace('#include <common>', '#include <common>\nuniform float uMacro;\nuniform vec3 uTexMean;\nuniform float uLumaMode;\nvarying vec3 vPbrWorld;\nvarying vec3 vPbrLocal;\n' + NOISE)
       .replace('#include <map_fragment>', `#include <map_fragment>
       #ifdef USE_MAP
         if (uLumaMode > 0.5) {
@@ -89,7 +90,10 @@ export function applyWorldProjection(material, { metres = 3, macro = .15, mean =
       #endif
       {
         float mvP = pbrNoise(vPbrWorld.xz * .07 + vPbrWorld.y * .03) * .65 + pbrNoise(vPbrWorld.xz * .21 + 17.0) * .35;
-        diffuseColor.rgb *= 1.0 + uMacro * (mvP * 2.0 - 1.0);
+        float boxBaseAo = smoothstep(-0.55, 0.25, vPbrLocal.y);
+        float boxCornerAo = 1.0 - 0.10 * smoothstep(0.32, 0.50, abs(vPbrLocal.x)) * smoothstep(0.32, 0.50, abs(vPbrLocal.z));
+        float boxEdgeWear = 1.0 + 0.045 * smoothstep(0.42, 0.50, vPbrLocal.y) * max(smoothstep(0.38, 0.50, abs(vPbrLocal.x)), smoothstep(0.38, 0.50, abs(vPbrLocal.z)));
+        diffuseColor.rgb *= (1.0 + uMacro * (mvP * 2.0 - 1.0)) * mix(0.84, 1.0, boxBaseAo) * boxCornerAo * boxEdgeWear;
       }`);
   };
   material.customProgramCacheKey = () => 'pbr-world-v2';

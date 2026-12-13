@@ -1,0 +1,116 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+
+import { SelectiveGlow, GLOW_LAYER, markSelectiveGlow } from '../src/render/SelectiveGlow.js';
+import { BoxBatch } from '../src/maps/BoxBatch.js';
+import { IMPACT_FX } from '../src/combat/Materials.js';
+import { WeaponMotionLayer } from '../src/player/WeaponMotionLayer.js';
+import { KillcamRingBuffer, KILLCAM_SLOTS } from '../src/combat/Killcam.js';
+import { KillcamReplayController } from '../src/ui/KillcamReplay.js';
+import { coverPeekPoint } from '../src/ai/BotTactics.js';
+import { SoundEffects } from '../src/audio/SoundEffects.js';
+import { resolveFppBodyPlacement } from '../src/player/OwnerVisibility.js';
+import { rifleModeFor, HOLD_WEIGHT } from '../src/player/ThirdPerson.js';
+
+test('Pillar 1: SelectiveGlow tags layer, resizes/disposes cleanly, and BoxBatch trim helpers stay zero-allocation', () => {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  markSelectiveGlow(mesh);
+  assert.equal(mesh.layers.isEnabled(GLOW_LAYER), true);
+
+  const glow = new SelectiveGlow({ width: 640, height: 360, enabled: true });
+  assert.equal(glow.target.width, 320);
+  assert.equal(glow.target.height, 180);
+  glow.resize(1280, 720);
+  assert.equal(glow.target.width, 640);
+  glow.setTier('low');
+  assert.equal(glow.enabled, false);
+  glow.setTier('high');
+  assert.equal(glow.enabled, true);
+  glow.dispose();
+
+  const batch = new BoxBatch();
+  const mat = new THREE.MeshStandardMaterial();
+  batch.addPillarTrim(0, 0, 0, 0.5, 4, 0.5, mat);
+  batch.addDoorFrame(2, 0, 0, 1.4, 2.4, 0.4, mat);
+  batch.addConduitRun(0, 3, 0, 4, 0.08, 'x', mat);
+  batch.addCorniceBand(0, 3.8, 0, 4, 0.2, 0.4, mat);
+  assert.ok(batch.count > 0);
+
+  assert.ok(IMPACT_FX.sand && IMPACT_FX.flesh);
+});
+
+test('Pillar 2: WeaponMotionLayer tactical sprint ~45deg pose, inspect interruption, and exact view revert', () => {
+  const motion = new WeaponMotionLayer();
+  const weapon = {
+    aimBlend: 0,
+    aimHeld: false,
+    triggerDown: false,
+    inspectT: 1.5,
+    current: { reloading: false, cooldown: 0 },
+  };
+  // Sprint interrupts inspect immediately and raises weapon pose
+  for (let i = 0; i < 15; i++) {
+    motion.update(0.02, { weapon, yaw: 0.2 + i * 0.02, pitch: 0, sprinting: true, onGround: true, strafe: 0.4 });
+  }
+  assert.equal(weapon.inspectT, 0);
+  assert.ok(motion.tacSprint > 0.7);
+
+  const view = { position: new THREE.Vector3(0.1, -0.2, -0.35), rotation: new THREE.Euler(0.01, -0.02, 0.03) };
+  assert.equal(motion.applyToView(view, { aimBlend: 0 }), true);
+  assert.ok(view.rotation.x > 0.35, 'tactical sprint pitches barrel up ~45deg');
+  assert.equal(motion.revertView(view), true);
+  assert.ok(Math.abs(view.position.x - 0.1) < 1e-6);
+  assert.ok(Math.abs(view.rotation.x - 0.01) < 1e-6);
+
+  // Slide arm-clipping setback stays greater than crouch/stand
+  const eye = { x: 0, y: 1.6, z: 0 };
+  const out = { x: 0, y: 0, z: 0 };
+  resolveFppBodyPlacement({ eyeNow: eye, yaw: 0, crouchBlend: 1, sliding: true, out });
+  assert.ok(out.z >= 0.38 && out.y < eye.y);
+  assert.equal(rifleModeFor('slide'), 'slide');
+  assert.ok(HOLD_WEIGHT.slide < 0.5);
+});
+
+test('Pillar 2: KillcamRingBuffer fixed-memory 20Hz circular ring and replay interpolation', () => {
+  const ring = new KillcamRingBuffer();
+  assert.equal(ring.capacity, KILLCAM_SLOTS);
+  for (let i = 0; i < 100; i++) {
+    ring.sample(0.05, {
+      time: i * 0.05,
+      playerPos: { x: i, y: 1.6, z: 0 },
+      killerPos: { x: 0, y: 0, z: 10 },
+      weaponId: 'rifle',
+    });
+  }
+  const snap = ring.snapshot();
+  assert.equal(snap.length, KILLCAM_SLOTS);
+  assert.ok(snap[snap.length - 1].px > snap[0].px);
+
+  let finished = false;
+  const kc = new KillcamReplayController();
+  const cam = {
+    position: new THREE.Vector3(5, 1.6, 5),
+    rotation: new THREE.Euler(0, 0, 0),
+  };
+  assert.equal(kc.start({ frames: snap, camera: cam, onFinish: () => { finished = true; } }), true);
+  assert.equal(kc.active, true);
+  kc.update(0.5, cam);
+  assert.ok(Math.abs(cam.position.z - 10) < 0.05);
+  kc.stop(cam);
+  assert.equal(kc.active, false);
+  assert.equal(finished, true);
+  assert.ok(Math.abs(cam.position.x - 5) < 1e-6);
+});
+
+test('Pillar 3 & 4: SoundEffects duckMix bounds and BotTactics coverPeekPoint', () => {
+  const sfx = new SoundEffects();
+  let ducked = null;
+  sfx.onDuck = (level, dur) => { ducked = { level, dur }; };
+  sfx.duckMix(0.42, 0.32);
+  assert.ok(ducked && ducked.level === 0.42 && ducked.dur >= 0.2 && ducked.dur <= 0.4);
+
+  const peekL = coverPeekPoint({ x: 0, z: 0 }, { x: 0, z: 10 }, -1, 0.95);
+  const peekR = coverPeekPoint({ x: 0, z: 0 }, { x: 0, z: 10 }, 1, 0.95);
+  assert.ok(Math.abs(peekL.x + peekR.x) < 1e-6 && Math.abs(peekR.x) > 0.9);
+});

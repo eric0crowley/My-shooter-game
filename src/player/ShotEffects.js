@@ -140,31 +140,32 @@ export class ShotEffects {
     this.decalAge[i] = 0;
     return i;
   }
-  /** v1.4: material-aware hit — sparks, debris, dust/splash puff and a matching bullet hole. */
+  /** v1.4+: material-aware hit — normal-aligned sparks, debris, dust/splash puff and matching bullet hole. */
   impact(point, normal, material = 'concrete') {
     const fx = impactFx(material);
     if (fx.hole >= 0) this.addDecal(point, normal, fx.hole);
+    const nx = normal?.x || 0, ny = normal?.y || 1, nz = normal?.z || 0;
     const spawn = (count, col, speed, life, up = 0) => {
       for (let p = 0; p < count; p++) {
         const i = this.next++ % this.capacity, k = i * 3;
-        this.life[i] = life * (.75 + Math.random() * .5); // ≤ 1.25 × base (particles all gone within .4 s)
-        this.positions[k] = point.x + normal.x * .025; this.positions[k + 1] = point.y + normal.y * .025; this.positions[k + 2] = point.z + normal.z * .025;
-        const s = speed * (.5 + Math.random());
-        this.velocity[k] = normal.x * s + (Math.random() - .5) * speed;
-        this.velocity[k + 1] = normal.y * s + (Math.random() - .5) * speed + up;
-        this.velocity[k + 2] = normal.z * s + (Math.random() - .5) * speed;
+        this.life[i] = life * (.75 + Math.random() * .5);
+        this.positions[k] = point.x + nx * .025; this.positions[k + 1] = point.y + ny * .025; this.positions[k + 2] = point.z + nz * .025;
+        const s = speed * (.55 + Math.random() * .95);
+        this.velocity[k] = nx * s + (Math.random() - .5) * speed * .85;
+        this.velocity[k + 1] = ny * s + (Math.random() - .5) * speed * .85 + up;
+        this.velocity[k + 2] = nz * s + (Math.random() - .5) * speed * .85;
         this.colors[k] = this.base[k] = col[0]; this.colors[k + 1] = this.base[k + 1] = col[1]; this.colors[k + 2] = this.base[k + 2] = col[2];
       }
     };
-    if (fx.sparks) spawn(fx.sparks, [1, .72, .32], 3.2, .16);
-    if (fx.debris) spawn(fx.debris, fx.debrisColor, fx.splash ? 1.2 : 1.8, .3, fx.splash ? 3.6 : .6);
+    if (fx.sparks) spawn(fx.sparks, [1, .76, .36], 3.5, .17);
+    if (fx.debris) spawn(fx.debris, fx.debrisColor, fx.splash ? 1.2 : 1.9, .3, fx.splash ? 3.6 : .6);
     this.geometry.attributes.position.needsUpdate = true; this.geometry.attributes.color.needsUpdate = true;
     for (let p = 0; p < fx.puff; p++) {
       const i = this.puffNext++ % this.puffCapacity, k = i * 3, c = i * 4;
       const life = fx.splash ? .45 : .7 + Math.random() * .3;
       this.puffLife[i] = this.puffMax[i] = life;
-      this.puffPos[k] = point.x + normal.x * .08; this.puffPos[k + 1] = point.y + normal.y * .08 + .02; this.puffPos[k + 2] = point.z + normal.z * .08;
-      this.puffVel[k] = normal.x * .7 + (Math.random() - .5) * .4; this.puffVel[k + 1] = normal.y * .7 + .25 + (fx.splash ? 1.2 : 0); this.puffVel[k + 2] = normal.z * .7 + (Math.random() - .5) * .4;
+      this.puffPos[k] = point.x + nx * .08; this.puffPos[k + 1] = point.y + ny * .08 + .02; this.puffPos[k + 2] = point.z + nz * .08;
+      this.puffVel[k] = nx * .7 + (Math.random() - .5) * .4; this.puffVel[k + 1] = ny * .7 + .25 + (fx.splash ? 1.2 : 0); this.puffVel[k + 2] = nz * .7 + (Math.random() - .5) * .4;
       this.puffCol[c] = fx.puffColor[0]; this.puffCol[c + 1] = fx.puffColor[1]; this.puffCol[c + 2] = fx.puffColor[2]; this.puffCol[c + 3] = .55;
     }
     if (fx.puff) { this.puffGeo.attributes.position.needsUpdate = true; this.puffGeo.attributes.color.needsUpdate = true; }

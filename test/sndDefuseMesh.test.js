@@ -7,7 +7,7 @@ import { SndDirector } from '../src/ai/SndBots.js';
 test('bot or player defuse hides the planted bomb mesh immediately', () => {
   const src=readFileSync(new URL('../src/main.js', import.meta.url),'utf8');
   const start=src.indexOf('enemyMgr.onSndEvent = (event, bot) => {');
-  const end=src.indexOf('\nfunction updateSnd(',start);
+  const end=src.indexOf('\nconst { flushPendingKills',start);
   assert.ok(start>=0 && end>start);
   const callback=src.slice(start,end);
   for (const actor of ['bot','player']) {

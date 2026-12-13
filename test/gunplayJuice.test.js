@@ -183,12 +183,13 @@ test('AAA-P1-2 createHapticsController: touch-gated, cooldown-throttled, distinc
 
 test('AAA-P1-2 wiring: FrameLoop, Lifecycle, and main.js stay coherent and render-only', () => {
   const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const combatSrc = readFileSync(new URL('../src/match/CombatFeedbackBinder.js', import.meta.url), 'utf8');
   const frameSrc = readFileSync(new URL('../src/match/FrameLoop.js', import.meta.url), 'utf8');
   const lifecycleSrc = readFileSync(new URL('../src/match/Lifecycle.js', import.meta.url), 'utf8');
 
   assert.match(mainSrc, /muzzleLights\.flash\(/);
   assert.match(mainSrc, /enemyMgr\.onBotShot[\s\S]*muzzleLights\.flash\(/);
-  assert.match(mainSrc, /damageFlinch\.trigger\(/);
+  assert.match(combatSrc, /damageFlinch\.trigger\(/);
   assert.match(mainSrc, /createReloadAudioSync\(/);
   assert.match(frameSrc, /muzzleLights\?\.update\(dt\)/);
   assert.match(frameSrc, /damageFlinch\?\.update\(dt/);

@@ -2,6 +2,84 @@ const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 const fa = n => String(n).replace(/\d/g, d => FA_DIGITS[d]);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+export const KILLCAM_SAMPLE_HZ = 20;
+export const KILLCAM_DURATION_SEC = 3.5;
+export const KILLCAM_SLOTS = Math.round(KILLCAM_SAMPLE_HZ * KILLCAM_DURATION_SEC); // 70 slots fixed memory
+
+/**
+ * Fixed-memory 20Hz circular ring buffer recording player & primary threat
+ * kinematics with zero per-frame allocations during active gameplay.
+ */
+export class KillcamRingBuffer {
+  constructor(capacity = KILLCAM_SLOTS, sampleHz = KILLCAM_SAMPLE_HZ) {
+    this.capacity = Math.max(10, capacity | 0);
+    this.sampleInterval = 1 / Math.max(5, sampleHz);
+    this.slots = Array.from({ length: this.capacity }, () => ({
+      time: 0,
+      px: 0, py: 0, pz: 0, pyaw: 0, ppitch: 0,
+      kx: 0, ky: 0, kz: 0, kyaw: 0,
+      shotFlash: 0,
+      weaponId: 'rifle',
+    }));
+    this.head = 0;
+    this.count = 0;
+    this.accum = 0;
+  }
+
+  reset() {
+    this.head = 0;
+    this.count = 0;
+    this.accum = 0;
+  }
+
+  sample(dt, {
+    time = 0,
+    playerPos = null,
+    playerYaw = 0,
+    playerPitch = 0,
+    killerPos = null,
+    killerYaw = 0,
+    shotFlash = 0,
+    weaponId = 'rifle',
+  } = {}) {
+    if (!(dt > 0)) return false;
+    this.accum += dt;
+    if (this.accum < this.sampleInterval) return false;
+    this.accum %= this.sampleInterval;
+
+    const s = this.slots[this.head];
+    s.time = Number(time) || 0;
+    s.px = playerPos?.x || 0;
+    s.py = playerPos?.y || 1.6;
+    s.pz = playerPos?.z || 0;
+    s.pyaw = playerYaw || 0;
+    s.ppitch = playerPitch || 0;
+    s.kx = killerPos?.x ?? s.px;
+    s.ky = killerPos?.y ?? s.py;
+    s.kz = killerPos?.z ?? s.pz;
+    s.kyaw = killerYaw || 0;
+    s.shotFlash = shotFlash > 0 ? 1 : 0;
+    s.weaponId = weaponId || 'rifle';
+
+    this.head = (this.head + 1) % this.capacity;
+    if (this.count < this.capacity) this.count++;
+    return true;
+  }
+
+  /** Freeze an ordered snapshot (oldest -> newest) for Killcam / POTM playback. */
+  snapshot() {
+    const n = this.count;
+    if (!n) return [];
+    const out = new Array(n);
+    const start = this.count === this.capacity ? this.head : 0;
+    for (let i = 0; i < n; i++) {
+      const src = this.slots[(start + i) % this.capacity];
+      out[i] = { ...src };
+    }
+    return out;
+  }
+}
+
 export class KillcamRecorder {
   constructor(maxEntries = 16) {
     this.maxEntries = maxEntries;

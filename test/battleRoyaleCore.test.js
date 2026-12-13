@@ -231,12 +231,13 @@ test('Battle Royale Core is wired into menu, HTML, HUD, Radar, EnemyManager, and
   assert.match(read('src/ui/Radar.js'), /storm = null/);
   assert.match(read('src/ai/EnemyManager.js'), /this\.br = new BrDirector\(/);
   const main = read('src/main.js');
+  const combat = read('src/match/CombatFeedbackBinder.js');
   const lifecycle = read('src/match/Lifecycle.js');
   const frameLoop = read('src/match/FrameLoop.js');
   assert.match(main, /mode === 'br'/);
   assert.match(lifecycle, /brRuntime\.start\(/);
   assert.match(frameLoop, /brRuntime\.update\(/);
-  assert.match(main, /brRuntime\.onPlayerDeath\(/);
+  assert.match(combat, /brRuntime\.onPlayerDeath\(/);
   assert.match(frameLoop, /weapon\.view\.visible\s*=\s*!scoped\s*&&\s*!weapon\.unarmed/);
 });
 

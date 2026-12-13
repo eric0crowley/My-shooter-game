@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
 import { BoxBatch } from './BoxBatch.js';
+import { markSelectiveGlow } from '../render/SelectiveGlow.js';
 import { loadModelProps } from './ModelProps.js';
 import { OUTPOST_HALF, FENCE_H, MODELS, SITES, SHOP, FLAG_SPOTS, outpostLayout, outpostColliders, outpostZoneAt } from './OutpostLayout.js';
 
@@ -57,7 +58,9 @@ export function buildOutpost(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     batch.add(M.conc, (p.minX + p.maxX) / 2, .03, (p.minZ + p.maxZ) / 2, p.maxX - p.minX + 1.6, .06, p.maxZ - p.minZ + 1.6, 0, 0xbdb3a2);
   // Store overhead corrugated porch awning (above player height, zero collider impact)
   batch.add(M.rust, SHOP.x - .9, 3.45, SHOP.z + 4.9, 6.4, .09, 2.1);
-  for (const px of [SHOP.x - 3.9, SHOP.x + 2.1]) batch.add(M.wood, px, 1.75, SHOP.z + 5.75, .14, 3.5, .14);
+  batch.addCorniceBand(M.wood, SHOP.x - .9, 3.52, SHOP.z + 4.9, 6.4, 2.1, .14, .08);
+  for (const px of [SHOP.x - 3.9, SHOP.x + 2.1]) batch.addPillarTrim(M.wood, px, SHOP.z + 5.75, 0, 3.5, .14, { trimMat: M.conc });
+  batch.addConduitRun(M.wire, -18, 3.7, -34.5, 18, -34.5, { thickness: .04, hangerStep: 9 });
   // Tactical S&D site boundary markers + center crosses (all merged in M.paint)
   for (const s of [SITES.A, SITES.B]) {
     batch.add(M.paint, s.x, .07, s.z, 2.6, .012, .16);
@@ -114,7 +117,10 @@ export function buildOutpost(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
 
   const ready = loadModelProps(root, assetUrl, specs).then((loaded) => {
     if (fb.count) fb.build(root, { castShadow: true });
-    if (far.count) far.build(root, { castShadow: false, receiveShadow: false }); // ruins + cliff stand-ins
+    if (far.count) {
+      const farMeshes = far.build(root, { castShadow: false, receiveShadow: false });
+      for (const fm of farMeshes) if (fm.material === M.beacon) markSelectiveGlow(fm);
+    }
     return loaded;
   });
 

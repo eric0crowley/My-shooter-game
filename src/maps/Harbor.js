@@ -153,9 +153,11 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   // ---------- RTG gantry crane over mid (landmark) ----------
   const ch = CRANE.h, legHalf = CRANE.leg / 2;
   for (const [x, z] of CRANE.legs) {
-    batch.add(M.rtg, x, ch / 2, z, CRANE.leg, ch, CRANE.leg);
-    batch.add(M.dark, x, .45, z, CRANE.leg + .02, .9, CRANE.leg + .02); // wheel bogie
+    batch.addPillarTrim(M.rtg, x, z, 0, ch, CRANE.leg, { trimMat: M.dark });
+    batch.add(M.dark, x, .45, z, CRANE.leg + .04, .9, CRANE.leg + .04); // wheel bogie
   }
+  batch.addConduitRun(M.dark, -18, 4.9, 29.3, 18, 29.3, { thickness: .07, hangerStep: 6, ceilingY: 5.3 });
+  batch.addCorniceBand(M.concrete, 0, 1.12, -30, 2 * H, .55, .14, .12);
   for (const z of [-3.4, 3.4]) {
     batch.add(M.rtg, 0, ch + .55, z, 17.3, 1.1, .9); // main girders
     batch.add(M.hazard, 0, ch + .02, z, 17.3, .06, .95);

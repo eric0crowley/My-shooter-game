@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
-const extract=(a,b)=>{const i=main.indexOf(a),j=main.indexOf(b,i); if(i<0||j<0) throw Error(a); return main.slice(i,j);};
-const prime=extract('let audioPrimed = false;', "\naddEventListener('pointerdown', primeMenuAudio");
-const setting=extract("const musicToggle = document.getElementById('music-toggle');", "\nconst goreSelect =");
+const settingsSrc=readFileSync(new URL('../src/match/SettingsBinder.js',import.meta.url),'utf8');
+const extract=(src,a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i); if(i<0||j<0) throw Error(a); return src.slice(i,j);};
+const prime=extract(main,'let audioPrimed = false;', "\naddEventListener('pointerdown', primeMenuAudio");
+const setting=extract(settingsSrc,"const musicToggle = document.getElementById('music-toggle');", "\n  const goreSelect =").replace(/\bgetRunning\(\)/g, 'running');
 function setup() {
   let resolve; const pending=new Promise(r=>resolve=r); const calls=[]; let change;
   const soundEffects={unlock:()=>pending, music:k=>calls.push(k),setMusicEnabled(){}};

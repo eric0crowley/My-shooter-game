@@ -139,7 +139,29 @@ export class SoundEffects {
     this.musicEnabled = true;
     this.musicVolume = .32;
     this.musicEl = null; this.musicKind = null; this.musicFade = null;
+    this.duckGain = null;
+    this.onDuck = null;
     this.acousticProfile = { zoneType: 'open', indoor: 0, reverbGain: REVERB.outdoor, toneHz: 1800, slapDelay: 0.12, slapGain: 0.04 };
+  }
+
+  /**
+   * Pillar 3: Dynamic 200-400ms mix ducking on heavy explosions, flashbangs, or
+   * critical damage so footsteps, gunfire transients, and callouts stay clear.
+   */
+  duckMix(level = 0.48, durationSec = 0.30) {
+    const dur = Math.max(0.20, Math.min(0.40, Number.isFinite(durationSec) ? durationSec : 0.30));
+    const target = Math.max(0.22, Math.min(1, Number.isFinite(level) ? level : 0.48));
+    try { this.onDuck?.(target, dur); } catch { /* ignore */ }
+    if (!this.context || !this.duckGain?.gain) return false;
+    const now = this.context.currentTime;
+    const g = this.duckGain.gain;
+    try {
+      g.cancelScheduledValues?.(now);
+      g.setValueAtTime?.(g.value ?? 1, now);
+      g.linearRampToValueAtTime?.(target, now + 0.025);
+      g.setTargetAtTime?.(1, now + dur * 0.45, dur * 0.25);
+    } catch { /* fake audio context */ }
+    return true;
   }
 
   async unlock() {
@@ -149,6 +171,9 @@ export class SoundEffects {
       this.context = new AudioContextClass();
       this.master = this.context.createGain();
       this.master.gain.value = 0.32;
+      this.duckGain = this.context.createGain();
+      this.duckGain.gain.value = 1;
+      this.master.connect(this.duckGain);
       // Roadmap 2.7: safety compressor/limiter keeps stacked explosions & gunfire from clipping phone speakers.
       if (typeof this.context.createDynamicsCompressor === 'function') {
         this.compressor = this.context.createDynamicsCompressor();
@@ -157,10 +182,10 @@ export class SoundEffects {
         this.compressor.ratio.value = 6;
         this.compressor.attack.value = 0.003;
         this.compressor.release.value = 0.16;
-        this.master.connect(this.compressor);
+        this.duckGain.connect(this.compressor);
         this.compressor.connect(this.context.destination);
       } else {
-        this.master.connect(this.context.destination);
+        this.duckGain.connect(this.context.destination);
       }
       // v1.4 room reverb send: a generated impulse response; louder indoors (setIndoor / setAcousticProfile)
       try {
@@ -349,7 +374,10 @@ export class SoundEffects {
 
   // ---------- small v0.8 cues ----------
   ui(kind = 'click') { this.hz(kind === 'tab' ? 'ui_tab' : kind === 'choose' ? 'ui_choose' : 'ui_click', { volume: kind === 'choose' ? .3 : .34, jitter: .02 }); }
-  crouch() { this.hz(`crouch_${1 + Math.floor(Math.random() * 3)}`, { volume: .22, jitter: .05 }); }
+  crouch() {
+    this.hz(`crouch_${1 + Math.floor(Math.random() * 3)}`, { volume: .22, jitter: .05 });
+    this.noise(0.065, 0.022, 1700); // subtle tactical gear / cloth shift
+  }
   /** v1.8.16: your own slide — cloth and gravel scraping under you, not a body thump. */
   playerSlide(surface = 'concrete') {
     this.noise(0.26, 0.12, 760);
@@ -631,25 +659,31 @@ export class SoundEffects {
     if (!this.context) return;
     const lv = licensedShotVoice(weaponId, modelId);
     const ac = this.acousticProfile;
-    const addSlapback = () => {
-      if (!quiet && ac && ac.indoor > 0.35) {
+    // Pillar 3: 3-layer gunfire (Layer 1: mechanical transient, Layer 2: body punch, Layer 3: room/outdoor tail)
+    this.noise(0.016, quiet ? 0.032 : 0.055, quiet ? 3200 : 4400);
+    this.tone(weaponId === 'shotgun' ? 68 : (weaponId === 'pistol' ? 112 : 88), 0.085, 'sine', quiet ? 0.032 : 0.09, 36);
+    const addTail = () => {
+      if (quiet) return;
+      if (ac && ac.indoor > 0.35) {
         const slapVol = Math.min(0.24, (ac.slapGain ?? 0.14) * (weaponId === 'sniper' ? 1.25 : 0.95));
         const slapDelay = ac.slapDelay ?? 0.045;
         this.sfx(Math.random() < .5 ? 'ak47_distant_a' : 'ak47_distant_b', { volume: slapVol, delay: slapDelay, rate: ac.zoneType === 'tunnel' ? 1.06 : 0.96, jitter: .04 });
+      } else {
+        this.sfx(Math.random() < .5 ? 'ak47_distant_a' : 'ak47_distant_b', { volume: weaponId === 'sniper' ? 0.14 : 0.085, delay: 0.065, rate: 0.92, jitter: .04 });
       }
     };
     // v1.2 suppressor: quieter, higher, shorter-sounding shot
-    if (this.sfx(hz(lv.id), { volume: lv.volume * (quiet ? .32 : 1), rate: (lv.rate || 1) * (quiet ? 1.22 : 1), jitter: .025 })) { addSlapback(); return; }
+    if (this.sfx(hz(lv.id), { volume: lv.volume * (quiet ? .32 : 1), rate: (lv.rate || 1) * (quiet ? 1.22 : 1), jitter: .025 })) { addTail(); return; }
     const voice = shotVoice(weaponId, modelId);
     if (this.sfx(voice.id, { volume: voice.volume, rate: voice.rate, jitter: .02 })) {
       if (weaponId === 'sniper') this.sfx('awp_bolt_1', { volume: .5, delay: .42 });
-      addSlapback();
+      addTail();
       return;
     }
     const isShotgun = weaponId === 'shotgun';
     const isPistol = weaponId === 'pistol';
     const sampleVolume = isShotgun ? 0.52 : (isPistol ? 0.4 : 0.46);
-    if (this.playRecoveredSample(`shot:${weaponId}`, sampleVolume)) { addSlapback(); return; }
+    if (this.playRecoveredSample(`shot:${weaponId}`, sampleVolume)) { addTail(); return; }
     this.tone(isShotgun ? 88 : (isPistol ? 145 : 112), isShotgun ? 0.19 : 0.12, 'sawtooth', isShotgun ? 0.2 : 0.12, isShotgun ? 38 : 62);
     this.noise(isShotgun ? 0.17 : 0.1, isShotgun ? 0.22 : (isPistol ? 0.14 : 0.09), isShotgun ? 1200 : 2600);
   }
@@ -707,6 +741,7 @@ export class SoundEffects {
   }
 
   damage(amount = 10) {
+    if (amount >= 25) this.duckMix(0.55, 0.26);
     if (this.tp(amount >= 25 ? 'pain_large' : 'pain_small', { volume: .34, jitter: .05 })) { this.tone(92, 0.18, 'sawtooth', 0.08, 42); return; }
     if (Math.random() < .55) this.sfx('hurt', { volume: .28, jitter: .06 });
     this.tone(92, 0.24, 'sawtooth', 0.14, 42);
@@ -801,6 +836,7 @@ export class SoundEffects {
   explosion(position, listener, { colliders = null } = {}) {
     // A blast behind a wall keeps most of its weight but loses its crack (v1.8.13).
     const k = (0.35 + 0.65 * SoundEffects.falloff(position, listener, 60)) * (occludedBy(position, listener, colliders || []) ? .62 : 1);
+    if (k > 0.38) this.duckMix(Math.max(0.32, 0.72 - k * 0.4), 0.32);
     if (Math.random() < .4 && this.tp('explosion', { volume: .7 * k, jitter: .05 })) { this.tone(64, 0.6, 'sine', 0.2 * k, 26); return; }
     if (this.sfx('c4_explode', { volume: .75 * k, jitter: .05 })) { this.tone(64, 0.6, 'sine', 0.2 * k, 26); return; }
     this.tone(64, 0.9, 'sine', 0.42 * k, 26);
@@ -841,6 +877,14 @@ export class SoundEffects {
   }
 
   footstep(sprinting = false, surface = 'concrete') {
+    // Pillar 3: subtle tactical gear / sling rustle on movement
+    this.noise(0.042, sprinting ? 0.028 : 0.014, sprinting ? 2150 : 1600);
+    if (surface === 'sand' || surface === 'dirt') {
+      if (this.tp(`step_gravel_${1 + Math.floor(Math.random() * 4)}`, { volume: sprinting ? .36 : .25, rate: surface === 'sand' ? .88 : .96, jitter: .07 })) return;
+      this.noise(0.075, sprinting ? 0.065 : 0.042, surface === 'sand' ? 920 : 1150);
+      this.tone(54, 0.055, 'sine', sprinting ? 0.04 : 0.025, 38);
+      return;
+    }
     const n = STEP_VARIANTS[surface];
     if (n && this.tp(`step_${surface}_${1 + Math.floor(Math.random() * n)}`, { volume: (sprinting ? .4 : .28) * (surface === 'water' ? .8 : 1), jitter: .06 })) return;
     const base = surface === 'metal' ? 'step_metal' : 'step';
@@ -852,6 +896,12 @@ export class SoundEffects {
 
   land(speed = 8, surface = 'concrete') {
     const k = Math.min(1, speed / 14);
+    this.tone(520, 0.04, 'triangle', 0.024 * k, 320); // gear buckle settle
+    if (surface === 'sand' || surface === 'dirt') {
+      this.noise(0.12, 0.08 * k, 940);
+      this.tone(52, 0.11, 'sine', 0.085 * k, 34);
+      return;
+    }
     const ls = { metal: 'land_metal', wood: 'land_wood', water: 'land_water' }[surface];
     if (ls && this.tp(ls, { volume: .2 + .3 * k, jitter: .04 })) return;
     if (this.sfx(hz('land'), { volume: .18 + .3 * k, jitter: .04 })) return;

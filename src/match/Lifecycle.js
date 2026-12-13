@@ -14,7 +14,7 @@ export function createMatchLifecycle({ state, deps }) {
     zombiePerks, zombieSession, zombieAudio, streakTracker, updateStreakButton,
     scoreKeeper, matchStats, statsActor, combatFeed, lowHealthEl,
     opticReticle, shotEffects, killFx, explosionFx, shells, cameraFeel,
-    muzzleLights, damageFlinch, reloadAudioSync, wallPullback,
+    muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion, killcamRing, killcamReplay,
     performanceMeter, perfReport, soundEffects, ambience, mainMenu,
     preferences, preferenceStorage, dailyJournal, recoverDailyProgress,
     createMatchId, settleMatch, loadBest, teamMatchBonus, publishMatchReward,
@@ -75,6 +75,10 @@ export function createMatchLifecycle({ state, deps }) {
     damageFlinch?.reset?.();
     reloadAudioSync?.reset?.();
     wallPullback?.reset?.();
+    weaponMotion?.reset?.();
+    killcamRing?.reset?.();
+    killcamReplay?.stop?.();
+    state.lastDamageSource = null;
     state.stepDistance = 0;
     performanceMeter.reset();
     perfReport.reset(); // a new match must not inherit the previous match's frame times
@@ -226,6 +230,10 @@ export function createMatchLifecycle({ state, deps }) {
     damageFlinch?.reset?.();
     reloadAudioSync?.reset?.();
     wallPullback?.reset?.();
+    weaponMotion?.reset?.();
+    killcamRing?.reset?.();
+    killcamReplay?.stop?.();
+    state.lastDamageSource = null;
     soundEffects.music('menu');
     if (getLanRole()) void closeLanSession();
     clearInput();

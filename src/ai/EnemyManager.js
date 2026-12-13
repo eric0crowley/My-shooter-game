@@ -490,6 +490,33 @@ export class Enemy {
 
     const canSeeTarget = this.hasLineOfSight(target, colliders);
     if (this.kind === 'bot') {
+      const now = Number.isFinite(this.manager.elapsed) ? this.manager.elapsed : 0;
+      if ((this.flashedUntil || 0) > now) {
+        const side = (this.id & 1) ? 1 : -1;
+        this.group.rotation.y += side * dt * 2.2;
+        const speed = this.speed;
+        this.speed = speed * 0.5;
+        this.moveToward({ x: from.x + Math.cos(this.group.rotation.y) * side * 2, z: from.z - Math.sin(this.group.rotation.y) * side * 2 }, dt, colliders, bounds, 2, true);
+        this.speed = speed;
+        return;
+      }
+      const hazards = this.manager.activeHazards;
+      if (hazards?.length) {
+        for (let i = 0; i < hazards.length; i++) {
+          const h = hazards[i];
+          if (!h?.pos || h.fuse <= 0.05) continue;
+          const hx = from.x - h.pos.x;
+          const hz = from.z - h.pos.z;
+          const hd = Math.hypot(hx, hz);
+          if (hd < 7.5) {
+            const speed = this.speed;
+            this.speed = speed * 1.3;
+            this.moveToward({ x: from.x + (hx / Math.max(0.1, hd)) * 6, z: from.z + (hz / Math.max(0.1, hd)) * 6 }, dt, colliders, bounds, 6, true);
+            this.speed = speed;
+            return;
+          }
+        }
+      }
       if (canSeeTarget) this.group.rotation.y = Math.atan2(dx, dz);
       // Track target speed (for accuracy) and contact time (for reaction).
       const prev = this.lastTargetPos;

@@ -9,6 +9,7 @@ import { Operator } from '../characters/Operator.js';
 import { RECOVERED_ZOMBIE_ASSET } from '../characters/recoveredAssets.js';
 import { RiggedLibrary, RiggedActor } from '../characters/RiggedCharacters.js';
 import { botOperatorSkin } from '../characters/OperatorSkins.js';
+import { markSelectiveGlow } from '../render/SelectiveGlow.js';
 
 export function buildFallbackEnemyModel(enemy) {
   const isZombie = enemy.kind === 'zombie';
@@ -71,6 +72,8 @@ export function buildFallbackEnemyModel(enemy) {
     const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0xf07d43 });
     const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), eyeMaterial);
     const rightEye = leftEye.clone();
+    markSelectiveGlow(leftEye);
+    markSelectiveGlow(rightEye);
     leftEye.position.set(-0.105, 1.73, 0.248);
     rightEye.position.set(0.105, 1.73, 0.248);
     const callerMat = new THREE.MeshBasicMaterial({ color: 0x8dff5a });

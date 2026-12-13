@@ -44,8 +44,23 @@ export class Ambience {
     this.volumeScale = 1;
     this.weatherMood = 'calm';
     this.lastThunderAt = -10;
+    if (this.sound) this.sound.onDuck = (scale, dur) => this.setDuck(scale, dur);
   }
   get ctx() { return this.sound?.context || null; }
+
+  setDuck(scale = 0.45, holdSec = 0.30) {
+    if (!this.on || !this.bus || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const base = this.effectiveLevel();
+    const target = base * Math.max(0.15, Math.min(1, scale));
+    const dur = Math.max(0.20, Math.min(0.40, holdSec));
+    try {
+      this.bus.gain.cancelScheduledValues?.(now);
+      this.bus.gain.setValueAtTime?.(this.bus.gain.value ?? base, now);
+      this.bus.gain.linearRampToValueAtTime?.(target, now + 0.025);
+      this.bus.gain.setTargetAtTime?.(base, now + dur * 0.5, dur * 0.25);
+    } catch { /* ignore */ }
+  }
 
   effectiveLevel() {
     if (this.paused) return 0;

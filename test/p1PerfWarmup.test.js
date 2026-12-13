@@ -171,5 +171,6 @@ test('AAA-P1-1: procedural 2D canvases and MapProps/main wiring stay intact', ()
   assert.match(read('src/world/MapProps.js'), /o\.geometry\?\.dispose\?\.\(\)/);
   assert.match(read('src/match/Lifecycle.js'), /trimForMatch\?\.\(\)/);
   assert.match(read('src/match/Lifecycle.js'), /precompileMatchShaders\?\.\(\)/);
-  assert.match(read('src/main.js'), /document\.body\.dataset\.graphicsTier = graphicsTier/);
+  assert.match(read('src/main.js'), /graphicsTier = worldBoot\.getGraphicsTier\(\)/);
+  assert.match(read('src/match/WorldBootSetup.js'), /document\.body\.dataset\.graphicsTier = graphicsTier/);
 });

@@ -22,9 +22,10 @@ test('rotation and explicit GPU recovery invalidation each redraw exactly once',
 });
 test('integration gates only visible pause, after audio pause and before simulation/render', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const ctxSrc = readFileSync(new URL('../src/match/ContextAndShadows.js', import.meta.url), 'utf8');
   const frame = main.slice(main.indexOf('function animateFrame('));
   assert.match(frame, /pauseFrameGate.tick\(!running && !gameOver && pauseScreen.style.display !== 'none', window.innerWidth, window.innerHeight\)/);
   assert.ok(frame.indexOf('ambience.setPaused') < frame.indexOf('pauseFrameGate.tick'));
   assert.ok(frame.indexOf('pauseFrameGate.tick') < frame.indexOf('stepSimulation('));
-  assert.match(main, /restored: \(\) => \{\s*pauseFrameGate.invalidate\(\)/);
+  assert.match(ctxSrc, /restored: \(\) => \{\s*pauseFrameGate\.invalidate\(\)/);
 });

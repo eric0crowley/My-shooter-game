@@ -104,9 +104,10 @@ test('dragToLook off means the camera never moves from the button', () => {
 test('main.js still wires fire and jump through the shared helper', async () => {
   const { readFile } = await import('node:fs/promises');
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  const inputSrc = await readFile(new URL('../src/match/InputAndMobileBinder.js', import.meta.url), 'utf8');
   assert.match(main, /import \{ bindHoldButton as bindHoldButtonRaw \} from '\.\/ui\/HoldButton\.js';/);
   assert.equal(/function bindHoldButton\(button, onPress, onRelease[\s\S]{0,400}addEventListener\('pointerdown'/.test(main), false,
     'the pointer plumbing is no longer duplicated in main.js');
-  assert.match(main, /bindHoldButton\(\s*document\.getElementById\('touch-fire'\)/);
-  assert.match(main, /bindHoldButton\(\s*document\.getElementById\('touch-jump'\)/);
+  assert.match(inputSrc, /bindHoldButton\(\s*document\.getElementById\('touch-fire'\)/);
+  assert.match(inputSrc, /bindHoldButton\(\s*document\.getElementById\('touch-jump'\)/);
 });

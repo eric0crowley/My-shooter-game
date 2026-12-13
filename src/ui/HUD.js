@@ -258,13 +258,18 @@ export class HUD {
     this.crosshair.style.transform = value;
   }
 
-  showHit({ headshot = false, killed = false } = {}) {
-    this.hitmarker.dataset.hitType = killed ? 'kill' : (headshot ? 'head' : 'body');
+  showHit({ headshot = false, killed = false, armor = false, armorBroken = false } = {}) {
+    this.hitmarker.dataset.hitType = killed ? 'kill' : (headshot ? 'head' : (armor ? 'armor' : 'body'));
+    this.hitmarker.dataset.armorBroken = armorBroken ? '1' : '0';
     this.hitmarker.style.opacity = '1';
+    this.hitmarker.classList.remove('pulse');
+    void this.hitmarker.offsetWidth;
+    this.hitmarker.classList.add('pulse');
     window.clearTimeout(this.hitTimer);
     this.hitTimer = window.setTimeout(() => {
       this.hitmarker.style.opacity = '0';
-    }, killed ? 155 : (headshot ? 135 : 115));
+      this.hitmarker.classList.remove('pulse');
+    }, killed ? 165 : (headshot ? 140 : 115));
   }
 
   showDamage() {

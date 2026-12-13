@@ -11,7 +11,9 @@ import { createMatchLifecycle } from '../src/match/Lifecycle.js';
 // Execute the production match functions rather than duplicating their ordering.
 // Rendering, transport and unrelated gameplay services are lightweight fakes.
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-function actual(start, end, context) { const a = main.indexOf(start), b = main.indexOf(end, a); assert.ok(a >= 0 && b > a); return vm.runInNewContext(`(${main.slice(a, b).trim()})`, context); }
+const modeSrc = readFileSync(new URL('../src/match/ModeControllersBinder.js', import.meta.url), 'utf8');
+function actualFrom(src, start, end, context) { const a = src.indexOf(start), b = src.indexOf(end, a); assert.ok(a >= 0 && b > a, start); return vm.runInNewContext(`(${src.slice(a, b).trim()})`, context); }
+function actual(start, end, context) { return actualFrom(main, start, end, context); }
 function makeWeapon() { const w = Object.create(Weapon.prototype); Object.assign(w, { weapons: WEAPONS.map(x => ({ ...x, ammo: x.mag, cooldown: 0, reloading: false, reloadRemaining: 0 })), index: 0, view: new THREE.Group(), camera: new THREE.PerspectiveCamera(), baseFov: 75, builds: {}, cc0Models: new Map(), cc0Loading: new Map(), loadCC0Model: async () => {}, buildViewModel: () => {} }); return w; }
 const noop = () => {};
 function prep() {
@@ -27,14 +29,14 @@ function expectSelectedFull(w, saved) {
 
 test('real team respawn reinstates the selected loadout even if runtime state drifted', () => {
   const { saved, w } = prep(); let placed = 0, resets = 0;
-  const ctx = { enemyMgr: { enemies: [] }, teamLayout: { ally: [{ x: 1, z: 1 }] }, teamPlacePlayer: () => placed++, weapon: w, grenades: { reset: () => resets++ }, mainMenu: { loadout: saved } };
-  actual('function teamRespawnPlayer() {', 'function teamHudStats()', ctx)();
+  const ctx = { enemyMgr: { enemies: [] }, state: { getTeamLayout: () => ({ ally: [{ x: 1, z: 1 }] }) }, teamPlacePlayer: () => placed++, weapon: w, grenades: { reset: () => resets++ }, getMainMenu: () => ({ loadout: saved }) };
+  actualFrom(modeSrc, 'function teamRespawnPlayer() {', 'function teamHudStats()', ctx)();
   assert.equal(placed, 1); assert.equal(resets, 1); expectSelectedFull(w, saved); assert.equal(w.rebuilds, 1, 'one rebuild for team respawn');
 });
 test('real S&D round spawn reinstates selected loadout and full magazine', () => {
   const { saved, w } = prep(); let positions = 0;
   const ctx = { THREE, armPlayerShield: noop, snd: { playerSide: 'att' }, world: { attackerSpawns: [{ x: 2, z: 3 }], defenderSpawns: [{ x: 3, z: 3 }], playerSpawn: { y: 1.7 }, pickups: [] }, player: { reset: () => positions++, maxHealth: 100 }, weapon: w, grenades: { reset: noop }, bootDiagnostics: { mark: noop }, resetPickups: noop, document: { body: { classList: { remove: noop } } }, sndHold: true, mainMenu: { loadout: saved } };
-  actual('function sndPlacePlayer() {', 'function sndPlayerDied()', ctx)();
+  actual('function sndPlacePlayer() {', 'function sndBombExploded()', ctx)();
   assert.equal(positions, 1); assert.equal(ctx.player.health, 100); expectSelectedFull(w, saved); assert.equal(w.rebuilds, 1, 'one rebuild for S&D spawn');
 });
 test('real match reset reapplies selected loadout on normal start without a Gun Game dirty flag', () => {
@@ -72,9 +74,9 @@ test('real Gun Game equip and respawn keep ladder instead of the saved model', (
   const ctx = { THREE, gunGame: { tier }, tierLoadout, mainMenu: { loadout: saved }, weapon: w, syncTouchAimButton: noop, ggLoadoutDirty: false, updateHud: noop,
     enemyMgr: { enemies: [] }, world: { playerSpawn: { x: 0, y: 1.7, z: 0 }, enemySpawns: [], colliders: [] }, pickRespawn: points => points[0], openYaw: () => 0,
     player: { reset: () => placed++ }, document: { body: { classList: { remove: noop } } } };
-  ctx.ggEquip = actual('function ggEquip() {', 'function gunGameKill()', ctx);
+  ctx.ggEquip = actual('function ggEquip() {', '// ---------- v1.3 zone name', ctx);
   ctx.ggEquip(); w.current.ammo = 0;
-  actual('function gunGameRespawn() {', 'function updateGunGame(', ctx)();
+  actualFrom(modeSrc, 'function gunGameRespawn() {', 'function updateGunGame(', ctx)();
   assert.equal(placed, 1); assert.equal(w.current.id, tier.slot); assert.equal(w.loadout[tier.slot].model, tier.model);
   assert.equal(w.current.ammo, w.current.mag); assert.equal(w.lockedSlot, w.index); assert.deepEqual(saved, original);
 });

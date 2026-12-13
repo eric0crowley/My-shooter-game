@@ -67,7 +67,7 @@ test('post-match: skipped (callback runs at once) without a stage or rows; close
 
 test('squad + post-match wiring: stage modes, tags, the results wait for the line-up', () => {
   const stage = readFileSync(new URL('../src/ui/MenuStage.js', import.meta.url), 'utf8');
-  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const lobby = readFileSync(new URL('../src/match/LobbyMenuBinder.js', import.meta.url), 'utf8');
   const lifecycle = readFileSync(new URL('../src/match/Lifecycle.js', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/ui/style.css', import.meta.url), 'utf8');
@@ -76,6 +76,6 @@ test('squad + post-match wiring: stage modes, tags, the results wait for the lin
   assert.match(lifecycle, /postMatch\.show\(\{ rows: matchStats\.table\('ally'\)/);
   assert.match(lifecycle, /const showResults = \(\) => \{ overScreen\.style\.display = 'flex'; startVote\(\); \}/);
   assert.match(lifecycle, /postMatch\.close\(\);\n\s+stopVote\(\);/, 'menu / restart close the line-up');
-  assert.match(main, /setSquadVisible\(id !== 'operator' && id !== 'loadout'\)/, 'the operator tab shows only your operator');
+  assert.match(lobby, /setSquadVisible\(id !== 'operator' && id !== 'loadout'\)/, 'the operator tab shows only your operator');
   assert.match(css, /#start-screen\[data-tab="play"\] \.squad-tags/);
 });

@@ -140,11 +140,13 @@ test('D17 real process exit: accepted intent recovers in a fresh Node process an
 });
 test('D18 production wiring no longer resets volatile dailyXp or performs split challenge payment',()=>{
   const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+  const settingsBinder=readFileSync(new URL('../src/match/SettingsBinder.js',import.meta.url),'utf8');
   const lifecycle=readFileSync(new URL('../src/match/Lifecycle.js',import.meta.url),'utf8');
   assert.doesNotMatch(source,/\bdailyXp\b/);
+  assert.doesNotMatch(settingsBinder,/\bdailyXp\b/);
   assert.doesNotMatch(lifecycle,/\bdailyXp\b/);
-  const start=source.indexOf('function dailyEvent('),end=source.indexOf('function displayDailyRecovery(',start);
-  assert.match(source.slice(start,end),/dailyJournal.submit/);assert.doesNotMatch(source.slice(start,end),/wallet.earn|daily.record/);
+  const start=settingsBinder.indexOf('function dailyEvent('),end=settingsBinder.indexOf('function recoverDailyProgress(',start);
+  assert.match(settingsBinder.slice(start,end),/dailyJournal.submit/);assert.doesNotMatch(settingsBinder.slice(start,end),/wallet.earn|daily.record/);
   assert.ok(source.indexOf('const bootDailyRecovery = dailyJournal.recover()')<source.indexOf('const daily = new DailyChallenges'));
   assert.match(lifecycle,/settleMatch\(preferenceStorage, matchId, summary, dailyJournal\)/);
   assert.match(source,/new DailyChallenges\(\{ getItem: key => preferenceStorage.getItem\(key\), setItem\(\) \{\} \}\)/);

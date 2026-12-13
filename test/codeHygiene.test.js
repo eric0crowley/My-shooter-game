@@ -29,6 +29,7 @@ test('v1.9.4: the collider material table has no duplicate keys', async () => {
 
 test('v1.9.4: no DOM lookup or layout read in the per-frame path', async () => {
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  const inputBinder = await readFile(new URL('../src/match/InputAndMobileBinder.js', import.meta.url), 'utf8');
   const frameLoop = await readFile(new URL('../src/match/FrameLoop.js', import.meta.url), 'utf8');
   const frame = main.slice(main.indexOf('function animateFrame('));
   const loop = frame.slice(0, frame.indexOf('\nloadingReadiness.complete('));
@@ -38,8 +39,8 @@ test('v1.9.4: no DOM lookup or layout read in the per-frame path', async () => {
   assert.equal(/document\.querySelector/.test(perFrame), false);
   assert.equal(/getBoundingClientRect/.test(perFrame), false, 'nor force a layout read');
   // and the thumb stick caches its rect for the length of a drag
-  assert.ok(main.includes('let movePadRect = null'), 'the pad rect is cached');
-  assert.ok(/movePadRect \|\| \(movePadRect = movePad\.getBoundingClientRect\(\)\)/.test(main),
+  assert.ok(inputBinder.includes('let movePadRect = null'), 'the pad rect is cached');
+  assert.ok(/movePadRect \|\| \(movePadRect = movePad\.getBoundingClientRect\(\)\)/.test(inputBinder),
     'the cache is read before measuring');
   assert.ok(main.includes('invalidateMovePadRect();'), 'and dropped when the layout changes');
 });

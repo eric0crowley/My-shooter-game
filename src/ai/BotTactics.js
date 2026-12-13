@@ -124,3 +124,18 @@ export function shouldRetreat(health, maxHealth, persona = PERSONAS.cautious, { 
   if (distance < 4) return false;                // point blank: run and you just lose the gunfight
   return frac <= persona.retreatBelow;
 }
+
+/**
+ * Lateral peek spot next to a cover box so a bot in cover can step out to
+ * fire a short burst and retract behind cover again.
+ */
+export function coverPeekPoint(cover, threat, side = 1, offset = 0.95) {
+  if (!cover || !threat) return null;
+  const dx = threat.x - cover.x;
+  const dz = threat.z - cover.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const tx = -dz / len;
+  const tz = dx / len;
+  const s = side >= 0 ? 1 : -1;
+  return { x: cover.x + tx * s * offset, z: cover.z + tz * s * offset };
+}
