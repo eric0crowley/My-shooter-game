@@ -32,8 +32,10 @@ const ROLE_CREDITS = Object.freeze({
   stalker: 65,
   caller: 90,
   screamer: 110,
+  spitter: 120,
   breaker: 140,
   mutant: 150,
+  tank: 200,
 });
 
 const DROP_TABLE = Object.freeze([
@@ -182,7 +184,7 @@ export class ZombieMysteryBoxState {
 
   maybeSpawnDrop({ role = 'walker', x = 0, y = 0, z = 0, random = Math.random } = {}) {
     this.killsSinceDrop++;
-    const guaranteed = role === 'breaker' || this.killsSinceDrop >= ZOMBIE_PITY_KILLS;
+    const guaranteed = role === 'breaker' || role === 'tank' || this.killsSinceDrop >= ZOMBIE_PITY_KILLS;
     if (!guaranteed && (Number(random()) || 0) >= 0.18) return null;
     if (this.drops.length >= ZOMBIE_MAX_DROPS) {
       if (!guaranteed) return null;

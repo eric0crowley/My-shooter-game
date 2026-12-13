@@ -53,6 +53,18 @@ export const ZOMBIE_ROLES = {
     moveRate: .95, moveRefSpeed: 5.17, scale: .94, tint: 0x9ce07a,
     health: .65, speed: 1.32, damage: 0, attackRate: 8, windup: .4, reach: 3.5,
   },
+  // Rodin Spitter (تف‌کن): ranged acid projectile + pooled toxic puddle AoE with clear telegraph.
+  spitter: {
+    idle: 'Zombie_Idle_Loop', move: 'Zombie_Walk_Fwd_Loop', attack: 'Zombie_Scratch', hit: 'Hit_Head', death: 'Death01',
+    moveRate: .95, moveRefSpeed: 2.55, scale: .98, tint: 0xd9f5c4,
+    health: .85, speed: .92, damage: .85, attackRate: 2.4, windup: .55, reach: 1.55, spitRange: 14.5, spitMinRange: 3.2,
+  },
+  // Rodin Tank (تانک): heavily armored juggernaut, high HP, 50% body armor mitigation, slow & heavy melee.
+  tank: {
+    idle: 'Zombie_Idle_Loop', move: 'Zombie_Walk_Fwd_Loop', attack: 'Melee_Hook', hit: 'Hit_Knockback', death: 'Death01',
+    moveRate: .62, moveRefSpeed: 3.06, scale: 1.28, tint: 0xd0e2d6,
+    health: 4.2, speed: .58, armorScale: .5, damage: 2.6, attackRate: 1.9, windup: 1.0, reach: 2.1,
+  },
 };
 
 const ZOMBIE_OWN_CLIP_SPEEDS = { walk: 1.692, jog: 1.873, sprint: 6.026 };
@@ -78,6 +90,20 @@ export const ZOMBIE_OWN_SPECS = Object.freeze({
     bodyClips: { idle: 'idle', move: 'walk', sprint: 'jog', attack: 'hitBig', hit: 'hit', hitHead: 'hitHead', death: 'death' },
     clipSpeeds: ZOMBIE_OWN_CLIP_SPEEDS,
   },
+  spitter: {
+    id: 'zombie_spitter', operatorId: 'spitter', rig: 'own', shading: 'standard',
+    model: 'assets/characters/spitter/model.glb',
+    clips: { core: 'assets/characters/immortal/clips-core.glb' },
+    bodyClips: { idle: 'idle', move: 'walk', sprint: 'jog', attack: 'hitBig', hit: 'hit', hitHead: 'hitHead', death: 'death' },
+    clipSpeeds: ZOMBIE_OWN_CLIP_SPEEDS,
+  },
+  tank: {
+    id: 'zombie_tank', operatorId: 'tank', rig: 'own', shading: 'standard',
+    model: 'assets/characters/tank/model.glb',
+    clips: { core: 'assets/characters/immortal/clips-core.glb' },
+    bodyClips: { idle: 'idle', move: 'walk', sprint: 'jog', attack: 'hitBig', hit: 'hit', hitHead: 'hitHead', death: 'death' },
+    clipSpeeds: ZOMBIE_OWN_CLIP_SPEEDS,
+  },
 });
 
 export const ZOMBIE_OWN_MODEL_BY_ROLE = Object.freeze({
@@ -87,6 +113,8 @@ export const ZOMBIE_OWN_MODEL_BY_ROLE = Object.freeze({
   caller: 'screamer',
   mutant: 'mutant',
   breaker: 'mutant',
+  spitter: 'spitter',
+  tank: 'tank',
 });
 
 export const SOLDIER_CLIPS = {
@@ -94,16 +122,18 @@ export const SOLDIER_CLIPS = {
   aim: 'Pistol_Aim_Neutral', shoot: 'Pistol_Shoot', reload: 'Pistol_Reload', hit: 'Hit_Chest', hitHead: 'Hit_Head', death: 'Death01',
 };
 
-// Deterministic role mix: no Breakers/Mutants before wave 3, no Screamers/Stalkers/Callers before wave 2,
+// Deterministic role mix: no Breakers/Mutants/Tanks before wave 3, no Screamers/Stalkers/Callers/Spitters before wave 2,
 // and bounded concurrent elites so encounters stay readable.
-export function chooseZombieRole(wave, alive = { stalker: 0, breaker: 0, caller: 0, screamer: 0, mutant: 0 }, random = Math.random) {
+export function chooseZombieRole(wave, alive = { stalker: 0, breaker: 0, caller: 0, screamer: 0, mutant: 0, spitter: 0, tank: 0 }, random = Math.random) {
   const level = Math.max(1, Math.floor(wave || 1));
   const r = random();
   if (level >= 3 && (alive.breaker || 0) < 1 && r < Math.min(.16, .05 + level * .015)) return 'breaker';
+  if (level >= 3 && (alive.tank || 0) < 1 && r >= .16 && r < .20) return 'tank';
   if (level >= 2 && (alive.screamer || 0) < 2 && r >= .20 && r < .36) return 'screamer';
   if (level >= 3 && (alive.mutant || 0) < 1 && r >= .36 && r < .44) return 'mutant';
   if (level >= 2 && (alive.caller || 0) < 1 && r >= .45 && r < .45 + Math.min(.16, .06 + level * .02)) return 'caller';
-  if (level >= 2 && (alive.stalker || 0) < 3 && r > 1 - Math.min(.35, .12 + level * .03)) return 'stalker';
+  if (level >= 2 && (alive.spitter || 0) < 1 && r >= .61 && r < .68) return 'spitter';
+  if (level >= 2 && (alive.stalker || 0) < 3 && r > 1 - Math.min(.32, .12 + level * .03)) return 'stalker';
   return 'walker';
 }
 

@@ -28,12 +28,16 @@ if (decoderDir === cacheDecoderDir) {
 }
 const draco = await DracoModule({ wasmBinary: fs.readFileSync(path.join(decoderDir, 'draco_decoder.wasm')) });
 
-function locate(root, character, suffix) {
+function locate(root, character, suffixes, required = true) {
+  const list = Array.isArray(suffixes) ? suffixes : [suffixes];
   const base = path.join(root, character);
-  const entries = fs.readdirSync(base, { recursive: true });
-  const found = entries.map((entry) => path.join(base, String(entry))).find((file) => file.endsWith(suffix));
-  if (!found) throw new Error(`${character}: missing ${suffix}`);
-  return found;
+  const entries = fs.readdirSync(base, { recursive: true }).map((entry) => path.join(base, String(entry)));
+  for (const suffix of list) {
+    const found = entries.find((file) => file.endsWith(suffix));
+    if (found) return found;
+  }
+  if (required) throw new Error(`${character}: missing ${list.join(' or ')}`);
+  return null;
 }
 
 function decodeArray(decoder, geometry, attr, ArrayType = Float32Array) {
@@ -109,9 +113,10 @@ function packGlb(gltf, binary) {
 }
 
 function convert(character) {
-  const modelFile = locate(ingestRoot, character, '/texture_refine/model.glb');
+  const modelFile = locate(ingestRoot, character, ['/texture_refine/model.glb', '/model_refine/model.glb']);
   const rigFile = locate(ingestRoot, character, '.rodinrig');
-  const textureFile = locate(ingestRoot, character, '/texture_refine/texture_diffuse.jpg');
+  const textureFile = locate(ingestRoot, character, ['/texture_refine/texture_diffuse.jpg', '/texture_generate/ALL/v1/texture_diffuse.jpg']);
+  const emissiveFile = locate(ingestRoot, character, ['/texture_refine/texture_emissive.jpg'], false);
   const glb = fs.readFileSync(modelFile);
   const jsonLength = glb.readUInt32LE(12);
   const source = JSON.parse(glb.subarray(20, 20 + jsonLength).toString('utf8'));
@@ -202,8 +207,9 @@ function convert(character) {
       sourceWeights.set(q, point * 4);
     }
 
-    // Keep a production-friendly base mesh; game runtime adds two more distance LODs.
-    const targetTriangles = Math.floor(mesh.num_faces() * 0.15);
+    // Keep a production-friendly base mesh (<= 20k tris by default); game runtime adds two more distance LODs.
+    const maxTargetTris = Math.max(2000, Number(process.env.RODIN_TARGET_TRIS) || 20000);
+    const targetTriangles = Math.min(maxTargetTris, Math.floor(mesh.num_faces() * 0.15));
     const [simplifiedIndices, simplifyError] = MeshoptSimplifier.simplifySloppy(
       pointIndices, positions, 3, null, Math.max(1000, targetTriangles * 3), 0.16,
     );
@@ -257,15 +263,33 @@ function convert(character) {
     const j0 = addBuffer(joints, 5121, 'VEC4', pointCount);
     const w0 = addBuffer(weights, 5121, 'VEC4', pointCount, { normalized: true });
     const indexAcc = addBuffer(finalIndices, 5125, 'SCALAR', finalIndices.length);
-    const jpeg = fs.readFileSync(textureFile);
-    while (binaryLength % 4) { binaryParts.push(Buffer.alloc(1)); binaryLength++; }
-    const imageView = gltf.bufferViews.length;
-    gltf.bufferViews.push({ buffer: 0, byteOffset: binaryLength, byteLength: jpeg.length });
-    binaryParts.push(jpeg); binaryLength += jpeg.length;
-    gltf.images.push({ name: `${character} diffuse`, bufferView: imageView, mimeType: 'image/jpeg' });
+    const imageViews = new Set();
+    const appendImage = (file, label) => {
+      const jpeg = fs.readFileSync(file);
+      while (binaryLength % 4) { binaryParts.push(Buffer.alloc(1)); binaryLength++; }
+      const viewIdx = gltf.bufferViews.length;
+      gltf.bufferViews.push({ buffer: 0, byteOffset: binaryLength, byteLength: jpeg.length });
+      binaryParts.push(jpeg); binaryLength += jpeg.length;
+      imageViews.add(viewIdx);
+      const imageIdx = gltf.images.length;
+      gltf.images.push({ name: `${character} ${label}`, bufferView: viewIdx, mimeType: 'image/jpeg' });
+      const texIdx = gltf.textures.length;
+      gltf.textures.push({ sampler: 0, source: imageIdx });
+      return texIdx;
+    };
     gltf.samplers.push({ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 });
-    gltf.textures.push({ sampler: 0, source: 0 });
-    gltf.materials.push({ name: `${character} original diffuse`, doubleSided: true, pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0.04, roughnessFactor: 0.82 } });
+    const diffuseTex = appendImage(textureFile, 'diffuse');
+    const emissiveTex = emissiveFile ? appendImage(emissiveFile, 'emissive') : null;
+    const mat = {
+      name: `${character} original diffuse`,
+      doubleSided: true,
+      pbrMetallicRoughness: { baseColorTexture: { index: diffuseTex }, metallicFactor: 0.04, roughnessFactor: 0.82 },
+    };
+    if (emissiveTex !== null) {
+      mat.emissiveTexture = { index: emissiveTex };
+      mat.emissiveFactor = [1.15, 1.15, 1.15];
+    }
+    gltf.materials.push(mat);
     gltf.meshes.push({ name: character, primitives: [{ attributes: { POSITION: posAcc, NORMAL: normAcc, TEXCOORD_0: uvAcc, JOINTS_0: j0, WEIGHTS_0: w0 }, indices: indexAcc, material: 0, mode: 4 }] });
     const boneOffset = 1, meshNodeIndex = boneOffset + rig.bones.length;
     // Match the established Soldier/Immortal armature root so the mesh's local
@@ -294,7 +318,7 @@ function convert(character) {
       const sourceBytes = rawBinary.subarray(view.byteOffset, view.byteOffset + view.byteLength);
       while (compressedLength % 4) { compressedParts.push(Buffer.alloc(1)); compressedLength++; }
       const byteOffset = compressedLength;
-      if (i === imageView) {
+      if (imageViews.has(i)) {
         compressedParts.push(sourceBytes); compressedLength += sourceBytes.length;
         view.buffer = 0; view.byteOffset = byteOffset; view.byteLength = sourceBytes.length;
         continue;

@@ -117,7 +117,7 @@ test('Immortal model: within the character budget, skinned for the game skeleton
 
 test('unlock rules come from progression.json: id rule beats tag, levels unlock soldier skins, owned stays owned', () => {
   loadLegacyGameData();
-  const rules = PROGRESSION_JSON().unlocks; rules.immortal = { type: 'locked' };
+  const rules = PROGRESSION_JSON().unlocks; rules.immortal = { type: 'locked' }; rules.kaveh = { type: 'locked' };
   const desert = getItem('soldier_desert');
   assert.equal(unlockRule(desert, rules).type, 'level');
   assert.ok(!isUnlocked(desert, { owned: new Set(), level: 1, rules }));

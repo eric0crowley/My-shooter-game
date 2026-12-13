@@ -296,6 +296,9 @@ export function buildMetro(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   root.add(atlasPlanes(atlasMat, planes));
 
   const meshes = batch.build(root);
+  for (const bm of meshes) {
+    if (bm.material === M.floor || bm.material === M.ballast || bm.material === M.rubber) bm.castShadow = false;
+  }
   const ceilMeshes = ceil.build(root, { castShadow: false, receiveShadow: true });
   for (const cm of ceilMeshes) if (cm.material === lamp) markSelectiveGlow(cm);
 

@@ -43,7 +43,7 @@ export function beginZombieWave(manager, wave) {
 }
 
 export function spawnZombieUnit(manager, player, options = {}, EnemyClass) {
-  const alive = { stalker: 0, breaker: 0, caller: 0, screamer: 0, mutant: 0 };
+  const alive = { stalker: 0, breaker: 0, caller: 0, screamer: 0, mutant: 0, spitter: 0, tank: 0 };
   for (const enemy of manager.enemies) if (enemy.alive && enemy.kind === 'zombie' && enemy.role in alive) alive[enemy.role]++;
   const plan = applyRole(zombieWavePlan(manager.wave), chooseZombieRole(manager.wave, alive));
   const rearMob = !!options.rearMob;

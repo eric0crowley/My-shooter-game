@@ -289,6 +289,14 @@ export class SoundEffects {
       this.tp('z_attack', { volume: .58, rate: 1.42, jitter: .06, position, listener, camera, range: 26 });
       return;
     }
+    if (role === 'spitter') {
+      this.tp('z_attack', { volume: .56, rate: 1.18, jitter: .07, position, listener, camera, range: 24 });
+      return;
+    }
+    if (role === 'tank') {
+      this.tp('z_attack', { volume: .72, rate: .55, jitter: .04, position, listener, camera, range: 28 });
+      return;
+    }
     if (role === 'mutant' || role === 'breaker') {
       this.tp('z_attack', { volume: .62, rate: .68, jitter: .05, position, listener, camera, range: 24 });
       return;
@@ -296,7 +304,10 @@ export class SoundEffects {
     this.tp('z_attack', { volume: .5, jitter: .08, position, listener, camera, range: 18 });
   }
   zombieDie(position, listener, camera, role = 'walker') {
-    const rate = (role === 'screamer' || role === 'caller') ? 1.28 : (role === 'mutant' || role === 'breaker') ? .72 : 1;
+    const rate = (role === 'screamer' || role === 'caller') ? 1.28
+      : role === 'spitter' ? 1.15
+      : role === 'tank' ? .58
+      : (role === 'mutant' || role === 'breaker') ? .72 : 1;
     this.tp('z_die', { volume: .42, rate, jitter: .1, position, listener, camera, range: 30 });
   }
 

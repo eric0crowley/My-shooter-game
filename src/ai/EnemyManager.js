@@ -38,6 +38,7 @@ import {
 } from './ZombieWaveController.js';
 export { zombieWavePlan, chooseFairSpawn } from './ZombieWaveController.js';
 import { serializeEnemyNetworkState, applyEnemyNetworkState } from './EnemyNetworkSync.js';
+import { SpitterAcidPool } from './SpitterAcid.js';
 
 // v1.9.3 — the body turns at this rate (rad/s) instead of snapping: half a turn in ~0.35 s, which is
 // still faster than a human pivots with a rifle up. Gameplay keeps using the exact `group.rotation.y`.
@@ -150,6 +151,7 @@ export class Enemy {
     this.windup = 0;
     this.windupTime = stats.windup ?? .45;
     this.callerFlee = 0;
+    this.spitTarget = null;
     this.screamerDashLeft = 0;
     this.screamerDashCooldown = 0;
     this.alerted = this.kind === 'zombie' ? !stats.wanderer : true;
@@ -207,6 +209,9 @@ export class Enemy {
     } else if (this.role === 'mutant' && info?.part !== 'head' && !info?.storm && !info?.bypassArmor) {
       amount = Math.max(1, Math.round(amount * 0.62));
       armoredHit = true;
+    } else if (this.role === 'tank' && info?.part !== 'head' && !info?.storm && !info?.bypassArmor) {
+      amount = Math.max(1, Math.round(amount * 0.5));
+      armoredHit = true;
     } else if (this.role === 'breaker' && info?.part !== 'head' && !info?.storm) {
       armoredHit = true;
     }
@@ -224,7 +229,7 @@ export class Enemy {
     // Flinch: being shot delays a bot's next shot.
     if (this.kind === 'bot') this.attackCooldown = Math.max(this.attackCooldown || 0, getBotDifficulty(this.manager.botDifficulty).flinch);
     if (this.health <= 0) this.die();
-    else if ((this.role !== 'breaker' && this.role !== 'mutant') || amount >= 40) this.animatedZombie?.hitReact?.(info?.part);
+    else if ((this.role !== 'breaker' && this.role !== 'mutant' && this.role !== 'tank') || amount >= 45) this.animatedZombie?.hitReact?.(info?.part);
   }
 
   die() {
@@ -570,11 +575,18 @@ export class Enemy {
       return;
     }
 
-    // Telegraphed melee (or Caller horde-scream): commits in place during windup,
-    // then lands melee damage or — for a Caller — wakes nearby zombies, calls a rear mob, and flees.
+    // Telegraphed melee (Caller horde-scream or Spitter ranged acid): commits in place during windup,
+    // then lands melee damage, launches pooled acid, or summons a rear mob.
     if (this.windup > 0) {
       this.windup = Math.max(0, this.windup - dt);
       if (this.windup === 0) {
+        if (this.role === 'spitter' && this.spitTarget) {
+          this.manager?.spitterAcid?.fire(from, this.spitTarget, {
+            damage: Math.min(14, Math.max(8, Math.round(this.damage * 0.9))),
+          });
+          this.spitTarget = null;
+          return;
+        }
         const reach = Math.hypot(target.x - from.x, target.z - from.z);
         const feet = target.y - (targetPlayer.eyeNow?.() ?? 1.7);
         const level = Math.abs(feet - (this.floorY || 0)) < 1.3; // not through a balcony floor
@@ -589,6 +601,19 @@ export class Enemy {
           this.manager.zombieDirector?.recordDamage(this.damage, targetPlayer.health, targetPlayer.maxHealth);
         } else this.manager.onZombieDodged?.(this);
       }
+      return;
+    }
+    if (this.role === 'spitter' && this.alerted && canSeeTarget && this.attackCooldown <= 0 && distance >= 3.2 && distance <= 14.5) {
+      this.spitTarget = {
+        x: target.x,
+        y: target.y - (targetPlayer.eyeNow?.() ?? 1.7),
+        z: target.z,
+      };
+      this.group.rotation.y = Math.atan2(dx, dz);
+      this.attackCooldown = this.attackRate + this.windupTime;
+      this.windup = this.windupTime;
+      this.animatedZombie?.attack();
+      this.manager?.onZombieTelegraph?.(this);
       return;
     }
     if (this.role === 'screamer') {
@@ -676,6 +701,7 @@ export class EnemyManager {
     this.onZombieTelegraph = null;
     this.onZombieDodged = null;
     this.zombieDirector = new ZombieDirector();
+    this.spitterAcid = new SpitterAcidPool(scene);
     this.zombieAas = this.bounds >= 80 ? new ZombieAas({ bounds: this.bounds }) : null;
     this.aasTransferQueue = [];
     this.aasStallTimer = 0;
@@ -775,6 +801,7 @@ export class EnemyManager {
       tracer.line.material.dispose();
     }
     this.tracers = [];
+    this.spitterAcid?.clear();
   }
 
   /** opts (S&D only): { state: SearchDestroyState, layout: { sites, attackerSpawns, defenderSpawns } } */
@@ -1014,6 +1041,7 @@ export class EnemyManager {
       const cols = this.moveColliders || this.colliders;
       for (const enemy of this.enemies) enemy.update(dt, player, cols, this.bounds);
       this.separateBots(cols);
+      this.spitterAcid?.update(dt, player, cols, this);
 
       if (this.mode === 'snd') {
         this.snd?.update(dt, Array.isArray(player) ? player[0] : player);

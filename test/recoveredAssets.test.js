@@ -29,9 +29,11 @@ test('public/recovered/ legacy asset pack has been retired from the shipped payl
   assert.equal(enemyMgr.includes('this.loadRealZombie()'), false);
   const sfx = readFileSync(resolve(projectRoot, 'src/audio/SoundEffects.js'), 'utf8');
   assert.equal(sfx.includes('RECOVERED_AUDIO_ASSETS'), false);
+  const rec = readFileSync(resolve(projectRoot, 'src/characters/recoveredAssets.js'), 'utf8');
+  assert.equal(rec.includes('/recovered/'), false);
 });
 
-test('replacement CC0, OpenStrike, Dustline, and Rodin zombie assets are packaged', () => {
+test('replacement CC0, OpenStrike, Dustline, and Rodin zombie/operator assets are packaged', () => {
   const activeAssets = [
     'openstrike/weapons/carbine.glb',
     'openstrike/weapons/shotgun.glb',
@@ -45,6 +47,9 @@ test('replacement CC0, OpenStrike, Dustline, and Rodin zombie assets are package
     'assets/characters/walker/model.glb',
     'assets/characters/screamer/model.glb',
     'assets/characters/mutant/model.glb',
+    'assets/characters/spitter/model.glb',
+    'assets/characters/tank/model.glb',
+    'assets/characters/kaveh/model.glb',
     'third-party/quaternius/zombie_a.glb',
     'third-party/quaternius/zombie_b.glb',
     'third-party/quaternius/zombie_c.glb',

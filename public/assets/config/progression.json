@@ -42,6 +42,7 @@
     "soldier_hyrcanian": { "type": "level", "level": 10 },
     "soldier_alborz": { "type": "level", "level": 15 },
     "soldier_night": { "type": "level", "level": 20 },
-    "immortal": { "type": "owned", "hint_fa": "رایگان برای آزمایش" }
+    "immortal": { "type": "owned", "hint_fa": "رایگان برای آزمایش" },
+    "kaveh": { "type": "owned", "hint_fa": "رایگان برای آزمایش" }
   }
 }

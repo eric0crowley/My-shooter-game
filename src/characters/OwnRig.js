@@ -58,8 +58,8 @@ export function loadOwnRig(item, url = (p) => p, { detail = 'game', packs = ['co
       for (const pk of pcks) for (const c of pk) clips.set(c.name, c);
       const scene = isSoldier ? cloneSkeleton(gltf.scene) : gltf.scene;
       const lodMeshes = [];
-      if (['trooper', 'heavy', 'sniper', 'walker', 'screamer', 'mutant'].includes(item.operatorId || item.id)) {
-        scene.traverse((o) => { if (o.isSkinnedMesh && o.geometry?.index && o.geometry.index.count > 60000) lodMeshes.push(o.geometry); });
+      if (['trooper', 'heavy', 'sniper', 'walker', 'screamer', 'mutant', 'spitter', 'tank', 'kaveh'].includes(item.operatorId || item.id)) {
+        scene.traverse((o) => { if (o.isSkinnedMesh && o.geometry?.index && o.geometry.index.count > 30000) lodMeshes.push(o.geometry); });
       }
       if (lodMeshes.length) {
         await MeshoptSimplifier.ready;
@@ -126,6 +126,7 @@ export function bodyMaterial(m, shading = 'baked') {
   if (shading === 'unlit') return Object.assign(new THREE.MeshBasicMaterial({ map: m.map }), { name: m.name });
   const s = new THREE.MeshStandardMaterial({ map: m.map, roughness: .78, metalness: 0, envMapIntensity: .55, name: m.name });
   if (shading !== 'standard' && m.map) { s.emissiveMap = m.map; s.emissive = new THREE.Color(0xffffff); s.emissiveIntensity = .32; s.color.setScalar(.82); }
+  else if (m.emissiveMap) { s.emissiveMap = m.emissiveMap; s.emissive = new THREE.Color(0xffffff); s.emissiveIntensity = 1.15; }
   return s;
 }
 

@@ -153,3 +153,28 @@ test('Phase 2: Metro motes are subdued dust (no bright snow) and Skyline uses In
   const skylineSrc = readFileSync(new URL('../src/render/Skyline.js', import.meta.url), 'utf8');
   assert.ok(skylineSrc.includes('THREE.InstancedMesh'));
 });
+
+test('Phase 2.1: SelectiveGlow disables shadowMap.autoUpdate during glow pass to prevent high-tier double shadow render', async () => {
+  const { SelectiveGlow } = await import('../src/render/SelectiveGlow.js');
+  const glow = new SelectiveGlow({ width: 640, height: 360, enabled: true });
+  const shadowAutoDuringSceneRender = [];
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const renderer = {
+    autoClear: true,
+    shadowMap: { autoUpdate: true },
+    getRenderTarget: () => null,
+    setRenderTarget: () => {},
+    getClearColor: (c) => c,
+    getClearAlpha: () => 1,
+    setClearColor: () => {},
+    clear: () => {},
+    render(s) {
+      if (s === scene) shadowAutoDuringSceneRender.push(this.shadowMap.autoUpdate);
+    },
+  };
+  glow.render(renderer, scene, camera);
+  assert.deepEqual(shadowAutoDuringSceneRender, [false]);
+  assert.equal(renderer.shadowMap.autoUpdate, true);
+  glow.dispose();
+});

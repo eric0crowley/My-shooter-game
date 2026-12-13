@@ -15,7 +15,12 @@ export function loadGameData({ review = false } = {}) {
 // Historical generic contracts are tested against a synthetic pre-test-mode catalogue.
 export function loadLegacyGameData({review = false} = {}) {
   const raw = CATALOG_JSON(); raw.test_visuals_only = false;
-  raw.operators.find(o => o.id === 'immortal').status = 'review';
-  const progression = PROGRESSION_JSON(); progression.unlocks.immortal = {type:'locked'};
+  for (const id of ['immortal', 'kaveh']) {
+    const entry = raw.operators.find(o => o.id === id);
+    if (entry) entry.status = 'review';
+  }
+  const progression = PROGRESSION_JSON();
+  progression.unlocks.immortal = { type: 'locked' };
+  progression.unlocks.kaveh = { type: 'locked' };
   setCatalog(raw, {review}); setProgression(progression);
 }

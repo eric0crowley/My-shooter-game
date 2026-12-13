@@ -105,6 +105,7 @@ export class SelectiveGlow {
     const prevTarget = renderer.getRenderTarget?.() ?? null;
     const prevMask = camera.layers.mask;
     const prevAutoClear = renderer.autoClear;
+    const prevShadowAuto = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
     const prevBg = scene.background;
     const prevFog = scene.fog;
     const prevClearAlpha = renderer.getClearAlpha?.() ?? 1;
@@ -115,6 +116,7 @@ export class SelectiveGlow {
       scene.background = null;
       scene.fog = null;
       renderer.autoClear = false;
+      if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
       renderer.setRenderTarget(this.target);
       renderer.setClearColor(0x000000, 0);
       renderer.clear(true, true, false);
@@ -127,6 +129,7 @@ export class SelectiveGlow {
       scene.background = prevBg;
       scene.fog = prevFog;
       renderer.autoClear = prevAutoClear;
+      if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevShadowAuto;
       renderer.setRenderTarget(prevTarget);
       if (renderer.setClearColor) renderer.setClearColor(this._savedClearColor, prevClearAlpha);
     }
