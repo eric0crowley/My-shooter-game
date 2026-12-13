@@ -295,7 +295,7 @@ export function buildBazaar(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
 
   // ---------- pickups / light: late-afternoon Tehran sun + cool covered-bazaar interior fill ----------
   const pickups = createPickups(scene, layout.pickups);
-  scene.add(new THREE.HemisphereLight(0xdbe8f7, 0x9a8466, 1.35));
+  scene.add(new THREE.HemisphereLight(0xdbe8f7, 0xab9474, 1.48));
   const sun = new THREE.DirectionalLight(0xffdcb0, 2.7);
   sun.position.set(-30, 40, 16); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, far: 130 });

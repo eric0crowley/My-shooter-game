@@ -1,12 +1,10 @@
 import * as THREE from 'three';
-import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { createGltfLoader } from '../core/GltfLoader.js';
 import { assetUrl } from '../core/AssetUrl.js';
 import { buildLods, LOD_TABLE } from '../characters/CharacterOptimizer.js';
 import { RealZombie } from '../characters/RealZombie.js';
 import { AnimatedZombie } from '../characters/AnimatedZombie.js';
 import { Operator } from '../characters/Operator.js';
-import { RECOVERED_ZOMBIE_ASSET } from '../characters/recoveredAssets.js';
 import { RiggedLibrary, RiggedActor } from '../characters/RiggedCharacters.js';
 import { botOperatorSkin } from '../characters/OperatorSkins.js';
 import { markSelectiveGlow } from '../render/SelectiveGlow.js';
@@ -157,6 +155,7 @@ export function applyAnimatedZombieVisual(enemy, template) {
 
 export function applyRealZombieVisual(enemy, template) {
   if (enemy.kind !== 'zombie' || enemy.animatedZombie || !template) return;
+  if (!template?.getObjectByName?.('CityDeadOutfitSpine')) return;
   try {
     enemy.animatedZombie = new RealZombie(template);
     enemy.group.add(enemy.animatedZombie.group);
@@ -240,71 +239,7 @@ export async function loadAnimatedZombieAssets(manager) {
   }
 }
 
-export async function loadRecoveredZombieAssets(manager) {
-  try {
-    const objectLoader = new OBJLoader();
-    const textureLoader = new THREE.TextureLoader();
-    const [importedModel, texture] = await Promise.all([
-      objectLoader.loadAsync(assetUrl(RECOVERED_ZOMBIE_ASSET.model)),
-      textureLoader.loadAsync(assetUrl(RECOVERED_ZOMBIE_ASSET.texture)),
-    ]);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 4;
-    const sourceMesh = importedModel.getObjectByProperty('isMesh', true);
-    if (!sourceMesh) throw new Error('Recovered ZombieC OBJ contains no mesh.');
-
-    importedModel.updateMatrixWorld(true);
-    const sourceBounds = new THREE.Box3().setFromObject(importedModel);
-    const sourceSize = sourceBounds.getSize(new THREE.Vector3());
-    const sourceHeight = sourceSize.y;
-    if (!Number.isFinite(sourceHeight) || sourceHeight <= 0) {
-      throw new Error('Recovered ZombieC mesh has no usable height.');
-    }
-    const material = new THREE.MeshStandardMaterial({
-      map: texture,
-      roughness: 0.9,
-      metalness: 0,
-      alphaTest: 0.45,
-    });
-    importedModel.traverse((object) => {
-      if (!object.isMesh) return;
-      object.material = material;
-      object.userData.part = 'body';
-      object.castShadow = true;
-      object.receiveShadow = true;
-    });
-
-    // OBJ preserves the bind pose but not the rig. Keep a non-rendering head
-    // hit volume so the existing headshot damage behavior still works.
-    const hitboxMaterial = new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0,
-      colorWrite: false,
-      depthWrite: false,
-      visible: false,
-    });
-    const headHitbox = new THREE.Mesh(
-      new THREE.SphereGeometry(sourceHeight * 0.085, 10, 8),
-      hitboxMaterial
-    );
-    headHitbox.name = 'ZombieC_HeadHitbox';
-    headHitbox.userData.part = 'head';
-    const sourceCenter = sourceBounds.getCenter(new THREE.Vector3());
-    headHitbox.position.set(sourceCenter.x, sourceBounds.min.y + sourceHeight * 0.88, sourceCenter.z);
-    importedModel.add(headHitbox);
-    const model = importedModel;
-    model.scale.setScalar(RECOVERED_ZOMBIE_ASSET.targetHeight / sourceHeight);
-    model.updateMatrixWorld(true);
-    const fittedBounds = new THREE.Box3().setFromObject(model);
-    const fittedCenter = fittedBounds.getCenter(new THREE.Vector3());
-    model.position.set(-fittedCenter.x, -fittedBounds.min.y, -fittedCenter.z);
-    model.userData.recoveredAssetId = RECOVERED_ZOMBIE_ASSET.sourceMesh;
-    model.updateMatrixWorld(true);
-
-    manager.recoveredZombieTemplate = model;
-    for (const enemy of manager.enemies) enemy.setRecoveredVisual(model);
-  } catch (error) {
-    // Keep the original procedural zombie if browser loading fails.
-    console.warn('Could not load recovered ZombieC character model.', error);
-  }
+export async function loadRecoveredZombieAssets() {
+  // Retired in Phase 2: Rodin 52-bone zombies (RiggedLibrary) + CC0 Quaternius fallback replaced /recovered/zombies/.
+  return null;
 }

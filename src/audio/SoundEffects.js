@@ -1,4 +1,3 @@
-import { RECOVERED_AUDIO_ASSETS } from '../characters/recoveredAssets.js';
 import { assetUrl } from '../core/AssetUrl.js';
 import { SampleLoadQueue } from './SampleLoadQueue.js';
 import { spatialize, occludedBy } from './Spatial.js';
@@ -216,10 +215,8 @@ export class SoundEffects {
   }
 
   async loadRecoveredSamples() {
-    // v0.5: guns use the CC0 pack; the recovered (licence-unknown) gun samples
-    // are no longer preloaded. Pass ?recoveredaudio to load them for comparison.
-    const legacy = typeof location !== 'undefined' && new URLSearchParams(location.search).has('recoveredaudio') ? RECOVERED_AUDIO_ASSETS : {};
-    await Promise.all(Object.entries({ ...legacy, ...ZOMBIE_SAMPLES }).map(([id, url]) => this.sampleLoads.run(async () => {
+    // Retired /recovered/ audio pack; load CC0 zombie vocals directly.
+    await Promise.all(Object.entries(ZOMBIE_SAMPLES).map(([id, url]) => this.sampleLoads.run(async () => {
       try {
         const response = await fetch(assetUrl(url));
         if (!response.ok) throw new Error(`HTTP ${response.status}`);

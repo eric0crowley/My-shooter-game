@@ -347,20 +347,23 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
 function addContainerInstances(root, models, placements, tintOf) {
   const o = new THREE.Object3D(); const m = new THREE.Matrix4();
   models.forEach((model, variant) => {
-    const list = placements.filter(p => p.v === variant); if (!list.length) return;
-    model.updateMatrixWorld(true);
-    model.traverse((mesh) => {
-      if (!mesh.isMesh) return;
-      const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, list.length);
-      list.forEach((p, i) => {
-        o.position.set(p.x, p.y, p.z); o.rotation.set(0, p.rot, 0); o.scale.setScalar(CONTAINER_SCALE); o.updateMatrix();
-        m.multiplyMatrices(o.matrix, mesh.matrixWorld); inst.setMatrixAt(i, m);
-        inst.setColorAt(i, new THREE.Color(tintOf(p, i)));
+    for (const isFar of [false, true]) {
+      const list = placements.filter(p => p.v === variant && !!p.far === isFar);
+      if (!list.length) continue;
+      model.updateMatrixWorld(true);
+      model.traverse((mesh) => {
+        if (!mesh.isMesh) return;
+        const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, list.length);
+        list.forEach((p, i) => {
+          o.position.set(p.x, p.y, p.z); o.rotation.set(0, p.rot, 0); o.scale.setScalar(CONTAINER_SCALE); o.updateMatrix();
+          m.multiplyMatrices(o.matrix, mesh.matrixWorld); inst.setMatrixAt(i, m);
+          inst.setColorAt(i, new THREE.Color(tintOf(p, i)));
+        });
+        inst.castShadow = !isFar; inst.receiveShadow = !isFar;
+        inst.computeBoundingSphere(); inst.matrixAutoUpdate = false; inst.updateMatrix();
+        root.add(inst);
       });
-      inst.castShadow = true; inst.receiveShadow = true;
-      inst.computeBoundingSphere(); inst.matrixAutoUpdate = false; inst.updateMatrix();
-      root.add(inst);
-    });
+    }
   });
 }
 

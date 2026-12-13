@@ -784,11 +784,9 @@ export class EnemyManager {
     this.mode = mode === 'zombie' || mode === 'gungame' || ((mode === 'snd' || mode === 'ffa' || mode === 'br' || isTeamMode(mode)) && opts?.state) ? mode : 'training';
     this.sndOpts = this.mode === 'snd' || this.mode === 'ffa' || this.mode === 'br' || isTeamMode(this.mode) ? opts : null;
     this.lastAttacker = null;
-    if (this.mode === 'zombie' && this.useRealZombies && !this.realZombieTemplate && !this.realZombieAssetsLoading && typeof document !== 'undefined') {
-      this.realZombieAssetsLoading = this.loadRealZombie().finally(() => { this.realZombieAssetsLoading = null; });
-    }
-    if (this.mode === 'zombie' && !this.recoveredZombieTemplate && !this.recoveredZombieAssetsLoading && typeof document !== 'undefined') {
-      this.recoveredZombieAssetsLoading = this.loadRecoveredZombieModel().finally(() => { this.recoveredZombieAssetsLoading = null; });
+    if (this.mode === 'zombie' && !this.riggedLibrary && !this.riggedLoading && typeof document !== 'undefined') {
+      // Rodin 52-bone zombies (RiggedLibrary) are primary; fall back to Quaternius zombies only if unavailable.
+      this.loadRigged()?.catch(() => this.loadAnimatedZombies());
     }
     this.score = 0;
     this.kills = 0;

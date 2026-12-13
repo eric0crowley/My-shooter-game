@@ -17,4 +17,4 @@ Summary registry of audited third-party and generated assets (complementing `CRE
 - **CC0 Packs:** Quaternius UAL 1 & 2 (`public/third-party/ual-characters/`), Poly Haven HDRIs/textures, OpenStrike, 3dmodelscc0, Kenney City Kit (`public/third-party/kenney-city-industrial/`), CC0 SFX (`public/third-party/cc0-sfx/`).
 - **CC BY 4.0:** Sketchfab Lenj Dock props (`public/third-party/sketchfab/`) — see `CREDITS.md` for author attributions.
 - **Owner-Purchased / Permitted:** Sample Shooter template SFX (`public/licensed/template-sfx/NOTICE.md`), Hazmob FPS SFX (`public/licensed/hazmob-sfx/NOTICE.md`).
-- **Removed:** `public/third-party/city-zombie/` (`3.6 MiB`) removed in Phase 2 (`4a016b7`).
+- **Removed:** `public/third-party/city-zombie/` (`3.6 MiB`) removed in Phase 2 (`4a016b7`); `public/recovered/` (`6.0 MiB`, 15 legacy unverified APK assets) retired in Phase 2 convergence.

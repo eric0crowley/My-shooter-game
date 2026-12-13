@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 
 import { SelectiveGlow, GLOW_LAYER, markSelectiveGlow } from '../src/render/SelectiveGlow.js';
@@ -113,4 +114,42 @@ test('Pillar 3 & 4: SoundEffects duckMix bounds and BotTactics coverPeekPoint', 
   const peekL = coverPeekPoint({ x: 0, z: 0 }, { x: 0, z: 10 }, -1, 0.95);
   const peekR = coverPeekPoint({ x: 0, z: 0 }, { x: 0, z: 10 }, 1, 0.95);
   assert.ok(Math.abs(peekL.x + peekR.x) < 1e-6 && Math.abs(peekR.x) > 0.9);
+});
+
+import { TutorialController } from '../src/ui/TutorialMission.js';
+
+test('Phase 2: TutorialController hides WASD hint on touch devices', () => {
+  const hintEl = { textContent: '' };
+  const el = {
+    hidden: true,
+    querySelector: (sel) => (sel === '[data-tut-hint]' ? hintEl : { textContent: '', style: {} }),
+  };
+  const doc = {
+    body: { classList: { contains: (c) => c === 'touch-device' } },
+    getElementById: (id) => (id === 'tutorial-card' ? el : null),
+  };
+  const tut = new TutorialController({ document: doc, storage: null, getLang: () => 'fa' });
+  tut.start({ mode: 'training', force: true });
+  assert.equal(hintEl.textContent.includes('WASD'), false);
+  assert.ok(hintEl.textContent.includes('جوی‌استیک'));
+});
+
+test('Phase 2: Metro motes are subdued dust (no bright snow) and Skyline uses InstancedMesh', async () => {
+  const { buildMap } = await import('../src/maps/index.js');
+  const origDoc = globalThis.document;
+  const origLoad = THREE.TextureLoader.prototype.load;
+  THREE.TextureLoader.prototype.load = () => new THREE.Texture();
+  const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
+  try {
+    const scene = new THREE.Scene();
+    const metro = buildMap('metro', scene, { tier: 'high' });
+    assert.ok(metro.ambientMotes.points.material.opacity <= 0.12);
+    metro.ambientMotes.dispose();
+  } finally {
+    globalThis.document = origDoc;
+    THREE.TextureLoader.prototype.load = origLoad;
+  }
+  const skylineSrc = readFileSync(new URL('../src/render/Skyline.js', import.meta.url), 'utf8');
+  assert.ok(skylineSrc.includes('THREE.InstancedMesh'));
 });

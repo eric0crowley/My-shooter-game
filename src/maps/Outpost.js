@@ -98,10 +98,11 @@ export function buildOutpost(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     for (const p of layout.pieces.filter(q => q.model === key)) fb.add(M.conc, (p.minX + p.maxX) / 2, p.h / 2, (p.minZ + p.maxZ) / 2, p.maxX - p.minX, p.h, p.maxZ - p.minZ, 0, color);
   };
   const STAND_IN = { shop: 0x9c7b58, shanty: 0x8a6a4a, hangar: 0x7a4e33, shed: 0x8a8460, rockS: 0xc9a27e, rockT: 0xc9a27e, tires: 0x222222, crates: 0x8a6a4a, cargo: 0x2f5f9a };
+  const NO_SHADOW_PROPS = new Set(['tires', 'crates', 'cargo', 'rockS', 'jersey', 'block', 'block2', 'lowwall']);
   const specs = {};
   for (const [key, list] of Object.entries(byModel)) {
     const m = MODELS[key];
-    specs[key] = { file: m.file, fit: m.fit || 1, placements: list, fallback: standIn(key, STAND_IN[key] ?? 0xbdb3a2), tint: key.startsWith('rock') ? 0xe8d2bc : null };
+    specs[key] = { file: m.file, fit: m.fit || 1, placements: list, castShadow: !NO_SHADOW_PROPS.has(key), fallback: standIn(key, STAND_IN[key] ?? 0xbdb3a2), tint: key.startsWith('rock') ? 0xe8d2bc : null };
   }
   // fences: 3 m segments along the north and south edges (variants mixed, door-gap free)
   const fences = Object.fromEntries(FENCES.map(f => [f, []]));
@@ -109,7 +110,7 @@ export function buildOutpost(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     const x = -H + 1.5 + i * 3, f = FENCES[(i * 7 + (zs > 0 ? 3 : 0)) % FENCES.length];
     fences[f].push({ x, y: 0, z: zs * (H - .05), rotY: zs > 0 ? Math.PI : 0 });
   }
-  for (const [f, list] of Object.entries(fences)) specs[f] = { file: `desert/${f}.glb`, fit: 1, placements: list, fallback: () => { for (const p of list) fb.add(M.conc, p.x, FENCE_H / 2, p.z, 3, FENCE_H, .45, 0, 0xb8ad98); } };
+  for (const [f, list] of Object.entries(fences)) specs[f] = { file: `desert/${f}.glb`, fit: 1, placements: list, castShadow: false, fallback: () => { for (const p of list) fb.add(M.conc, p.x, FENCE_H / 2, p.z, 3, FENCE_H, .45, 0, 0xb8ad98); } };
   // cliffs (no shadows: they are outside the compound)
   const cliffs = {};
   for (const [f, x, z, rotY, scale] of CLIFFS) (cliffs[f] ||= []).push({ x, y: -.4, z, rotY, scale });

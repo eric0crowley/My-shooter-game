@@ -87,7 +87,7 @@ Curated CC0 catalogue with vetted next candidates: `docs/CC0-ASSETS-FA.md`.
 
 No code was taken from repos without a licence, GPL repos, leaked sources (e.g. Kisak-Strike) or game dumpers/extractors.
 
-`public/recovered/` (no longer preloaded since v0.5 gun audio uses the CC0 pack) contains assets extracted from the original APK — licence unknown; replace before any public release.
+`public/recovered/` was retired in v1.9.45 Phase 2 (`~6.0 MiB` removed): all weapons use OpenStrike / CC0 / Dustline GLBs, all zombies use Hyper3D Rodin 52-bone characters (`public/assets/characters/{walker,screamer,mutant}/`) with CC0 Quaternius fallback (`public/third-party/quaternius/`), and all audio uses CC0 (`public/third-party/cc0-sfx/`) + owner-licensed packs (`public/licensed/`).
 The menu is "tactical-shooter style" but uses no Valve/Activision names, logos or assets.
 
 ## v0.8 Harbor map — design references (ideas only, no assets copied)

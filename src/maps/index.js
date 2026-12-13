@@ -129,11 +129,12 @@ function atmosphereConfigFor(id) {
       bounds: 29.2,
       species: 'fescue',
       bladeHeight: 0.34,
+      densityScale: 0.45,
       windStrength: 0.12,
       mood: 'windy',
       supportedMoods: ['windy', 'sunny', 'goldenHour', 'storm'],
       palette: [[0.36, 0.34, 0.16], [0.54, 0.48, 0.24]],
-      isGrass: (x, z) => outpostSurfaceAt(x, z) === 'gravel' && Math.abs(x) > 4.5 && (Math.abs(x) > 18 || Math.abs(z) > 18),
+      isGrass: (x, z) => outpostSurfaceAt(x, z) === 'gravel' && Math.abs(x) > 5.0 && (Math.abs(x) > 21.5 || Math.abs(z) > 21.5),
       motes: { color: 0xeed4a6, radius: 19, height: 3.8, windSpeed: 1.65, opacity: 0.48 },
     };
   }
@@ -175,7 +176,7 @@ function atmosphereConfigFor(id) {
       windStrength: 0.04,
       mood: 'calm',
       supportedMoods: ['calm'],
-      motes: { color: 0xcfd6e0, radius: 14, height: 3.2, windSpeed: 0.45, opacity: 0.28 },
+      motes: { color: 0x9c8b74, radius: 14, height: 3.2, windSpeed: 0.25, opacity: 0.10 },
     };
   }
   return null;
@@ -207,6 +208,7 @@ export function buildMap(id, scene, options = {}) {
         heightAt: resolvedHeightAt,
         palette: atmoCfg.palette,
         windStrength: atmoCfg.windStrength,
+        densityScale: atmoCfg.densityScale ?? 1,
         sunDir: world.sky?.sun || null,
         tiled: world.id === 'island' || world.id === 'qayen',
         onTierChange: (nextTier) => ambientMotes?.setTier?.(nextTier),

@@ -437,6 +437,7 @@ export function createGrassField(scene, {
   sunDir = null,
   tiled = false,
   tileSize = 18,
+  densityScale = 1,
   seed = 19,
   onTierChange = null,
 } = {}) {
@@ -449,8 +450,9 @@ export function createGrassField(scene, {
   const resolvedWind = Number.isFinite(windStrength) ? windStrength : sp.windStrength;
   const resolvedTipGlow = Number.isFinite(tipGlow) ? tipGlow : sp.tipGlow;
 
+  const scale = Number.isFinite(densityScale) && densityScale > 0 ? Math.min(1, densityScale) : 1;
   const highCfg = GRASS_TIERS.high;
-  const capacity = highCfg.count;
+  const capacity = Math.round(highCfg.count * scale);
   const tierCfg = GRASS_TIERS[tier] || GRASS_TIERS.medium;
   const bladeColors = palette || [
     [0.19, 0.46, 0.15],
@@ -664,7 +666,7 @@ export function createGrassField(scene, {
   const setTier = (nextTier) => {
     currentTier = nextTier in GRASS_TIERS ? nextTier : 'medium';
     const cfg = GRASS_TIERS[currentTier];
-    const active = Math.min(placed, cfg.count);
+    const active = Math.min(placed, Math.round(cfg.count * scale));
     mesh.count = active;
     mesh.visible = active > 0;
     uniforms.uMaxDist.value = cfg.maxDist;

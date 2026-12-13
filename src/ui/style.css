@@ -781,7 +781,7 @@ html[lang="en"] .main-menu .menu-icons #start-training-btn.icon-mode::after { co
   .overlay.main-menu .daily-panel > .map-label { display: block; margin: 0 0 4px; font-size: clamp(10.5px, 1.1vw, 15px); font-weight: 900; color: var(--gold-2); letter-spacing: .03em; }
   .overlay.main-menu .daily-panel > .map-label::before, .overlay.main-menu .daily-panel > .map-label::after { display: none; }
   .overlay.main-menu .daily-list { display: grid; gap: 4px; margin: 0; padding: 0; }
-  .overlay.main-menu .daily-list li { display: grid; grid-template-columns: 1fr auto auto; grid-template-areas: 't s b' 'bar bar bar'; gap: 2px 8px; align-items: center; padding: 0; font-size: clamp(10px, 1vw, 14px); background: none; border: 0; }
+  .overlay.main-menu .daily-list li { display: grid; grid-template-columns: 1fr auto auto; grid-template-areas: 't s b' 'bar bar bar'; gap: 2px 8px; align-items: center; padding: 0; font-size: clamp(11.5px, 1.15vw, 14px); line-height: 1.35; background: none; border: 0; }
   .overlay.main-menu .daily-list .t { grid-area: t; color: #eee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .overlay.main-menu .daily-list small { grid-area: s; color: rgba(240, 236, 232, .65); font-size: .9em; }
   .overlay.main-menu .daily-list b { grid-area: b; color: var(--gold-2); font-size: .9em; }
@@ -804,7 +804,7 @@ html[lang="en"] .main-menu .menu-icons #start-training-btn.icon-mode::after { co
   .overlay.main-menu .menu-nav .menu-tab { padding: 0 9px; font-size: 11.5px; }
   .overlay.main-menu #player-chip .player-xp { width: 72px; }
   .overlay.main-menu .brand-logo { width: 168px; }
-  .overlay.main-menu .daily-list li { font-size: 10px; }
+  .overlay.main-menu .daily-list li { font-size: 11px; }
 }
 html[lang="en"] .menu-play .play-en { display: none !important; } /* "PLAY · PLAY" */
 

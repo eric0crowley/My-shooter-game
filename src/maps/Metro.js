@@ -122,7 +122,7 @@ export function buildMetro(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     steel: flat(0xa9b0b8, .38, .7),
     dark: flat(0x26282c, .8),
     rubber: flat(0x111214, .6),
-    yellow: flat(0xd8ae1e, .6),
+    yellow: new THREE.MeshStandardMaterial({ color: 0xd8ae1e, roughness: .52, emissive: 0x5c4708, emissiveIntensity: .24 }),
     red: flat(0xb8222c, .5),
     body: flat(0xd6d9dc, .42, .35),
     glass: flat(0x1b2733, .12, .3),
@@ -301,7 +301,7 @@ export function buildMetro(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
 
   // ---------- light: cool fluorescent station ceiling vs warm floor bounce ----------
   const pickups = createPickups(scene, layout.pickups);
-  scene.add(new THREE.HemisphereLight(0xd9ecff, 0x625342, 1.55));
+  scene.add(new THREE.HemisphereLight(0xd9ecff, 0x766654, 1.65));
   const top = new THREE.DirectionalLight(0xeef6ff, 1.45);
   top.position.set(6, 30, 9); top.castShadow = true; top.shadow.mapSize.set(1024, 1024);
   Object.assign(top.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 1, far: 60 });

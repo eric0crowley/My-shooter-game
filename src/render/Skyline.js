@@ -74,23 +74,64 @@ export function addSkyline(scene, assetUrl, { enabled = true, half = 30, skip = 
   const ready = Promise.all(ids.map(id => loader.loadAsync(assetUrl(SKYLINE_DIR + id + '.glb')).then(g => [id, g.scene]).catch(() => [id, null])))
     .then((entries) => {
       const models = new Map(entries);
-      for (const [id, x, z, rot, s, y] of layout) {
+      const staticById = new Map();
+      const dummy = new THREE.Object3D();
+      const mat4 = new THREE.Matrix4();
+
+      for (const entry of layout) {
+        const [id, x, z, rot, s, y] = entry;
         const model = models.get(id); if (!model) continue;
-        const inst = model.clone(true);
-        inst.position.set(x, y, z); inst.rotation.y = rot; inst.scale.setScalar(s);
-        inst.traverse((o) => {
-          if (o.isMesh) {
-            o.castShadow = false; o.receiveShadow = false;
-            if (o.material && !o.material.userData.skylineTuned) {
-              o.material.userData.skylineTuned = true;
-              o.material.envMapIntensity = .55; o.material.roughness = Math.max(.75, o.material.roughness ?? 1);
+        if (id === 'windmill') {
+          const inst = model.clone(true);
+          inst.position.set(x, y, z); inst.rotation.y = rot; inst.scale.setScalar(s);
+          inst.traverse((o) => {
+            if (o.isMesh) {
+              o.castShadow = false; o.receiveShadow = false;
+              if (o.material && !o.material.userData.skylineTuned) {
+                o.material.userData.skylineTuned = true;
+                o.material.envMapIntensity = .55; o.material.roughness = Math.max(.75, o.material.roughness ?? 1);
+              }
             }
+            if (o.name === 'blades') blades.push(o);
+          });
+          inst.updateMatrixWorld(true);
+          inst.traverse((o) => { if (o.name !== 'blades') o.matrixAutoUpdate = false; });
+          group.add(inst);
+        } else {
+          let list = staticById.get(id);
+          if (!list) { list = []; staticById.set(id, list); }
+          list.push(entry);
+        }
+      }
+
+      // Instance all static skyline buildings/containers per GLB sub-mesh (~15 draws vs ~55+).
+      for (const [id, placements] of staticById) {
+        const model = models.get(id); if (!model) continue;
+        model.updateMatrixWorld(true);
+        model.traverse((mesh) => {
+          if (!mesh.isMesh) return;
+          if (mesh.material && !mesh.material.userData.skylineTuned) {
+            mesh.material.userData.skylineTuned = true;
+            mesh.material.envMapIntensity = .55;
+            mesh.material.roughness = Math.max(.75, mesh.material.roughness ?? 1);
           }
-          if (o.name === 'blades') blades.push(o);
+          const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, placements.length);
+          for (let i = 0; i < placements.length; i++) {
+            const [, x, z, rot, s, y] = placements[i];
+            dummy.position.set(x, y, z);
+            dummy.rotation.set(0, rot, 0);
+            dummy.scale.setScalar(s);
+            dummy.updateMatrix();
+            mat4.multiplyMatrices(dummy.matrix, mesh.matrixWorld);
+            inst.setMatrixAt(i, mat4);
+          }
+          inst.castShadow = false;
+          inst.receiveShadow = false;
+          inst.computeBoundingSphere();
+          inst.matrixAutoUpdate = false;
+          inst.updateMatrix();
+          group.add(inst);
         });
-        inst.updateMatrixWorld(true);
-        inst.traverse((o) => { if (o.name !== 'blades') o.matrixAutoUpdate = false; });
-        group.add(inst);
       }
       return group;
     });
