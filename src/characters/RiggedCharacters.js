@@ -18,13 +18,23 @@ export const RIG_ASSETS = {
   animations: 'third-party/ual-characters/animations.glb',
 };
 
-// Gameplay roles (design doc 01: Walker / Stalker / Breaker). Visual clip
-// choices, scale and telegraph timing live here so tests can check them.
+// Gameplay roles (design doc 01 + Rodin zombie pack: Walker / Screamer / Mutant + Stalker / Breaker / Caller).
+// Visual clip choices, scale and telegraph timing live here so tests can check them.
 export const ZOMBIE_ROLES = {
   walker: {
     idle: 'Zombie_Idle_Loop', move: 'Zombie_Walk_Fwd_Loop', attack: 'Zombie_Scratch', hit: 'Hit_Chest', death: 'Death01',
     moveRate: 1.05, moveRefSpeed: 2.55, scale: 1, tint: 0xffffff,
     health: 1, speed: 1, damage: 1, attackRate: 1, windup: .5, reach: 1.55,
+  },
+  screamer: {
+    idle: 'Zombie_Idle_Loop', move: 'Sprint_Loop', attack: 'Zombie_Scratch', hit: 'Hit_Head', death: 'Death01',
+    moveRate: .95, moveRefSpeed: 5.28, scale: 1.0, tint: 0xf4e8ec,
+    health: .85, speed: 1.48, dashSpeed: 1.38, dashRange: 11.5, damage: 1.85, attackRate: .95, windup: .32, reach: 1.65,
+  },
+  mutant: {
+    idle: 'Zombie_Idle_Loop', move: 'Zombie_Walk_Fwd_Loop', attack: 'Melee_Hook', hit: 'Hit_Knockback', death: 'Death01',
+    moveRate: .72, moveRefSpeed: 3.06, scale: 1.15, tint: 0xb7d9c2,
+    health: 2.8, speed: .68, armorScale: .62, damage: 2.2, attackRate: 1.65, windup: .85, reach: 1.95,
   },
   stalker: {
     idle: 'Zombie_Idle_Loop', move: 'Sprint_Loop', attack: 'Punch_Cross', hit: 'Hit_Head', death: 'Death01',
@@ -45,17 +55,53 @@ export const ZOMBIE_ROLES = {
   },
 };
 
+const ZOMBIE_OWN_CLIP_SPEEDS = { walk: 1.692, jog: 1.873, sprint: 6.026 };
+export const ZOMBIE_OWN_SPECS = Object.freeze({
+  walker: {
+    id: 'zombie_walker', operatorId: 'walker', rig: 'own', shading: 'standard',
+    model: 'assets/characters/walker/model.glb',
+    clips: { core: 'assets/characters/immortal/clips-core.glb' },
+    bodyClips: { idle: 'idle', move: 'walk', sprint: 'jog', attack: 'hitBig', hit: 'hit', hitHead: 'hitHead', death: 'death' },
+    clipSpeeds: ZOMBIE_OWN_CLIP_SPEEDS,
+  },
+  screamer: {
+    id: 'zombie_screamer', operatorId: 'screamer', rig: 'own', shading: 'standard',
+    model: 'assets/characters/screamer/model.glb',
+    clips: { core: 'assets/characters/immortal/clips-core.glb' },
+    bodyClips: { idle: 'idle', move: 'sprint', sprint: 'sprint', attack: 'hitBig', hit: 'hit', hitHead: 'hitHead', death: 'death' },
+    clipSpeeds: ZOMBIE_OWN_CLIP_SPEEDS,
+  },
+  mutant: {
+    id: 'zombie_mutant', operatorId: 'mutant', rig: 'own', shading: 'standard',
+    model: 'assets/characters/mutant/model.glb',
+    clips: { core: 'assets/characters/immortal/clips-core.glb' },
+    bodyClips: { idle: 'idle', move: 'walk', sprint: 'jog', attack: 'hitBig', hit: 'hit', hitHead: 'hitHead', death: 'death' },
+    clipSpeeds: ZOMBIE_OWN_CLIP_SPEEDS,
+  },
+});
+
+export const ZOMBIE_OWN_MODEL_BY_ROLE = Object.freeze({
+  walker: 'walker',
+  screamer: 'screamer',
+  stalker: 'screamer',
+  caller: 'screamer',
+  mutant: 'mutant',
+  breaker: 'mutant',
+});
+
 export const SOLDIER_CLIPS = {
   idle: 'Pistol_Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', move: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', jump: 'Jump_Loop',
   aim: 'Pistol_Aim_Neutral', shoot: 'Pistol_Shoot', reload: 'Pistol_Reload', hit: 'Hit_Chest', hitHead: 'Hit_Head', death: 'Death01',
 };
 
-// Deterministic role mix: no Breakers before wave 3, no Stalkers/Callers before wave 2,
-// and at most 1 Breaker / 1 Caller / 3 Stalkers alive so encounters stay readable.
-export function chooseZombieRole(wave, alive = { stalker: 0, breaker: 0, caller: 0 }, random = Math.random) {
+// Deterministic role mix: no Breakers/Mutants before wave 3, no Screamers/Stalkers/Callers before wave 2,
+// and bounded concurrent elites so encounters stay readable.
+export function chooseZombieRole(wave, alive = { stalker: 0, breaker: 0, caller: 0, screamer: 0, mutant: 0 }, random = Math.random) {
   const level = Math.max(1, Math.floor(wave || 1));
   const r = random();
   if (level >= 3 && (alive.breaker || 0) < 1 && r < Math.min(.16, .05 + level * .015)) return 'breaker';
+  if (level >= 2 && (alive.screamer || 0) < 2 && r >= .20 && r < .36) return 'screamer';
+  if (level >= 3 && (alive.mutant || 0) < 1 && r >= .36 && r < .44) return 'mutant';
   if (level >= 2 && (alive.caller || 0) < 1 && r >= .45 && r < .45 + Math.min(.16, .06 + level * .02)) return 'caller';
   if (level >= 2 && (alive.stalker || 0) < 3 && r > 1 - Math.min(.35, .12 + level * .03)) return 'stalker';
   return 'walker';
@@ -264,6 +310,8 @@ export class RiggedActor {
         const action = this.actions.get(key);
         if (action) action.timeScale = THREE.MathUtils.clamp(actual / (refs[key] || 3.4), .35, 2.2) * rev;
         this.puppet?.setRate(key, actual, rev);
+      } else if (this.kind === 'zombie' && activeMove && actual !== null) {
+        this.puppet?.setRate(key, actual, 1);
       }
     }
     this.tick(dt);
@@ -298,6 +346,14 @@ export class RiggedActor {
   hitReact(part = 'body') {
     if (this.dead || this.oneShotRemaining > 0) return false;
     return this.play(part === 'head' && this.actions.has('hitHead') ? 'hitHead' : 'hit', false, .06);
+  }
+  /** Attach the 52-bone Rodin OwnRig zombie puppet for the active zombie role. */
+  setZombieSkin(role = this.role, opts = {}) {
+    if (this.kind !== 'zombie') return null;
+    const ownId = ZOMBIE_OWN_MODEL_BY_ROLE[role] || 'walker';
+    const spec = ZOMBIE_OWN_SPECS[ownId];
+    if (!spec) return null;
+    return this.attachOwnRig(spec, { ...opts, detail: 'game', keepGun: false, botRifle: false });
   }
   /** v1.1 operator skin (soldiers only). opts: { team, quality, gear }. */
   setOperatorSkin(skinId, opts = {}) {

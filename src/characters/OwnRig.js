@@ -23,7 +23,7 @@ export const OWN_BODY_CLIPS = {
 // States whose clip is held on one frame instead of looping (no dedicated clip in the pack).
 export const OWN_HOLD = { crouchIdle: .25 };
 // One-shot clips (never loop). `jump` loops smoothly while airborne so long drops never freeze.
-export const OWN_ONCE = new Set(['slide', 'roll', 'hit', 'hitHead', 'death']);
+export const OWN_ONCE = new Set(['slide', 'roll', 'hit', 'hitHead', 'death', 'attack']);
 
 const cache = new Map();
 const createGltfLoader = () => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -58,7 +58,7 @@ export function loadOwnRig(item, url = (p) => p, { detail = 'game', packs = ['co
       for (const pk of pcks) for (const c of pk) clips.set(c.name, c);
       const scene = isSoldier ? cloneSkeleton(gltf.scene) : gltf.scene;
       const lodMeshes = [];
-      if (['trooper', 'heavy', 'sniper'].includes(item.operatorId)) {
+      if (['trooper', 'heavy', 'sniper', 'walker', 'screamer', 'mutant'].includes(item.operatorId || item.id)) {
         scene.traverse((o) => { if (o.isSkinnedMesh && o.geometry?.index && o.geometry.index.count > 60000) lodMeshes.push(o.geometry); });
       }
       if (lodMeshes.length) {

@@ -1,9 +1,10 @@
 // Converts the recovered Rodin Draco mesh + .rodinrig packages into standalone,
 // skinned glTF binary assets for this game's existing 52-bone OwnRig pipeline.
-// Usage: node tools/convert-rodin-characters.mjs [ingest-root] [output-root]
+// Usage: node tools/convert-rodin-characters.mjs [ingest-root] [output-root] [comma-ids]
 import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { MeshoptEncoder } from 'meshoptimizer/encoder';
@@ -13,8 +14,18 @@ await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready]);
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const ingestRoot = path.resolve(process.argv[2] || '/home/user/.cache/character-ingest');
 const outputRoot = path.resolve(process.argv[3] || path.join(repo, 'public/assets/characters'));
-const decoderDir = '/home/user/.cache/immortal-pipeline-reference';
-const DracoModule = (await import(pathToFileURL(path.join(decoderDir, 'draco_decoder.js')))).default;
+const requestedIds = process.argv[4] ? process.argv[4].split(',').map((s) => s.trim()).filter(Boolean) : ['trooper', 'heavy', 'sniper'];
+const cacheDecoderDir = '/home/user/.cache/immortal-pipeline-reference';
+const threeDecoderDir = path.join(repo, 'node_modules/three/examples/jsm/libs/draco');
+const decoderDir = fs.existsSync(path.join(cacheDecoderDir, 'draco_decoder.js')) ? cacheDecoderDir : threeDecoderDir;
+let DracoModule;
+if (decoderDir === cacheDecoderDir) {
+  DracoModule = (await import(pathToFileURL(path.join(decoderDir, 'draco_decoder.js')))).default;
+} else {
+  const req = createRequire(import.meta.url);
+  const code = fs.readFileSync(path.join(decoderDir, 'draco_decoder.js'), 'utf8');
+  DracoModule = new Function('require', '__dirname', `${code}; return DracoDecoderModule;`)(req, decoderDir);
+}
 const draco = await DracoModule({ wasmBinary: fs.readFileSync(path.join(decoderDir, 'draco_decoder.wasm')) });
 
 function locate(root, character, suffix) {
@@ -129,23 +140,46 @@ function convert(character) {
     const uvs = decodeArray(decoder, mesh, uvAttr);
     const corners = mesh.num_faces() * 3;
     const pointIndicesPtr = draco._malloc(corners * 4);
-    const roleIndicesPtr = draco._malloc(corners * 4);
-    let pointIndices, roleIndices;
+    let pointIndices, roleIndices = null;
     try {
       if (!decoder.GetTrianglesUInt32Array(mesh, corners * 4, pointIndicesPtr)) throw new Error(`${character}: triangle indices unavailable`);
-      if (!decoder.GetAttributeFaceIndices(mesh, positionAttr, corners * 4, roleIndicesPtr)) throw new Error(`${character}: canonical position roles unavailable`);
       pointIndices = new Uint32Array(draco.HEAPU8.buffer, pointIndicesPtr, corners).slice();
-      roleIndices = new Uint32Array(draco.HEAPU8.buffer, roleIndicesPtr, corners).slice();
-    } finally { draco._free(pointIndicesPtr); draco._free(roleIndicesPtr); }
+      if (typeof decoder.GetAttributeFaceIndices === 'function') {
+        const roleIndicesPtr = draco._malloc(corners * 4);
+        try {
+          if (!decoder.GetAttributeFaceIndices(mesh, positionAttr, corners * 4, roleIndicesPtr)) throw new Error(`${character}: canonical position roles unavailable`);
+          roleIndices = new Uint32Array(draco.HEAPU8.buffer, roleIndicesPtr, corners).slice();
+        } finally { draco._free(roleIndicesPtr); }
+      }
+    } finally { draco._free(pointIndicesPtr); }
 
     const rig = readRig(rigFile);
     if (rig.bones.length !== 52 || rig.vertexCount !== rig.indices.length / 8) throw new Error(`${character}: unexpected rig layout`);
     const roleForPoint = new Int32Array(mesh.num_points()).fill(-1);
-    for (let corner = 0; corner < corners; corner++) {
-      const point = pointIndices[corner], role = roleIndices[corner];
-      if (point >= roleForPoint.length || role >= rig.vertexCount) throw new Error(`${character}: role/point index out of range`);
-      if (roleForPoint[point] >= 0 && roleForPoint[point] !== role) throw new Error(`${character}: seam point maps to two rig roles`);
-      roleForPoint[point] = role;
+    if (roleIndices) {
+      for (let corner = 0; corner < corners; corner++) {
+        const point = pointIndices[corner], role = roleIndices[corner];
+        if (point >= roleForPoint.length || role >= rig.vertexCount) throw new Error(`${character}: role/point index out of range`);
+        if (roleForPoint[point] >= 0 && roleForPoint[point] !== role) throw new Error(`${character}: seam point maps to two rig roles`);
+        roleForPoint[point] = role;
+      }
+    } else {
+      const roleCount = positionAttr.size();
+      if (roleCount !== rig.vertexCount) throw new Error(`${character}: canonical attribute size ${roleCount} != rig ${rig.vertexCount}`);
+      const attrVec = new draco.DracoFloat32Array();
+      const posToRole = new Map();
+      try {
+        for (let role = 0; role < roleCount; role++) {
+          decoder.GetAttributeFloat(positionAttr, role, attrVec);
+          const key = `${attrVec.GetValue(0)},${attrVec.GetValue(1)},${attrVec.GetValue(2)}`;
+          if (!posToRole.has(key)) posToRole.set(key, role);
+        }
+      } finally { draco.destroy(attrVec); }
+      for (let point = 0; point < mesh.num_points(); point++) {
+        const key = `${positions[point * 3]},${positions[point * 3 + 1]},${positions[point * 3 + 2]}`;
+        const role = posToRole.get(key);
+        if (role !== undefined) roleForPoint[point] = role;
+      }
     }
     const unmapped = roleForPoint.reduce((n, role) => n + Number(role < 0), 0);
     if (unmapped) throw new Error(`${character}: ${unmapped} Draco points lack canonical rig roles`);
@@ -291,4 +325,4 @@ function convert(character) {
   }
 }
 
-for (const id of ['trooper', 'heavy', 'sniper']) convert(id);
+for (const id of requestedIds) convert(id);

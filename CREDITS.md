@@ -134,3 +134,12 @@ The menu is "tactical-shooter style" but uses no Valve/Activision names, logos o
 
 ## v1.1 operator skins
 - Operator outfits, camo, energy camo, glow, kill counter and blood splats are procedural (GLSL + Canvas 2D in `src/OperatorSkins.js`, `src/OperatorView.js`, `src/ShotEffects.js`) — no new external assets. Gear pieces are generated three.js primitives skinned to the existing UAL soldier skeleton.
+
+## Hyper3D Rodin (Deemos) Zombie Pack — Walker, Screamer, Mutant (`public/assets/characters/{walker,screamer,mutant}/model.glb`)
+- **Source:** Generated via **Hyper3D Rodin (Deemos / hyper3d.ai)** from user-supplied reference imagery (`zombie.zip`, `zombie2.zip`, `zombie3.zip`, pre-audited 2026-12-13).
+- **Licence:** Hyper3D Rodin Free plan (§5(b) permits output use without platform restriction; attribution included per project-owner decision).
+- **Assets included (decimated to ~74k tris, rigged to 52-bone OwnRig, Meshopt-compressed):**
+  - `walker/model.glb` (`b0d71033-a94f-4f67-ab77-beae6818c00e`, source `zombie.zip` SHA-256 `712db450de0dc128e7a7d8fddc845288b1fbc813d5835a530291eb1b19ada402`)
+  - `screamer/model.glb` (`f8c95a05-d5f5-4e21-819f-3143a1fdc106`, source `zombie2.zip` SHA-256 `ff66d72693f9df813af79c3b5ff95ae81359130fe202fe474a5a1bf908078a37`)
+  - `mutant/model.glb` (`0ba25d0e-ddca-471e-9bf5-76ccdd4b57af`, source `zombie3.zip` SHA-256 `d31de98b1a5ad65dd5f0ec86e16d2b3d0e7694903b3ea2bfb5bacf9353cba0e0`)
+- **Excluded:** All 93 bundled `animations-public/human_*.fbx` clips in the source archives were rejected due to unverified origin; existing 52-bone OwnRig (`immortal/clips-core.glb`) and CC0 UAL (`ual-characters/animations.glb`) animations are used instead. See `public/assets/characters/NOTICE.md` and `docs/ASSET_LICENSES.md`.

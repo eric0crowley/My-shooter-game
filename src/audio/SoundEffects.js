@@ -262,8 +262,21 @@ export class SoundEffects {
   }
   sights(up = true) { this.tp(up ? 'sights_up' : 'sights_down', { volume: up ? .22 : .18, jitter: .03 }); }
   catchBreath() { this.tp('catch_breath', { volume: .22, jitter: .02 }); }
-  zombieAttack(position, listener, camera) { this.tp('z_attack', { volume: .5, jitter: .08, position, listener, camera, range: 18 }); }
-  zombieDie(position, listener, camera) { this.tp('z_die', { volume: .42, jitter: .1, position, listener, camera, range: 30 }); }
+  zombieAttack(position, listener, camera, role = 'walker') {
+    if (role === 'screamer' || role === 'caller') {
+      this.tp('z_attack', { volume: .58, rate: 1.42, jitter: .06, position, listener, camera, range: 26 });
+      return;
+    }
+    if (role === 'mutant' || role === 'breaker') {
+      this.tp('z_attack', { volume: .62, rate: .68, jitter: .05, position, listener, camera, range: 24 });
+      return;
+    }
+    this.tp('z_attack', { volume: .5, jitter: .08, position, listener, camera, range: 18 });
+  }
+  zombieDie(position, listener, camera, role = 'walker') {
+    const rate = (role === 'screamer' || role === 'caller') ? 1.28 : (role === 'mutant' || role === 'breaker') ? .72 : 1;
+    this.tp('z_die', { volume: .42, rate, jitter: .1, position, listener, camera, range: 30 });
+  }
 
   /** Licensed one-shot (falls back to `fallback()` when not loaded). */
   hz(name, options, fallback) {

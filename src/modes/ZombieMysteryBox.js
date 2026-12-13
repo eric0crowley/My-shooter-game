@@ -31,7 +31,9 @@ const ROLE_CREDITS = Object.freeze({
   walker: 50,
   stalker: 65,
   caller: 90,
+  screamer: 110,
   breaker: 140,
+  mutant: 150,
 });
 
 const DROP_TABLE = Object.freeze([

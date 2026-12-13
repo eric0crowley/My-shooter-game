@@ -1547,7 +1547,7 @@ enemyMgr.onKillEvent = (enemy) => {
     if (enemy.group) soundEffects.bodyfall(enemy.group.position, camera.position, camera);
     return;
   }
-  if (enemy.kind === 'zombie' && enemy.group) soundEffects.zombieDie(enemy.group.position, camera.position, camera);
+  if (enemy.kind === 'zombie' && enemy.group) soundEffects.zombieDie(enemy.group.position, camera.position, camera, enemy.role);
   if (enemy.group) soundEffects.bodyfall(enemy.group.position, camera.position, camera);
   const heal = zombiePerks.getKillHeal();
   if (heal && player.alive && lanRole !== 'client' && !remoteDamage) player.health = Math.min(player.maxHealth, player.health + heal);
@@ -1558,7 +1558,7 @@ enemyMgr.onKillEvent = (enemy) => {
 };
 enemyMgr.onZombieMob = (wave) => { soundEffects.waveStart(wave); combatFeed.showBanner('هجوم از پشت!', 'مراقب پشت سرت باش', 'wave'); };
 enemyMgr.onCallerTriggered = () => { soundEffects.waveStart(enemyMgr.wave); combatFeed.showBanner('فریاد هجوم‌آور!', 'گلهٔ زامبی‌ها تحریک شدند', 'wave'); };
-enemyMgr.onZombieTelegraph = (enemy) => { if (enemy.group) soundEffects.zombieAttack(enemy.group.position, camera.position, camera); };
+enemyMgr.onZombieTelegraph = (enemy) => { if (enemy.group) soundEffects.zombieAttack(enemy.group.position, camera.position, camera, enemy.role); };
 enemyMgr.onWaveStart = (wave) => {
   soundEffects.waveStart(wave);
   const sub = wave >= 3 && wave % 3 === 0 ? 'غول‌پیکر در راه است' : wave === 2 ? 'زامبی‌های دونده اضافه شدند' : 'آماده باش';

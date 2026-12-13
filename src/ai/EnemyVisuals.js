@@ -95,6 +95,8 @@ export function applyRiggedVisual(enemy, library, force = false) {
       const friendly = enemy.team === 'ally';
       const skin = friendly ? 'soldier' : botOperatorSkin(enemy.lookIndex, enemy.manager.botDifficulty);
       actor.setOperatorSkin(skin, { team: friendly ? 'ally' : 'enemy', quality: tier, gear: tier !== 'low', botRifle: true });
+    } else if (enemy.kind === 'zombie') {
+      actor.setZombieSkin(enemy.role);
     }
     if (enemy.animatedZombie) { enemy.animatedZombie.dispose(); enemy.group.remove(enemy.animatedZombie.group); }
     if (enemy.operator) { enemy.group.remove(enemy.operator.group); enemy.operator = null; }

@@ -1,0 +1,20 @@
+# Asset Licences & Provenance Registry
+
+Summary registry of audited third-party and generated assets (complementing `CREDITS.md` and per-folder `NOTICE.md` files).
+
+## 1. Hyper3D Rodin Zombie Characters (`public/assets/characters/{walker,screamer,mutant}/model.glb`)
+- **Audit Status:** `PREAUDIT_DONE__LICENSE_CONFIRMED__CONVERTED_3OF3` (2026-12-13, Agent 2 & owner confirmation).
+- **Generator / Terms:** Hyper3D Rodin (Deemos) Free plan — Terms §5(b) ("we will not limit your use of such Output"); §2 user-supplied input responsibility. Attribution recorded per owner request.
+- **Models & Hashes:**
+  | Character | Role(s) in Game | Rodin UUID | Source ZIP SHA-256 | Converted GLB SHA-256 |
+  |---|---|---|---|---|
+  | Walker | `walker` | `b0d71033-a94f-4f67-ab77-beae6818c00e` | `712db450de0dc128e7a7d8fddc845288b1fbc813d5835a530291eb1b19ada402` | `ba37836aa07e31567c0128bc211485a11e25efa9e6528c6709843fb319ce2eb2` |
+  | Screamer | `screamer`, `stalker`, `caller` | `f8c95a05-d5f5-4e21-819f-3143a1fdc106` | `ff66d72693f9df813af79c3b5ff95ae81359130fe202fe474a5a1bf908078a37` | `beb781a2f00ce8975c269fa71f06502db268b6017b1ee17a274e8738f2428fe2` |
+  | Mutant | `mutant`, `breaker` | `0ba25d0e-ddca-471e-9bf5-76ccdd4b57af` | `d31de98b1a5ad65dd5f0ec86e16d2b3d0e7694903b3ea2bfb5bacf9353cba0e0` | `b3b364bbb0800edafa7cf94eb886646d4a72e7e06f088cbe4cb5a8035b054387` |
+- **Rejected Assets:** `animations-public/human_000000.fbx`..`human_000092.fbx` (93 clips of unverified provenance) excluded; animations use existing `public/assets/characters/immortal/clips-core.glb` and CC0 `public/third-party/ual-characters/animations.glb`.
+
+## 2. Core Third-Party & Licensed Packs
+- **CC0 Packs:** Quaternius UAL 1 & 2 (`public/third-party/ual-characters/`), Poly Haven HDRIs/textures, OpenStrike, 3dmodelscc0, Kenney City Kit (`public/third-party/kenney-city-industrial/`), CC0 SFX (`public/third-party/cc0-sfx/`).
+- **CC BY 4.0:** Sketchfab Lenj Dock props (`public/third-party/sketchfab/`) — see `CREDITS.md` for author attributions.
+- **Owner-Purchased / Permitted:** Sample Shooter template SFX (`public/licensed/template-sfx/NOTICE.md`), Hazmob FPS SFX (`public/licensed/hazmob-sfx/NOTICE.md`).
+- **Removed:** `public/third-party/city-zombie/` (`3.6 MiB`) removed in Phase 2 (`4a016b7`).

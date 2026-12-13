@@ -2965,6 +2965,3 @@ body[data-reduce-motion="true"] #wave-banner {
 .tutorial-card span { font-size: 11px; color: var(--muted); }
 .tut-bar { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin-top: 2px; }
 .tut-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ff8a3a, #6be38b); transition: width 0.25s ease; }
-
-
-

@@ -5,6 +5,8 @@ import * as THREE from 'three';
 // the source normal maps keep the cloth folds. Character faces +Z, Y up, ~1.8 m.
 export const ZOMBIE_LOOKS = {
   walker: { skin: [0x9aa58c, 0x6f7a63], shirt: 0x6d7f8f, pants: 0x3e4a5a, blood: .55, eyes: 0xffb347 },
+  screamer: { skin: [0xcbc6c2, 0x8e8682], shirt: 0x705a5c, pants: 0x352c2d, blood: .85, eyes: 0xff3b5c },
+  mutant: { skin: [0x6e7b6a, 0x454f43], shirt: 0x3f586e, pants: 0x2b3640, blood: .75, eyes: 0x5eff72 },
   stalker: { skin: [0xa9a8a0, 0x77736c], shirt: 0x5a5550, pants: 0x2d2b29, blood: .7, eyes: 0xff4030 },
   breaker: { skin: [0x8c8f78, 0x5a5c48], shirt: 0x5f5444, pants: 0x3b3326, blood: .9, eyes: 0x9dff4a },
 };

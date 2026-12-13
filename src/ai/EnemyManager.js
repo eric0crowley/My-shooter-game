@@ -150,6 +150,8 @@ export class Enemy {
     this.windup = 0;
     this.windupTime = stats.windup ?? .45;
     this.callerFlee = 0;
+    this.screamerDashLeft = 0;
+    this.screamerDashCooldown = 0;
     this.alerted = this.kind === 'zombie' ? !stats.wanderer : true;
     this.isRearMob = this.kind === 'zombie' && !!stats.rearMob;
     this.wander = this.kind === 'zombie' && !this.alerted
@@ -202,6 +204,9 @@ export class Enemy {
         armorBroken = !!this.lastArmorAbsorb?.broken;
         this.lastArmorAbsorb = null;
       }
+    } else if (this.role === 'mutant' && info?.part !== 'head' && !info?.storm && !info?.bypassArmor) {
+      amount = Math.max(1, Math.round(amount * 0.62));
+      armoredHit = true;
     } else if (this.role === 'breaker' && info?.part !== 'head' && !info?.storm) {
       armoredHit = true;
     }
@@ -219,7 +224,7 @@ export class Enemy {
     // Flinch: being shot delays a bot's next shot.
     if (this.kind === 'bot') this.attackCooldown = Math.max(this.attackCooldown || 0, getBotDifficulty(this.manager.botDifficulty).flinch);
     if (this.health <= 0) this.die();
-    else if (this.role !== 'breaker' || amount >= 40) this.animatedZombie?.hitReact?.(info?.part);
+    else if ((this.role !== 'breaker' && this.role !== 'mutant') || amount >= 40) this.animatedZombie?.hitReact?.(info?.part);
   }
 
   die() {
@@ -257,9 +262,11 @@ export class Enemy {
     return botLineOfSight(this.group.position, target, colliders, this.eyeHeight || BOT_EYE_HEIGHT);
   }
 
-  /** Speed multiplier for this frame: a sliding bot covers more ground than a walking one. */
+  /** Speed multiplier for this frame: a sliding bot or dashing screamer covers more ground. */
   get speedScale() {
-    return this.slide && this.slide.active ? slideSpeedCurve(this.slide.t / this.slide.dur) : 1;
+    if (this.slide && this.slide.active) return slideSpeedCurve(this.slide.t / this.slide.dur);
+    if (this.role === 'screamer' && this.screamerDashLeft > 0) return 1.38;
+    return 1;
   }
 
   moveToward(target, dt, colliders, bounds, distance, isWaypoint = false) {
@@ -551,10 +558,21 @@ export class Enemy {
           } else this.manager.onZombieDodged?.(this);
         } else if (reach <= this.attackRange + .35 && level && this.hasLineOfSight(target, colliders)) {
           targetPlayer.damage(this.damage, from);
+          if (this.role === 'screamer') this.manager?.alertNearbyWanderers?.(from, 8);
           this.manager.zombieDirector?.recordDamage(this.damage, targetPlayer.health, targetPlayer.maxHealth);
         } else this.manager.onZombieDodged?.(this);
       }
       return;
+    }
+    if (this.role === 'screamer') {
+      if (this.screamerDashLeft > 0) this.screamerDashLeft = Math.max(0, this.screamerDashLeft - dt);
+      if (this.screamerDashCooldown > 0) this.screamerDashCooldown = Math.max(0, this.screamerDashCooldown - dt);
+      if (this.alerted && canSeeTarget && this.screamerDashCooldown === 0 && this.screamerDashLeft === 0 && distance > this.attackRange && distance <= 11.5) {
+        this.screamerDashLeft = 2.2;
+        this.screamerDashCooldown = 5.5;
+        this.manager?.alertNearbyWanderers?.(from, 10);
+        this.manager?.onZombieTelegraph?.(this);
+      }
     }
     if (this.role === 'caller' && this.callerFlee > 0) {
       this.callerFlee = Math.max(0, this.callerFlee - dt);
