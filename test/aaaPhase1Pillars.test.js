@@ -154,12 +154,13 @@ test('Phase 2: Metro motes are subdued dust (no bright snow) and Skyline uses In
   assert.ok(skylineSrc.includes('THREE.InstancedMesh'));
 });
 
-test('Phase 2.1: SelectiveGlow disables shadowMap.autoUpdate during glow pass to prevent high-tier double shadow render', async () => {
-  const { SelectiveGlow } = await import('../src/render/SelectiveGlow.js');
+test('Phase 2.1: SelectiveGlow disables shadowMap.autoUpdate during glow pass and skips empty glow scenes', async () => {
+  const { SelectiveGlow, markSelectiveGlow } = await import('../src/render/SelectiveGlow.js');
   const glow = new SelectiveGlow({ width: 640, height: 360, enabled: true });
   const shadowAutoDuringSceneRender = [];
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();
+  let calls = 0;
   const renderer = {
     autoClear: true,
     shadowMap: { autoUpdate: true },
@@ -170,11 +171,50 @@ test('Phase 2.1: SelectiveGlow disables shadowMap.autoUpdate during glow pass to
     setClearColor: () => {},
     clear: () => {},
     render(s) {
+      calls++;
       if (s === scene) shadowAutoDuringSceneRender.push(this.shadowMap.autoUpdate);
     },
   };
+  glow.render(renderer, scene, camera);
+  assert.equal(calls, 0, 'skips glow pass when no GLOW_LAYER mesh is visible');
+  const glowMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
+  markSelectiveGlow(glowMesh);
+  scene.add(glowMesh);
   glow.render(renderer, scene, camera);
   assert.deepEqual(shadowAutoDuringSceneRender, [false]);
   assert.equal(renderer.shadowMap.autoUpdate, true);
   glow.dispose();
 });
+
+test('Phase 2.2: high-tier shadow-caster budgets stay lean across core maps and multi-mesh props', async () => {
+  const { buildMap } = await import('../src/maps/index.js');
+  const { batchStaticMeshes } = await import('../src/render/StaticBatcher.js');
+  const { withCanvasMock } = await import('../tools/perf-baseline.mjs');
+  const { instanceModel } = await import('../src/maps/ModelProps.js');
+
+  for (const [id, maxCasters] of [['yard', 3], ['harbor', 6], ['bazaar', 6], ['metro', 6], ['outpost', 2]]) {
+    const scene = new THREE.Scene();
+    const world = withCanvasMock(() => buildMap(id, scene, { tier: 'high' }));
+    await world.ready;
+    batchStaticMeshes(scene);
+    let casters = 0;
+    scene.traverse((o) => {
+      if (o.isMesh && o.visible && o.castShadow) casters++;
+    });
+    assert.ok(casters <= maxCasters, `${id} static castShadow=${casters} <= ${maxCasters}`);
+    for (const p of world.pickups || []) {
+      p.mesh.traverse((o) => { if (o.isMesh) assert.equal(o.castShadow, false, `${id} pickup castShadow=false`); });
+    }
+  }
+
+  // Multi-mesh Sketchfab prop only casts shadow from its 2 largest sub-meshes
+  const parent = new THREE.Group();
+  const group = new THREE.Group();
+  for (const s of [1, 4, 0.3, 2, 0.2]) {
+    group.add(new THREE.Mesh(new THREE.BoxGeometry(s, s, s), new THREE.MeshStandardMaterial()));
+  }
+  const insts = instanceModel(parent, group, [{ x: 0, z: 0 }], { castShadow: true });
+  assert.equal(insts.length, 5);
+  assert.equal(insts.filter((m) => m.castShadow).length, 2);
+});
+

@@ -102,6 +102,13 @@ export class SelectiveGlow {
 
   render(renderer, scene, camera) {
     if (!this.enabled || this.disposed || !renderer?.setRenderTarget || !scene || !camera?.layers) return;
+    if (scene.traverseVisible) {
+      let hasGlow = false;
+      scene.traverseVisible((o) => {
+        if (!hasGlow && (o.isMesh || o.isPoints) && o.layers?.isEnabled?.(GLOW_LAYER)) hasGlow = true;
+      });
+      if (!hasGlow) return;
+    }
     const prevTarget = renderer.getRenderTarget?.() ?? null;
     const prevMask = camera.layers.mask;
     const prevAutoClear = renderer.autoClear;

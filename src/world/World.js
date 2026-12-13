@@ -382,7 +382,7 @@ export function createPickups(scene, defs) {
     // geometry/material are shared by every pickup of a type.
     const core = new THREE.Mesh(pickupGeometry(def.type), pickupMaterial());
     core.userData.sharedAsset = true;
-    core.castShadow = true;
+    core.castShadow = false;
     group.add(core);
 
     const baseY = (def.y || 0) + 0.95; // v1.5: pickups on a raised floor

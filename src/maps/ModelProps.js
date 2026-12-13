@@ -59,10 +59,20 @@ export function instanceModel(parent, model, placements, { fit = 1, castShadow =
       o.position.set(p.x, p.y || 0, p.z); o.rotation.set(0, p.rotY || 0, 0); o.scale.setScalar(p.scale || 1); o.updateMatrix();
       m.multiplyMatrices(o.matrix, norm).multiply(mesh.matrixWorld); inst.setMatrixAt(i, m);
     });
+    if (castShadow) {
+      mesh.geometry.computeBoundingBox?.();
+      const bb = mesh.geometry.boundingBox;
+      const sz = bb ? bb.getSize(new THREE.Vector3()) : null;
+      inst.userData._shadowVol = sz ? sz.x * sz.y * sz.z : 0;
+    }
     inst.name = name; inst.castShadow = castShadow; inst.receiveShadow = receiveShadow;
     inst.computeBoundingSphere(); inst.matrixAutoUpdate = false; inst.updateMatrix();
     parent.add(inst); out.push(inst);
   });
+  if (castShadow && out.length > 2) {
+    const sorted = [...out].sort((a, b) => (b.userData._shadowVol || 0) - (a.userData._shadowVol || 0));
+    for (let i = 2; i < sorted.length; i++) sorted[i].castShadow = false;
+  }
   return out;
 }
 

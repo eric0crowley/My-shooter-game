@@ -241,7 +241,7 @@ export class RiggedActor {
   }
   attachGun(template) {
     const gun = template.clone(true);
-    gun.traverse(o => { if (o.isMesh) { o.userData.sharedOperatorAsset = true; o.raycast = () => {}; o.castShadow = true; } });
+    gun.traverse(o => { if (o.isMesh) { o.userData.sharedOperatorAsset = true; o.raycast = () => {}; o.castShadow = false; } });
     // Weapon templates are normalised so the grip is at the origin and the
     // muzzle points down -Z; the UAL hand bone's +Y runs along the fingers.
     const holder = new THREE.Group();
@@ -390,7 +390,7 @@ export class RiggedActor {
     if (this.kind === 'zombie') return null;
     const wantsBody = !!getOperatorSkin(skinId).body && opts.body !== false;
     const res = applyOperatorSkin(this.model, skinId, wantsBody ? { ...opts, gear: false } : opts);
-    if (res.gear) res.gear.castShadow = true;
+    if (res.gear) res.gear.castShadow = false;
     this.operatorSkin = res.skin;
     // v1.6.1: Sketchfab body (async; the procedural soldier shows until it arrives)
     // v1.8: catalogue models (team GLBs) and texture skins (bodyMap) go through the same path

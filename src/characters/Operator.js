@@ -50,7 +50,7 @@ export class Operator {
     const dark = new THREE.MeshStandardMaterial({color:0x202725, roughness:.7, metalness:.25});
     const gun = new THREE.Group();
     for (const [w,h,d,x,y,z] of [[.11,.13,.62,0,0,0],[.08,.08,.38,0,.01,-.45],[.08,.24,.12,0,-.15,.08]]) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),dark); mesh.position.set(x,y,z); mesh.castShadow=true; gun.add(mesh);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),dark); mesh.position.set(x,y,z); mesh.castShadow=false; gun.add(mesh);
     }
     gun.position.set(.04,1.19,-.43); this.model.add(gun);
     this.gun = gun;
@@ -78,7 +78,7 @@ export class Operator {
     this.model.remove(this.gun);
     const gun = gltf.scene.clone(true);
     for (const child of gun.children) if (!['body','mag','bolt'].includes(child.name)) child.visible = false;
-    gun.traverse(o => { if (o.isMesh) { o.userData.sharedOperatorAsset = true; o.raycast = () => {}; o.castShadow=true; } });
+    gun.traverse(o => { if (o.isMesh) { o.userData.sharedOperatorAsset = true; o.raycast = () => {}; o.castShadow=false; } });
     gun.position.set(.04,1.19,-.43);
     this.model.add(gun); this.gun = gun; this.hasRealGun = true;
   }

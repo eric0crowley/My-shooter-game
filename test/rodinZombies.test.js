@@ -24,9 +24,9 @@ const pub = (p) => new URL(`../public/${p}`, import.meta.url);
 
 test('Rodin characters (walker, screamer, mutant, spitter, tank, kaveh) meet 52-bone OwnRig skinning, triangle, and file budgets', async () => {
   const expected = {
-    walker: { maxTriangles: 80000, maxBytes: 2.5e6 },
-    screamer: { maxTriangles: 80000, maxBytes: 2.5e6 },
-    mutant: { maxTriangles: 80000, maxBytes: 2.5e6 },
+    walker: { maxTriangles: 25000, maxBytes: 1.0e6 },
+    screamer: { maxTriangles: 25000, maxBytes: 1.0e6 },
+    mutant: { maxTriangles: 25000, maxBytes: 1.0e6 },
     spitter: { maxTriangles: 25000, maxBytes: 1.0e6 },
     tank: { maxTriangles: 25000, maxBytes: 1.0e6 },
     kaveh: { maxTriangles: 25000, maxBytes: 1.0e6 },

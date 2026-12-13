@@ -8,9 +8,9 @@ Summary registry of audited third-party and generated assets (complementing `CRE
 - **Models & Hashes:**
   | Character | Role(s) in Game | Rodin UUID | Source ZIP SHA-256 | Converted GLB SHA-256 |
   |---|---|---|---|---|
-  | Walker | `walker` | `b0d71033-a94f-4f67-ab77-beae6818c00e` | `712db450de0dc128e7a7d8fddc845288b1fbc813d5835a530291eb1b19ada402` | `ba37836aa07e31567c0128bc211485a11e25efa9e6528c6709843fb319ce2eb2` |
-  | Screamer | `screamer`, `stalker`, `caller` | `f8c95a05-d5f5-4e21-819f-3143a1fdc106` | `ff66d72693f9df813af79c3b5ff95ae81359130fe202fe474a5a1bf908078a37` | `beb781a2f00ce8975c269fa71f06502db268b6017b1ee17a274e8738f2428fe2` |
-  | Mutant | `mutant`, `breaker` | `0ba25d0e-ddca-471e-9bf5-76ccdd4b57af` | `d31de98b1a5ad65dd5f0ec86e16d2b3d0e7694903b3ea2bfb5bacf9353cba0e0` | `b3b364bbb0800edafa7cf94eb886646d4a72e7e06f088cbe4cb5a8035b054387` |
+  | Walker | `walker` | `b0d71033-a94f-4f67-ab77-beae6818c00e` | `712db450de0dc128e7a7d8fddc845288b1fbc813d5835a530291eb1b19ada402` | `ef80809ec0822774e9fab2dde0c7c69798d005d70ab37c0011b1db6e3f64cad8` |
+  | Screamer | `screamer`, `stalker`, `caller` | `f8c95a05-d5f5-4e21-819f-3143a1fdc106` | `ff66d72693f9df813af79c3b5ff95ae81359130fe202fe474a5a1bf908078a37` | `d377e89767a802b584c128bfc1a1e2c4c9865e52b7aa904209596df40c750885` |
+  | Mutant | `mutant`, `breaker` | `0ba25d0e-ddca-471e-9bf5-76ccdd4b57af` | `d31de98b1a5ad65dd5f0ec86e16d2b3d0e7694903b3ea2bfb5bacf9353cba0e0` | `b1aaac504a0a4e613f59c8633d1890629fe4fb8f410804728662736788c1daa3` |
   | Spitter | `spitter` | `24f06ac9-0ff2-4cb1-aff4-2280a7568aa6` | `ScenePocket-24f06ac9.zip` (MD5 `213a8b5acc6727724b712715f095f4d7`) | `25a3a50b49dfab9beacf63708249ccc9828b41907139d24de372184019af87fc` |
   | Tank | `tank` | `d4b372a6-892c-49cd-ae8a-3fc6e41a996f` | `ScenePocket-d4b372a6.zip` | `0f5c42b12778d793dd0f9ad74e5005aaef489feb807a7d9713dd460901c255aa` |
   | Kaveh | `kaveh` (playable operator) | `188ecd95-6ed3-43ba-8baa-b8661929a438` | `ScenePocket-188ecd95.zip` | `473da9d485134514d92ce271ec6bf547007888e9bc0067931458b60c6d823cbb` |

@@ -144,6 +144,10 @@ export function propTriangleBudget(id) {
   return w * d > .4 ? PROP_TRIANGLE_BUDGET.large : PROP_TRIANGLE_BUDGET.small;
 }
 
+// Only tall/free-standing props cast dynamic shadows; wall-flush doors, gates, AC units,
+// utility boxes, and small bins skip shadow passes to keep high-tier draw calls lean.
+const SHADOW_PROPS = new Set(['covered_car', 'concrete_road_barrier']);
+
 export function buildPropInstances(id, model, defs) {
   model.updateMatrixWorld(true);
   const byMat = new Map();
@@ -160,7 +164,7 @@ export function buildPropInstances(id, model, defs) {
   });
   const total = [...byMat.values()].flat().reduce((n, g) => n + g.index.count / 3, 0);
   const ratio = Math.min(1, propTriangleBudget(id) / Math.max(1, total));
-  const big = PROP_SIZES[id][0] * PROP_SIZES[id][1] > .4;
+  const castsShadow = SHADOW_PROPS.has(id);
   const out = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
   for (const [material, geos] of byMat) {
@@ -177,7 +181,7 @@ export function buildPropInstances(id, model, defs) {
     });
     inst.instanceMatrix.needsUpdate = true;
     inst.computeBoundingSphere();
-    inst.castShadow = big; inst.receiveShadow = true;
+    inst.castShadow = castsShadow; inst.receiveShadow = true;
     inst.userData.mapProp = id;
     out.push(inst);
   }

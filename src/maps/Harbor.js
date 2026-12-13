@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createGltfLoader } from '../core/GltfLoader.js';
 import { createPickups } from '../world/World.js';
 import { CONTAINER_SCALE } from '../render/Skyline.js';
-import { BoxBatch } from './BoxBatch.js';
+import { BoxBatch, tint } from './BoxBatch.js';
 import { FLAT_PBR } from '../render/PBR.js';
 import {
   HARBOR_HALF, CONTAINER, LOW_COVER_H, CRATE, WAREHOUSE, CRANE,
@@ -47,14 +48,6 @@ function waterTexture() {
   }
   return canvas;
 }
-function signTexture(title, sub, { bg = '#1d2a33', accent = '#f2b01e', fg = '#f1efe6', w = 512, h = 160 } = {}) {
-  const { canvas, ctx } = canvas2d(w, h);
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = accent; ctx.fillRect(0, 0, w, 12); ctx.fillRect(0, h - 12, w, 12);
-  ctx.fillStyle = fg; ctx.font = `bold ${Math.round(h * .38)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(title, w / 2, h * .56);
-  if (sub) { ctx.fillStyle = accent; ctx.font = `bold ${Math.round(h * .16)}px sans-serif`; ctx.fillText(sub, w / 2, h * .82); }
-  return canvas;
-}
 
 /** Floor paint: bay outlines, lane letters, truck lane, quay safety line. */
 function floorMarkings(layout, colliders) {
@@ -97,24 +90,25 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   const root = new THREE.Group(); root.name = 'harbor'; root.userData.batchable = true; scene.add(root);
 
   // ---------- materials (shared) ----------
+  const painted = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .6, metalness: .25 });
   const M = {
     // v1.0: Poly Haven KTX2 PBR sets, world-projected (see PBR.js)
     concrete: pbr.material('concrete', { color: 0xaeaaa0 }),
     wall: pbr.material('concrete', { color: 0xc4beb0, metres: 2.5 }),
-    hazard: new THREE.MeshStandardMaterial({ color: 0xe7ad1d, roughness: .6 }),
+    hazard: tint(painted, 0xe7ad1d),
     dark: pbr.material('rustmetal', { color: 0x34383b }),
-    rtg: new THREE.MeshStandardMaterial({ color: 0xe9a51c, roughness: .55, metalness: .35 }),
-    sts: new THREE.MeshStandardMaterial({ color: 0xbd3a2f, roughness: .55, metalness: .3 }),
-    white: new THREE.MeshStandardMaterial({ color: 0xe7e5de, roughness: .6, metalness: .2 }),
-    cable: new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: .5, metalness: .6 }),
+    rtg: tint(painted, 0xe9a51c),
+    sts: tint(painted, 0xbd3a2f),
+    white: tint(painted, 0xe7e5de),
+    cable: tint(painted, 0x1b1c1e),
     glass: new THREE.MeshStandardMaterial({ color: 0x5d8da6, roughness: .15, metalness: .5, emissive: 0x0e2430 }),
     hull: new THREE.MeshStandardMaterial({ color: 0x223a57, roughness: .7, metalness: .25 }),
     hullRed: new THREE.MeshStandardMaterial({ color: 0x8c2c22, roughness: .8 }),
     shed: pbr.material('corrugated', { color: 0x8ea2ac }),
     roof: pbr.material('corrugated', { color: 0x687075 }),
-    rack: new THREE.MeshStandardMaterial({ color: 0xe0632a, roughness: .6, metalness: .3 }),
-    beam: new THREE.MeshStandardMaterial({ color: 0x2f62a8, roughness: .6, metalness: .3 }),
-    carton: new THREE.MeshStandardMaterial({ color: 0xb48a5a, roughness: .9 }),
+    rack: tint(painted, 0xe0632a),
+    beam: tint(painted, 0x2f62a8),
+    carton: tint(painted, 0xb48a5a),
     lamp: new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xfff0c8, emissiveIntensity: 1.6 }),
     crate: pbr.material('planks', { color: 0xa98058, metres: 1.25 }),
   };
@@ -255,7 +249,7 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   const barriers = new THREE.InstancedMesh(barrierGeo, new THREE.MeshStandardMaterial({ color: 0xc9c7c0, roughness: .92 }), layout.barriers.length);
   const o = new THREE.Object3D();
   layout.barriers.forEach((b, i) => { o.position.set(b.x, 0, b.z); o.rotation.set(0, b.rot, 0); o.scale.set(1, 1, 1); o.updateMatrix(); barriers.setMatrixAt(i, o.matrix); });
-  barriers.castShadow = barriers.receiveShadow = true; barriers.computeBoundingSphere(); root.add(barriers);
+  barriers.castShadow = false; barriers.receiveShadow = true; barriers.computeBoundingSphere(); root.add(barriers);
   for (const b of layout.barriers) { // red/white reflector strip
     const along = Math.abs(Math.sin(b.rot)) > .7;
     batch.add(M.hazard, b.x, .62, b.z, along ? .34 : 1.6, .12, along ? 1.6 : .34);
@@ -266,7 +260,7 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   for (const c of layout.crates) for (let l = 0; l < c.layers; l++) crateList.push([c.x, CRATE.h * (l + .5), c.z, (cr() - .5) * .12]);
   const crates = new THREE.InstancedMesh(new THREE.BoxGeometry(CRATE.s, CRATE.h, CRATE.s), M.crate, crateList.length);
   crateList.forEach(([x, y, z, r], i) => { o.position.set(x, y, z); o.rotation.set(0, r, 0); o.updateMatrix(); crates.setMatrixAt(i, o.matrix); });
-  crates.castShadow = crates.receiveShadow = true; crates.computeBoundingSphere(); root.add(crates);
+  crates.castShadow = false; crates.receiveShadow = true; crates.computeBoundingSphere(); root.add(crates);
 
   // ---------- floodlight masts just outside the walls ----------
   for (const [x, z] of [[-31.6, 8], [31.6, -8], [-31.6, -18], [31.6, 18], [-12, 31.6], [12, 31.6]]) {
@@ -275,20 +269,47 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     farBatch.add(M.lamp, x - Math.sign(x) * .05 * (Math.abs(x) > 31 ? 1 : 0), 15.75, z - Math.sign(z) * (Math.abs(z) > 31 ? .05 : 0), 2.4, .18, .4);
   }
 
-  batch.build(root);
+  const batchMeshes = batch.build(root);
+  for (const bm of batchMeshes) {
+    if (bm.material === painted || bm.material === M.lamp || bm.material === M.glass || bm.count < 6) bm.castShadow = false;
+  }
   farBatch.build(root, { castShadow: false, receiveShadow: true });
 
-  // ---------- signs / callouts ----------
+  // ---------- signs / callouts (single atlas mesh) ----------
   const signs = [
-    ['RTG 03', 'BLOCK B  •  میانه', 0, ch + .55, 3.86, 0, 6.4, 1.1],
-    ['RTG 03', 'BLOCK B  •  میانه', 0, ch + .55, -3.86, Math.PI, 6.4, 1.1],
-    ['WAREHOUSE 07', 'انبار ۷  •  C', 21.2, 5.0, W.minZ - .02, Math.PI, 6.4, 2],
-    ['WAREHOUSE 02', 'انبار ۲  •  A', -21.2, 5.0, -W.minZ + .02, 0, 6.4, 2],
-    ['QUAY 4', 'اسکله  •  BERTH 4', -1.5, 3.4, 29.45, Math.PI, 5.2, 1.6],
+    ['RTG 03', 'BLOCK B  •  میانه', 0, ch + .55, 3.86, 0, 6.4, 1.1, 0],
+    ['RTG 03', 'BLOCK B  •  میانه', 0, ch + .55, -3.86, Math.PI, 6.4, 1.1, 0],
+    ['WAREHOUSE 07', 'انبار ۷  •  C', 21.2, 5.0, W.minZ - .02, Math.PI, 6.4, 2, 1],
+    ['WAREHOUSE 02', 'انبار ۲  •  A', -21.2, 5.0, -W.minZ + .02, 0, 6.4, 2, 2],
+    ['QUAY 4', 'اسکله  •  BERTH 4', -1.5, 3.4, 29.45, Math.PI, 5.2, 1.6, 3],
   ];
-  for (const [t, sub, x, y, z, rot, w, hgt] of signs) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, hgt), new THREE.MeshBasicMaterial({ map: canvasTexture(signTexture(t, sub, { w: 512, h: Math.round(512 * hgt / w) })) }));
-    m.position.set(x, y, z); m.rotation.y = rot; root.add(m);
+  {
+    const cw = 512, chh = 160;
+    const { canvas, ctx } = canvas2d(cw * 2, chh * 2);
+    const drawn = new Set();
+    for (const [t, sub, , , , , , , cell] of signs) {
+      if (drawn.has(cell)) continue;
+      drawn.add(cell);
+      const col = cell % 2, row = Math.floor(cell / 2), ox = col * cw, oy = row * chh;
+      ctx.save?.(); ctx.translate?.(ox, oy);
+      ctx.fillStyle = '#1d2a33'; ctx.fillRect(0, 0, cw, chh);
+      ctx.fillStyle = '#f2b01e'; ctx.fillRect(0, 0, cw, 12); ctx.fillRect(0, chh - 12, cw, 12);
+      ctx.fillStyle = '#f1efe6'; ctx.font = `bold ${Math.round(chh * .38)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(t, cw / 2, chh * .56);
+      if (sub) { ctx.fillStyle = '#f2b01e'; ctx.font = `bold ${Math.round(chh * .16)}px sans-serif`; ctx.fillText(sub, cw / 2, chh * .82); }
+      ctx.restore?.();
+    }
+    const signGeos = signs.map(([, , x, y, z, rot, w, hgt, cell]) => {
+      const g = new THREE.PlaneGeometry(w, hgt);
+      const uv = g.attributes.uv;
+      const u0 = (cell % 2) * 0.5, u1 = u0 + 0.5;
+      const row = Math.floor(cell / 2);
+      const v1 = 1 - row * 0.5, v0 = v1 - 0.5;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
+      g.rotateY(rot); g.translate(x, y, z);
+      return g;
+    });
+    const signMesh = new THREE.Mesh(mergeGeometries(signGeos), new THREE.MeshBasicMaterial({ map: canvasTexture(canvas) }));
+    root.add(signMesh);
   }
 
   // ---------- Kenney containers (yard stacks + ship deck), async ----------
@@ -351,6 +372,7 @@ function addContainerInstances(root, models, placements, tintOf) {
       const list = placements.filter(p => p.v === variant && !!p.far === isFar);
       if (!list.length) continue;
       model.updateMatrixWorld(true);
+      let primIdx = 0;
       model.traverse((mesh) => {
         if (!mesh.isMesh) return;
         const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, list.length);
@@ -359,7 +381,8 @@ function addContainerInstances(root, models, placements, tintOf) {
           m.multiplyMatrices(o.matrix, mesh.matrixWorld); inst.setMatrixAt(i, m);
           inst.setColorAt(i, new THREE.Color(tintOf(p, i)));
         });
-        inst.castShadow = !isFar; inst.receiveShadow = !isFar;
+        inst.castShadow = !isFar && primIdx === 0; inst.receiveShadow = !isFar;
+        primIdx++;
         inst.computeBoundingSphere(); inst.matrixAutoUpdate = false; inst.updateMatrix();
         root.add(inst);
       });

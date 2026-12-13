@@ -229,7 +229,7 @@ export class PlayerBody {
       for (const arm of findArmRoots(visual)) arm.parent?.remove(arm);
       // The template is offset/rotated for FPP; the holder is grip-local in TPP.
       visual.position.set(0, 0, 0); visual.quaternion.identity(); visual.scale.setScalar(1);
-      visual.traverse(o => { if (o.isMesh) { o.raycast = () => {}; o.castShadow = true; } });
+      visual.traverse(o => { if (o.isMesh) { o.raycast = () => {}; o.castShadow = false; } });
       length = spec.length;
     }
     this.actor.gunVisual?.parent?.remove(this.actor.gunVisual);

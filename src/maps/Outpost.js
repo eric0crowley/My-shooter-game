@@ -98,7 +98,7 @@ export function buildOutpost(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     for (const p of layout.pieces.filter(q => q.model === key)) fb.add(M.conc, (p.minX + p.maxX) / 2, p.h / 2, (p.minZ + p.maxZ) / 2, p.maxX - p.minX, p.h, p.maxZ - p.minZ, 0, color);
   };
   const STAND_IN = { shop: 0x9c7b58, shanty: 0x8a6a4a, hangar: 0x7a4e33, shed: 0x8a8460, rockS: 0xc9a27e, rockT: 0xc9a27e, tires: 0x222222, crates: 0x8a6a4a, cargo: 0x2f5f9a };
-  const NO_SHADOW_PROPS = new Set(['tires', 'crates', 'cargo', 'rockS', 'jersey', 'block', 'block2', 'lowwall']);
+  const NO_SHADOW_PROPS = new Set(['tires', 'crates', 'cargo', 'rockS', 'rockT', 'shed', 'jersey', 'block', 'block2', 'lowwall']);
   const specs = {};
   for (const [key, list] of Object.entries(byModel)) {
     const m = MODELS[key];

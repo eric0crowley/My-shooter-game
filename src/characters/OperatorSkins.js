@@ -420,7 +420,7 @@ export function buildGear(mesh, keys) {
   const merged = mergeSimple(geos);
   const gear = new THREE.SkinnedMesh(merged, GEAR_BASE);
   gear.name = 'operator-gear';
-  gear.castShadow = true; gear.frustumCulled = false; gear.raycast = () => {};
+  gear.castShadow = false; gear.frustumCulled = false; gear.raycast = () => {};
   gear.userData.sharedOperatorAsset = false;
   gear.position.copy(mesh.position); gear.quaternion.copy(mesh.quaternion); gear.scale.copy(mesh.scale);
   gear.bindMode = mesh.bindMode;

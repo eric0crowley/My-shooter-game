@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
 import { BoxBatch, tint } from './BoxBatch.js';
@@ -35,15 +36,6 @@ function tileCanvas(w = 256, h = 256, title = null) {
     ctx.fillStyle = '#0d3550'; ctx.fillRect(14, h * .36, w - 28, h * .3);
     ctx.fillStyle = '#f7efd8'; ctx.textAlign = 'center'; ctx.font = `bold ${Math.round(h * .17)}px sans-serif`; ctx.fillText(title, w / 2, h * .57);
   }
-  return canvas;
-}
-function signCanvas(title, sub, { bg = '#6b2b1d', fg = '#f6e7c4', w = 512, h = 160 } = {}) {
-  const { canvas, ctx } = canvas2d(w, h);
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = fg; ctx.lineWidth = 5; ctx.strokeRect?.(8, 8, w - 16, h - 16);
-  ctx.fillStyle = fg; ctx.textAlign = 'center';
-  ctx.font = `bold ${Math.round(h * .4)}px sans-serif`; ctx.fillText(title, w / 2, h * (sub ? .52 : .64));
-  if (sub) { ctx.font = `bold ${Math.round(h * .17)}px sans-serif`; ctx.fillText(sub, w / 2, h * .83); }
   return canvas;
 }
 function carpetCanvas(seed) {
@@ -249,6 +241,9 @@ export function buildBazaar(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   domes.push({ x: -22, z: -46, y: 13.2, s: 5.6, turq: true });
 
   const meshes = batch.build(root);
+  for (const bm of meshes) {
+    if (bm.material !== plaster && bm.material !== planks) bm.castShadow = false;
+  }
 
   // ---------- curved pieces: corridor vaults, timcheh dome, small domes, crowns ----------
   const o = new THREE.Object3D();
@@ -270,7 +265,7 @@ export function buildBazaar(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
       const list = domes.filter(d => !!d.turq === turq); if (!list.length) continue;
       const inst = new THREE.InstancedMesh(sg, turq ? M.turq : vaultMat, list.length);
       list.forEach((d, i) => { o.position.set(d.x, d.y, d.z); o.scale.set(d.s, d.s * (turq ? 1.15 : .8), d.s); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); });
-      inst.castShadow = true; inst.computeBoundingSphere(); root.add(inst);
+      inst.castShadow = false; inst.computeBoundingSphere(); root.add(inst);
     }
     const cg = new THREE.IcosahedronGeometry(1, 0); const ci = new THREE.InstancedMesh(cg, M.leaves, crowns.length);
     crowns.forEach((t, i) => { o.position.set(t.x, 3.9, t.z); o.scale.set(1.7, 1.4, 1.7); o.rotation.set(0, i, 0); o.updateMatrix(); ci.setMatrixAt(i, o.matrix); });
@@ -289,7 +284,28 @@ export function buildBazaar(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     ['قهوه‌خانه', 'چای و قلیان', -27.96, 3.2, -14, Math.PI / 2, '#2f5a2a'],
     ['خیابان خیام', 'KHAYYAM ST.', -25.96, 4.2, 25.6, Math.PI / 2, '#1d3f73'],
   ];
-  for (const [t, sub, x, y, z, rot, bg] of signs) plane(new THREE.MeshBasicMaterial({ map: canvasTexture(signCanvas(t, sub, { bg })) }), x, y, z, rot, 3, .94);
+  {
+    const cw = 512, ch = 160, cols = 2, rows = 4;
+    const { canvas, ctx } = canvas2d(cw * cols, ch * rows);
+    const signGeos = signs.map(([t, sub, x, y, z, rot, bg], idx) => {
+      const col = idx % cols, row = Math.floor(idx / cols), ox = col * cw, oy = row * ch;
+      ctx.save?.(); ctx.translate?.(ox, oy);
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, cw, ch);
+      ctx.strokeStyle = '#f6e7c4'; ctx.lineWidth = 5; ctx.strokeRect?.(8, 8, cw - 16, ch - 16);
+      ctx.fillStyle = '#f6e7c4'; ctx.textAlign = 'center';
+      ctx.font = `bold ${Math.round(ch * .4)}px sans-serif`; ctx.fillText(t, cw / 2, ch * (sub ? .52 : .64));
+      if (sub) { ctx.font = `bold ${Math.round(ch * .17)}px sans-serif`; ctx.fillText(sub, cw / 2, ch * .83); }
+      ctx.restore?.();
+      const g = new THREE.PlaneGeometry(3, .94);
+      const uv = g.attributes.uv;
+      const u0 = col / cols, u1 = (col + 1) / cols;
+      const v1 = 1 - row / rows, v0 = 1 - (row + 1) / rows;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
+      g.rotateY(rot); g.translate(x, y, z);
+      return g;
+    });
+    root.add(new THREE.Mesh(mergeGeometries(signGeos), new THREE.MeshBasicMaterial({ map: canvasTexture(canvas) })));
+  }
   const carpetMats = [0, 1, 2].map(i => new THREE.MeshStandardMaterial({ map: canvasTexture(carpetCanvas(i * 7 + 3)), roughness: .95, side: THREE.DoubleSide }));
   carpets.forEach((c, i) => plane(carpetMats[i % 3], c.x, 1.55, c.z, c.rot, 1.2, 1.8));
 

@@ -11,9 +11,9 @@ const pub = (p) => new URL(`../public/${p}`, import.meta.url);
  test('the three Rodin characters are test-unlocked, compressed, four-weight skinned OwnRig operators', async () => {
   loadGameData();
   const expected = {
-    trooper: { rarity: 'common', maxTriangles: 160000, maxBytes: 3.3e6 },
-    heavy: { rarity: 'rare', maxTriangles: 80000, maxBytes: 2.2e6 },
-    sniper: { rarity: 'rare', maxTriangles: 80000, maxBytes: 2.2e6 },
+    trooper: { rarity: 'common', maxTriangles: 25000, maxBytes: 1.0e6 },
+    heavy: { rarity: 'rare', maxTriangles: 25000, maxBytes: 1.0e6 },
+    sniper: { rarity: 'rare', maxTriangles: 25000, maxBytes: 1.0e6 },
   };
   for (const [id, spec] of Object.entries(expected)) {
     const item = getItem(id);
