@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mergeColoured } from '../render/StaticBatcher.js';
 import { FLAT_PBR } from '../render/PBR.js';
 import { BoxBatch, tint } from '../maps/BoxBatch.js';
@@ -235,26 +236,35 @@ export function buildWorld(scene, options = {}) {
   detailGroup.add(masts, lamps, rangeMarks);
   scene.add(detailGroup);
 
-  // Clean framed tactical signage (steel backing + lit CanvasTexture face).
-  function addSign(title, sub, x, z, angle) {
-    const texture = new THREE.CanvasTexture(signTexture(title, sub));
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = anisotropy;
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.6, 1.44),
-      new THREE.MeshLambertMaterial({ map: texture }),
-    );
-    sign.position.set(x, 4.35, z);
-    sign.rotation.y = angle;
-    sign.receiveShadow = true;
-    scene.add(sign);
-    const backingDepth = 0.06;
+  // Clean framed tactical signage (steel backing + shared 2-sign atlas CanvasTexture face).
+  const signDefs = [
+    ['SECTOR 01', 'NORTH FIRING BAY  ·  60×60 M', -13, -29.43, 0],
+    ['RAGE OF FIGHT', 'TACTICAL PRACTICE  ·  WEST LANE', -29.43, -4, Math.PI / 2],
+  ];
+  const { canvas: atlasCanvas, ctx: atlasCtx } = canvas2d(256, 160);
+  const signGeos = [];
+  signDefs.forEach(([title, sub, x, z, angle], idx) => {
+    const face = signTexture(title, sub);
+    atlasCtx.drawImage?.(face, 0, idx * 80);
+    const g = new THREE.PlaneGeometry(4.6, 1.44);
+    const uv = g.attributes.uv;
+    const vMin = idx === 0 ? 0.5 : 0;
+    const vMax = idx === 0 ? 1 : 0.5;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, vMin + uv.getY(i) * (vMax - vMin));
+    g.rotateY(angle);
+    g.translate(x, 4.35, z);
+    signGeos.push(g);
     const frameX = x - Math.sin(angle) * 0.035;
     const frameZ = z - Math.cos(angle) * 0.035;
-    trimBatch.add(tint(crateMat, 0x383e3a), frameX, 4.35, frameZ, 4.78, 1.60, backingDepth, angle);
-  }
-  addSign('SECTOR 01', 'NORTH FIRING BAY  ·  60×60 M', -13, -29.43, 0);
-  addSign('RAGE OF FIGHT', 'TACTICAL PRACTICE  ·  WEST LANE', -29.43, -4, Math.PI / 2);
+    trimBatch.add(tint(crateMat, 0x383e3a), frameX, 4.35, frameZ, 4.78, 1.60, 0.06, angle);
+  });
+  const signAtlasTex = new THREE.CanvasTexture(atlasCanvas);
+  signAtlasTex.colorSpace = THREE.SRGBColorSpace;
+  signAtlasTex.anisotropy = anisotropy;
+  const signsMesh = new THREE.Mesh(mergeGeometries(signGeos, false), new THREE.MeshLambertMaterial({ map: signAtlasTex }));
+  for (const g of signGeos) g.dispose();
+  signsMesh.receiveShadow = true;
+  scene.add(signsMesh);
 
   wallBatch.build(scene, { castShadow: true, receiveShadow: true });
   trimBatch.build(scene, { castShadow: false, receiveShadow: true });
@@ -263,8 +273,6 @@ export function buildWorld(scene, options = {}) {
   const obstacleDefs = YARD_COVER;
 
   const markerMat = new THREE.MeshBasicMaterial({ color: 0xc2aa68 });
-  // The same eleven cover shapes use four instanced meshes. This preserves
-  // the original collider dimensions but avoids four draw calls per obstacle.
   const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
   const makeInstances = material => new THREE.InstancedMesh(boxGeometry, material, obstacleDefs.length);
   const covers = makeInstances(crateMat), tops = makeInstances(crateMat);

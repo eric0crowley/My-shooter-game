@@ -19,6 +19,25 @@ test('offscreen actors are culled without hiding hit proxies; returning restores
   assert.equal(hits[0]?.object.userData.part,'head');assert.equal(hits[0].object.material.visible,false);
 });
 
+test('own-rig puppet models are also culled when offscreen or occluded', () => {
+  const c = new EnemyVisualCuller();
+  const camera = new THREE.PerspectiveCamera(75, 1, .1, 100);
+  camera.position.set(0, 1.7, 0);
+  camera.updateProjectionMatrix();
+  const model = new THREE.Group();
+  const puppetModel = new THREE.Group();
+  const group = new THREE.Group();
+  group.position.set(0, 0, 10);
+  const enemy = { group, animatedZombie: { model, puppet: { model: puppetModel } } };
+  c.update(camera, [enemy]);
+  assert.equal(model.visible, false);
+  assert.equal(puppetModel.visible, false);
+  group.position.set(0, 0, -10);
+  c.update(camera, [enemy]);
+  assert.equal(model.visible, true);
+  assert.equal(puppetModel.visible, true);
+});
+
 test('occlusion only hides a fully covered actor, not an exposed or tall actor',async()=>{
   const {fullyOccluded}=await import('../src/render/EnemyCulling.js');
   const eye={x:0,y:1.7,z:0}, actor={x:0,y:0,z:-10};

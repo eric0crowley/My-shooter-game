@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createGltfLoader } from '../core/GltfLoader.js';
 
 // v0.7 industrial skyline around the training arena (Kenney "City Kit
@@ -66,77 +67,132 @@ const round = (v) => Math.round(v * 100) / 100;
 export function addSkyline(scene, assetUrl, { enabled = true, half = 30, skip = [], seed = 7, minZ = -Infinity } = {}) {
   const group = new THREE.Group(); group.name = 'skyline';
   scene.add(group);
-  const blades = [];
+  let bladeUpdater = null;
   if (!enabled) return { group, ready: Promise.resolve(group), update() {} };
   const layout = skylineLayout({ half, skip, seed, minZ });
   const loader = createGltfLoader();
   const ids = [...new Set(layout.map(l => l[0]))];
+  const tuneMaterial = (mat) => {
+    if (!mat || mat.userData.skylineTuned) return;
+    mat.userData.skylineTuned = true;
+    mat.envMapIntensity = .55;
+    mat.roughness = Math.max(.75, mat.roughness ?? 1);
+  };
+  const normaliseSkyGeo = (srcGeo, matrix) => {
+    const g = srcGeo.clone();
+    g.applyMatrix4(matrix);
+    for (const attr of Object.keys(g.attributes)) {
+      if (attr !== 'position' && attr !== 'normal' && attr !== 'uv') g.deleteAttribute(attr);
+    }
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    return g.index ? g.toNonIndexed() : g;
+  };
   const ready = Promise.all(ids.map(id => loader.loadAsync(assetUrl(SKYLINE_DIR + id + '.glb')).then(g => [id, g.scene]).catch(() => [id, null])))
     .then((entries) => {
       const models = new Map(entries);
-      const staticById = new Map();
       const dummy = new THREE.Object3D();
       const mat4 = new THREE.Matrix4();
+      const staticByMat = new Map();
+      const windmillPlacements = [];
 
       for (const entry of layout) {
         const [id, x, z, rot, s, y] = entry;
         const model = models.get(id); if (!model) continue;
         if (id === 'windmill') {
-          const inst = model.clone(true);
-          inst.position.set(x, y, z); inst.rotation.y = rot; inst.scale.setScalar(s);
-          inst.traverse((o) => {
-            if (o.isMesh) {
-              o.castShadow = false; o.receiveShadow = false;
-              if (o.material && !o.material.userData.skylineTuned) {
-                o.material.userData.skylineTuned = true;
-                o.material.envMapIntensity = .55; o.material.roughness = Math.max(.75, o.material.roughness ?? 1);
-              }
-            }
-            if (o.name === 'blades') blades.push(o);
-          });
-          inst.updateMatrixWorld(true);
-          inst.traverse((o) => { if (o.name !== 'blades') o.matrixAutoUpdate = false; });
-          group.add(inst);
-        } else {
-          let list = staticById.get(id);
-          if (!list) { list = []; staticById.set(id, list); }
-          list.push(entry);
+          windmillPlacements.push(entry);
+          continue;
         }
-      }
-
-      // Instance all static skyline buildings/containers per GLB sub-mesh (~15 draws vs ~55+).
-      for (const [id, placements] of staticById) {
-        const model = models.get(id); if (!model) continue;
         model.updateMatrixWorld(true);
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(0, rot, 0);
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
         model.traverse((mesh) => {
           if (!mesh.isMesh) return;
-          if (mesh.material && !mesh.material.userData.skylineTuned) {
-            mesh.material.userData.skylineTuned = true;
-            mesh.material.envMapIntensity = .55;
-            mesh.material.roughness = Math.max(.75, mesh.material.roughness ?? 1);
-          }
-          const inst = new THREE.InstancedMesh(mesh.geometry, mesh.material, placements.length);
-          for (let i = 0; i < placements.length; i++) {
-            const [, x, z, rot, s, y] = placements[i];
-            dummy.position.set(x, y, z);
-            dummy.rotation.set(0, rot, 0);
-            dummy.scale.setScalar(s);
-            dummy.updateMatrix();
-            mat4.multiplyMatrices(dummy.matrix, mesh.matrixWorld);
-            inst.setMatrixAt(i, mat4);
-          }
-          inst.castShadow = false;
-          inst.receiveShadow = false;
-          inst.computeBoundingSphere();
-          inst.matrixAutoUpdate = false;
-          inst.updateMatrix();
-          group.add(inst);
+          tuneMaterial(mesh.material);
+          const key = mesh.material?.name || 'default';
+          let bucket = staticByMat.get(key);
+          if (!bucket) { bucket = { material: mesh.material, geos: [] }; staticByMat.set(key, bucket); }
+          mat4.multiplyMatrices(dummy.matrix, mesh.matrixWorld);
+          bucket.geos.push(normaliseSkyGeo(mesh.geometry, mat4));
         });
+      }
+
+      // Merge all static Kenney skyline buildings/containers across shared colormap materials (~28 -> 2 draws).
+      for (const [key, bucket] of staticByMat) {
+        if (!bucket.geos.length) continue;
+        const merged = mergeGeometries(bucket.geos, false);
+        for (const g of bucket.geos) g.dispose();
+        if (!merged) continue;
+        merged.computeBoundingSphere();
+        const mesh = new THREE.Mesh(merged, bucket.material);
+        mesh.name = 'skyline-' + key;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.matrixAutoUpdate = false;
+        mesh.updateMatrix();
+        group.add(mesh);
+      }
+
+      // Instance all horizon windmills as 1 tower InstancedMesh + 1 animated blades InstancedMesh.
+      const wmModel = models.get('windmill');
+      if (wmModel && windmillPlacements.length) {
+        wmModel.updateMatrixWorld(true);
+        let towerMesh = null;
+        let bladesMesh = null;
+        wmModel.traverse((o) => {
+          if (!o.isMesh) return;
+          tuneMaterial(o.material);
+          if (o.name === 'blades') bladesMesh = o;
+          else if (!towerMesh) towerMesh = o;
+        });
+        if (towerMesh) {
+          const towerInst = new THREE.InstancedMesh(towerMesh.geometry, towerMesh.material, windmillPlacements.length);
+          for (let i = 0; i < windmillPlacements.length; i++) {
+            const [, x, z, rot, s, y] = windmillPlacements[i];
+            dummy.position.set(x, y, z); dummy.rotation.set(0, rot, 0); dummy.scale.setScalar(s);
+            dummy.updateMatrix();
+            mat4.multiplyMatrices(dummy.matrix, towerMesh.matrixWorld);
+            towerInst.setMatrixAt(i, mat4);
+          }
+          towerInst.castShadow = false; towerInst.receiveShadow = false;
+          towerInst.computeBoundingSphere(); towerInst.matrixAutoUpdate = false; towerInst.updateMatrix();
+          group.add(towerInst);
+        }
+        if (bladesMesh) {
+          const bladesInst = new THREE.InstancedMesh(bladesMesh.geometry, bladesMesh.material, windmillPlacements.length);
+          const rootMats = windmillPlacements.map(([, x, z, rot, s, y]) => {
+            dummy.position.set(x, y, z); dummy.rotation.set(0, rot, 0); dummy.scale.setScalar(s);
+            dummy.updateMatrix();
+            return dummy.matrix.clone();
+          });
+          const angles = new Float32Array(windmillPlacements.length);
+          const spinObj = new THREE.Object3D();
+          const bladeLocal = new THREE.Matrix4();
+          const applyBlades = (dt) => {
+            for (let i = 0; i < windmillPlacements.length; i++) {
+              angles[i] += dt * (.55 + i * .07);
+              spinObj.position.copy(bladesMesh.position);
+              spinObj.rotation.set(bladesMesh.rotation.x + angles[i], bladesMesh.rotation.y, bladesMesh.rotation.z);
+              spinObj.scale.copy(bladesMesh.scale);
+              spinObj.updateMatrix();
+              bladeLocal.multiplyMatrices(rootMats[i], spinObj.matrix);
+              bladesInst.setMatrixAt(i, bladeLocal);
+            }
+            bladesInst.instanceMatrix.needsUpdate = true;
+          };
+          applyBlades(0);
+          bladesInst.castShadow = false; bladesInst.receiveShadow = false;
+          bladesInst.computeBoundingSphere(); bladesInst.matrixAutoUpdate = false; bladesInst.updateMatrix();
+          group.add(bladesInst);
+          bladeUpdater = applyBlades;
+        }
       }
       return group;
     });
   return {
     group, ready,
-    update(dt) { for (let i = 0; i < blades.length; i++) blades[i].rotation.x += dt * (.55 + i * .07); },
+    update(dt) { bladeUpdater?.(dt); },
   };
 }

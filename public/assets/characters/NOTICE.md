@@ -29,4 +29,13 @@
      - Rodin UUID: `188ecd95-6ed3-43ba-8baa-b8661929a438`
      - Source archive: `ScenePocket-188ecd95.zip`
      - Output GLB SHA-256: `473da9d485134514d92ce271ec6bf547007888e9bc0067931458b60c6d823cbb`
+  7. **Trooper (`trooper/model.glb`, 19,892 tris, enemy operator bot)**
+     - Pipeline: Decimated to ~20k triangles via `tools/decimate-ownrig-glb.mjs`, `EXT_meshopt_compression`
+     - Output GLB SHA-256: `65769ffc33c6eebaa44739634cc637d69a2681313ae95899338bac7ce19469b9`
+  8. **Heavy (`heavy/model.glb`, 19,871 tris, enemy operator bot)**
+     - Pipeline: Decimated to ~20k triangles via `tools/decimate-ownrig-glb.mjs`, `EXT_meshopt_compression`
+     - Output GLB SHA-256: `0ce949856fd1eefc12592f6debfe7372327a5e1291f003b8602dd0d2919c2edd`
+  9. **Sniper (`sniper/model.glb`, 19,996 tris, enemy operator bot)**
+     - Pipeline: Decimated to ~20k triangles via `tools/decimate-ownrig-glb.mjs`, `EXT_meshopt_compression`
+     - Output GLB SHA-256: `07ad14d4019d43d0174affd7bb383440c123c45e7c1d38a117727ffb3b57bf4d`
 - **Rejected / Excluded:** The 93 `animations-public/human_*.fbx` clips bundled inside the archives have unverified third-party provenance and were NOT imported into this repository.

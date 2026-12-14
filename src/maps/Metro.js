@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR, applyWorldProjection } from '../render/PBR.js';
-import { BoxBatch, finishPlate } from './BoxBatch.js';
+import { BoxBatch, finishPlate, tint } from './BoxBatch.js';
 import { markSelectiveGlow } from '../render/SelectiveGlow.js';
 import {
   METRO_HALF, HALL_X, CONC_Y, PLAT_Y, CEIL_Y, HALL_Z, STEP, TRACKS, PLATFORMS, STAIRS_X, TRAIN, SIGN_BEAM, SITES,
@@ -114,24 +114,27 @@ export function buildMetro(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     return applyWorldProjection(m, { metres, macro: opts.macro ?? .05, mean: [1, 1, 1] });
   };
   const flat = (color, roughness = .7, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const matteBase = flat(0xffffff, .68, .05);
+  const metalBase = flat(0xffffff, .40, .55);
   const M = {
     tile: worldTex(wallTileCanvas(), 2),
     floor: worldTex(floorTileCanvas(), 2.4, { roughness: .35 }),
     conc: pbr.material('concrete', { color: 0x9a9890 }),
     ballast: pbr.material('asphalt', { color: 0x8a7c6c, macro: .25, metres: 2 }),
-    steel: flat(0xa9b0b8, .38, .7),
-    dark: flat(0x26282c, .8),
-    rubber: flat(0x111214, .6),
+    steel: tint(metalBase, 0xa9b0b8),
+    dark: tint(matteBase, 0x26282c),
+    rubber: tint(matteBase, 0x111214),
     yellow: new THREE.MeshStandardMaterial({ color: 0xd8ae1e, roughness: .52, emissive: 0x5c4708, emissiveIntensity: .24 }),
-    red: flat(0xb8222c, .5),
-    body: flat(0xd6d9dc, .42, .35),
+    red: tint(matteBase, 0xb8222c),
+    body: tint(metalBase, 0xd6d9dc),
     glass: flat(0x1b2733, .12, .3),
-    wood: flat(0x8a5a33, .7),
+    wood: tint(matteBase, 0x8a5a33),
   };
   const lamp = new THREE.MeshBasicMaterial({ color: 0xfff7e6 });
   // the ceiling faces away from every light: a soft emissive term stands in for the bounce off the floor
-  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x77756f, emissive: 0x4a4944, roughness: .9 });
-  const beamMat = new THREE.MeshStandardMaterial({ color: 0x3a3e45, emissive: 0x1c1e22, roughness: .6, metalness: .3 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x4a4944, roughness: .9 });
+  const ceilTint = tint(ceilMat, 0x77756f);
+  const beamMat = tint(ceilMat, 0x484d56);
 
   const batch = new BoxBatch();
   const ceil = new BoxBatch(); // no shadows from the ceiling (the top light would black out the station)
@@ -208,7 +211,7 @@ export function buildMetro(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   for (const x of [-16, 0, 16]) batch.add(M.steel, x, (SIGN_BEAM.maxY + CEIL_Y) / 2, 0, .12, CEIL_Y - SIGN_BEAM.maxY, .12); // hangers
 
   // ---------- ceiling: vault, beams, fluorescent strips + cable trays ----------
-  ceil.add(ceilMat, 0, CEIL_Y + .2, 0, 2 * X + 2, .4, 2 * H + 2);
+  ceil.add(ceilTint, 0, CEIL_Y + .2, 0, 2 * X + 2, .4, 2 * H + 2);
   for (let z = -H + 3; z < H; z += 6) ceil.add(ceilMat, 0, CEIL_Y - .25, z, 2 * X, .5, .5, 0, 0xc8c8c8);
   for (const cx of [-13, 13]) ceil.addConduitRun(beamMat, cx, CEIL_Y - .72, -HALL_Z + 2, cx, HALL_Z - 2, { thickness: .11, hangerStep: 6, ceilingY: CEIL_Y });
   for (const x of [-16.5, -8, 0, 8, 16.5]) for (let z = -HALL_Z + 2; z < HALL_Z - 1; z += 4) ceil.add(lamp, x, CEIL_Y - .56, z, .22, .06, 2.6);
@@ -301,7 +304,6 @@ export function buildMetro(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
       && bm.material?.isMeshStandardMaterial
       && bm.material !== M.floor
       && bm.material !== M.ballast
-      && bm.material !== M.rubber
       && bm.material !== M.tile;
     if (!keepShadow) bm.castShadow = false;
   }

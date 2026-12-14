@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createGltfLoader } from '../core/GltfLoader.js';
 import { assetUrl } from '../core/AssetUrl.js';
 import { buildLods, LOD_TABLE } from '../characters/CharacterOptimizer.js';
+import { mergeColoured } from '../render/StaticBatcher.js';
 import { RealZombie } from '../characters/RealZombie.js';
 import { AnimatedZombie } from '../characters/AnimatedZombie.js';
 import { Operator } from '../characters/Operator.js';
@@ -12,50 +13,76 @@ import { markSelectiveGlow } from '../render/SelectiveGlow.js';
 export function buildFallbackEnemyModel(enemy) {
   const isZombie = enemy.kind === 'zombie';
   enemy.fallbackVisual = new THREE.Group();
-  const bodyMaterial = new THREE.MeshStandardMaterial({
-    color: isZombie ? 0x62734b : 0x58634d,
-    roughness: 0.78,
-    metalness: 0.02,
-  });
-  const skinMaterial = new THREE.MeshStandardMaterial({
-    color: isZombie ? 0x9b9a69 : 0xd7ab8d,
-    roughness: 0.9,
-  });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 0.9, 4, 8), bodyMaterial);
-  body.position.y = 0.9;
-  body.castShadow = true;
-  body.userData.part = 'body';
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), skinMaterial);
-  head.position.y = 1.7;
-  head.castShadow = true;
-  head.userData.part = 'head';
-  enemy.fallbackVisual.add(body, head);
-  enemy.head = head;
-
   if (!isZombie) {
     // Lightweight tactical silhouette: deliberately procedural, not the
-    // OpenStrike operator rig. Shared materials belong to this actor.
-    const kit = new THREE.MeshStandardMaterial({ color: 0x303a33, roughness: 0.84 });
+    // OpenStrike operator rig. Merge static body/head/gun parts (11 → 7 draws/bot).
+    const m4 = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+    const bodyGeo = new THREE.CapsuleGeometry(0.4, 0.9, 4, 8);
+    const vestGeo = new THREE.BoxGeometry(.65, .68, .36);
+    const mergedBody = mergeColoured(
+      [[bodyGeo, 0x58634d, m4(0, 0.9, 0)], [vestGeo, 0x303a33, m4(0, 1.04, .18)]],
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0.04 }),
+    );
+    mergedBody.castShadow = true;
+    mergedBody.userData.part = 'body';
+    bodyGeo.dispose(); vestGeo.dispose();
+
+    const headGeo = new THREE.SphereGeometry(0.28, 12, 12);
+    const helmetGeo = new THREE.BoxGeometry(.70, .18, .57);
+    const visorGeo = new THREE.BoxGeometry(.46, .12, .10);
+    const mergedHead = mergeColoured(
+      [[headGeo, 0xd7ab8d, m4(0, 1.7, 0)], [helmetGeo, 0x303a33, m4(0, 1.88, 0)], [visorGeo, 0x262b28, m4(0, 1.73, .25)]],
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.06 }),
+    );
+    mergedHead.castShadow = true;
+    mergedHead.userData.part = 'head';
+    headGeo.dispose(); helmetGeo.dispose(); visorGeo.dispose();
+    enemy.head = mergedHead;
+
+    const gunA = new THREE.BoxGeometry(.12, .13, .70);
+    const gunB = new THREE.BoxGeometry(.08, .08, .48);
+    const mergedGun = mergeColoured(
+      [[gunA, 0x262b28, m4(.22, 1.23, .42)], [gunB, 0x262b28, m4(.22, 1.25, .90)]],
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.66, metalness: 0.18 }),
+    );
+    mergedGun.userData.part = 'body';
+    gunA.dispose(); gunB.dispose();
+
+    enemy.fallbackVisual.add(mergedBody, mergedHead, mergedGun);
+
     const cloth = new THREE.MeshStandardMaterial({ color: 0x66715a, roughness: 0.95 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x262b28, roughness: 0.66, metalness: 0.18 });
     const mesh = (geometry, material, x, y, z, part = 'body') => {
       const obj = new THREE.Mesh(geometry, material);
       obj.position.set(x, y, z); obj.userData.part = part; obj.castShadow = true;
       enemy.fallbackVisual.add(obj); return obj;
     };
-    mesh(new THREE.BoxGeometry(.65,.68,.36), kit, 0, 1.04, .18);
-    mesh(new THREE.BoxGeometry(.70,.18,.57), kit, 0, 1.88, 0, 'head');
-    mesh(new THREE.BoxGeometry(.46,.12,.10), dark, 0, 1.73, .25, 'head');
     enemy.botLegL = mesh(new THREE.BoxGeometry(.25,.58,.28), cloth, -.19, .30, 0);
     enemy.botLegR = mesh(new THREE.BoxGeometry(.25,.58,.28), cloth, .19, .30, 0);
     enemy.botArmL = mesh(new THREE.BoxGeometry(.19,.58,.20), cloth, -.44, 1.18, .10);
     enemy.botArmR = mesh(new THREE.BoxGeometry(.19,.58,.20), cloth, .44, 1.18, .10);
     enemy.botArmL.rotation.x = -.65; enemy.botArmR.rotation.x = -.65;
-    mesh(new THREE.BoxGeometry(.12,.13,.70), dark, .22, 1.23, .42);
-    mesh(new THREE.BoxGeometry(.08,.08,.48), dark, .22, 1.25, .90);
   }
 
   if (isZombie) {
+    const bodyMaterial = new THREE.MeshStandardMaterial({
+      color: 0x62734b,
+      roughness: 0.78,
+      metalness: 0.02,
+    });
+    const skinMaterial = new THREE.MeshStandardMaterial({
+      color: 0x9b9a69,
+      roughness: 0.9,
+    });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.4, 0.9, 4, 8), bodyMaterial);
+    body.position.y = 0.9;
+    body.castShadow = true;
+    body.userData.part = 'body';
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), skinMaterial);
+    head.position.y = 1.7;
+    head.castShadow = true;
+    head.userData.part = 'head';
+    enemy.fallbackVisual.add(body, head);
+    enemy.head = head;
     const armGeometry = new THREE.CapsuleGeometry(0.115, 0.58, 3, 6);
     const leftArm = new THREE.Mesh(armGeometry, skinMaterial);
     leftArm.position.set(-0.43, 1.1, 0.06);

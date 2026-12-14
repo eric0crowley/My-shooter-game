@@ -305,7 +305,7 @@ export class BarrelSystem {
       // mesh (7 → 1 draw call per barrel).
       const shell = barrelMesh || (barrelMesh = buildBarrelMesh(body, rim, labelGeometry));
       const inst = new THREE.Mesh(shell.geometry, shell.material);
-      inst.castShadow = true; inst.receiveShadow = true;
+      inst.castShadow = false; inst.receiveShadow = true;
       group.add(inst);
       group.position.set(def.x, 0, def.z);
       // An inscribed square keeps player/enemy collision without letting the

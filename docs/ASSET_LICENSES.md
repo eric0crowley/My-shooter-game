@@ -14,6 +14,9 @@ Summary registry of audited third-party and generated assets (complementing `CRE
   | Spitter | `spitter` | `24f06ac9-0ff2-4cb1-aff4-2280a7568aa6` | `ScenePocket-24f06ac9.zip` (MD5 `213a8b5acc6727724b712715f095f4d7`) | `25a3a50b49dfab9beacf63708249ccc9828b41907139d24de372184019af87fc` |
   | Tank | `tank` | `d4b372a6-892c-49cd-ae8a-3fc6e41a996f` | `ScenePocket-d4b372a6.zip` | `0f5c42b12778d793dd0f9ad74e5005aaef489feb807a7d9713dd460901c255aa` |
   | Kaveh | `kaveh` (playable operator) | `188ecd95-6ed3-43ba-8baa-b8661929a438` | `ScenePocket-188ecd95.zip` | `473da9d485134514d92ce271ec6bf547007888e9bc0067931458b60c6d823cbb` |
+  | Trooper | `trooper` (enemy bot) | — | Decimated via `tools/decimate-ownrig-glb.mjs` (19,892 tris) | `65769ffc33c6eebaa44739634cc637d69a2681313ae95899338bac7ce19469b9` |
+  | Heavy | `heavy` (enemy bot) | — | Decimated via `tools/decimate-ownrig-glb.mjs` (19,871 tris) | `0ce949856fd1eefc12592f6debfe7372327a5e1291f003b8602dd0d2919c2edd` |
+  | Sniper | `sniper` (enemy bot) | — | Decimated via `tools/decimate-ownrig-glb.mjs` (19,996 tris) | `07ad14d4019d43d0174affd7bb383440c123c45e7c1d38a117727ffb3b57bf4d` |
 - **Rejected Assets:** `animations-public/human_000000.fbx`..`human_000092.fbx` (93 clips of unverified provenance) excluded; animations use existing `public/assets/characters/immortal/clips-core.glb` and CC0 `public/third-party/ual-characters/animations.glb`.
 
 ## 2. Core Third-Party & Licensed Packs

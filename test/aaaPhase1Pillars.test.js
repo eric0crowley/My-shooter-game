@@ -218,3 +218,26 @@ test('Phase 2.2: high-tier shadow-caster budgets stay lean across core maps and 
   assert.equal(insts.filter((m) => m.castShadow).length, 2);
 });
 
+test('Phase 2.3: instanceAtlasModel packs multi-mesh props when 2D canvas is available', async () => {
+  const { instanceAtlasModel } = await import('../src/maps/ModelProps.js');
+  const origDoc = globalThis.document;
+  const ctxMock = { clearRect: () => {}, fillRect: () => {}, drawImage: () => {}, fillStyle: '#fff' };
+  globalThis.document = {
+    createElement: (tag) => tag === 'canvas' ? { width: 0, height: 0, getContext: () => ctxMock } : {},
+  };
+  try {
+    const parent = new THREE.Group();
+    const model = new THREE.Group();
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff - i * 0x111111 }));
+      m.position.x = i;
+      model.add(m);
+    }
+    const insts = instanceAtlasModel(parent, model, [{ x: 0, z: 0 }, { x: 4, z: 0 }], { castShadow: true, name: 'shop-test' });
+    assert.equal(insts.length, 1);
+    assert.equal(insts[0].count, 2);
+    assert.equal(insts[0].castShadow, true);
+  } finally {
+    globalThis.document = origDoc;
+  }
+});

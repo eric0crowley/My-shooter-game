@@ -23,7 +23,10 @@ export class EnemyVisualCuller {
       const inView = this.frustum.intersectsSphere(this.sphere)
         && !fullyOccluded(camera.position, enemy.group.position, colliders);
       if (enemy.operator) enemy.operator.model.visible = inView;
-      if (enemy.animatedZombie) enemy.animatedZombie.model.visible = inView;
+      if (enemy.animatedZombie) {
+        if (enemy.animatedZombie.model) enemy.animatedZombie.model.visible = inView;
+        if (enemy.animatedZombie.puppet?.model) enemy.animatedZombie.puppet.model.visible = inView;
+      }
     }
   }
 }

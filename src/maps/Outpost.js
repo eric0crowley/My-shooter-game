@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
-import { BoxBatch } from './BoxBatch.js';
-import { markSelectiveGlow } from '../render/SelectiveGlow.js';
+import { BoxBatch, tint } from './BoxBatch.js';
 import { loadModelProps } from './ModelProps.js';
 import { OUTPOST_HALF, FENCE_H, MODELS, SITES, SHOP, FLAG_SPOTS, outpostLayout, outpostColliders, outpostZoneAt } from './OutpostLayout.js';
 
@@ -34,13 +33,15 @@ export function buildOutpost(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   const r = rng(2611);
 
   const flat = (color, roughness = .85, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const matteBase = flat(0xffffff, .9);
+  const metalBase = flat(0xffffff, .65, .35);
   const M = {
     conc: pbr.material('concrete', { color: 0xc9bca6, metres: 3 }),
-    wood: flat(0x6e5236, .9),
-    wire: flat(0x3a3530, .6, .4),
-    paint: flat(0xffd34a, .7),
-    stone: flat(0xc9a27e, 1),
-    rust: flat(0x7a4e33, .7, .3),
+    wood: tint(matteBase, 0x6e5236),
+    wire: tint(metalBase, 0x3a3530),
+    paint: tint(matteBase, 0xffd34a),
+    stone: tint(matteBase, 0xc9a27e),
+    rust: tint(metalBase, 0x7a4e33),
     beacon: new THREE.MeshStandardMaterial({ color: 0xff6b35, emissive: 0xff4518, emissiveIntensity: 1.35, roughness: .4 }),
   };
   const batch = new BoxBatch();
@@ -99,10 +100,23 @@ export function buildOutpost(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   };
   const STAND_IN = { shop: 0x9c7b58, shanty: 0x8a6a4a, hangar: 0x7a4e33, shed: 0x8a8460, rockS: 0xc9a27e, rockT: 0xc9a27e, tires: 0x222222, crates: 0x8a6a4a, cargo: 0x2f5f9a };
   const NO_SHADOW_PROPS = new Set(['tires', 'crates', 'cargo', 'rockS', 'rockT', 'shed', 'jersey', 'block', 'block2', 'lowwall']);
+  const ATLAS_MODELS = new Set(['shop', 'shanty', 'cargo']);
+  const BLOCK_ATLAS = new Set(['block', 'block2', 'jersey', 'lowwall']);
+  const ROCK_ATLAS = new Set(['rockS', 'rockT']);
   const specs = {};
   for (const [key, list] of Object.entries(byModel)) {
     const m = MODELS[key];
-    specs[key] = { file: m.file, fit: m.fit || 1, placements: list, castShadow: !NO_SHADOW_PROPS.has(key), fallback: standIn(key, STAND_IN[key] ?? 0xbdb3a2), tint: key.startsWith('rock') ? 0xe8d2bc : null };
+    const atlasGroup = BLOCK_ATLAS.has(key) ? 'outpost-blocks' : (ROCK_ATLAS.has(key) ? 'outpost-cliffs' : undefined);
+    specs[key] = {
+      file: m.file,
+      fit: m.fit || 1,
+      placements: list,
+      castShadow: !NO_SHADOW_PROPS.has(key),
+      atlas: ATLAS_MODELS.has(key),
+      atlasGroup,
+      fallback: standIn(key, STAND_IN[key] ?? 0xbdb3a2),
+      tint: key.startsWith('rock') ? 0xe8d2bc : null,
+    };
   }
   // fences: 3 m segments along the north and south edges (variants mixed, door-gap free)
   const fences = Object.fromEntries(FENCES.map(f => [f, []]));
@@ -110,18 +124,15 @@ export function buildOutpost(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     const x = -H + 1.5 + i * 3, f = FENCES[(i * 7 + (zs > 0 ? 3 : 0)) % FENCES.length];
     fences[f].push({ x, y: 0, z: zs * (H - .05), rotY: zs > 0 ? Math.PI : 0 });
   }
-  for (const [f, list] of Object.entries(fences)) specs[f] = { file: `desert/${f}.glb`, fit: 1, placements: list, castShadow: false, fallback: () => { for (const p of list) fb.add(M.conc, p.x, FENCE_H / 2, p.z, 3, FENCE_H, .45, 0, 0xb8ad98); } };
+  for (const [f, list] of Object.entries(fences)) specs[f] = { file: `desert/${f}.glb`, fit: 1, placements: list, castShadow: false, atlasGroup: 'outpost-fences', fallback: () => { for (const p of list) fb.add(M.conc, p.x, FENCE_H / 2, p.z, 3, FENCE_H, .45, 0, 0xb8ad98); } };
   // cliffs (no shadows: they are outside the compound)
   const cliffs = {};
   for (const [f, x, z, rotY, scale] of CLIFFS) (cliffs[f] ||= []).push({ x, y: -.4, z, rotY, scale });
-  for (const [f, list] of Object.entries(cliffs)) specs[f] = { file: `desert/${f}.glb`, fit: 1, placements: list, castShadow: false, receiveShadow: false, tint: 0xe8d2bc, fallback: () => { for (const p of list) far.add(M.stone, p.x, 5 * p.scale, p.z, 14 * p.scale, 10 * p.scale, 14 * p.scale, p.rotY); } };
+  for (const [f, list] of Object.entries(cliffs)) specs[f] = { file: `desert/${f}.glb`, fit: 1, placements: list, castShadow: false, receiveShadow: false, atlasGroup: 'outpost-cliffs', tint: 0xe8d2bc, fallback: () => { for (const p of list) far.add(M.stone, p.x, 5 * p.scale, p.z, 14 * p.scale, 10 * p.scale, 14 * p.scale, p.rotY); } };
 
   const ready = loadModelProps(root, assetUrl, specs).then((loaded) => {
     if (fb.count) fb.build(root, { castShadow: true });
-    if (far.count) {
-      const farMeshes = far.build(root, { castShadow: false, receiveShadow: false });
-      for (const fm of farMeshes) if (fm.material === M.beacon) markSelectiveGlow(fm);
-    }
+    if (far.count) far.build(root, { castShadow: false, receiveShadow: false });
     return loaded;
   });
 

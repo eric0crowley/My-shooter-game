@@ -181,7 +181,7 @@ export function buildPropInstances(id, model, defs) {
     });
     inst.instanceMatrix.needsUpdate = true;
     inst.computeBoundingSphere();
-    inst.castShadow = castsShadow; inst.receiveShadow = true;
+    inst.castShadow = castsShadow && out.length === 0; inst.receiveShadow = true;
     inst.userData.mapProp = id;
     out.push(inst);
   }
