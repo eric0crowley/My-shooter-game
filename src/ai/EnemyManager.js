@@ -724,9 +724,6 @@ export class EnemyManager {
 
   setDetailedBots(enabled) {
     this.useDetailedBots = !!enabled;
-    if (this.useDetailedBots && !this.operatorTemplate && !this.operatorAssetsLoading && typeof document !== 'undefined') {
-      this.operatorAssetsLoading = this.loadOperator().finally(() => { this.operatorAssetsLoading = null; });
-    }
   }
 
   async loadOperator() {

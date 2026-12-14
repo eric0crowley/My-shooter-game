@@ -241,3 +241,14 @@ test('Phase 2.3: instanceAtlasModel packs multi-mesh props when 2D canvas is ava
     globalThis.document = origDoc;
   }
 });
+
+test('Phase 2.4: Harbor low-tier merges hanging spreader and unifies yard/ship container instances', async () => {
+  const { buildMap } = await import('../src/maps/index.js');
+  const { withCanvasMock } = await import('../tools/perf-baseline.mjs');
+  const scene = new THREE.Scene();
+  const world = withCanvasMock(() => buildMap('harbor', scene, { tier: 'low' }));
+  await world.ready;
+  let meshes = 0;
+  scene.getObjectByName('harbor').traverseVisible((o) => { if (o.isMesh) meshes++; });
+  assert.ok(meshes <= 24, `harbor low fallback meshes=${meshes} <= 24`);
+});

@@ -67,3 +67,18 @@ test('the normal weapon damages the new operator head proxy',async()=>{
   Object.assign(weapon,{camera,scene,getEnemyMeshes:()=>manager.getMeshes(),colliders:[],raycaster:new THREE.Raycaster(),view:new THREE.Group(),weapons:[{ammo:1,fireRate:.1,pellets:1,spread:0,range:100,damage:20}],index:0,onShot:null,onHit:null,onEnemyHit:null});
   weapon.fire();assert.equal(enemy.health,60);
 });
+
+test('setDetailedBots does not eagerly load 129-mesh operator.glb ahead of primary RiggedLibrary', async () => {
+  const origDoc = globalThis.document;
+  globalThis.document = {};
+  try {
+    const manager = new EnemyManager(new THREE.Scene(), [new THREE.Vector3()], [], 30);
+    let operatorCalls = 0;
+    manager.loadOperator = () => { operatorCalls++; return Promise.resolve(); };
+    manager.setDetailedBots(true);
+    assert.equal(manager.useDetailedBots, true);
+    assert.equal(operatorCalls, 0);
+  } finally {
+    globalThis.document = origDoc;
+  }
+});

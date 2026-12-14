@@ -211,7 +211,12 @@ export function loadRiggedAssets(manager) {
     for (const enemy of manager.enemies) {
       if (enemy.kind === 'zombie' ? manager.useRealZombies : manager.useDetailedBots) enemy.setRigged(library, true);
     }
-  }).catch(error => console.warn('Rigged characters failed to load; using previous visuals.', error))
+  }).catch((error) => {
+    console.warn('Rigged characters failed to load; using previous visuals.', error);
+    if (manager.useDetailedBots && !manager.operatorTemplate && !manager.operatorAssetsLoading && typeof document !== 'undefined') {
+      manager.operatorAssetsLoading = manager.loadOperator?.().finally(() => { manager.operatorAssetsLoading = null; });
+    }
+  })
     .finally(() => { manager.riggedLoading = null; });
   return manager.riggedLoading;
 }

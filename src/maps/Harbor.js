@@ -83,7 +83,7 @@ function floorMarkings(layout, colliders) {
   return canvas;
 }
 
-export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
+export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR, tier = 'medium' } = {}) {
   const H = HARBOR_HALF;
   const layout = harborLayout();
   const colliders = harborColliders(layout);
@@ -133,7 +133,7 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   // perimeter: concrete walls with a hazard band; low quay curb on the north
   for (const b of colliders.slice(0, 4)) {
     const w = b.maxX - b.minX, d = b.maxZ - b.minZ, h = b.maxY, x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2;
-    batch.add(h < 2 ? M.concrete : M.wall, x, h / 2, z, w, h, d);
+    (h < 2 ? farBatch : batch).add(h < 2 ? M.concrete : M.wall, x, h / 2, z, w, h, d);
     if (h < 2) batch.add(M.hazard, x, h + .02, z, w, .04, d * .6);
     else batch.add(M.hazard, x, .35, z, w + .02, .3, d + .02);
   }
@@ -151,7 +151,7 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     batch.add(M.dark, x, .45, z, CRANE.leg + .04, .9, CRANE.leg + .04); // wheel bogie
   }
   batch.addConduitRun(M.dark, -18, 4.9, 29.3, 18, 29.3, { thickness: .07, hangerStep: 6, ceilingY: 5.3 });
-  batch.addCorniceBand(M.concrete, 0, 1.12, -30, 2 * H, .55, .14, .12);
+  farBatch.addCorniceBand(M.concrete, 0, 1.12, -30, 2 * H, .55, .14, .12);
   for (const z of [-3.4, 3.4]) {
     batch.add(M.rtg, 0, ch + .55, z, 17.3, 1.1, .9); // main girders
     batch.add(M.hazard, 0, ch + .02, z, 17.3, .06, .95);
@@ -166,7 +166,7 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   batch.add(M.rtg, 0, ch + 1.65, 0, 3.2, 1.1, 7.9);
   batch.add(M.white, 0, ch + 2.45, -1.6, 2.4, .6, 2.6);
   batch.add(M.white, 6.6, ch - .7, 3.4, 1.7, 1.7, 1.7);
-  batch.add(M.glass, 6.6, ch - .65, 2.53, 1.5, 1.0, .04);
+  farBatch.add(M.glass, 6.6, ch - .65, 2.53, 1.5, 1.0, .04);
   const spreaderY = CONTAINER.h + 1.05;
   for (const [x, z] of [[-1.3, -.9], [1.3, -.9], [-1.3, .9], [1.3, .9]]) batch.beam(M.cable, [x * 1.2, ch + 1.1, z], [x * 2.1, spreaderY + .2, z], .06);
   batch.add(M.hazard, 0, spreaderY, 0, 6.2, .32, 2.5);
@@ -205,7 +205,7 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   farBatch.add(M.white, shipX - 44, 14.5, shipZ, 8, 15, 15);
   farBatch.add(M.white, shipX - 42.5, 21.6, shipZ, 4.5, 1.2, 20);
   for (let i = 0; i < 4; i++) farBatch.add(M.glass, shipX - 39.95, 10 + i * 3.1, shipZ, .1, 1.1, 13);
-  farBatch.add(M.hullRed, shipX - 46, 24.5, shipZ, 3, 5, 3.6);
+  farBatch.add(tint(painted, 0x8c2c22), shipX - 46, 24.5, shipZ, 3, 5, 3.6);
   farBatch.add(M.dark, shipX - 46, 27.2, shipZ, 3.05, .7, 3.65);
 
   // ---------- warehouses ----------
@@ -229,7 +229,7 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     const [da, db] = W.northDoor.map(v => sgn * v);
     batch.add(M.shed, (da + db) / 2, 5.05, nz, Math.abs(db - da), 1.9, W.wallT);
     batch.add(M.dark, (da + db) / 2, 4.0, nz, Math.abs(db - da), .25, W.wallT + .1); // rolled-up shutter
-    for (let i = 0; i < 3; i++) batch.add(M.lamp, cx, W.h - .2, minZ + 4 + i * 5.5, 5, .08, .25);
+    for (let i = 0; i < 3; i++) farBatch.add(M.lamp, cx, W.h - .2, minZ + 4 + i * 5.5, 5, .08, .25);
   }
   for (const b of layout.rackBoxes) {
     const x0 = b.minX, x1 = b.maxX, z0 = b.minZ, z1 = b.maxZ, h = b.maxY;
@@ -268,6 +268,12 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     farBatch.add(M.dark, x, 16.1, z, 2.6, .5, .5);
     farBatch.add(M.lamp, x - Math.sign(x) * .05 * (Math.abs(x) > 31 ? 1 : 0), 15.75, z - Math.sign(z) * (Math.abs(z) > 31 ? .05 : 0), 2.4, .18, .4);
   }
+
+  // a container hanging from the far STS crane spreader (merged into farBatch before build)
+  const hang = { x: stsPositions[1], y: 19, z: -50, rot: Math.PI / 2, v: 1, far: true };
+  farBatch.add(M.hazard, hang.x, hang.y + CONTAINER.h + .3, hang.z, 6.2, .35, 2.6);
+  for (const dx of [-2, 2]) farBatch.beam(M.cable, [hang.x + dx, hang.y + CONTAINER.h + .45, hang.z], [hang.x + dx * .4, 25.6, hang.z], .07);
+  farBatch.add(M.white, hang.x, 25.4, hang.z, 4.2, 1.2, 3);
 
   const batchMeshes = batch.build(root);
   for (const bm of batchMeshes) {
@@ -323,18 +329,11 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
       for (let l = 0; l < levels; l++) placements.push({ x, y: 7.5 + l * CONTAINER.h, z: shipZ + (row - 2) * 2.85, rot: Math.PI / 2, v: Math.floor(sr() * 3), far: true });
     }
   }
-  // a container hanging from the far STS crane spreader
-  const hang = { x: stsPositions[1], y: 19, z: -50, rot: Math.PI / 2, v: 1, far: true };
   placements.push(hang);
-  farBatch.parts.clear();
-  farBatch.add(M.hazard, hang.x, hang.y + CONTAINER.h + .3, hang.z, 6.2, .35, 2.6);
-  for (const dx of [-2, 2]) farBatch.beam(M.cable, [hang.x + dx, hang.y + CONTAINER.h + .45, hang.z], [hang.x + dx * .4, 25.6, hang.z], .07);
-  farBatch.add(M.white, hang.x, 25.4, hang.z, 4.2, 1.2, 3);
-  farBatch.build(root, { castShadow: false });
 
   const tintOf = (p, i) => CONTAINER_TINTS[(i * 7 + Math.round(Math.abs(p.x * 3 + p.z))) % CONTAINER_TINTS.length];
   const ready = assetUrl ? Promise.all(CONTAINER_IDS.map(id => createGltfLoader().loadAsync(assetUrl(KENNEY_DIR + id + '.glb')).then(g => g.scene)))
-    .then(models => { addContainerInstances(root, models, placements, tintOf); return root; })
+    .then(models => { addContainerInstances(root, models, placements, tintOf, tier); return root; })
     .catch((error) => { console.warn('Harbor containers fallback.', error); addFallbackContainers(root, placements); return root; })
     : Promise.resolve(addFallbackContainers(root, placements));
 
@@ -365,11 +364,12 @@ export function buildHarbor(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
   };
 }
 
-function addContainerInstances(root, models, placements, tintOf) {
+function addContainerInstances(root, models, placements, tintOf, tier = 'medium') {
   const o = new THREE.Object3D(); const m = new THREE.Matrix4();
+  const splitFar = tier !== 'low';
   models.forEach((model, variant) => {
-    for (const isFar of [false, true]) {
-      const list = placements.filter(p => p.v === variant && !!p.far === isFar);
+    for (const isFar of (splitFar ? [false, true] : [null])) {
+      const list = placements.filter(p => p.v === variant && (!splitFar || !!p.far === isFar));
       if (!list.length) continue;
       model.updateMatrixWorld(true);
       let primIdx = 0;
@@ -381,7 +381,7 @@ function addContainerInstances(root, models, placements, tintOf) {
           m.multiplyMatrices(o.matrix, mesh.matrixWorld); inst.setMatrixAt(i, m);
           inst.setColorAt(i, new THREE.Color(tintOf(p, i)));
         });
-        inst.castShadow = !isFar && primIdx === 0; inst.receiveShadow = !isFar;
+        inst.castShadow = splitFar && !isFar && primIdx === 0; inst.receiveShadow = splitFar ? !isFar : false;
         primIdx++;
         inst.computeBoundingSphere(); inst.matrixAutoUpdate = false; inst.updateMatrix();
         root.add(inst);
