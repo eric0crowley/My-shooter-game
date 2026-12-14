@@ -4,6 +4,58 @@ import { VIEW_LAYER } from './ViewArms.js';
 import { applyExtraCalibration, clampReachTarget } from './ExtraWeaponCalibrations.js';
 import { createReloadHandPoseController } from './ReloadHands.js';
 
+export const DEFAULT_FPP_ARM_ISOLATION = 'forearm';
+
+/**
+ * Cover bare skin on rolled-up-sleeve FPP operator arms (e.g. default `soldier`)
+ * with tactical dark-olive sleeve/glove shading on the cloned FPP arm material
+ * without modifying the protected `soldier/model.glb` or `SkinViewArms.js`.
+ */
+export function applyFppSleeveMaterial(material) {
+  if (!material?.isMaterial || material.userData?.fppSleeveApplied) return material;
+  const prevCompile = material.onBeforeCompile;
+  const prevKey = typeof material.customProgramCacheKey === 'function'
+    ? material.customProgramCacheKey.bind(material)
+    : null;
+  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|rof-fpp-sleeve-v1`;
+  material.onBeforeCompile = (shader, renderer) => {
+    if (typeof prevCompile === 'function' && prevCompile !== THREE.Material.prototype.onBeforeCompile) {
+      prevCompile.call(material, shader, renderer);
+    }
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      /* glsl */`#include <map_fragment>
+      {
+        float rofSkinR = diffuseColor.r / max(diffuseColor.g, 0.001);
+        float rofSkinG = diffuseColor.g / max(diffuseColor.b, 0.001);
+        float rofSkinMask = smoothstep(1.12, 1.24, rofSkinR)
+          * smoothstep(1.08, 1.20, rofSkinG)
+          * smoothstep(0.06, 0.14, diffuseColor.r);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.065, 0.072, 0.058), rofSkinMask);
+      }`
+    );
+  };
+  material.userData = { ...(material.userData || {}), fppSleeveApplied: true };
+  material.needsUpdate = true;
+  return material;
+}
+
+export function applyFppSleeveToArms(arms, operatorId) {
+  if (!arms?.model || operatorId !== 'soldier') return 0;
+  let patched = 0;
+  arms.model.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (m?.isMaterial && !m.userData?.fppSleeveApplied) {
+        applyFppSleeveMaterial(m);
+        patched++;
+      }
+    }
+  });
+  return patched;
+}
+
 /**
  * C3 / C4 / D1 / F1 controller for first-person operator arms.
  * Handles asynchronous rig availability, rapid operator switches, fallback safety,
@@ -95,12 +147,13 @@ export function createFppArmsController({
       clearArms();
       fppArmsSig = sig;
       try {
+        const isolation = debugFlags?.get?.('armisolation') || DEFAULT_FPP_ARM_ISOLATION;
         const arms = new SkinViewArmsClass(actor.visualModel, {
           layer: VIEW_LAYER,
           isolateWeights: actor.operatorSkin?.item?.operatorId === 'soldier',
           capCut: !debugFlags?.has?.('armshell'),
           debugMaterial: debugFlags?.get?.('armdebug'),
-          isolation: debugFlags?.get?.('armisolation') || 'arm',
+          isolation,
           shoulderDepth: debugFlags?.has?.('armdepth') ? (parseFloatFlag('armdepth') ?? -0.5) : -0.5,
         });
         // Guard against an interleaved or cancelled build overwriting newer state.
@@ -109,6 +162,9 @@ export function createFppArmsController({
           return;
         }
         if (arms.ok) {
+          if (!debugFlags?.has?.('armdebug')) {
+            applyFppSleeveToArms(arms, actor.operatorSkin?.item?.operatorId);
+          }
           fppArms = arms;
           camera.add(arms.group);
         }

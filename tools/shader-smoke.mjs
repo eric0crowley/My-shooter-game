@@ -20,6 +20,7 @@ import { createParallaxReticleMaterial } from '../src/player/GunsmithView.js';
 import { SelectiveGlow } from '../src/render/SelectiveGlow.js';
 import { operatorMaterial } from '../src/characters/OperatorSkins.js';
 import { zombieMaterial } from '../src/characters/ZombieLook.js';
+import { applyFppSleeveMaterial } from '../src/player/FppArmsController.js';
 import { buildMap } from '../src/maps/index.js';
 import { runWebglSmoke } from './webgl-smoke.mjs';
 
@@ -178,6 +179,9 @@ export function runStaticShaderSmoke() {
     checks.push(verifyShaderMaterial('ZombieLook:runner:skin', zSkinMat, { requireCompileHook: true }));
     const zOutfitMat = zombieMaterial(new THREE.MeshStandardMaterial({ name: 'outfit', color: 0x446644 }), 'runner');
     checks.push(verifyShaderMaterial('ZombieLook:runner:outfit', zOutfitMat, { requireCompileHook: true }));
+
+    const fppSleeveMat = applyFppSleeveMaterial(new THREE.MeshStandardMaterial({ color: 0x888888 }));
+    checks.push(verifyShaderMaterial('FppArms:sleeveOverlay', fppSleeveMat, { requireCompileHook: true }));
 
     const glow = new SelectiveGlow({ width: 320, height: 180, enabled: true });
     checks.push(verifyShaderMaterial('SelectiveGlow:bloom', glow.material));

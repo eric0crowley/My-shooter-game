@@ -292,7 +292,7 @@ export function createFrameRunner({ state, deps }) {
       } else if (viewMode.mode === 'tpp' || (running && fppBodyEnabled)) ensurePlayerBody();
       if (running && !gameOver && !viewMode.thirdPerson && !weapon.unarmed && !fppScoped) {
         wallPullback?.applyToView(weapon.view, { reduceMotion: preferences.reduceMotion });
-        weaponMotion?.applyToView(weapon.view, { aimBlend: weapon.aimBlend || 0, reduceMotion: preferences.reduceMotion });
+        weaponMotion?.applyToView(weapon.view, { aimBlend: weapon.aimBlend || 0, reduceMotion: preferences.reduceMotion, weaponId: weapon.current?.id });
       }
       updateFppArms(elapsed);
       emoteCtl.syncReturnToFpp();

@@ -15,17 +15,17 @@ const freeze = value => {
 export const EXTRA_WEAPON_PROFILES = freeze({
   ak47: {
     family: 'rifle',
-    elbows: { r: 86, l: 138 },
-    poles: { r: [0.9, -0.45, 0.05], l: [-0.9, -1.0, 0.0] },
-    rigWrists: { ual: { l: [-0.025, 0.005, -0.24] } },
+    elbows: { r: 86, l: 120 },
+    poles: { r: [0.9, -0.45, 0.05], l: [-0.45, -1.0, 0.25] },
+    rigWrists: { ual: { l: [-0.015, 0.010, -0.200] } },
     reloadSockets: { mag: [0.0, -0.14, -0.16], bolt: [0.04, 0.05, -0.12] },
     reachLimit: 0.51,
   },
   m4a1: {
     family: 'rifle',
-    elbows: { r: 85, l: 140 },
-    poles: { r: [0.91, -0.42, 0.06], l: [-0.9, -1.0, 0.0] },
-    rigWrists: { ual: { l: [-0.028, -0.005, -0.25] } },
+    elbows: { r: 85, l: 120 },
+    poles: { r: [0.91, -0.42, 0.06], l: [-0.45, -1.0, 0.25] },
+    rigWrists: { ual: { l: [-0.015, 0.010, -0.200] } },
     reloadSockets: { mag: [0.0, -0.15, -0.15], bolt: [0.0, 0.06, -0.04] },
     reachLimit: 0.51,
   },
@@ -38,28 +38,33 @@ export const EXTRA_WEAPON_PROFILES = freeze({
   },
   pump: {
     family: 'shotgun',
-    elbows: { r: 84, l: 142 },
-    poles: { r: [0.9, -0.45, 0.06], l: [-0.92, -1.0, 0.0] },
+    elbows: { r: 84, l: 122 },
+    poles: { r: [0.9, -0.45, 0.06], l: [-0.45, -1.0, 0.25] },
     reloadSockets: { mag: [0.0, -0.08, -0.22], pump: [0.0, -0.03, -0.28] },
     reachLimit: 0.52,
   },
   classic: {
     family: 'shotgun',
-    elbows: { r: 84, l: 142 },
-    poles: { r: [0.9, -0.45, 0.06], l: [-0.92, -1.0, 0.0] },
+    elbows: { r: 84, l: 122 },
+    poles: { r: [0.9, -0.45, 0.06], l: [-0.45, -1.0, 0.25] },
     reloadSockets: { mag: [0.0, -0.08, -0.22], pump: [0.0, -0.03, -0.28] },
     reachLimit: 0.52,
   },
   r700: {
     family: 'rifle',
-    elbows: { r: 82, l: 138 },
-    poles: { r: [0.92, -0.42, 0.05], l: [-0.88, -1.0, 0.0] },
+    elbows: { r: 82, l: 120 },
+    poles: { r: [0.92, -0.42, 0.05], l: [-0.45, -1.0, 0.25] },
+    rigWrists: { ual: { l: [-0.015, 0.010, -0.200] } },
     reloadSockets: { mag: [0.0, -0.12, -0.15], bolt: [0.05, 0.05, -0.06] },
     reachLimit: 0.52,
   },
   // Profiled baselines also keep explicit reload socket fallbacks when nodes are absent in mocks.
   carbine: {
     family: 'rifle',
+    elbows: { r: 85, l: 120 },
+    poles: { r: [0.91, -0.42, 0.06], l: [-0.45, -1.0, 0.25] },
+    lWristOverride: [-0.022, -0.050, -0.200],
+    ualLeftWristOverride: [-0.015, 0.010, -0.200],
     reloadSockets: { mag: [0.0, -0.14, -0.16], bolt: [0.0, 0.05, -0.06] },
     reachLimit: 0.52,
   },
@@ -121,6 +126,18 @@ export function applyExtraCalibration(targets, { modelId = null, weaponId = null
             Object.entries(map).map(([side, xyz]) => [side, new THREE.Vector3(...xyz)])
           );
         }
+      }
+    } else if (targets.profileId === 'os-carbine-v1') {
+      // FP-POSE rest-grip refinement (non-protected wrapper over os-carbine-v1):
+      // pulls left hand back to mid-handguard (~z=-0.20) and tucks elbow below bottom edge.
+      if (profile.lWristOverride) out.l.wrist.set(...profile.lWristOverride);
+      if (profile.elbows) out.elbows = { ...profile.elbows };
+      if (profile.poles) {
+        if (profile.poles.r) out.poles.r = new THREE.Vector3(...profile.poles.r);
+        if (profile.poles.l) out.poles.l = new THREE.Vector3(...profile.poles.l);
+      }
+      if (profile.ualLeftWristOverride) {
+        out.rigWrists = { ...(targets.rigWrists || {}), ual: { ...(targets.rigWrists?.ual || {}), l: new THREE.Vector3(...profile.ualLeftWristOverride) } };
       }
     }
     if (profile.reloadSockets) out.reloadSockets = profile.reloadSockets;
