@@ -5,7 +5,7 @@ import { applyCanopyWind } from '../render/CanopyWind.js';
 import { createPatinaBank } from '../render/PatinaShader.js';
 import { buildLandmarkShadows } from '../render/LandmarkShadows.js';
 import { createGltfLoader } from '../core/GltfLoader.js';
-import { instanceModel } from './ModelProps.js';
+import { instanceAtlasModel } from './ModelProps.js';
 import { BoxBatch, finishPlate, tint } from './BoxBatch.js';
 import {
   ISLAND_HALF,
@@ -34,7 +34,7 @@ function loadMapTex(assetUrl, relPath, { repeat = 1, srgb = true } = {}) {
 
 function makePropInstance(parent, model, placements, targetSize, opts = {}) {
   if (!model || !placements.length) return [];
-  return instanceModel(parent, model, placements, {
+  return instanceAtlasModel(parent, model, placements, {
     fit: targetSize,
     castShadow: !!opts.castShadow,
     receiveShadow: opts.receiveShadow !== false,
@@ -549,6 +549,10 @@ export function buildIsland(scene, options = {}) {
   propsGroup.name = 'island-real-props';
   propsGroup.userData.noBatch = true;
   root.add(propsGroup);
+  const lowTierOptionalGroup = new THREE.Group();
+  lowTierOptionalGroup.name = 'island-low-tier-optional';
+  lowTierOptionalGroup.visible = tier !== 'low';
+  propsGroup.add(lowTierOptionalGroup);
 
   const bobbingBoats = [];
   const assetStats = { glbsLoaded: 0 };
@@ -671,7 +675,7 @@ export function buildIsland(scene, options = {}) {
       }
 
       if (generatorModel) {
-        makePropInstance(propsGroup, generatorModel, [
+        makePropInstance(lowTierOptionalGroup, generatorModel, [
           { x: -26, y: 0, z: -15, rotY: 0.5, scale: 1 },
           { x: 23, y: 0, z: -91, rotY: -0.7, scale: 1 },
           { x: -12, y: 0, z: 95, rotY: 0.2, scale: 1 },
@@ -679,7 +683,7 @@ export function buildIsland(scene, options = {}) {
       }
 
       if (airconModel) {
-        makePropInstance(propsGroup, airconModel, [
+        makePropInstance(lowTierOptionalGroup, airconModel, [
           { x: 2.5, y: 4.4, z: 0, rotY: 0, scale: 1 },
           { x: 13.5, y: 5.0, z: -92, rotY: Math.PI * 0.5, scale: 1 },
           { x: -16, y: 5.2, z: -19, rotY: Math.PI, scale: 1 },
@@ -688,7 +692,7 @@ export function buildIsland(scene, options = {}) {
 
       if (fenceModel) {
         const fenceSpots = [-20, -14, 14, 20].map((fx) => ({ x: fx, y: 0, z: -105, rotY: 0, scale: 1 }));
-        makePropInstance(propsGroup, fenceModel, fenceSpots, ['x', 5.4], { castShadow: false, name: 'island-fence' });
+        makePropInstance(lowTierOptionalGroup, fenceModel, fenceSpots, ['x', 5.4], { castShadow: false, name: 'island-fence' });
       }
 
       if (fishingBoatModel) {
@@ -703,12 +707,12 @@ export function buildIsland(scene, options = {}) {
         boatGroupB.position.set(22, -0.25, 123);
         boatGroupB.rotation.y = -0.52;
         boatGroupB.scale.setScalar(1.25);
-        propsGroup.add(boatGroupB);
+        lowTierOptionalGroup.add(boatGroupB);
         bobbingBoats.push({ obj: boatGroupB, baseY: -0.25, phase: 2.2 });
       }
 
       if (rowboatModel) {
-        makePropInstance(propsGroup, rowboatModel, [
+        makePropInstance(lowTierOptionalGroup, rowboatModel, [
           { x: -15, y: 0.02, z: 109, rotY: 0.85, scale: 1 },
           { x: 14, y: 0.02, z: 107, rotY: -0.65, scale: 1 },
         ], ['z', 3.4], { castShadow: false, name: 'island-rowboat' });
@@ -751,6 +755,7 @@ export function buildIsland(scene, options = {}) {
     const high = nextTier === 'high';
     sun.castShadow = high;
     landmarkShadows.visible = !high;
+    lowTierOptionalGroup.visible = nextTier !== 'low';
     if (!high) {
       sun.target.position.set(0, 0, 0);
       sun.position.set(...SUN_POS);

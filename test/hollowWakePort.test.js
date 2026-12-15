@@ -37,6 +37,9 @@ test('PatinaShader: procedural 256x256 DataTexture, chained compile hook, and di
 
   bank.update(0.25);
   assert.equal(bank.sharedTime.value, 0.25);
+  assert.equal(bank.setStrength(0), 0);
+  assert.equal(bank.setStrength(2.4), 2.4);
+  assert.equal(shader.uniforms.uPatinaStrength?.value, 2.4);
 
   const world = attachWorldDisposer({ patina: bank }, new THREE.Scene(), []);
   world.dispose();
@@ -116,6 +119,9 @@ test('ProceduralSynth: safe headless lifecycle, mute toggle, occlusion update, a
     synth.playArcZap();
     synth.playDoor(true);
     synth.playClick();
+    synth.playDistantShot(0.6);
+    synth.playReloadClick('bolt');
+    synth.playZombieFoley('walker', 0.5);
     synth.update(1.5, 0.5, 0.8, 0.5);
     synth.dispose();
   });

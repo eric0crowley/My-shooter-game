@@ -74,6 +74,7 @@ export function createPatinaTexture(size = 256) {
 }
 
 const DEFAULT_TIME = { value: 0 };
+const DEFAULT_STRENGTH = { value: 1.25 };
 
 /**
  * Inject world-space triplanar weathering/patina onto any MeshStandardMaterial.
@@ -84,6 +85,7 @@ export function applyTriplanarPatina(material, patinaTex, {
   strength = 0.55,
   wetFloor = false,
   timeUniform = null,
+  strengthUniform = null,
 } = {}) {
   if (!material?.isMeshStandardMaterial || !patinaTex || material.userData?.patinaApplied) {
     return material;
@@ -96,6 +98,7 @@ export function applyTriplanarPatina(material, patinaTex, {
   const isMetal = mode === 'metal';
   const tintVec = isMetal ? 'vec3(0.46, 0.27, 0.17)' : 'vec3(0.56, 0.50, 0.42)';
   const uTime = timeUniform || DEFAULT_TIME;
+  const uStrength = strengthUniform || DEFAULT_STRENGTH;
 
   material.customProgramCacheKey = () => `${prevKey ? `${prevKey()}|` : ''}${tag}`;
   material.onBeforeCompile = (shader, renderer) => {
@@ -104,6 +107,7 @@ export function applyTriplanarPatina(material, patinaTex, {
     }
     shader.uniforms.uPatina = { value: patinaTex };
     shader.uniforms.uPatinaTime = uTime;
+    shader.uniforms.uPatinaStrength = uStrength;
 
     shader.vertexShader = 'varying vec3 vPatinaPos;\nvarying vec3 vPatinaNorm;\n' +
       shader.vertexShader.replace(
@@ -113,7 +117,7 @@ export function applyTriplanarPatina(material, patinaTex, {
          #include <project_vertex>`
       );
 
-    shader.fragmentShader = 'uniform sampler2D uPatina;\nuniform float uPatinaTime;\nvarying vec3 vPatinaPos;\nvarying vec3 vPatinaNorm;\n' +
+    shader.fragmentShader = 'uniform sampler2D uPatina;\nuniform float uPatinaTime;\nuniform float uPatinaStrength;\nvarying vec3 vPatinaPos;\nvarying vec3 vPatinaNorm;\n' +
       shader.fragmentShader.replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
@@ -125,14 +129,14 @@ export function applyTriplanarPatina(material, patinaTex, {
          vec3 pZ = texture2D(uPatina, patSc.xy + vec2(0.43, 0.29)).rgb;
          vec3 patSample = pX * triW.x + pY * triW.y + pZ * triW.z;
          float groundCrease = 1.0 - smoothstep(0.04, 0.85, abs(vPatinaPos.y));
-         float oxide = smoothstep(0.56, 0.90, patSample.r * 0.75 + groundCrease * 0.22);
-         float damp = smoothstep(0.45, 0.84, patSample.g);
+         float oxide = clamp(smoothstep(0.56, 0.90, patSample.r * 0.75 + groundCrease * 0.22) * uPatinaStrength, 0.0, 1.0);
+         float damp = clamp(smoothstep(0.45, 0.84, patSample.g) * uPatinaStrength, 0.0, 1.0);
          diffuseColor.rgb *= mix(vec3(1.0), ${tintVec}, oxide * ${(strength * 0.62).toFixed(3)});
          diffuseColor.rgb *= (1.0 - damp * ${(strength * 0.24).toFixed(3)});
          roughnessFactor = clamp(roughnessFactor * (1.0 - damp * 0.36) + oxide * 0.18, 0.08, 0.96);
          ${wetFloor ? `
            float ripple = texture2D(uPatina, vPatinaPos.xz * 0.16 + vec2(uPatinaTime * 0.012, uPatinaTime * 0.007)).g;
-           float pool = smoothstep(0.52, 0.68, patSample.b + ripple * 0.14) * triW.y;
+           float pool = clamp(smoothstep(0.52, 0.68, patSample.b + ripple * 0.14) * triW.y * uPatinaStrength, 0.0, 1.0);
            diffuseColor.rgb *= (1.0 - pool * 0.26);
            roughnessFactor = mix(roughnessFactor, 0.08, pool * 0.82);
          ` : ''}`
@@ -150,14 +154,20 @@ export function applyTriplanarPatina(material, patinaTex, {
 export function createPatinaBank() {
   const texture = createPatinaTexture(256);
   const sharedTime = { value: 0 };
+  const sharedStrength = { value: 1.25 };
   const applied = new Set();
 
   return {
     texture,
     sharedTime,
+    sharedStrength,
+    setStrength(value) {
+      sharedStrength.value = Math.max(0, Math.min(3, Number.isFinite(value) ? value : 1.25));
+      return sharedStrength.value;
+    },
     apply(material, opts = {}) {
       if (!material) return material;
-      applyTriplanarPatina(material, texture, { ...opts, timeUniform: sharedTime });
+      applyTriplanarPatina(material, texture, { ...opts, timeUniform: sharedTime, strengthUniform: sharedStrength });
       applied.add(material);
       return material;
     },

@@ -39,21 +39,21 @@ export function createPupilFlashlight(scene, {
   enabled: initialEnabled = false,
   shadowsOn = false,
   mapRes = 512,
-  intensity = 65,
-  distance = 26,
+  intensity = 145,
+  distance = 32,
 } = {}) {
   const pupilTex = createPupilTexture(256);
-  const spot = new THREE.SpotLight(0xeefaff, intensity, distance, 0.54, 0.36, 1.65);
+  const spot = new THREE.SpotLight(0xeefaff, intensity, distance, 0.56, 0.42, 1.55);
   spot.map = pupilTex;
   spot.castShadow = !!shadowsOn;
   spot.shadow.mapSize.set(mapRes, mapRes);
   spot.shadow.bias = -0.0022;
   spot.shadow.normalBias = 0.055;
   spot.shadow.camera.near = 0.5;
-  spot.shadow.camera.far = 24;
+  spot.shadow.camera.far = 28;
 
-  const coneLen = 8.5;
-  const coneGeo = new THREE.CylinderGeometry(0.05, 1.25, coneLen, 36, 4, true);
+  const coneLen = 10.5;
+  const coneGeo = new THREE.CylinderGeometry(0.06, 1.45, coneLen, 36, 4, true);
   coneGeo.translate(0, -coneLen * 0.5, 0);
   coneGeo.rotateX(-Math.PI * 0.5);
 
@@ -63,15 +63,15 @@ export function createPupilFlashlight(scene, {
     blending: THREE.AdditiveBlending,
     side: THREE.FrontSide,
     uniforms: {
-      uColor: { value: new THREE.Color(0x9cecff) },
-      uOpacity: { value: 0.055 },
+      uColor: { value: new THREE.Color(0xb8f3ff) },
+      uOpacity: { value: 0.145 },
     },
     vertexShader: `
       varying vec3 vViewPos;
       varying vec3 vViewNormal;
       varying float vAlong;
       void main() {
-        vAlong = clamp(position.z / 8.5, 0.0, 1.0);
+        vAlong = clamp(position.z / 10.5, 0.0, 1.0);
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         vViewPos = mv.xyz;
         vViewNormal = normalize(normalMatrix * normal);
@@ -146,7 +146,7 @@ export function createPupilFlashlight(scene, {
 
       cone.position.copy(spot.position).addScaledVector(_dir, 0.25);
       cone.lookAt(spot.target.position);
-      coneMat.uniforms.uOpacity.value = 0.065 * flickerFactor;
+      coneMat.uniforms.uOpacity.value = 0.145 * flickerFactor;
     },
     dispose() {
       pupilTex.dispose();

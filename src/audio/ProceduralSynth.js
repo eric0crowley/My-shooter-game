@@ -145,6 +145,70 @@ export function createProceduralSynth() {
     osc.stop(now + 0.04);
   }
 
+  /** Procedural distant gunfire tail & low-pass crack (T2.2 gap filler). */
+  function playDistantShot(distanceGain = 0.5) {
+    if (!ensureStarted() || !ctx || muted) return;
+    const now = ctx.currentTime;
+    const gLevel = Math.max(0.05, Math.min(0.4, distanceGain * 0.25));
+    const n = ctx.createBufferSource();
+    n.buffer = noiseBuffer;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1600, now);
+    lp.frequency.exponentialRampToValueAtTime(220, now + 0.34);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(gLevel, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+    n.connect(lp);
+    lp.connect(g);
+    g.connect(master);
+    n.start(now, (now * 0.29) % 0.6, 0.4);
+  }
+
+  /** Procedural mechanical reload click/latch ('mag-out' | 'mag-in' | 'bolt') (T2.2 gap filler). */
+  function playReloadClick(stage = 'mag-in') {
+    if (!ensureStarted() || !ctx || muted) return;
+    const now = ctx.currentTime;
+    const freq = stage === 'mag-out' ? 640 : stage === 'bolt' ? 980 : 480;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.055);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.11, now + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+    osc.connect(g);
+    g.connect(master);
+    osc.start(now);
+    osc.stop(now + 0.07);
+  }
+
+  /** Procedural formant-filtered zombie growl/hiss accent (T2.2 gap filler). */
+  function playZombieFoley(role = 'walker', gain = 0.35) {
+    if (!ensureStarted() || !ctx || muted) return;
+    const now = ctx.currentTime;
+    const baseFreq = role === 'tank' ? 72 : role === 'screamer' ? 290 : role === 'spitter' ? 185 : 112;
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.linearRampToValueAtTime(baseFreq * (role === 'screamer' ? 1.32 : 0.78), now + 0.28);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(role === 'spitter' ? 1400 : 620, now);
+    bp.Q.value = 3.2;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(Math.max(0.04, Math.min(0.22, gain * 0.25)), now + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+    osc.connect(bp);
+    bp.connect(g);
+    g.connect(master);
+    osc.start(now);
+    osc.stop(now + 0.34);
+  }
+
   function update(time, openAmount = 0, stressLevel = 0, humGain = 0) {
     if (!ctx || muted) return;
     const cutoff = 125 + Math.max(0, Math.min(1, openAmount)) ** 2 * 1325;
@@ -192,6 +256,9 @@ export function createProceduralSynth() {
     playArcZap,
     playDoor,
     playClick,
+    playDistantShot,
+    playReloadClick,
+    playZombieFoley,
     update,
     toggleMute,
     get isMuted() {

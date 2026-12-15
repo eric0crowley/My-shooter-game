@@ -121,6 +121,8 @@ export function setupRendererAndWorld({
   }
   advanceBootSentinel(bootStorage, 'world-built');
   const worldMaxY = Math.max(16, (world?.colliders?.reduce((m, c) => Math.max(m, Number.isFinite(c?.maxY) ? c.maxY : 0), 0) || 0) + 6);
+  if (debugFlags.has('nopatina')) world.patina?.setStrength?.(0);
+  else if (debugFlags.has('patinadebug')) world.patina?.setStrength?.(2.4);
   bootDiagnostics.mark('world-built');
 
   if (world.sky) setSkyColors(skyDome, world.sky);

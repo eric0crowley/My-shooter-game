@@ -545,7 +545,11 @@ export class SoundEffects {
         this.sfx('ak47_fire', { ...place, volume: .32 * mix.near, rate: 1.06, range: 48 });
       }
     }
-    if (mix.far > 0.02) this.sfx(distant, { ...place, volume: .42 * mix.far, range: 90 });
+    if (mix.far > 0.02) {
+      if (!this.sfx(distant, { ...place, volume: .42 * mix.far, range: 90 }) && this.context) {
+        this.synth?.playDistantShot?.(mix.far);
+      }
+    }
     // What comes back off the world: a long tail outside, a hard slapback in the metro.
     for (const echo of mix.echoes) {
       this.sfx(distant, { ...place, volume: echo.gain * .42, rate: echo.rate, delay: echo.delay, range: 120, muffle: .6 });
@@ -621,7 +625,11 @@ export class SoundEffects {
     const distance = Math.hypot(dx, dz);
     if (distance >= 24) return false;
     const buffer = this.samples.get(`zombie:${Math.floor(Math.random() * 3)}`);
-    if (!buffer) return false;
+    if (!buffer) {
+      const att = Math.max(0, 1 - distance / 24);
+      if (att > 0.05) this.synth?.playZombieFoley?.('walker', att);
+      return att > 0.05;
+    }
     const source = this.context.createBufferSource();
     const gain = this.context.createGain();
     source.buffer = buffer;
@@ -813,12 +821,14 @@ export class SoundEffects {
     const v = templateWeaponVoice(weaponId, modelId);
     const rate = weaponId === 'pistol' ? 1.25 : (weaponId === 'shotgun' ? 1.15 : 1);
     if (stage === 'mag-out') {
+      if (this.context) this.synth?.playReloadClick?.('mag-out');
       if (this.sfx('ak47_reload_1', { volume: weaponId === 'shotgun' ? 0.32 : 0.45, rate: weaponId === 'shotgun' ? 1.25 : rate })) return true;
       this.tone(360, 0.04, 'triangle', 0.055, 210);
       this.noise(0.04, 0.035, 1400);
       return true;
     }
     if (stage === 'mag-in') {
+      if (this.context) this.synth?.playReloadClick?.('mag-in');
       if (weaponId === 'shotgun' && v.reload && this.tp(v.reload, { volume: 0.48, jitter: 0.04 })) return true;
       if (this.sfx('ak47_reload_2', { volume: weaponId === 'shotgun' ? 0.4 : 0.5, rate: weaponId === 'shotgun' ? 1.18 : rate, jitter: 0.03 })) return true;
       this.tone(weaponId === 'shotgun' ? 540 : 480, 0.05, 'triangle', 0.06, weaponId === 'shotgun' ? 740 : 320);
@@ -826,6 +836,7 @@ export class SoundEffects {
       return true;
     }
     if (stage === 'bolt') {
+      if (this.context) this.synth?.playReloadClick?.('bolt');
       if (weaponId === 'shotgun') {
         if (v.last && this.tp(v.last, { volume: 0.5, jitter: 0.02 })) return true;
         if (this.sfx('awp_bolt_1', { volume: 0.48, rate: 1.15 })) return true;
