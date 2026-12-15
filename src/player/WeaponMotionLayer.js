@@ -46,6 +46,9 @@ export class WeaponMotionLayer {
     this.applied = false;
     this.tacSprint = 0;
     this.sprintPhase = 0;
+    this.walkPhase = 0;
+    this.crouchBlend = 0;
+    this.airLagY = 0;
     this.lastYaw = null;
     this.lastPitch = null;
     this.swayX = 0;
@@ -60,6 +63,9 @@ export class WeaponMotionLayer {
     this.applied = false;
     this.tacSprint = 0;
     this.sprintPhase = 0;
+    this.walkPhase = 0;
+    this.crouchBlend = 0;
+    this.airLagY = 0;
     this.lastYaw = null;
     this.lastPitch = null;
     this.swayX = 0;
@@ -82,6 +88,9 @@ export class WeaponMotionLayer {
     sprinting = false,
     onGround = true,
     strafe = 0,
+    moveSpeed = 0,
+    velY = 0,
+    crouchBlend = 0,
     reduceMotion = false,
   } = {}) {
     if (!(dt > 0) || !weapon) return;
@@ -101,14 +110,22 @@ export class WeaponMotionLayer {
     this.tacSprint += (wantTac - this.tacSprint) * (1 - Math.exp(-rate * stepDt));
     if (Math.abs(wantTac - this.tacSprint) < 0.002) this.tacSprint = wantTac;
     if (this.tacSprint > 0.01) this.sprintPhase += stepDt * 10.5;
+    this.crouchBlend += (clamp(crouchBlend, 0, 1) - this.crouchBlend) * (1 - Math.exp(-14 * stepDt));
 
     if (reduceMotion) {
       this.swayX = this.swayY = this.swayVX = this.swayVY = 0;
       this.dip = this.dipV = 0;
+      this.airLagY = 0;
       this.lastYaw = yaw;
       this.lastPitch = pitch;
       return;
     }
+
+    if (onGround && moveSpeed > 0.4 && wantTac < 0.3) {
+      this.walkPhase += stepDt * (ads > 0.35 ? 6.2 : 8.4) * clamp(moveSpeed / 5.5, 0.4, 1.25);
+    }
+    const targetAirY = onGround ? 0 : clamp(-velY * 0.0022, -0.016, 0.012);
+    this.airLagY += (targetAirY - this.airLagY) * (1 - Math.exp(-12 * stepDt));
 
     if (this.lastYaw === null) {
       this.lastYaw = yaw;
@@ -120,8 +137,10 @@ export class WeaponMotionLayer {
     this.lastPitch = pitch;
 
     const invDt = stepDt > 1e-4 ? 1 / stepDt : 60;
-    const targetX = clamp(-rawDYaw * invDt * 0.0042 + clamp(strafe, -1, 1) * 0.006, -0.022, 0.022);
-    const targetY = clamp(-rawDPitch * invDt * 0.0036, -0.018, 0.018);
+    // Moving while aiming stays locked tight by dampening turn/strafe sway faster under ADS.
+    const moveDamp = 1 - ads * 0.55;
+    const targetX = clamp(-rawDYaw * invDt * 0.0042 * moveDamp + clamp(strafe, -1, 1) * 0.0055 * moveDamp, -0.022, 0.022);
+    const targetY = clamp(-rawDPitch * invDt * 0.0036 * moveDamp, -0.018, 0.018);
 
     // Critically damped spring (omega = 22, zeta = 0.82)
     const omega = 22;
@@ -151,11 +170,14 @@ export class WeaponMotionLayer {
     this.applied = true;
 
     const ads = clamp(aimBlend, 0, 1);
-    const adsScale = 1 - ads * 0.85;
+    const adsScale = 1 - ads * 0.88;
     const tac = this.tacSprint * (1 - clamp(ads * 2.2, 0, 1));
-    const hipWeight = (1 - ads) * (1 - ads) * (1 - tac);
+    const hipT = 1 - clamp(ads / 0.78, 0, 1);
+    const hipWeight = hipT * hipT * (1 - tac);
     const stride = reduceMotion ? 0 : Math.sin(this.sprintPhase);
     const strideAbs = reduceMotion ? 0 : Math.abs(Math.cos(this.sprintPhase));
+    const walkS = reduceMotion ? 0 : Math.sin(this.walkPhase) * (1 - tac) * (1 - ads * 0.78);
+    const walkC = reduceMotion ? 0 : Math.abs(Math.cos(this.walkPhase)) * (1 - tac) * (1 - ads * 0.82);
 
     if (hipWeight > 1e-4) {
       const rest = FP_REST_POSE_BY_WEAPON[weaponId] || FP_REST_POSE_BY_WEAPON.rifle;
@@ -164,7 +186,7 @@ export class WeaponMotionLayer {
       view.position.z += rest.pz * hipWeight;
       view.rotation.x += rest.pitchDeg * D2R * hipWeight;
       view.rotation.y += rest.yawDeg * D2R * hipWeight;
-      view.rotation.z += rest.cantDeg * D2R * hipWeight;
+      view.rotation.z += (rest.cantDeg * D2R + this.crouchBlend * 0.045) * hipWeight;
     }
 
     if (tac > 0.002) {
@@ -178,11 +200,11 @@ export class WeaponMotionLayer {
     }
 
     if (!reduceMotion) {
-      view.position.x += this.swayX * adsScale;
-      view.position.y += (this.swayY + this.dip) * adsScale;
+      view.position.x += this.swayX * adsScale + walkS * 0.0028;
+      view.position.y += (this.swayY + this.dip + this.airLagY) * adsScale - walkC * 0.0022;
       view.rotation.y += -this.swayX * 1.45 * adsScale;
-      view.rotation.x += (this.swayY * 1.2 + this.dip * 1.6) * adsScale;
-      view.rotation.z += -this.swayX * 1.8 * adsScale;
+      view.rotation.x += (this.swayY * 1.2 + this.dip * 1.6 + this.airLagY * 1.4) * adsScale;
+      view.rotation.z += -this.swayX * 1.8 * adsScale - walkS * 0.008;
     }
     return true;
   }

@@ -3,6 +3,8 @@ import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
 import { applyCanopyWind } from '../render/CanopyWind.js';
 import { buildLandmarkShadows } from '../render/LandmarkShadows.js';
+import { createGltfLoader } from '../core/GltfLoader.js';
+import { instanceModel } from './ModelProps.js';
 import { BoxBatch, finishPlate, tint } from './BoxBatch.js';
 import {
   ISLAND_HALF,
@@ -13,10 +15,32 @@ import {
   islandZoneAt,
 } from './IslandLayout.js';
 
-// Roadmap 1.4b: "Open Island" (جزیرهٔ جهان‌باز) 280×280 m Battle Royale & tactical map.
-// Inspired by prototype `07 open-world`, rebuilt with instant (<30 ms) procedural
-// terrain, 3×3 hi/lo LOD building chunks, instanced palm/pine forests, animated
-// radar & ocean shimmer, and exact AABB colliders + stepped reachable terraces.
+// Roadmap 1.4b + P1 2.2: "Open Island" (جزیرهٔ جهان‌باز) 280×280 m Battle Royale & tactical map.
+// Combines instant (<30 ms) procedural terrain + 3×3 hi/lo LOD building chunks + AABB colliders
+// with Alcatraz-grade PBR textures and instanced CC0/CC-BY 3D GLB assets (palms, fishing boats,
+// shipping containers, water tower, fuel tanks, generators, Jersey barriers, crates & barrels).
+
+function loadMapTex(assetUrl, relPath, { repeat = 1, srgb = true } = {}) {
+  if (!assetUrl || typeof THREE.TextureLoader !== 'function') return null;
+  const loader = new THREE.TextureLoader();
+  const tex = loader.load(assetUrl(relPath));
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  return tex;
+}
+
+function makePropInstance(parent, model, placements, targetSize, opts = {}) {
+  if (!model || !placements.length) return [];
+  return instanceModel(parent, model, placements, {
+    fit: targetSize,
+    castShadow: !!opts.castShadow,
+    receiveShadow: opts.receiveShadow !== false,
+    tint: opts.tint || null,
+    name: opts.name || 'island-prop',
+  });
+}
 
 function hash01(i, salt = 0) {
   let n = Math.imul(i | 0, 374761393) + Math.imul(salt | 0, 668265263) | 0;
@@ -192,9 +216,13 @@ function buildTerrainMesh(root) {
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
+  const grassMap = loadMapTex(arguments[1], 'assets/alcatraz/leafy_grass-cool.jpg', { repeat: 38, srgb: true });
+  const grassNormal = loadMapTex(arguments[1], 'assets/alcatraz/leafy_grass-normal-512.jpg', { repeat: 38, srgb: false });
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.94,
+    ...(grassMap ? { map: grassMap } : {}),
+    ...(grassNormal ? { normalMap: grassNormal, normalScale: new THREE.Vector2(0.55, 0.55) } : {}),
+    roughness: 0.92,
     metalness: 0.02,
   });
   const mesh = new THREE.Mesh(geo, mat);
@@ -203,7 +231,7 @@ function buildTerrainMesh(root) {
   root.add(mesh);
 }
 
-function buildOceanAndArchipelago(root) {
+function buildOceanAndArchipelago(root, assetUrl = null) {
   // Large ocean disc around the island (sits at y = -0.32 m, visible inside the southern cove too)
   const oceanGeo = new THREE.RingGeometry(0.1, 560, 48, 3);
   oceanGeo.rotateX(-Math.PI / 2);
@@ -217,10 +245,12 @@ function buildOceanAndArchipelago(root) {
     cols[i * 3 + 2] = 0.48 + (1 - t) * 0.24;
   }
   oceanGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const waterMap = loadMapTex(assetUrl, 'assets/alcatraz/water-generated.jpg', { repeat: 30, srgb: true });
   const oceanMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.28,
-    metalness: 0.14,
+    map: waterMap,
+    roughness: 0.24,
+    metalness: 0.18,
   });
   const ocean = new THREE.Mesh(oceanGeo, oceanMat);
   ocean.position.y = -0.32;
@@ -258,7 +288,7 @@ function buildOceanAndArchipelago(root) {
   arch.matrixAutoUpdate = false;
   root.add(arch);
 
-  return oceanMat;
+  return { oceanMat, waterMap };
 }
 
 const SUN_POS = [30, 45, 20];
@@ -267,6 +297,7 @@ const SHADOW_HALF = 34;
 export function buildIsland(scene, options = {}) {
   const pbr = options.pbr || FLAT_PBR;
   const tier = options.tier || 'medium';
+  const assetUrl = options.assetUrl || null;
   const layout = islandLayout();
   const colliders = islandColliders(layout);
   const root = new THREE.Group();
@@ -278,25 +309,52 @@ export function buildIsland(scene, options = {}) {
   const concrete = pbr.material('concrete');
   const plaster = pbr.material('plaster');
   const planks = pbr.material('planks', { metres: 1.25 });
+  const texRock = loadMapTex(assetUrl, 'assets/alcatraz/rock_boulder_dry.jpg', { repeat: 2, srgb: true });
+  const texBrick = loadMapTex(assetUrl, 'assets/alcatraz/white_bricks-muted.jpg', { repeat: 2, srgb: true });
+  const texBrickN = loadMapTex(assetUrl, 'assets/alcatraz/white_bricks-normal-512.jpg', { repeat: 2, srgb: false });
+  const texWood = loadMapTex(assetUrl, 'assets/alcatraz/old_wood_floor.jpg', { repeat: 2, srgb: true });
+  const texConcrete = loadMapTex(assetUrl, 'assets/alcatraz/concrete_wall_008.jpg', { repeat: 2, srgb: true });
+  const texConcreteN = loadMapTex(assetUrl, 'assets/alcatraz/concrete_wall_008-normal-512.jpg', { repeat: 2, srgb: false });
+  const texGravel = loadMapTex(assetUrl, 'assets/alcatraz/gravel_concrete_03.jpg', { repeat: 2, srgb: true });
+  const texGravelN = loadMapTex(assetUrl, 'assets/alcatraz/gravel_concrete_03-normal-512.jpg', { repeat: 2, srgb: false });
+  const texRust = loadMapTex(assetUrl, 'assets/alcatraz/rusty_metal_05.jpg', { repeat: 2, srgb: true });
+  const texSand = loadMapTex(assetUrl, 'assets/alcatraz/aerial_beach_01.jpg', { repeat: 2, srgb: true });
+  const makeRealMat = (fallback, colorHex, map, normalMap = null, opts = {}) => {
+    if (!map) return tint(fallback, colorHex);
+    return {
+      color: colorHex,
+      roughness: opts.roughness ?? 0.88,
+      metalness: opts.metalness ?? 0.04,
+      material: new THREE.MeshStandardMaterial({
+        color: colorHex,
+        map,
+        ...(normalMap ? { normalMap, normalScale: new THREE.Vector2(0.7, 0.7) } : {}),
+        roughness: opts.roughness ?? 0.88,
+        metalness: opts.metalness ?? 0.04,
+      }),
+    };
+  };
   const M = {
-    rock: tint(concrete, 0x6f7268),
-    stone: tint(plaster, 0xb7aa8e),
-    wood: tint(planks, 0x8b613c),
-    pier: tint(planks, 0x7c5736),
-    concrete: tint(concrete, 0x9ea09b),
-    jersey: tint(concrete, 0xb2aea4),
-    sandbag: tint(plaster, 0x9c8b65),
-    crate: tint(planks, 0x966e40),
-    barrel: tint(concrete, 0x8f3428),
-    metal: tint(concrete, 0x5c666e),
+    rock: makeRealMat(concrete, 0xc9c6bc, texRock, texGravelN, { roughness: 0.94 }),
+    stone: makeRealMat(plaster, 0xd8d0be, texBrick, texBrickN, { roughness: 0.90 }),
+    wood: makeRealMat(planks, 0xba9872, texWood, null, { roughness: 0.85 }),
+    pier: makeRealMat(planks, 0xb08b64, texWood, null, { roughness: 0.86 }),
+    concrete: makeRealMat(concrete, 0xc8cbc8, texConcrete, texConcreteN, { roughness: 0.88 }),
+    jersey: makeRealMat(concrete, 0xc4c0b6, texGravel, texGravelN, { roughness: 0.90 }),
+    sandbag: makeRealMat(plaster, 0xc7b892, texSand, null, { roughness: 0.92 }),
+    crate: makeRealMat(planks, 0xb89262, texWood, null, { roughness: 0.84 }),
+    barrel: makeRealMat(concrete, 0xa84b3c, texRust, null, { roughness: 0.65, metalness: 0.35 }),
+    metal: makeRealMat(concrete, 0x86929b, texRust, null, { roughness: 0.55, metalness: 0.45 }),
     helipad: new THREE.MeshStandardMaterial({ color: 0xd9c94a, roughness: 0.78 }),
-    trunk: new THREE.MeshStandardMaterial({ color: 0x664930, roughness: 0.92 }),
+    trunk: texWood
+      ? new THREE.MeshStandardMaterial({ color: 0x8e6b4a, map: texWood, roughness: 0.92 })
+      : new THREE.MeshStandardMaterial({ color: 0x664930, roughness: 0.92 }),
     foliage: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 }),
     beacon: new THREE.MeshStandardMaterial({ color: 0xff3b2f, emissive: 0xff2211, emissiveIntensity: 1.4 }),
   };
 
-  buildTerrainMesh(root);
-  const oceanMat = buildOceanAndArchipelago(root);
+  buildTerrainMesh(root, assetUrl);
+  const { oceanMat, waterMap } = buildOceanAndArchipelago(root, assetUrl);
 
   const groundBatch = new BoxBatch();
   const batch = new BoxBatch();
@@ -332,6 +390,11 @@ export function buildIsland(scene, options = {}) {
 
   // ---------- Chunked Building Meshes (3×3 LOD chunks, 93.3×93.3 m) ----------
   const bldMat = createIslandBuildingMaterial();
+  if (texConcrete) {
+    bldMat.map = texConcrete;
+    bldMat.normalMap = texConcreteN;
+    bldMat.normalScale = new THREE.Vector2(0.45, 0.45);
+  }
   const chunkSpan = (H * 2) / 3;
   const chunksMap = new Map();
   const chunkFor = (x, z) => {
@@ -349,11 +412,22 @@ export function buildIsland(scene, options = {}) {
     return chunksMap.get(key);
   };
 
+  const containerFallbackBatch = new BoxBatch();
+  const containerBuildings = [];
   layout.buildings.forEach((b, idx) => {
+    if (b.fam === 4) {
+      containerBuildings.push(b);
+      containerFallbackBatch.add(M.metal, b.x, (b.baseY || 0) + (b.h - (b.baseY || 0)) / 2, b.z, b.w, b.h - (b.baseY || 0), b.d);
+      return;
+    }
     const ch = chunkFor(b.x, b.z);
     addBuildingToBuilder(ch.hi, b, idx, false);
     addBuildingToBuilder(ch.lo, b, idx, true);
   });
+  const containerFallbackGroup = new THREE.Group();
+  containerFallbackGroup.name = 'island-container-fallback';
+  root.add(containerFallbackGroup);
+  containerFallbackBatch.build(containerFallbackGroup, { castShadow: true, receiveShadow: true });
 
   const chunks = [];
   let buildingTris = 0;
@@ -386,38 +460,54 @@ export function buildIsland(scene, options = {}) {
   root.add(radarPivot);
 
   // ---------- Tactical Covers (exact match to IslandLayout colliders) ----------
+  const coverFallbackGroup = new THREE.Group();
+  coverFallbackGroup.name = 'island-cover-fallback';
+  root.add(coverFallbackGroup);
+  const coverFallbackBatch = new BoxBatch();
+  const jerseyCovers = [];
+  const crateCovers = [];
+  const barrelCovers = [];
   for (const c of layout.covers) {
-    const mat = c.kind === 'jersey' ? M.jersey
-      : c.kind === 'sandbag' ? M.sandbag
-        : c.kind === 'barrel' ? M.barrel
-          : c.kind === 'rock' ? M.rock
-            : M.crate;
-    batch.add(mat, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+    if (c.kind === 'jersey') {
+      jerseyCovers.push(c);
+      coverFallbackBatch.add(M.jersey, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+    } else if (c.kind === 'crate') {
+      crateCovers.push(c);
+      coverFallbackBatch.add(M.crate, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+    } else if (c.kind === 'barrel') {
+      barrelCovers.push(c);
+      coverFallbackBatch.add(M.barrel, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+    } else {
+      const mat = c.kind === 'sandbag' ? M.sandbag : M.rock;
+      batch.add(mat, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+    }
   }
   groundBatch.build(root, { castShadow: false, receiveShadow: true });
   batch.build(root, { castShadow: true, receiveShadow: true });
+  coverFallbackBatch.build(coverFallbackGroup, { castShadow: true, receiveShadow: true });
 
-  // ---------- Instanced Palm & Pine Forest (3 InstancedMesh draws) ----------
+  // ---------- Instanced Palm & Pine Forest (split so palm.glb cleanly replaces palm cylinders) ----------
   const pines = layout.trees.filter((t) => t[3] === 0);
   const palms = layout.trees.filter((t) => t[3] === 1);
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.28, 3.8, 6).translate(0, 1.9, 0), M.trunk, layout.trees.length);
+  const pineTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.28, 3.8, 6).translate(0, 1.9, 0), M.trunk, Math.max(1, pines.length));
+  const palmTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.24, 3.8, 6).translate(0, 1.9, 0), M.trunk, Math.max(1, palms.length));
   const pineCans = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 3.8, 7), M.foliage, Math.max(1, pines.length));
   const palmCans = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.85, 0), M.foliage, Math.max(1, palms.length));
-  trunks.castShadow = true;
+  pineTrunks.castShadow = true;
+  palmTrunks.castShadow = true;
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
 
   let pineIdx = 0, palmIdx = 0;
   layout.trees.forEach(([tx, tz, sc, kind], idx) => {
     const k = sc || 1;
-    dummy.position.set(tx, 0, tz);
-    dummy.rotation.set(0, hash01(idx, 2) * Math.PI * 2, kind === 1 ? 0.08 : 0);
-    dummy.scale.set(k, k, k);
-    dummy.updateMatrix();
-    trunks.setMatrixAt(idx, dummy.matrix);
-
     const v = hash01(idx, 7);
     if (kind === 0) {
+      dummy.position.set(tx, 0, tz);
+      dummy.rotation.set(0, hash01(idx, 2) * Math.PI * 2, 0);
+      dummy.scale.set(k, k, k);
+      dummy.updateMatrix();
+      pineTrunks.setMatrixAt(pineIdx, dummy.matrix);
       dummy.position.set(tx, 4.4 * k, tz);
       dummy.scale.set(k, k * 1.15, k);
       dummy.updateMatrix();
@@ -426,6 +516,11 @@ export function buildIsland(scene, options = {}) {
       pineCans.setColorAt(pineIdx, col);
       pineIdx++;
     } else {
+      dummy.position.set(tx, 0, tz);
+      dummy.rotation.set(0, hash01(idx, 2) * Math.PI * 2, 0.08);
+      dummy.scale.set(k, k, k);
+      dummy.updateMatrix();
+      palmTrunks.setMatrixAt(palmIdx, dummy.matrix);
       dummy.position.set(tx, 3.9 * k, tz);
       dummy.scale.set(k * 1.35, k * 0.58, k * 1.35);
       dummy.updateMatrix();
@@ -435,10 +530,182 @@ export function buildIsland(scene, options = {}) {
       palmIdx++;
     }
   });
-  trunks.matrixAutoUpdate = pineCans.matrixAutoUpdate = palmCans.matrixAutoUpdate = false;
-  root.add(trunks, pineCans);
-  if (palms.length) root.add(palmCans);
+  pineTrunks.matrixAutoUpdate = palmTrunks.matrixAutoUpdate = pineCans.matrixAutoUpdate = palmCans.matrixAutoUpdate = false;
+  if (pines.length) root.add(pineTrunks, pineCans);
+  if (palms.length) root.add(palmTrunks, palmCans);
   const canopyWind = applyCanopyWind(M.foliage, { windStrength: 0.085 });
+
+  // ---------- Real 3D GLB Props & Coastal Architecture (loaded when assetUrl is provided) ----------
+  const propsGroup = new THREE.Group();
+  propsGroup.name = 'island-real-props';
+  propsGroup.userData.noBatch = true;
+  root.add(propsGroup);
+
+  const bobbingBoats = [];
+  const assetStats = { glbsLoaded: 0 };
+  let realAssetsPromise = Promise.resolve();
+  if (assetUrl) {
+    const loader = createGltfLoader();
+    const loadGlb = (rel) => loader.loadAsync(assetUrl(rel)).then((g) => { assetStats.glbsLoaded++; return g.scene; }).catch(() => null);
+    realAssetsPromise = Promise.all([
+      loadGlb('third-party/sketchfab/palm.glb'),
+      loadGlb('third-party/sketchfab/fishing-boat.glb'),
+      loadGlb('third-party/sketchfab/rowboat.glb'),
+      loadGlb('third-party/kenney-city-industrial/shipping-container-a.glb'),
+      loadGlb('third-party/kenney-city-industrial/shipping-container-b.glb'),
+      loadGlb('third-party/kenney-city-industrial/water-tower.glb'),
+      loadGlb('third-party/kenney-city-industrial/detail-tank-large.glb'),
+      loadGlb('third-party/polyhaven/concrete_road_barrier.glb'),
+      loadGlb('assets/alcatraz/old_military_crate_lod.glb'),
+      loadGlb('assets/alcatraz/barrel_03.glb'),
+      loadGlb('assets/alcatraz/portable_generator_mobile.glb'),
+      loadGlb('third-party/polyhaven/exterior_aircon_unit.glb'),
+      loadGlb('assets/alcatraz/modular_chainlink_fence.glb'),
+    ]).then(([
+      palmModel, fishingBoatModel, rowboatModel, containerA, containerB,
+      waterTowerModel, fuelTankModel, barrierModel, crateModel, barrelModel,
+      generatorModel, airconModel, fenceModel,
+    ]) => {
+      if (palmModel && palms.length) {
+        const palmPlacements = palms.map(([tx, tz, sc], idx) => ({
+          x: tx, y: 0, z: tz, rotY: hash01(idx, 3) * Math.PI * 2, scale: (sc || 1),
+        }));
+        makePropInstance(propsGroup, palmModel, palmPlacements, ['y', 5.2], { castShadow: true, name: 'island-palm' });
+        palmTrunks.visible = false;
+        palmCans.visible = false;
+      }
+
+      if (containerA && containerB && containerBuildings.length) {
+        const halfA = [];
+        const halfB = [];
+        containerBuildings.forEach((b, idx) => {
+          const y0 = b.baseY || 0;
+          const h = b.h - y0;
+          const tier1 = y0;
+          const tier2 = y0 + h * 0.5;
+          const off = b.d * 0.25;
+          halfA.push({ x: b.x, y: tier1, z: b.z - off, rotY: Math.PI * 0.5, scale: 1 });
+          halfB.push({ x: b.x, y: tier1, z: b.z + off, rotY: Math.PI * 0.5, scale: 1 });
+          if (h >= 3.8) {
+            halfB.push({ x: b.x, y: tier2, z: b.z - off, rotY: Math.PI * 0.5, scale: 1 });
+            halfA.push({ x: b.x, y: tier2, z: b.z + off, rotY: Math.PI * 0.5, scale: 1 });
+          }
+          void idx;
+        });
+        makePropInstance(propsGroup, containerA, halfA, ['x', 9.6], { castShadow: true, name: 'island-container-a' });
+        makePropInstance(propsGroup, containerB, halfB, ['x', 9.6], { castShadow: true, name: 'island-container-b' });
+        containerFallbackGroup.visible = false;
+      }
+
+      if (barrierModel && jerseyCovers.length) {
+        makePropInstance(
+          propsGroup,
+          barrierModel,
+          jerseyCovers.map((c) => ({
+            x: c.x,
+            y: 0,
+            z: c.z,
+            rotY: c.d > c.w ? Math.PI * 0.5 : 0,
+            scale: 1,
+          })),
+          ['x', 2.8],
+          { castShadow: false, name: 'island-barrier' },
+        );
+      }
+
+      if (crateModel && crateCovers.length) {
+        makePropInstance(
+          propsGroup,
+          crateModel,
+          crateCovers.map((c, idx) => ({
+            x: c.x,
+            y: 0,
+            z: c.z,
+            rotY: hash01(idx, 13) * Math.PI * 2,
+            scale: 1,
+          })),
+          ['y', 1.0],
+          { castShadow: true, name: 'island-crate' },
+        );
+      }
+
+      if (barrelModel && barrelCovers.length) {
+        makePropInstance(
+          propsGroup,
+          barrelModel,
+          barrelCovers.map((c, idx) => ({
+            x: c.x,
+            y: 0,
+            z: c.z,
+            rotY: hash01(idx, 19) * Math.PI * 2,
+            scale: 1,
+          })),
+          ['y', 1.0],
+          { castShadow: false, name: 'island-barrel' },
+        );
+      }
+      if (barrierModel && crateModel && barrelModel) {
+        coverFallbackGroup.visible = false;
+      }
+
+      if (waterTowerModel) {
+        makePropInstance(propsGroup, waterTowerModel, [
+          { x: -27, y: 0, z: -96, rotY: 0.4, scale: 1 },
+        ], ['y', 9.5], { castShadow: true, name: 'island-water-tower' });
+      }
+
+      if (fuelTankModel) {
+        makePropInstance(propsGroup, fuelTankModel, [
+          { x: 42, y: 0, z: -72, rotY: 0, scale: 1 },
+          { x: 49, y: 0, z: -80, rotY: Math.PI * 0.5, scale: 1 },
+        ], ['y', 4.6], { castShadow: true, name: 'island-fuel-tank' });
+      }
+
+      if (generatorModel) {
+        makePropInstance(propsGroup, generatorModel, [
+          { x: -26, y: 0, z: -15, rotY: 0.5, scale: 1 },
+          { x: 23, y: 0, z: -91, rotY: -0.7, scale: 1 },
+          { x: -12, y: 0, z: 95, rotY: 0.2, scale: 1 },
+        ], ['y', 1.7], { castShadow: false, name: 'island-generator' });
+      }
+
+      if (airconModel) {
+        makePropInstance(propsGroup, airconModel, [
+          { x: 2.5, y: 4.4, z: 0, rotY: 0, scale: 1 },
+          { x: 13.5, y: 5.0, z: -92, rotY: Math.PI * 0.5, scale: 1 },
+          { x: -16, y: 5.2, z: -19, rotY: Math.PI, scale: 1 },
+        ], ['y', 0.95], { castShadow: false, name: 'island-aircon' });
+      }
+
+      if (fenceModel) {
+        const fenceSpots = [-20, -14, 14, 20].map((fx) => ({ x: fx, y: 0, z: -105, rotY: 0, scale: 1 }));
+        makePropInstance(propsGroup, fenceModel, fenceSpots, ['x', 5.4], { castShadow: false, name: 'island-fence' });
+      }
+
+      if (fishingBoatModel) {
+        const boatGroupA = fishingBoatModel.clone();
+        boatGroupA.position.set(-21, -0.25, 127);
+        boatGroupA.rotation.y = 0.35;
+        boatGroupA.scale.setScalar(1.35);
+        propsGroup.add(boatGroupA);
+        bobbingBoats.push({ obj: boatGroupA, baseY: -0.25, phase: 0.4 });
+
+        const boatGroupB = fishingBoatModel.clone();
+        boatGroupB.position.set(22, -0.25, 123);
+        boatGroupB.rotation.y = -0.52;
+        boatGroupB.scale.setScalar(1.25);
+        propsGroup.add(boatGroupB);
+        bobbingBoats.push({ obj: boatGroupB, baseY: -0.25, phase: 2.2 });
+      }
+
+      if (rowboatModel) {
+        makePropInstance(propsGroup, rowboatModel, [
+          { x: -15, y: 0.02, z: 109, rotY: 0.85, scale: 1 },
+          { x: 14, y: 0.02, z: 107, rotY: -0.65, scale: 1 },
+        ], ['z', 3.4], { castShadow: false, name: 'island-rowboat' });
+      }
+    });
+  }
 
   // ---------- Lighting (zero shadow-pass cost on low/medium; selective local shadows on high) ----------
   scene.add(new THREE.HemisphereLight(0xd9effc, 0x6c7d55, 1.35));
@@ -487,7 +754,16 @@ export function buildIsland(scene, options = {}) {
     clock += dt || 0;
     canopyWind?.update(dt);
     radarPivot.rotation.y = clock * 0.7;
-    oceanMat.roughness = 0.25 + Math.sin(clock * 1.4) * 0.04;
+    oceanMat.roughness = 0.22 + Math.sin(clock * 1.4) * 0.04;
+    if (waterMap) {
+      waterMap.offset.x = (clock * 0.014) % 1;
+      waterMap.offset.y = (clock * 0.009) % 1;
+    }
+    for (let i = 0; i < bobbingBoats.length; i++) {
+      const b = bobbingBoats[i];
+      b.obj.position.y = b.baseY + Math.sin(clock * 1.5 + b.phase) * 0.09;
+      b.obj.rotation.z = Math.sin(clock * 1.1 + b.phase) * 0.035;
+    }
     const px = pos?.x || 0, pz = pos?.z || 0;
     if (sun.castShadow) {
       const texel = (SHADOW_HALF * 2) / (sun.shadow.mapSize.x || 2048);
@@ -524,11 +800,11 @@ export function buildIsland(scene, options = {}) {
     grading: 'island',
     sky: { zenith: 0x2665a8, horizon: 0xaedcf2, sun: SUN_POS },
     atmosphere: { background: 0x9bd2ec, fog: [0xaedcf2, 140, 440] },
-    stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length },
+    stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length, assets: assetStats },
     canopyWind,
     landmarkShadows,
     setTier,
-    ready: pbr.ready,
+    ready: Promise.all([pbr.ready, realAssetsPromise]),
     update,
   };
 }

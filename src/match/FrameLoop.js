@@ -71,6 +71,7 @@ export function createFrameRunner({ state, deps }) {
       moving: movingForward && player.onGround,
       blocked: weapon.aimHeld || weapon.triggerDown || weapon.reloading || ((player.crouchBlend || 0) > .5 && !player.sliding && input.crouch),
     });
+    input.jetpack = !!(state.sprintHeld || state.sprintToggle);
     if (input.sprint !== document.body.classList.contains('sprinting')) document.body.classList.toggle('sprinting', input.sprint);
     const oldX = camera.position.x, oldZ = camera.position.z;
     const snd = deps.snd;
@@ -139,6 +140,9 @@ export function createFrameRunner({ state, deps }) {
         sprinting: !!(input.sprint && !player.sliding),
         onGround: !!(player.onGround || player.mantling),
         strafe: side / 9,
+        moveSpeed,
+        velY: player.vel?.y || 0,
+        crouchBlend: player.crouchBlend || 0,
         reduceMotion: preferences.reduceMotion,
       });
     }
@@ -301,10 +305,12 @@ export function createFrameRunner({ state, deps }) {
       controls.pointerSpeed = preferences.lookSensitivity * aimSensitivityScale();
       // Sniper scope: reticle overlay, viewmodel hidden behind the lens, only once the camera reaches the eye.
       const vis = deps.viewPresentationState();
+      const airborne = activeMode === 'br' && brRuntime?.drop?.isPlayerAirborne?.();
+      if (airborne) brRuntime.drop.fppThirdPerson = viewMode.thirdPerson;
       const scoped = vis.scopedOverlay;
       player.groundSpeed = BASE_GROUND_SPEED * zombiePerks.getSpeedMul() * (weapon.current?.mobility || 1);
       syncScopeAndOpticOverlay({ weapon, vis, opticReticle, scopeOverlay, scopeBreath, doc: document, distance: playerAim.lastSolution?.cameraDistance });
-      weapon.view.visible = !scoped && !weapon.unarmed && !viewMode.thirdPerson && !((activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br') && player.alive === false);
+      weapon.view.visible = !scoped && !weapon.unarmed && !viewMode.thirdPerson && !airborne && !((activeMode === 'snd' || isTeamMode(activeMode) || activeMode === 'br') && player.alive === false);
       document.body.classList.toggle('tpp', viewMode.thirdPerson);
       deps.hud.setAimFeedback(weapon);
       paintPlayerShield(elapsed);
@@ -336,7 +342,10 @@ export function createFrameRunner({ state, deps }) {
     const punch = feelOn ? filterViewPunch(weapon.viewPunch, { reduceMotion: preferences.reduceMotion }) : { pitch: 0, yaw: 0 };
     const feel = feelOn ? cameraFeel.out : { pitch: 0, yaw: 0, roll: 0, y: 0 };
     const flinch = feelOn && damageFlinch ? damageFlinch.out : _zeroFlinch;
-    const viewDX = punch.pitch + feel.pitch + flinch.pitch, viewDY = punch.yaw + feel.yaw + flinch.yaw, viewDZ = feel.roll + flinch.roll, viewDYPos = feel.y;
+    const brBank = feelOn && activeMode === 'br' && brRuntime?.drop?.isPlayerAirborne?.() && !viewMode.thirdPerson && !preferences.reduceMotion
+      ? (brRuntime.drop.bankRoll || 0) * 0.34
+      : 0;
+    const viewDX = punch.pitch + feel.pitch + flinch.pitch, viewDY = punch.yaw + feel.yaw + flinch.yaw, viewDZ = feel.roll + flinch.roll + brBank, viewDYPos = feel.y;
     camera.rotation.x += viewDX; camera.rotation.y += viewDY; camera.rotation.z += viewDZ; camera.position.y += viewDYPos;
     // Cosmetic translation is part of the ACTUAL endpoint too. Do not let shake
     // or the landing dip push a previously safe TPP camera through cover.

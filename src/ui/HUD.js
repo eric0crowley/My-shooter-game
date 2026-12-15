@@ -189,8 +189,8 @@ export class HUD {
       ? (b.drop.phase === 'aboard'
         ? 'در هواپیما · پرش: Space/E'
         : b.drop.phase === 'freefall'
-          ? `سقوط ${formatNumber(b.drop.altitude)}م · چتر: Space/E`
-          : `چترباز · ارتفاع ${formatNumber(b.drop.altitude)}م`)
+          ? `گلایدر ${formatNumber(b.drop.altitude)}م · جت‌پک ${formatNumber(b.drop.jetpackFuel ?? 100)}٪`
+          : `چتر + جت‌پک ${formatNumber(b.drop.jetpackFuel ?? 100)}٪ · ${formatNumber(b.drop.altitude)}م`)
       : '';
     const outM = Math.max(0, Math.round(b.outsideMeters || 0));
     const hint = b.downed

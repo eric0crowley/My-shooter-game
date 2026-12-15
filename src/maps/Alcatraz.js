@@ -267,16 +267,17 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
     wood: new THREE.MeshStandardMaterial({ map: makeTex('wood', 1, 1), color: 0xc4b8a8, roughness: 1 }),
     grass2: new THREE.MeshStandardMaterial({ color: 0x6d8056, roughness: 1 }),
     redroof: new THREE.MeshStandardMaterial({ map: makeTex('redroof', 6, 4), color: 0x9a8c80, roughness: 1 }),
-    light: new THREE.MeshStandardMaterial({ color: 0xffedbb, emissive: 0xffd79b, emissiveIntensity: 0.75 }),
+    light: new THREE.MeshStandardMaterial({ color: 0xffedbb, emissive: 0xffd79b, emissiveIntensity: 1.15 }),
     yellow: new THREE.MeshStandardMaterial({ color: 0xb5a26e, roughness: 1 }),
   };
 
   // Water plane at y = ALCATRAZ_WATER_Y (0.0 m)
+  const waterMap = makeTex('water', 18, 18);
   const seaMat = new THREE.MeshStandardMaterial({
-    map: makeTex('water', 18, 18),
-    color: 0x8eaeb4,
-    roughness: 0.36,
-    metalness: 0.14,
+    map: waterMap,
+    color: 0x7ea6b0,
+    roughness: 0.30,
+    metalness: 0.18,
   });
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(1800, 1800), seaMat);
   sea.rotation.x = -Math.PI / 2;
@@ -907,6 +908,25 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
   cyl(lighthouse, 64, ly + 22.65, -4, 1.9, 1.9, 0.35, M.metal, 12);
   cyl(lighthouse, 64, ly + 23.25, -4, 0.3, 1.9, 0.9, M.rust, 12);
 
+  const beaconPivot = new THREE.Group();
+  beaconPivot.position.set(64, ly + 21.35 + ALCATRAZ_Y_OFFSET, -4);
+  const beaconConeGeo = new THREE.ConeGeometry(3.4, 34, 12, 1, true);
+  beaconConeGeo.translate(0, -17, 0);
+  beaconConeGeo.rotateX(Math.PI / 2);
+  const beaconMat = new THREE.MeshBasicMaterial({
+    color: 0xffe4a0,
+    transparent: true,
+    opacity: 0.13,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  const beamA = new THREE.Mesh(beaconConeGeo, beaconMat);
+  const beamB = new THREE.Mesh(beaconConeGeo, beaconMat);
+  beamB.rotation.y = Math.PI;
+  beaconPivot.add(beamA, beamB);
+  root.add(beaconPivot);
+
   // --- Parade Tents & Ruins ---
   ground(parade, 96, 2.4, 4, 47, 43, M.quay);
   const tentMat = new THREE.MeshStandardMaterial({ color: 0x99a68b, roughness: 1, side: THREE.DoubleSide });
@@ -1069,19 +1089,22 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
     }
   });
 
-  // Load 6 Meshopt GLB props asynchronously when assetUrl is provided (browser / WebGL runtime)
+  // Load 6 Meshopt GLB props + moored bay boats asynchronously when assetUrl is provided (browser / WebGL runtime)
+  const bobbingBoats = [];
   let glbReady = Promise.resolve();
   if (assetUrl) {
     const loader = createGltfLoader();
-    const loadGlb = (file) => loader.loadAsync(assetUrl(`assets/alcatraz/${file}`)).then((g) => g.scene).catch(() => null);
+    const loadGlb = (rel) => loader.loadAsync(assetUrl(rel)).then((g) => g.scene).catch(() => null);
     glbReady = Promise.all([
-      loadGlb('old_military_crate_lod.glb'),
-      loadGlb('modular_wooden_pier_lod.glb'),
-      loadGlb('modular_chainlink_fence.glb'),
-      loadGlb('barrel_03.glb'),
-      loadGlb('portable_generator_mobile.glb'),
-      loadGlb('worn_metal_rack_lod_512.glb'),
-    ]).then(([crate, pier, fence, barrel, generator, rack]) => {
+      loadGlb('assets/alcatraz/old_military_crate_lod.glb'),
+      loadGlb('assets/alcatraz/modular_wooden_pier_lod.glb'),
+      loadGlb('assets/alcatraz/modular_chainlink_fence.glb'),
+      loadGlb('assets/alcatraz/barrel_03.glb'),
+      loadGlb('assets/alcatraz/portable_generator_mobile.glb'),
+      loadGlb('assets/alcatraz/worn_metal_rack_lod_512.glb'),
+      loadGlb('third-party/sketchfab/fishing-boat.glb'),
+      loadGlb('third-party/sketchfab/rowboat.glb'),
+    ]).then(([crate, pier, fence, barrel, generator, rack, fishingBoat, rowboat]) => {
       if (crate) {
         for (const [g, x, y, z, s] of [
           [dock, 26, 1, -77, 1.5], [dock, 29, 1, -77, 1.1], [dock, 32, 1, -77, 1.2],
@@ -1148,13 +1171,31 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
           parent.add(o);
         }
       }
+      if (fishingBoat) {
+        const boat = fishingBoat.clone(true);
+        boat.scale.setScalar(1.1);
+        boat.position.set(6, ALCATRAZ_WATER_Y + 0.15, -92);
+        boat.rotation.y = 0.45;
+        root.add(boat);
+        bobbingBoats.push({ obj: boat, baseY: ALCATRAZ_WATER_Y + 0.15, phase: 0.4 });
+      }
+      if (rowboat) {
+        for (const [bx, bz, ry, ph] of [[56, -89, -0.35, 1.7], [-24, -82, 0.8, 2.9]]) {
+          const rb = rowboat.clone(true);
+          rb.scale.setScalar(0.95);
+          rb.position.set(bx, ALCATRAZ_WATER_Y + 0.08, bz);
+          rb.rotation.y = ry;
+          root.add(rb);
+          bobbingBoats.push({ obj: rb, baseY: ALCATRAZ_WATER_Y + 0.08, phase: ph });
+        }
+      }
       scene.updateMatrixWorld(true);
     });
   }
 
-  // Lighting (matches Island.js pattern: Hemisphere + Sun with player-tracked shadow frustum on high)
-  scene.add(new THREE.HemisphereLight(0xe7eff0, 0x838875, 1.55));
-  const sun = new THREE.DirectionalLight(0xffebce, 2.05);
+  // Lighting (cool SF Bay ambient vs warm golden-hour rim sun)
+  scene.add(new THREE.HemisphereLight(0xdcecf2, 0x6f776a, 1.45));
+  const sun = new THREE.DirectionalLight(0xfff0d4, 2.25);
   sun.position.set(...SUN_POS);
   sun.castShadow = tier === 'high';
   sun.shadow.mapSize.set(2048, 2048);
@@ -1181,7 +1222,17 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
   let clock = 0;
   const update = (dt, pos = null) => {
     clock += dt || 0;
-    seaMat.roughness = 0.34 + Math.sin(clock * 1.1) * 0.04;
+    beaconPivot.rotation.y = clock * 0.85;
+    seaMat.roughness = 0.28 + Math.sin(clock * 1.1) * 0.04;
+    if (waterMap) {
+      waterMap.offset.x = (clock * 0.008) % 1;
+      waterMap.offset.y = (clock * 0.005) % 1;
+    }
+    for (let i = 0; i < bobbingBoats.length; i++) {
+      const b = bobbingBoats[i];
+      b.obj.position.y = b.baseY + Math.sin(clock * 1.4 + b.phase) * 0.08;
+      b.obj.rotation.z = Math.sin(clock * 1.0 + b.phase) * 0.03;
+    }
     if (sun.castShadow && pos) {
       const texel = (SHADOW_HALF * 2) / (sun.shadow.mapSize.x || 2048);
       const sx = Math.round(pos.x / texel) * texel;

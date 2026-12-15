@@ -3,6 +3,8 @@ import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
 import { applyCanopyWind } from '../render/CanopyWind.js';
 import { buildLandmarkShadows } from '../render/LandmarkShadows.js';
+import { createGltfLoader } from '../core/GltfLoader.js';
+import { instanceModel } from './ModelProps.js';
 import { BoxBatch, finishPlate, tint } from './BoxBatch.js';
 import {
   QAYEN_HALF,
@@ -12,6 +14,33 @@ import {
   qayenColliders,
   qayenZoneAt,
 } from './QayenLayout.js';
+
+function loadMapTex(loader, url, repeatX = 1, repeatY = 1, isSrgb = true) {
+  const tex = loader.load(url);
+  tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  return tex;
+}
+
+function makePropInstance(src, x, y, z, targetW, targetH, targetD, rotY = 0) {
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  const box = new THREE.Box3().setFromObject(src);
+  box.getSize(size);
+  box.getCenter(center);
+  const sx = targetW / Math.max(0.01, size.x);
+  const sy = targetH / Math.max(0.01, size.y);
+  const sz = targetD / Math.max(0.01, size.z);
+  const g = new THREE.Group();
+  const clone = instanceModel(src);
+  clone.scale.set(sx, sy, sz);
+  clone.position.set(-center.x * sx, -box.min.y * sy, -center.z * sz);
+  g.add(clone);
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+  return g;
+}
 
 // Roadmap 1.4a: "Qaen City" (شهر قاین) 240×240 m BR map.
 // Combines the procedural South-Khorasan building/road/qanat shaders and
@@ -312,7 +341,8 @@ function buildMountains(root) {
 const SUN_POS = [35, 30, -20];
 const SHADOW_HALF = 34;
 
-export function buildQayen(scene, { pbr = FLAT_PBR, tier = 'medium' } = {}) {
+export function buildQayen(scene, options = {}) {
+  const { pbr = FLAT_PBR, tier = 'medium', assetUrl } = options;
   const H = QAYEN_HALF;
   const layout = qayenLayout();
   const colliders = qayenColliders(layout);
@@ -321,24 +351,50 @@ export function buildQayen(scene, { pbr = FLAT_PBR, tier = 'medium' } = {}) {
   root.userData.batchable = true;
   scene.add(root);
 
+  const texLoader = assetUrl ? new THREE.TextureLoader() : null;
+  const makeTexMat = (baseMat, colorHex, texPair, rx = 1, ry = 1, opts = {}) => {
+    if (texLoader && assetUrl && texPair) {
+      const map = loadMapTex(texLoader, assetUrl(texPair.diff), rx, ry, true);
+      const normalMap = texPair.norm ? loadMapTex(texLoader, assetUrl(texPair.norm), rx, ry, false) : null;
+      return {
+        color: colorHex,
+        material: new THREE.MeshStandardMaterial({
+          color: colorHex,
+          map,
+          ...(normalMap ? { normalMap, normalScale: new THREE.Vector2(0.7, 0.7) } : {}),
+          roughness: opts.roughness ?? 0.9,
+          metalness: opts.metalness ?? 0.03,
+        }),
+      };
+    }
+    return tint(baseMat, colorHex);
+  };
+
   const concrete = pbr.material('concrete');
   const plaster = pbr.material('plaster');
   const planks = pbr.material('planks', { metres: 1.25 });
   const M = {
-    earth: tint(plaster, 0xb8a381),
-    plaza: tint(concrete, 0xd4c7ad),
-    qanatBed: tint(concrete, 0x867c6e),
-    qanatCurb: tint(concrete, 0xbdb9af),
-    jersey: tint(concrete, 0xb2ae9f),
-    mudWall: tint(plaster, 0xb88f62),
-    crate: tint(planks, 0x997345),
-    wellStone: tint(concrete, 0x9a9183),
-    wood: tint(planks, 0x6b472a),
+    earth: makeTexMat(plaster, 0xd8c8ae, { diff: 'assets/alcatraz/aerial_beach_01.jpg', norm: 'assets/alcatraz/gravel_concrete_03-normal-512.jpg' }, 36, 36, { roughness: 0.96 }),
+    plaza: makeTexMat(concrete, 0xe8deca, { diff: 'assets/alcatraz/gravel_concrete_03.jpg', norm: 'assets/alcatraz/gravel_concrete_03-normal-512.jpg' }, 8, 8, { roughness: 0.88 }),
+    qanatBed: makeTexMat(concrete, 0x998e7f, { diff: 'assets/alcatraz/rock_boulder_dry.jpg', norm: 'assets/alcatraz/gravel_concrete_03-normal-512.jpg' }, 24, 1, { roughness: 0.92 }),
+    qanatCurb: makeTexMat(concrete, 0xd4cfc4, { diff: 'assets/alcatraz/concrete_wall_008.jpg', norm: 'assets/alcatraz/concrete_wall_008-normal-512.jpg' }, 22, 1, { roughness: 0.85 }),
+    jersey: makeTexMat(concrete, 0xd2cec0, { diff: 'assets/alcatraz/concrete_wall_008.jpg', norm: 'assets/alcatraz/concrete_wall_008-normal-512.jpg' }, 1, 1, { roughness: 0.86 }),
+    mudWall: makeTexMat(plaster, 0xd9b892, { diff: 'assets/alcatraz/peeling_painted_wall-muted.jpg', norm: 'assets/alcatraz/white_bricks-normal-512.jpg' }, 6, 2, { roughness: 0.92 }),
+    crate: makeTexMat(planks, 0xd8bc90, { diff: 'assets/alcatraz/old_wood_floor.jpg', norm: 'assets/alcatraz/concrete_wall_008-normal-512.jpg' }, 1, 1, { roughness: 0.82 }),
+    wellStone: makeTexMat(concrete, 0xbab0a2, { diff: 'assets/alcatraz/rock_boulder_dry.jpg', norm: 'assets/alcatraz/concrete_wall_008-normal-512.jpg' }, 2, 1, { roughness: 0.9 }),
+    wood: makeTexMat(planks, 0x9c7853, { diff: 'assets/alcatraz/old_wood_floor.jpg', norm: 'assets/alcatraz/concrete_wall_008-normal-512.jpg' }, 1, 1, { roughness: 0.84 }),
     turq: new THREE.MeshStandardMaterial({ color: 0x2299b0, roughness: 0.32, metalness: 0.1 }),
     gold: new THREE.MeshStandardMaterial({ color: 0xd9b04a, roughness: 0.35, metalness: 0.4 }),
     fuelSign: new THREE.MeshStandardMaterial({ color: 0xc93b2b, roughness: 0.5 }),
     canopyLamp: new THREE.MeshStandardMaterial({ color: 0xfff1cc, emissive: 0xffd788, emissiveIntensity: 1.35, roughness: 0.35 }),
-    trunk: new THREE.MeshStandardMaterial({ color: 0x5c412c, roughness: 1 }),
+    trunk: texLoader && assetUrl
+      ? new THREE.MeshStandardMaterial({
+        color: 0x7a5b3e,
+        map: loadMapTex(texLoader, assetUrl('assets/alcatraz/old_wood_floor.jpg'), 1, 2, true),
+        normalMap: loadMapTex(texLoader, assetUrl('assets/alcatraz/concrete_wall_008-normal-512.jpg'), 1, 2, false),
+        roughness: 0.95,
+      })
+      : new THREE.MeshStandardMaterial({ color: 0x5c412c, roughness: 1 }),
     leaves: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }),
   };
 
@@ -374,6 +430,10 @@ export function buildQayen(scene, { pbr = FLAT_PBR, tier = 'medium' } = {}) {
 
   // ---------- Chunked Building Meshes (3×3 LOD chunks, 80×80 m) ----------
   const bldMat = createBuildingMaterial();
+  if (texLoader && assetUrl) {
+    bldMat.normalMap = loadMapTex(texLoader, assetUrl('assets/alcatraz/white_bricks-normal-512.jpg'), 0.25, 0.25, false);
+    bldMat.normalScale = new THREE.Vector2(0.55, 0.55);
+  }
   const chunksMap = new Map();
   const chunkFor = (x, z) => {
     const cx = Math.floor((x + H) / 80), cz = Math.floor((z + H) / 80);
@@ -455,18 +515,33 @@ export function buildQayen(scene, { pbr = FLAT_PBR, tier = 'medium' } = {}) {
   scene.add(sun);
 
   // ---------- Tactical Covers (exact match to QayenLayout colliders) ----------
+  const jerseyFallbackBatch = new BoxBatch();
+  const crateFallbackBatch = new BoxBatch();
+  const jerseyCovers = [];
+  const crateCovers = [];
   for (const c of layout.covers) {
-    const mat = c.kind === 'jersey' ? M.jersey
-      : c.kind === 'lowwall' ? M.mudWall
-        : c.kind === 'well' ? M.wellStone
-          : M.crate;
-    batch.add(mat, c.x, c.h / 2, c.z, c.w, c.h, c.d);
-    if (c.kind === 'well') {
-      batch.add(M.wood, c.x, c.h + 0.12, c.z, c.w * 0.85, 0.12, 0.22);
+    if (c.kind === 'jersey') {
+      jerseyFallbackBatch.add(M.jersey, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+      jerseyCovers.push(c);
+    } else if (c.kind === 'crate') {
+      crateFallbackBatch.add(M.crate, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+      crateCovers.push(c);
+    } else {
+      const mat = c.kind === 'lowwall' ? M.mudWall : M.wellStone;
+      batch.add(mat, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+      if (c.kind === 'well') {
+        batch.add(M.wood, c.x, c.h + 0.12, c.z, c.w * 0.85, 0.12, 0.22);
+      }
     }
   }
   groundBatch.build(root, { castShadow: false, receiveShadow: true });
   batch.build(root, { castShadow: true, receiveShadow: true });
+  const jerseyFallbackGroup = new THREE.Group();
+  jerseyFallbackBatch.build(jerseyFallbackGroup, { castShadow: true, receiveShadow: true });
+  root.add(jerseyFallbackGroup);
+  const crateFallbackGroup = new THREE.Group();
+  crateFallbackBatch.build(crateFallbackGroup, { castShadow: true, receiveShadow: true });
+  root.add(crateFallbackGroup);
 
   // ---------- Orchard & Street Trees (2 InstancedMesh draws) ----------
   const treeCount = layout.trees.length;
@@ -513,6 +588,101 @@ export function buildQayen(scene, { pbr = FLAT_PBR, tier = 'medium' } = {}) {
   // ---------- Distant Mountains & Pickups ----------
   buildMountains(root);
   const pickups = createPickups(scene, layout.pickups);
+
+  const propsGroup = new THREE.Group();
+  propsGroup.name = 'qayen-real-props';
+  propsGroup.userData.noBatch = true;
+  root.add(propsGroup);
+
+  const assetStats = { glbsLoaded: 0 };
+  const realAssetsPromise = (async () => {
+    if (!assetUrl) return;
+    const loader = createGltfLoader();
+    const loadGlb = (rel) => loader.loadAsync(assetUrl(rel)).then((g) => {
+      assetStats.glbsLoaded += 1;
+      const s = g.scene || g.scenes?.[0];
+      if (!s) return null;
+      s.traverse((o) => {
+        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+      });
+      return s;
+    }).catch(() => null);
+
+    const [
+      barrierGlb, crateGlb, airconGlb, carGlb,
+      waterTowerGlb, tankGlb, propaneGlb, utilGlb, trashGlb,
+    ] = await Promise.all([
+      loadGlb('third-party/polyhaven/concrete_road_barrier.glb'),
+      loadGlb('third-party/sketchfab/wooden-boxes.glb'),
+      loadGlb('third-party/polyhaven/exterior_aircon_unit.glb'),
+      loadGlb('third-party/polyhaven/covered_car.glb'),
+      loadGlb('third-party/kenney-city-industrial/water-tower.glb'),
+      loadGlb('third-party/kenney-city-industrial/detail-tank-large.glb'),
+      loadGlb('third-party/polyhaven/propane_tank.glb'),
+      loadGlb('third-party/polyhaven/utility_box_02.glb'),
+      loadGlb('third-party/polyhaven/metal_trash_can.glb'),
+    ]);
+
+    if (barrierGlb && jerseyCovers.length) {
+      jerseyFallbackGroup.visible = false;
+      for (const c of jerseyCovers) {
+        const rot = c.w >= c.d ? 0 : Math.PI / 2;
+        const w = Math.max(c.w, c.d), d = Math.min(c.w, c.d);
+        propsGroup.add(makePropInstance(barrierGlb, c.x, 0, c.z, w, c.h, d, rot));
+      }
+    }
+    if (crateGlb && crateCovers.length) {
+      crateFallbackGroup.visible = false;
+      for (const c of crateCovers) {
+        const rot = hash01(Math.round(c.x * 5 + c.z), 3) * Math.PI * 0.5;
+        propsGroup.add(makePropInstance(crateGlb, c.x, 0, c.z, c.w, c.h, c.d, rot));
+      }
+    }
+    if (airconGlb) {
+      for (let i = 0; i < layout.buildings.length; i++) {
+        const b = layout.buildings[i];
+        if (b.landmark || b.tower || b.w < 4 || b.d < 4) continue;
+        if (hash01(i, 19) > 0.55) continue;
+        const rx = b.x + (hash01(i, 13) - 0.5) * Math.min(3.0, b.w * 0.3);
+        const rz = b.z + (hash01(i, 17) - 0.5) * Math.min(3.0, b.d * 0.3);
+        propsGroup.add(makePropInstance(airconGlb, rx, b.h, rz, 1.0, 0.85, 0.65, hash01(i, 23) * Math.PI * 2));
+      }
+    }
+    if (carGlb) {
+      const parked = [
+        [24, -44, 0], [-28, 44, Math.PI], [46, 20, Math.PI * 0.5],
+        [-48, -22, -Math.PI * 0.5], [76, -16, 0.25], [-74, 34, Math.PI - 0.2],
+      ];
+      for (const [cx, cz, ry] of parked) {
+        propsGroup.add(makePropInstance(carGlb, cx, 0, cz, 2.0, 1.5, 4.3, ry));
+      }
+    }
+    if (waterTowerGlb) {
+      propsGroup.add(makePropInstance(waterTowerGlb, 102, 0, -48, 5.2, 11.5, 5.2, 0.4));
+    }
+    if (tankGlb) {
+      propsGroup.add(makePropInstance(tankGlb, 94, 0, -40, 2.2, 2.4, 2.2, 0));
+      propsGroup.add(makePropInstance(tankGlb, 97, 0, -40, 2.2, 2.4, 2.2, 0.8));
+    }
+    if (propaneGlb) {
+      const spots = [[81, 0, -23, 0.2], [81, 0, -33, 1.1], [34, 0, 58, 0.6], [-34, 0, -58, 2.2]];
+      for (const [px, py, pz, ry] of spots) {
+        propsGroup.add(makePropInstance(propaneGlb, px, py, pz, 0.65, 1.25, 0.65, ry));
+      }
+    }
+    if (utilGlb) {
+      const boxes = [[19, 0, -18, 0], [-21, 0, 21, Math.PI], [64, 0, -20, Math.PI * 0.5], [-64, 0, 18, -Math.PI * 0.5]];
+      for (const [ux, uy, uz, ry] of boxes) {
+        propsGroup.add(makePropInstance(utilGlb, ux, uy, uz, 0.9, 1.35, 0.55, ry));
+      }
+    }
+    if (trashGlb) {
+      const cans = [[12, 0, 22, 0], [-12, 0, -22, 0.9], [48, 0, -6, 1.7], [-48, 0, 6, 2.4]];
+      for (const [tx, ty, tz, ry] of cans) {
+        propsGroup.add(makePropInstance(trashGlb, tx, ty, tz, 0.55, 0.85, 0.55, ry));
+      }
+    }
+  })();
 
   const setTier = (nextTier) => {
     const high = nextTier === 'high';
@@ -563,11 +733,11 @@ export function buildQayen(scene, { pbr = FLAT_PBR, tier = 'medium' } = {}) {
     grading: 'qayen',
     sky: { zenith: 0x3b6ca8, horizon: 0xdbcbb0, sun: SUN_POS },
     atmosphere: { background: 0xd9cbb2, fog: [0xd9cbb2, 130, 380] },
-    stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length },
+    stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length, assets: assetStats },
     canopyWind,
     landmarkShadows,
     setTier,
-    ready: pbr.ready,
+    ready: Promise.all([pbr.ready, realAssetsPromise]),
     update,
   };
 }

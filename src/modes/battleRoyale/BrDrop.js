@@ -12,10 +12,16 @@ export const BR_DROP = Object.freeze({
   speedFrac: 0.14,
   minSpeed: 10,
   maxSpeed: 22,
-  freefallSink: 17,
-  freefallHoriz: 11.5,
-  glideSink: 5.2,
-  glideHoriz: 15.5,
+  freefallSink: 16.5,
+  freefallHoriz: 12.5,
+  diveHorizBonus: 11.0,
+  diveSinkBonus: 3.5,
+  glideSink: 5.0,
+  glideHoriz: 16.5,
+  jetpackHorizBonus: 10.5,
+  jetpackLift: 11.5,
+  jetpackBurnRate: 0.42,
+  jetpackRegenRate: 0.12,
   autoChuteHeight: 18,
   minChuteDelay: 0.25,
   landTolerance: 0.15,
@@ -166,6 +172,22 @@ function buildPlaneMesh() {
 
   const fuselage = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.45, 7.6), bodyMat);
   root.add(fuselage);
+  const rampMat = new THREE.MeshStandardMaterial({ color: 0x2a3137, roughness: 0.72, metalness: 0.25 });
+  const rampLightMat = new THREE.MeshBasicMaterial({ color: 0x38e8a8 });
+  const cargoRamp = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.14, 2.2), rampMat);
+  cargoRamp.position.set(0, -0.78, -4.6);
+  cargoRamp.rotation.x = 0.28;
+  root.add(cargoRamp);
+  for (const sx of [-0.68, 0.68]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 2.1), trimMat);
+    rail.position.set(sx, -0.58, -4.6);
+    rail.rotation.x = 0.28;
+    root.add(rail);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.6), rampLightMat);
+    strip.position.set(sx * 0.92, -0.68, -4.5);
+    strip.rotation.x = 0.28;
+    root.add(strip);
+  }
   const nose = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.1, 1.5), trimMat);
   nose.position.set(0, -0.1, 4.3);
   root.add(nose);
@@ -221,6 +243,49 @@ function buildCanopyMesh(color = 0x4cc4ff, scale = 1) {
   return g;
 }
 
+function buildGliderJetpackMesh() {
+  const g = new THREE.Group();
+  const packMat = new THREE.MeshStandardMaterial({ color: 0x2a343d, roughness: 0.45, metalness: 0.55 });
+  const wingMat = new THREE.MeshStandardMaterial({ color: 0x1b7fa8, roughness: 0.42, metalness: 0.28, side: THREE.DoubleSide });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x5ae6ff, emissive: 0x1c99c8, emissiveIntensity: 0.65, roughness: 0.35 });
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0x6ef3ff, transparent: true, opacity: 0.9 });
+
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.24), packMat);
+  pack.position.set(0, 0, -0.22);
+  g.add(pack);
+
+  const wings = new THREE.Group();
+  const wingSpan = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.05, 0.68), wingMat);
+  wingSpan.position.set(0, 0.12, -0.28);
+  wings.add(wingSpan);
+  for (const sx of [-1.2, 1.2]) {
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.56), trimMat);
+    tip.position.set(sx, 0.18, -0.34);
+    tip.rotation.z = sx * -0.28;
+    wings.add(tip);
+  }
+  g.add(wings);
+
+  const flames = [];
+  for (const sx of [-0.14, 0.14]) {
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.18, 8), packMat);
+    nozzle.position.set(sx, -0.28, -0.24);
+    g.add(nozzle);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.68, 8), flameMat);
+    flame.rotation.x = Math.PI;
+    flame.position.set(sx, -0.66, -0.24);
+    flame.visible = false;
+    g.add(flame);
+    flames.push(flame);
+  }
+
+  g.userData.pack = pack;
+  g.userData.wings = wings;
+  g.userData.flames = flames;
+  g.visible = false;
+  return g;
+}
+
 export class BrDrop {
   constructor() {
     this.active = false;
@@ -229,12 +294,19 @@ export class BrDrop {
     this.clock = 0;
     this.playerPhase = 'landed';
     this.playerAirTime = 0;
+    this.glideSpeed = 0;
+    this.jetpackFuel = 1;
+    this.jetpackActive = false;
+    this.prevJetpackActive = false;
+    this.currentSpeed = 0;
+    this.bankRoll = 0;
     this.prevJumpInput = false;
     this.prevActionInput = false;
     this.squad = false;
     this.botDrops = new Map();
     this.planeMesh = null;
     this.playerChute = null;
+    this.playerGlider = null;
   }
 
   isPlayerAirborne() {
@@ -250,6 +322,10 @@ export class BrDrop {
     if (!this.playerChute) {
       this.playerChute = buildCanopyMesh(0x3ad1ff, 1.05);
       scene.add(this.playerChute);
+    }
+    if (!this.playerGlider) {
+      this.playerGlider = buildGliderJetpackMesh();
+      scene.add(this.playerGlider);
     }
   }
 
@@ -270,6 +346,12 @@ export class BrDrop {
     this.clock = 0;
     this.playerPhase = 'landed';
     this.playerAirTime = 0;
+    this.glideSpeed = 0;
+    this.jetpackFuel = 1;
+    this.jetpackActive = false;
+    this.prevJetpackActive = false;
+    this.currentSpeed = 0;
+    this.bankRoll = 0;
     this.prevJumpInput = false;
     this.prevActionInput = false;
     for (const bot of this.botDrops.keys()) {
@@ -283,6 +365,7 @@ export class BrDrop {
     this.botDrops.clear();
     if (this.planeMesh) this.planeMesh.visible = false;
     if (this.playerChute) this.playerChute.visible = false;
+    if (this.playerGlider) this.playerGlider.visible = false;
   }
 
   start({ bounds = 120, pois = [], spawns = [], squad = false, bots = [], player = null, random = Math.random } = {}) {
@@ -335,6 +418,12 @@ export class BrDrop {
     const p = planePositionAt(this.path, this.progress);
     this.playerPhase = 'freefall';
     this.playerAirTime = 0;
+    this.glideSpeed = 0;
+    this.jetpackFuel = 1;
+    this.jetpackActive = false;
+    this.prevJetpackActive = false;
+    this.currentSpeed = BR_DROP.freefallHoriz;
+    this.bankRoll = 0;
     const cam = camera || player?.camera;
     if (cam) {
       cam.position.set(p.x, Math.max(8, p.y - 1.6), p.z);
@@ -363,7 +452,7 @@ export class BrDrop {
       }
     }
     soundEffects?.tone?.(220, 0.22, 'sine', 0.04, 140);
-    combatFeed?.showBanner?.('پرش از هواپیما!', 'Space یا E برای باز کردن چتر', 'wave');
+    combatFeed?.showBanner?.('پرش با گلایدر و جت‌پک!', 'Shift بوست جت‌پک · شیرجه به پایین سرعت را زیاد می‌کند · Space چتر', 'wave');
     return true;
   }
 
@@ -372,7 +461,7 @@ export class BrDrop {
     this.playerPhase = 'parachute';
     if (this.playerChute) this.playerChute.visible = true;
     soundEffects?.tone?.(360, 0.25, 'triangle', 0.05, 520);
-    combatFeed?.showBanner?.('چتر باز شد', 'با حرکت به‌سمت محل فرود هدایت کن', 'clear');
+    combatFeed?.showBanner?.('چتر باز شد', 'Shift بوست جت‌پک · S ترمز هوایی برای فرود دقیق', 'clear');
     return true;
   }
 
@@ -387,7 +476,7 @@ export class BrDrop {
 
     if (this.playerPhase === 'aboard') {
       const p = planePositionAt(this.path, this.progress);
-      cam.position.set(p.x - this.path.dir.x * 4.2, p.y - 1.2, p.z - this.path.dir.z * 4.2);
+      cam.position.set(p.x - this.path.dir.x * 4.45, p.y - 0.55, p.z - this.path.dir.z * 4.45);
       if (player) {
         player.onGround = false;
         player.floorY = p.y - 2.9;
@@ -402,6 +491,7 @@ export class BrDrop {
     if (!Number.isFinite(dt) || dt <= 0) return;
 
     cam.getWorldDirection(_fwd);
+    const pitch = _fwd.y;
     _fwd.y = 0;
     if (_fwd.lengthSq() < 1e-6) _fwd.set(this.path.dir.x, 0, this.path.dir.z);
     _fwd.normalize();
@@ -409,6 +499,7 @@ export class BrDrop {
 
     const ix = (input?.right ? 1 : 0) - (input?.left ? 1 : 0) + (input?.moveX || 0);
     const iz = (input?.forward ? 1 : 0) - (input?.back ? 1 : 0) + (input?.moveY || 0);
+    const wantsJetpack = !!(input?.jetpack || input?.sprint);
     const lim = Math.max(4, (bounds || this.path.bounds) - 2);
     const eye = typeof player?.eyeNow === 'function' ? player.eyeNow() : (player?.eyeHeight || 1.7);
     const radius = player?.radius || 0.5;
@@ -423,11 +514,47 @@ export class BrDrop {
       const wLen = Math.hypot(wx, wz);
 
       const isChute = this.playerPhase === 'parachute';
-      let horizSpeed = isChute ? BR_DROP.glideHoriz : BR_DROP.freefallHoriz;
+      const diveFactor = !isChute && iz > 0.15 && pitch < -0.15
+        ? clamp((-pitch - 0.15) / 0.6, 0, 1)
+        : 0;
+      if (!isChute && diveFactor > 0) {
+        this.glideSpeed = Math.min(BR_DROP.diveHorizBonus, this.glideSpeed + diveFactor * 16 * subDt);
+      } else {
+        this.glideSpeed = Math.max(0, this.glideSpeed - (isChute ? 3.2 : 5.5) * subDt);
+      }
+
+      const canJetpack = wantsJetpack && this.jetpackFuel > 0.02;
+      if (canJetpack) {
+        this.jetpackFuel = Math.max(0, this.jetpackFuel - BR_DROP.jetpackBurnRate * subDt);
+        this.jetpackActive = true;
+      } else {
+        this.jetpackFuel = Math.min(1, this.jetpackFuel + BR_DROP.jetpackRegenRate * subDt);
+        this.jetpackActive = false;
+      }
+      if (this.jetpackActive && !this.prevJetpackActive) {
+        soundEffects?.tone?.(135, 0.18, 'sawtooth', 0.035, 240);
+      }
+      this.prevJetpackActive = this.jetpackActive;
+
+      let horizSpeed = (isChute ? BR_DROP.glideHoriz : BR_DROP.freefallHoriz) + this.glideSpeed;
+      if (isChute && iz < -0.25 && wLen > 1e-4) {
+        horizSpeed *= 0.55; // Airbrake for precision rooftop landings
+      }
+      if (this.jetpackActive) {
+        horizSpeed += BR_DROP.jetpackHorizBonus * (isChute ? 0.8 : 1.0);
+        if (wLen <= 1e-4) {
+          wx = _fwd.x;
+          wz = _fwd.z;
+        }
+      }
+
       if (wLen > 1e-4) {
         wx /= wLen;
         wz /= wLen;
-        horizSpeed *= Math.min(1, wLen);
+        if (!this.jetpackActive) horizSpeed *= Math.min(1, wLen);
+      } else if (this.jetpackActive) {
+        wx = _fwd.x;
+        wz = _fwd.z;
       } else if (isChute && waypoint && Number.isFinite(waypoint.x) && Number.isFinite(waypoint.z)) {
         const tx = waypoint.x - cam.position.x;
         const tz = waypoint.z - cam.position.z;
@@ -438,9 +565,14 @@ export class BrDrop {
           horizSpeed *= 0.55;
         }
       }
+      this.currentSpeed = horizSpeed;
+      this.bankRoll += (clamp(-ix * 0.28, -0.35, 0.35) - this.bankRoll) * Math.min(1, subDt * 9);
 
       const prevFeetY = cam.position.y - eye;
-      const sink = isChute ? BR_DROP.glideSink : BR_DROP.freefallSink;
+      let sink = (isChute ? BR_DROP.glideSink : BR_DROP.freefallSink) + diveFactor * BR_DROP.diveSinkBonus;
+      if (this.jetpackActive) {
+        sink = isChute ? 2.1 : Math.max(3.5, sink - BR_DROP.jetpackLift);
+      }
       const ny = cam.position.y - sink * subDt;
       const rawFeetY = ny - eye;
 
@@ -470,6 +602,9 @@ export class BrDrop {
           groundY = landingSurfaceAt(nx, nz, prevFeetY, colliders);
         }
         this.playerPhase = 'landed';
+        this.jetpackActive = false;
+        this.prevJetpackActive = false;
+        this.bankRoll = 0;
         cam.position.set(nx, groundY + eye, nz);
         if (player) {
           player.floorY = groundY;
@@ -479,6 +614,7 @@ export class BrDrop {
           player.airborneUpdate = null;
         }
         if (this.playerChute) this.playerChute.visible = false;
+        if (this.playerGlider) this.playerGlider.visible = false;
         onLanded?.();
         return;
       }
@@ -494,6 +630,22 @@ export class BrDrop {
         if (this.playerChute.visible) {
           this.playerChute.position.set(nx, ny + 2.35, nz);
           this.playerChute.rotation.y = cam.rotation.y;
+          this.playerChute.rotation.z = this.bankRoll * 0.45;
+        }
+      }
+      if (this.playerGlider) {
+        this.playerGlider.visible = true;
+        this.playerGlider.position.set(nx, ny - 0.55, nz);
+        this.playerGlider.rotation.set(diveFactor * 0.32, cam.rotation.y, this.bankRoll);
+        if (this.playerGlider.userData.pack) {
+          this.playerGlider.userData.pack.visible = this.fppThirdPerson !== false;
+        }
+        if (this.playerGlider.userData.wings) {
+          this.playerGlider.userData.wings.scale.x = this.playerPhase === 'parachute' ? 0.34 : 1;
+        }
+        for (const flame of this.playerGlider.userData.flames || []) {
+          flame.visible = this.jetpackActive;
+          if (this.jetpackActive) flame.scale.y = 0.85 + Math.sin(this.clock * 42) * 0.22;
         }
       }
     }
@@ -662,6 +814,9 @@ export class BrDrop {
       altitude: this.playerPhase === 'landed' ? Math.round(this.path.altitude) : altitudeLeft,
       planeAltitude: Math.round(this.path.altitude),
       altitudeLeft,
+      jetpackFuel: Math.round(this.jetpackFuel * 100),
+      jetpackActive: this.jetpackActive,
+      glideKmh: Math.round(this.currentSpeed * 3.6),
     };
   }
 }
