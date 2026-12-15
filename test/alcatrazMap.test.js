@@ -185,6 +185,13 @@ test('buildMap("alcatraz"): registered, fast build (<1.5s), raycast matches coll
 
   world.setTier('high');
   world.setTier('low');
+  assert.equal(world.mood?.getMood(), 'calm');
+  assert.equal(world.setMood('storm'), true);
+  world.update(0.25, { x: 20, y: 2, z: -76 });
+  assert.equal(world.stormWeather?.lines?.visible, false, 'low tier hides storm rain');
+  world.setTier('medium');
+  world.update(0.25, { x: 20, y: 2, z: -76 });
+  assert.equal(world.stormWeather?.lines?.visible, true, 'medium tier activates storm rain in storm mood');
   world.dispose();
   console.log('# alcatraz', JSON.stringify({ buildMs: +buildMs.toFixed(1), visibleDraws, visibleTris }));
 });
