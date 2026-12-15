@@ -34,6 +34,7 @@ import { addDecals, decalPlan } from '/src/render/Decals.js';
 import { skinMaterial } from '/src/progression/WeaponSkins.js';
 import { operatorMaterial } from '/src/characters/OperatorSkins.js';
 import { zombieMaterial } from '/src/characters/ZombieLook.js';
+import { applyFppSleeveMaterial } from '/src/player/FppArmsController.js';
 import { buildMap, MAPS } from '/src/maps/index.js';
 
 const output = {
@@ -293,6 +294,33 @@ try {
     outfit.position.x = 1.8;
     scene.add(skin, outfit);
     renderPass(record, renderer, scene, camera, 'zombie-look');
+  });
+
+  runCase('FppArms-sleeve-overlay', ({ scene, camera, renderer, record }) => {
+    const skinTex = new THREE.DataTexture(new Uint8Array([182, 138, 83, 255]), 1, 1, THREE.RGBAFormat);
+    skinTex.colorSpace = THREE.SRGBColorSpace;
+    skinTex.needsUpdate = true;
+    const mat = applyFppSleeveMaterial(new THREE.MeshStandardMaterial({
+      color: 0xeaeaea,
+      map: skinTex,
+      emissiveMap: skinTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.32,
+      roughness: 0.78,
+      metalness: 0.05,
+    }));
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), mat);
+    plane.position.set(0, 1.0, 2.0);
+    plane.lookAt(camera.position);
+    scene.add(plane);
+    renderPass(record, renderer, scene, camera, 'fpp-sleeve-overlay');
+    const px = new Uint8Array(4);
+    const gl = renderer.getContext();
+    gl.readPixels(32, 32, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    if (px[0] > px[1] + 10) {
+      record.error = `bare skin leaked through sleeve shader: rgb(${px[0]},${px[1]},${px[2]})`;
+    }
+    skinTex.dispose();
   });
 
   for (const map of MAPS) {

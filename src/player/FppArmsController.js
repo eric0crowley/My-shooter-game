@@ -17,23 +17,38 @@ export function applyFppSleeveMaterial(material) {
   const prevKey = typeof material.customProgramCacheKey === 'function'
     ? material.customProgramCacheKey.bind(material)
     : null;
-  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|rof-fpp-sleeve-v1`;
+  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|rof-fpp-sleeve-v2`;
   material.onBeforeCompile = (shader, renderer) => {
     if (typeof prevCompile === 'function' && prevCompile !== THREE.Material.prototype.onBeforeCompile) {
       prevCompile.call(material, shader, renderer);
     }
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      /* glsl */`#include <map_fragment>
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */`#include <map_fragment>
       {
         float rofSkinR = diffuseColor.r / max(diffuseColor.g, 0.001);
         float rofSkinG = diffuseColor.g / max(diffuseColor.b, 0.001);
-        float rofSkinMask = smoothstep(1.12, 1.24, rofSkinR)
-          * smoothstep(1.08, 1.20, rofSkinG)
-          * smoothstep(0.06, 0.14, diffuseColor.r);
+        float rofSkinMask = smoothstep(1.10, 1.22, rofSkinR)
+          * smoothstep(1.06, 1.16, rofSkinG)
+          * smoothstep(0.02, 0.05, diffuseColor.r);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.065, 0.072, 0.058), rofSkinMask);
       }`
-    );
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        /* glsl */`#include <emissivemap_fragment>
+      #ifdef USE_EMISSIVEMAP
+      {
+        float rofEmR = emissiveColor.r / max(emissiveColor.g, 0.001);
+        float rofEmG = emissiveColor.g / max(emissiveColor.b, 0.001);
+        float rofEmSkin = smoothstep(1.10, 1.22, rofEmR)
+          * smoothstep(1.06, 1.16, rofEmG)
+          * smoothstep(0.02, 0.05, emissiveColor.r);
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(0.065, 0.072, 0.058) * emissive, rofEmSkin);
+      }
+      #endif`
+      );
   };
   material.userData = { ...(material.userData || {}), fppSleeveApplied: true };
   material.needsUpdate = true;
@@ -141,6 +156,7 @@ export function createFppArmsController({
       clearArms();
       return;
     }
+    const opId = actor.operatorSkin?.item?.operatorId || actor.operatorSkin?.item?.id || actor.operatorSkin?.id;
     const sig = `${actor.operatorSkin?.id || ''}|${actor.model?.userData?.operatorBody || ''}|${actor.puppet ? actor.puppetKey : '-'}`;
     if (sig !== fppArmsSig) {
       const seq = ++buildEpoch;
@@ -150,7 +166,7 @@ export function createFppArmsController({
         const isolation = debugFlags?.get?.('armisolation') || DEFAULT_FPP_ARM_ISOLATION;
         const arms = new SkinViewArmsClass(actor.visualModel, {
           layer: VIEW_LAYER,
-          isolateWeights: actor.operatorSkin?.item?.operatorId === 'soldier',
+          isolateWeights: opId === 'soldier',
           capCut: !debugFlags?.has?.('armshell'),
           debugMaterial: debugFlags?.get?.('armdebug'),
           isolation,
@@ -163,7 +179,7 @@ export function createFppArmsController({
         }
         if (arms.ok) {
           if (!debugFlags?.has?.('armdebug')) {
-            applyFppSleeveToArms(arms, actor.operatorSkin?.item?.operatorId);
+            applyFppSleeveToArms(arms, opId);
           }
           fppArms = arms;
           camera.add(arms.group);

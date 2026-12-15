@@ -11,10 +11,10 @@ const D2R = Math.PI / 180;
  *  - Subtle inward roll cant (8-10 deg) and slight yaw/pitch aligning bore toward reticle
  */
 export const FP_REST_POSE_BY_WEAPON = Object.freeze({
-  rifle: Object.freeze({ px: 0.055, py: -0.020, pz: 0.075, pitchDeg: 2.2, yawDeg: 2.5, cantDeg: 9.0 }),
-  shotgun: Object.freeze({ px: 0.055, py: -0.020, pz: 0.075, pitchDeg: 2.2, yawDeg: 2.5, cantDeg: 9.0 }),
-  sniper: Object.freeze({ px: 0.052, py: -0.022, pz: 0.068, pitchDeg: 2.0, yawDeg: 2.5, cantDeg: 8.8 }),
-  pistol: Object.freeze({ px: 0.035, py: -0.015, pz: 0.045, pitchDeg: 1.8, yawDeg: 2.5, cantDeg: 8.5 }),
+  rifle: Object.freeze({ px: 0.120, py: 0.036, pz: 0.038, pitchDeg: 0.6, yawDeg: 4.8, cantDeg: 9.0 }),
+  shotgun: Object.freeze({ px: 0.118, py: 0.034, pz: 0.040, pitchDeg: 0.6, yawDeg: 4.8, cantDeg: 9.0 }),
+  sniper: Object.freeze({ px: 0.115, py: 0.032, pz: 0.036, pitchDeg: 0.6, yawDeg: 4.6, cantDeg: 8.8 }),
+  pistol: Object.freeze({ px: 0.060, py: 0.025, pz: 0.025, pitchDeg: 0.8, yawDeg: 3.5, cantDeg: 8.5 }),
 });
 
 export function resolveHipRestPose(weaponId = 'rifle') {

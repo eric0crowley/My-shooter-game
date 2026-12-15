@@ -61,10 +61,13 @@ export const EXTRA_WEAPON_PROFILES = freeze({
   // Profiled baselines also keep explicit reload socket fallbacks when nodes are absent in mocks.
   carbine: {
     family: 'rifle',
-    elbows: { r: 85, l: 120 },
-    poles: { r: [0.91, -0.42, 0.06], l: [-0.45, -1.0, 0.25] },
-    lWristOverride: [-0.022, -0.050, -0.200],
-    ualLeftWristOverride: [-0.015, 0.010, -0.200],
+    elbows: { r: 85, l: 112 },
+    poles: { r: [0.91, -0.42, 0.06], l: [-0.35, -1.0, 0.30] },
+    rWristOverride: [-0.001, -0.065, 0.005],
+    lWristOverride: [-0.034, -0.070, -0.205],
+    lFingerOverride: [0.86, 0.00, -0.44],
+    lPalmOverride: [0.74, 0.67, 0.0],
+    ualLeftWristOverride: [-0.025, -0.014, -0.205],
     reloadSockets: { mag: [0.0, -0.14, -0.16], bolt: [0.0, 0.05, -0.06] },
     reachLimit: 0.52,
   },
@@ -129,8 +132,12 @@ export function applyExtraCalibration(targets, { modelId = null, weaponId = null
       }
     } else if (targets.profileId === 'os-carbine-v1') {
       // FP-POSE rest-grip refinement (non-protected wrapper over os-carbine-v1):
-      // pulls left hand back to mid-handguard (~z=-0.20) and tucks elbow below bottom edge.
+      // wraps support hand under/alongside handguard without top-rail finger poke
+      // and frames trigger grip cleanly while keeping left elbow below bottom edge.
+      if (profile.rWristOverride) out.r.wrist.set(...profile.rWristOverride);
       if (profile.lWristOverride) out.l.wrist.set(...profile.lWristOverride);
+      if (profile.lFingerOverride) out.l.finger = new THREE.Vector3(...profile.lFingerOverride);
+      if (profile.lPalmOverride) out.l.palm = new THREE.Vector3(...profile.lPalmOverride);
       if (profile.elbows) out.elbows = { ...profile.elbows };
       if (profile.poles) {
         if (profile.poles.r) out.poles.r = new THREE.Vector3(...profile.poles.r);

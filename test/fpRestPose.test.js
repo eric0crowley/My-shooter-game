@@ -66,8 +66,8 @@ test('FP-POSE: hip rest pose bounds (cant 8-10deg, bore aligned to reticle, comp
       const calibrated = applyExtraCalibration(cal.targets, { modelId: 'carbine', weaponId: 'rifle', armReach: arms.reach0 * arms.scale });
       // Verify support wrist pulled back to mid-handguard (~z = -0.20) without mutating raw calibration
       assert.ok(Math.abs(cal.targets.l.wrist.z - (-0.265)) < 1e-6, 'raw ViewCalibration targets stay unmutated');
-      assert.ok(calibrated.l.wrist.z >= -0.215 && calibrated.l.wrist.z <= -0.185, `l.wrist.z=${calibrated.l.wrist.z} near -0.20`);
-      const gripRef = new THREE.Vector3(-0.022, -0.050, -0.200);
+      assert.ok(calibrated.l.wrist.z >= -0.22 && calibrated.l.wrist.z <= -0.185, `l.wrist.z=${calibrated.l.wrist.z} near -0.20`);
+      const gripRef = new THREE.Vector3(-0.034, -0.070, -0.205);
       assert.ok(calibrated.l.wrist.distanceTo(gripRef) <= 0.08, 'left wrist close to mid-handguard grip reference');
 
       for (let i = 0; i < 60; i++) arms.update(inst, calibrated, 1 / 60);
@@ -95,7 +95,7 @@ test('FP-POSE: hip rest pose bounds (cant 8-10deg, bore aligned to reticle, comp
       // (3) Barrel bore axis aligns toward reticle (0.50, 0.50) at engagement distance (8m)
       const aimAt8m = project(muzzleW.clone().addScaledVector(barrelDir, 8.0));
       const reticleDist = Math.hypot(aimAt8m.x - 0.5, aimAt8m.y - 0.5);
-      assert.ok(reticleDist <= 0.06, `${op.id}/${vp.label} bore-to-reticle@8m dist=${reticleDist.toFixed(4)} (${aimAt8m.x.toFixed(3)}, ${aimAt8m.y.toFixed(3)})`);
+      assert.ok(reticleDist <= 0.04, `${op.id}/${vp.label} bore-to-reticle@8m dist=${reticleDist.toFixed(4)} (${aimAt8m.x.toFixed(3)}, ${aimAt8m.y.toFixed(3)})`);
 
       // (2) Left elbow tucked out of frame (>= 1.0 bottom edge) while both hands remain compact in lower-right
       const lElbowS = project(worldPos(arms.rig.arms.l.fore));
@@ -103,7 +103,7 @@ test('FP-POSE: hip rest pose bounds (cant 8-10deg, bore aligned to reticle, comp
       const rWristS = project(worldPos(arms.rig.arms.r.hand));
       assert.ok(lElbowS.y >= 1.0, `${op.id}/${vp.label} left elbow below bottom edge y=${lElbowS.y.toFixed(3)}`);
       assert.ok(lWristS.x >= 0.62 && lWristS.y >= 0.75 && lWristS.y < 0.96, `${op.id}/${vp.label} lWrist framed (${lWristS.x.toFixed(3)}, ${lWristS.y.toFixed(3)})`);
-      assert.ok(rWristS.x >= 0.70 && rWristS.y < 1.0, `${op.id}/${vp.label} rWrist visible inside frame (${rWristS.x.toFixed(3)}, ${rWristS.y.toFixed(3)})`);
+      assert.ok(rWristS.x >= 0.70 && rWristS.y < 0.93, `${op.id}/${vp.label} rWrist cleanly inside frame (${rWristS.x.toFixed(3)}, ${rWristS.y.toFixed(3)})`);
 
       // Verify ADS (aimBlend = 1) cleanly decays rest offset to zero
       motion.revertView(view);
@@ -175,14 +175,18 @@ test('FP-POSE: FppArmsController uses forearm isolation by default and applies s
   assert.equal(captured[0].isolation, 'forearm');
   const mat = ctl.arms.model.children[0].material;
   assert.equal(mat.userData.fppSleeveApplied, true);
-  assert.match(mat.customProgramCacheKey(), /rof-fpp-sleeve-v1/);
+  assert.match(mat.customProgramCacheKey(), /rof-fpp-sleeve-v2/);
 
-  // Direct shader hook check and idempotence
+  // Direct shader hook check and idempotence (both diffuse map and baked emissiveMap paths)
   const bareMat = new THREE.MeshStandardMaterial({ color: 0x888888 });
   assert.equal(applyFppSleeveMaterial(bareMat), bareMat);
-  const shader = { vertexShader: '#include <common>', fragmentShader: '#include <map_fragment>' };
+  const shader = {
+    vertexShader: '#include <common>',
+    fragmentShader: '#include <map_fragment>\n#include <emissivemap_fragment>',
+  };
   bareMat.onBeforeCompile(shader, {});
   assert.match(shader.fragmentShader, /rofSkinMask/);
+  assert.match(shader.fragmentShader, /rofEmSkin/);
   assert.equal(applyFppSleeveToArms(ctl.arms, 'immortal'), 0);
   ctl.dispose();
 });
