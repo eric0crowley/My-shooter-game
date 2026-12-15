@@ -33,8 +33,8 @@ export function createMatchLifecycle({ state, deps }) {
   function showIncompatibleMapError(mode = 'snd') {
     const br = mode === 'br';
     showError(preferences.lang === 'en'
-      ? (br ? 'Battle Royale requires Island or Qayen; select one of those maps.' : 'This map is not ready for Search & Destroy; select a map with bomb sites.')
-      : (br ? 'این نقشه برای بتل رویال آماده نیست؛ جزیره یا قاین را انتخاب کنید.' : 'این نقشه برای جست‌وجو و نابودی آماده نیست؛ نقشه‌ای با سایت بمب انتخاب کنید.'));
+      ? (br ? 'Battle Royale requires Qayen, Island, or Alcatraz; select one of those maps.' : 'This map is not ready for Search & Destroy; select a map with bomb sites.')
+      : (br ? 'این نقشه برای بتل رویال آماده نیست؛ قاین، جزیره یا آلکاتراز را انتخاب کنید.' : 'این نقشه برای جست‌وجو و نابودی آماده نیست؛ نقشه‌ای با سایت بمب انتخاب کنید.'));
   }
 
   function enterGame() {

@@ -73,37 +73,50 @@ export function renderMapPicker(container, { maps, current, preview, onPick }) {
 
 /** Align within the horizontal map row after layout is ready, without scrolling the page. */
 export function alignSelectedMap(grid) {
-  const card = grid?.querySelector('.map-card.active');
+  const card = grid?.querySelector('.map-card.active:not([hidden])') || grid?.querySelector('.map-card:not([hidden])');
   if (!card || !grid.clientWidth) return false;
   grid.scrollLeft += card.getBoundingClientRect().left - grid.getBoundingClientRect().left;
   return true;
 }
 
-/** Keep the selected map unchanged, disable incompatible options, and show eligibility before PLAY. */
+/** Keep the selected map unchanged, filter BR vs standard maps, disable incompatible options, and show eligibility before PLAY. */
 export function updateMapCompatibility(container, maps, mode, lang = 'fa') {
   if (!container) return;
-  for (const card of container.querySelectorAll('.map-card')) {
+  const brMode = mode === 'br';
+  const cards = Array.from(container.querySelectorAll('.map-card'));
+  const visibleMaps = [];
+  for (const card of cards) {
     const map = maps.find(m => m.id === card.dataset.map);
     if (!map) continue;
+    const visible = brMode ? !!map.br : !map.br;
+    card.hidden = !visible;
+    if (card.style) card.style.display = visible ? '' : 'none';
+    if (visible) visibleMaps.push({ card, map });
     const selected = card.getAttribute('aria-pressed') === 'true';
     const unsupported = !mapSupportsMode(mode, map);
     const snd = mode === 'snd';
-    const brBest = mode === 'br' && !!map.br;
+    const brBest = brMode && !!map.br;
     const label = lang === 'en'
       ? (snd ? (unsupported ? (selected ? 'Selected · no bomb sites' : 'No bomb sites') : (selected ? 'Selected · bomb sites' : 'Bomb sites'))
-        : mode === 'br' ? (brBest ? (selected ? 'Selected · BR map ✓' : 'BR main map') : (selected ? 'Selected · not a BR map' : 'BR: Island/Qayen only'))
+        : brMode ? (brBest ? (selected ? 'Selected · BR map ✓' : 'BR map') : (selected ? 'Selected · not a BR map' : 'BR only (Qayen / Island / Alcatraz)'))
           : (selected ? 'Selected ✓' : 'Select map'))
       : (snd ? (unsupported ? (selected ? 'انتخاب‌شده · بدون سایت بمب' : 'بدون سایت بمب') : (selected ? 'انتخاب‌شده · دارای سایت بمب' : 'دارای سایت بمب'))
-        : mode === 'br' ? (brBest ? (selected ? 'انتخاب‌شده · نقشهٔ بتل رویال ✓' : 'نقشهٔ اصلی بتل رویال') : (selected ? 'انتخاب‌شده · مناسب بتل رویال نیست' : 'فقط جزیره یا قاین'))
+        : brMode ? (brBest ? (selected ? 'انتخاب‌شده · نقشهٔ بتل رویال ✓' : 'نقشهٔ بتل رویال') : (selected ? 'انتخاب‌شده · مناسب بتل رویال نیست' : 'فقط بتل رویال (قاین، جزیره، آلکاتراز)'))
           : (selected ? 'انتخاب شده ✓' : 'انتخاب نقشه'));
     const state = card.querySelector('.map-state');
     if (state) state.textContent = label;
     card.disabled = unsupported;
+    card.setAttribute?.('aria-hidden', String(!visible));
     card.setAttribute?.('aria-disabled', String(unsupported));
     card.classList.toggle('map-unsupported', unsupported);
     card.classList.toggle('map-snd', snd);
     card.classList.toggle('map-br-featured', brBest);
   }
+  const totalVisible = visibleMaps.length;
+  visibleMaps.forEach(({ card }, idx) => {
+    const count = card.querySelector?.('.map-count');
+    if (count) count.textContent = `${faDigits(idx + 1)} / ${faDigits(totalVisible)}`;
+  });
 }
 
 /** URL for reloading into a map: drops ?map= so the saved choice applies, keeps dev flags. */

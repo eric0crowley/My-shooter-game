@@ -63,17 +63,24 @@ test('L1-1: full mode x map compatibility matrix disables incomplete SND and BR 
 
   updateMapCompatibility(container, MENU_MAPS, 'br', 'en');
   assert.equal(cards.find((c) => c.dataset.map === 'range').disabled, true);
+  assert.equal(cards.find((c) => c.dataset.map === 'range').hidden, true);
   assert.equal(cards.find((c) => c.dataset.map === 'range').attrs.get('aria-disabled'), 'true');
   assert.equal(cards.find((c) => c.dataset.map === 'island').disabled, false);
+  assert.equal(cards.find((c) => c.dataset.map === 'island').hidden, false);
   assert.equal(cards.find((c) => c.dataset.map === 'qayen').disabled, false);
+  assert.equal(cards.find((c) => c.dataset.map === 'qayen').hidden, false);
   assert.equal(cards.find((c) => c.dataset.map === 'alcatraz').disabled, false);
+  assert.equal(cards.find((c) => c.dataset.map === 'alcatraz').hidden, false);
 
   updateMapCompatibility(container, MENU_MAPS, 'snd', 'en');
   assert.equal(cards.find((c) => c.dataset.map === 'range').disabled, true);
   assert.equal(cards.find((c) => c.dataset.map === 'bazaar').disabled, false);
+  assert.equal(cards.find((c) => c.dataset.map === 'alcatraz').hidden, true);
 
   updateMapCompatibility(container, MENU_MAPS, 'tdm', 'en');
   assert.equal(cards.every((c) => c.disabled === false), true);
+  assert.equal(cards.find((c) => c.dataset.map === 'alcatraz').hidden, true);
+  assert.equal(cards.find((c) => c.dataset.map === 'range').hidden, false);
 });
 
 test('L1-2: startGame launch guard rejects BR on non-BR maps before resetGame', () => {
@@ -125,7 +132,7 @@ test('L1-2: startGame launch guard rejects BR on non-BR maps before resetGame', 
   startGame('br', { requestPointer: false });
   assert.equal(resets, 0, 'incompatible BR map does not reach resetGame');
   assert.equal(state.loadingMatchRejected, true);
-  assert.match(error, /Island or Qayen/);
+  assert.match(error, /Qayen, Island, or Alcatraz/);
 });
 
 test('L1-3: TDM, S&D, and BR match states progress cleanly from spawn/score to completion', () => {

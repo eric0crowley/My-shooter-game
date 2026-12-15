@@ -28,6 +28,24 @@ export function chooseFairSpawn(spawns, targets, random = Math.random) {
   return scored.reduce((best, item) => !best || item.distance > best.distance ? item : best, null)?.spawn;
 }
 
+export function chooseZombieSwarmSpawn(spawns, targets, random = Math.random) {
+  if (!Array.isArray(spawns) || !spawns.length) return null;
+  const players = (Array.isArray(targets) ? targets : [targets])
+    .filter(p => p?.alive !== false)
+    .map(p => p?.camera?.position || (Number.isFinite(p?.x) && Number.isFinite(p?.z) ? p : null))
+    .filter(Boolean);
+  if (!players.length) return chooseFairSpawn(spawns, targets, random);
+  const scored = spawns.map(spawn => ({
+    spawn,
+    distance: Math.min(...players.map(p => Math.hypot(spawn.x - p.x, spawn.z - p.z))),
+  }));
+  const ring = scored.filter(item => item.distance >= 14 && item.distance <= 52);
+  if (ring.length) return ring[Math.min(ring.length - 1, Math.floor(random() * ring.length))].spawn;
+  const mid = scored.filter(item => item.distance >= 12 && item.distance <= 84);
+  if (mid.length) return mid[Math.min(mid.length - 1, Math.floor(random() * mid.length))].spawn;
+  return chooseFairSpawn(spawns, targets, random);
+}
+
 export function beginZombieWave(manager, wave) {
   const plan = zombieWavePlan(wave);
   manager.wave = wave;
@@ -47,7 +65,7 @@ export function spawnZombieUnit(manager, player, options = {}, EnemyClass) {
   for (const enemy of manager.enemies) if (enemy.alive && enemy.kind === 'zombie' && enemy.role in alive) alive[enemy.role]++;
   const plan = applyRole(zombieWavePlan(manager.wave), chooseZombieRole(manager.wave, alive));
   const rearMob = !!options.rearMob;
-  const spawn = rearMob ? chooseRearSpawn(manager.spawns, player) : chooseFairSpawn(manager.spawns, player);
+  const spawn = rearMob ? chooseRearSpawn(manager.spawns, player) : chooseZombieSwarmSpawn(manager.spawns, player);
   if (rearMob) {
     plan.speed *= ZOMBIE_MOB.mobSpeedBoost;
     plan.rearMob = true;

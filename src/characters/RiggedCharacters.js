@@ -326,7 +326,8 @@ export class RiggedActor {
           if (back) rev = -1;
         }
       } else {
-        key = activeMove ? 'move' : (this.aimHold > 0 && this.actions.has('aim') ? 'aim' : 'idle');
+        key = activeMove ? (this.kind === 'zombie' && actual !== null && actual >= 3.4 && (this.actions.has('sprint') || this.puppet?.has('sprint')) ? 'sprint' : 'move')
+          : (this.aimHold > 0 && this.actions.has('aim') ? 'aim' : 'idle');
       }
       this.play(key, true);
       if (key === 'jump' || key === 'slide') {
@@ -463,7 +464,7 @@ export class RiggedActor {
     this.oneShotRemaining = 0;
     this.aimHold = 0;
     this.mixer.stopAllAction();
-    this.puppet?.mixer.stopAllAction(); if (this.puppet) { this.puppet.current = null; this.puppet.currentKey = null; }
+    this.puppet?.mixer.stopAllAction(); if (this.puppet) { this.puppet.current = null; this.puppet.currentKey = null; if (this.puppet.zombieProfile) { this.puppet.zombieAttackTimer = 0; this.puppet.zombiePoseWeight = 1; } }
     this.current = null;
     this.play('idle', true, 0);
     this.puppet?.update(0);

@@ -23,7 +23,23 @@ export const OWN_BODY_CLIPS = {
 // States whose clip is held on one frame instead of looping (no dedicated clip in the pack).
 export const OWN_HOLD = { crouchIdle: .25 };
 // One-shot clips (never loop). `jump` loops smoothly while airborne so long drops never freeze.
-export const OWN_ONCE = new Set(['slide', 'roll', 'hit', 'hitHead', 'death', 'attack']);
+export const OWN_ONCE = new Set(['slide', 'roll', 'hit', 'hitHead', 'death', 'death2', 'death3', 'death4', 'attack']);
+
+const _zwModelW = new THREE.Quaternion();
+const _zwParentW = new THREE.Quaternion();
+const _zwToLocal = new THREE.Quaternion();
+const _zwToLocalInv = new THREE.Quaternion();
+const _zwDelta = new THREE.Quaternion();
+const _zwLocalDelta = new THREE.Quaternion();
+const _zwEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+const ZOMBIE_POSE_PROFILES = Object.freeze({
+  zombie_walker: { hunch: 0.24, spine1: 0.15, headTilt: 0.24, headNod: 0.14, armPitch: -1.24, forePitch: -0.38, sway: 0.14, freq: 3.1 },
+  zombie_screamer: { hunch: 0.34, spine1: 0.20, headTilt: -0.28, headNod: 0.22, armPitch: -1.36, forePitch: -0.28, sway: 0.22, freq: 5.4 },
+  zombie_mutant: { hunch: 0.28, spine1: 0.18, headTilt: 0.18, headNod: 0.18, armPitch: -0.96, forePitch: -0.48, sway: 0.18, freq: 2.6 },
+  zombie_spitter: { hunch: 0.28, spine1: 0.16, headTilt: 0.36, headNod: -0.10, armPitch: -1.08, forePitch: -0.68, sway: 0.12, freq: 3.6 },
+  zombie_tank: { hunch: 0.22, spine1: 0.15, headTilt: -0.15, headNod: 0.16, armPitch: -0.86, forePitch: -0.45, sway: 0.16, freq: 2.2 },
+});
 
 const cache = new Map();
 const createGltfLoader = () => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -150,6 +166,23 @@ export class OwnRigPuppet {
     }
     this.hold = this.holds.idle || null; // the default layer (tests / callers that only need one)
     this.holdKey = 'idle'; this.holdTarget = 0; this.holdRate = 1; this.holdWeight = 0;
+    this.zombieProfile = ZOMBIE_POSE_PROFILES[this.item?.id] || null;
+    this.zombieTime = Math.random() * 6.28;
+    this.zombieAttackTimer = 0;
+    this.zombieAttackDur = 0.52;
+    this.zombieAttackHand = 1;
+    this.zombiePoseWeight = this.zombieProfile ? 1 : 0;
+    this.zombieBones = this.zombieProfile ? {
+      Spine: this.model.getObjectByName('Spine'),
+      Spine1: this.model.getObjectByName('Spine1'),
+      Spine2: this.model.getObjectByName('Spine2'),
+      Neck: this.model.getObjectByName('Neck'),
+      Head: this.model.getObjectByName('Head'),
+      LeftArm: this.model.getObjectByName('LeftArm'),
+      LeftForeArm: this.model.getObjectByName('LeftForeArm'),
+      RightArm: this.model.getObjectByName('RightArm'),
+      RightForeArm: this.model.getObjectByName('RightForeArm'),
+    } : null;
   }
   action(id) {
     if (!this.actions.get(id)) { const c = this.asset.clips.get(id); if (!c) return null; this.actions.set(id, this.mixer.clipAction(c)); }
@@ -159,7 +192,27 @@ export class OwnRigPuppet {
   has(key) { return !!this.action(this.map[key] || key); }
   /** Play the clip for an actor state (or a raw clip id, e.g. an emote). */
   play(key, loop = true, fade = .18) {
-    const id = this.map[key] || key;
+    if (this.zombieProfile && key === 'attack') {
+      this.zombieAttackTimer = this.zombieAttackDur;
+      this.zombieAttackHand *= -1;
+      const baseId = this.map[this.restKey || 'move'] || this.map.move || 'walk';
+      const baseAction = this.action(baseId);
+      if (baseAction && this.current !== baseAction) {
+        if (this.current) this.current.fadeOut(fade);
+        baseAction.reset(); baseAction.enabled = true;
+        baseAction.setLoop(THREE.LoopRepeat, Infinity);
+        baseAction.timeScale = 1;
+        baseAction.fadeIn(fade).play();
+        this.current = baseAction;
+      }
+      this.currentKey = 'attack';
+      return true;
+    }
+    let id = this.map[key] || key;
+    if (this.zombieProfile && key === 'death') {
+      const deaths = ['death', 'death2', 'death3', 'death4'].filter((c) => this.asset.clips.has(c));
+      if (deaths.length) id = deaths[Math.floor(Math.random() * deaths.length)];
+    }
     const a = this.action(id);
     if (!a) return false;
     if (a === this.current && this.currentKey === key) return true;
@@ -200,6 +253,9 @@ export class OwnRigPuppet {
   update(dt) {
     if (this.locked && (this.emoteLeft -= dt) <= 0) this.release(.35);
     this.mixer.update(dt);
+    if (this.zombieProfile && this.zombieBones) {
+      this.applyZombiePose(dt);
+    }
     const k = 1 - Math.exp(-8 * dt);
     let total = 0;
     for (const [key, layer] of Object.entries(this.holds)) {
@@ -210,6 +266,64 @@ export class OwnRigPuppet {
       total = Math.max(total, w);
     }
     this.holdWeight = total;
+  }
+  rotateZombieBone(bone, rx, ry, rz) {
+    if (!bone || !bone.parent) return;
+    this.model.getWorldQuaternion(_zwModelW);
+    bone.parent.getWorldQuaternion(_zwParentW);
+    _zwEuler.set(rx, ry, rz, 'YXZ');
+    _zwDelta.setFromEuler(_zwEuler);
+    _zwToLocal.copy(_zwParentW).invert().multiply(_zwModelW);
+    _zwToLocalInv.copy(_zwToLocal).invert();
+    _zwLocalDelta.copy(_zwToLocal).multiply(_zwDelta).multiply(_zwToLocalInv);
+    bone.quaternion.premultiply(_zwLocalDelta);
+    bone.updateMatrixWorld(true);
+  }
+  applyZombiePose(dt) {
+    const p = this.zombieProfile;
+    const isDead = this.currentKey === 'death' || this.currentKey === 'death2' || this.currentKey === 'death3' || this.currentKey === 'death4';
+    const targetWeight = isDead ? 0 : 1;
+    const step = Math.min(1, Math.max(0, dt) * 10);
+    this.zombiePoseWeight += (targetWeight - this.zombiePoseWeight) * step;
+    if (this.zombiePoseWeight < 0.01) return;
+
+    this.zombieTime += Math.max(0, dt) * p.freq;
+    if (this.zombieAttackTimer > 0) {
+      this.zombieAttackTimer = Math.max(0, this.zombieAttackTimer - Math.max(0, dt));
+    }
+    const atkT = this.zombieAttackTimer > 0 ? 1 - this.zombieAttackTimer / this.zombieAttackDur : 0;
+    const slash = atkT > 0 ? Math.sin(atkT * Math.PI) : 0;
+    const windup = atkT > 0 && atkT < 0.35 ? Math.sin((atkT / 0.35) * Math.PI * 0.5) : 0;
+    const w = this.zombiePoseWeight;
+    const t = this.zombieTime;
+    const lurch = Math.sin(t);
+    const twitch = Math.sin(t * 2.3) * 0.5 + Math.cos(t * 1.1) * 0.5;
+    const moving = this.currentKey === 'move' || this.currentKey === 'sprint' || this.currentKey === 'attack';
+    const moveMul = moving ? 1 : 0.42;
+
+    this.model.updateMatrixWorld(true);
+    const b = this.zombieBones;
+    this.rotateZombieBone(b.Spine, (p.hunch + slash * 0.24) * w, lurch * 0.06 * moveMul * w, lurch * p.sway * 0.55 * moveMul * w);
+    this.rotateZombieBone(b.Spine1, (p.spine1 + slash * 0.16) * w, 0, Math.cos(t) * p.sway * 0.45 * moveMul * w);
+    this.rotateZombieBone(b.Head, (p.headNod - slash * 0.18) * w, twitch * 0.16 * w, (p.headTilt + twitch * 0.12) * w);
+
+    const hand = this.zombieAttackHand;
+    const rSlash = hand > 0 ? (-0.75 * slash + 0.55 * windup) : (-0.35 * slash);
+    const lSlash = hand < 0 ? (-0.75 * slash + 0.55 * windup) : (-0.35 * slash);
+    this.rotateZombieBone(
+      b.LeftArm,
+      (p.armPitch + Math.sin(t + 0.4) * 0.16 * moveMul + lSlash) * w,
+      (0.14 + Math.cos(t) * 0.10) * w,
+      (-0.10 - slash * 0.14 * hand) * w,
+    );
+    this.rotateZombieBone(b.LeftForeArm, (p.forePitch - slash * 0.32) * w, -0.24 * w, 0);
+    this.rotateZombieBone(
+      b.RightArm,
+      (p.armPitch * 0.94 - Math.sin(t) * 0.16 * moveMul + rSlash) * w,
+      (-0.14 - Math.cos(t) * 0.10) * w,
+      (0.10 + slash * 0.14 * hand) * w,
+    );
+    this.rotateZombieBone(b.RightForeArm, (p.forePitch * 1.05 - slash * 0.32) * w, 0.24 * w, 0);
   }
   dispose() { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.model); this.model.parent?.remove(this.model); }
 }

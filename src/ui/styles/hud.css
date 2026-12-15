@@ -745,8 +745,8 @@ body.hud-editing #kill-feed:empty::before{content:'فهرست حذف';display:bl
 .view-toggle {
   position: absolute; top: max(18px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left));
   display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px 0 9px;
-  border: 1px solid rgba(255,255,255,.22); border-radius: 10px; background: rgba(12,18,22,.62);
-  color: #eef3f1; font: 600 12px/1 inherit; cursor: pointer; pointer-events: auto; z-index: 6;
+  border: 1px solid rgba(110,226,223,.45); border-radius: 10px; background: rgba(14,24,34,.82);
+  color: #eef3f1; font: 600 12px/1 inherit; cursor: pointer; pointer-events: auto; z-index: 14;
   backdrop-filter: blur(4px); -webkit-tap-highlight-color: transparent;
 }
 .view-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -754,7 +754,7 @@ body.hud-editing #kill-feed:empty::before{content:'فهرست حذف';display:bl
 .view-toggle[aria-pressed="true"] { border-color: #f5b83d; color: #ffd27a; }
 .view-toggle:active { transform: scale(.95); }
 body:not(.playing) .view-toggle { display: none; }
-@media (max-height: 500px) { .view-toggle { height: 34px; top: max(12px, env(safe-area-inset-top)); } }
+@media (max-height: 500px) { body:not(.touch-device) .view-toggle { height: 34px; top: max(12px, env(safe-area-inset-top)); } }
 
 /* v0.9 TPP: cover between the gun and the aim point — red crosshair with a
    small "blocked" X in the middle (CODM-style), so peeking players know the

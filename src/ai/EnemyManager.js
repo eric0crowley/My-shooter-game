@@ -141,7 +141,8 @@ export class Enemy {
     this.maxHealth = stats.health ?? defaults.health;
     this.health = this.maxHealth;
     this.speed = stats.speed ?? defaults.speed;
-    this.detectRange = stats.detectRange ?? (this.kind === 'zombie' ? 44 : defaults.detectRange);
+    this.detectRange = stats.detectRange ?? (this.kind === 'zombie' ? Math.max(240, (this.manager?.bounds || 120) * 3) : defaults.detectRange);
+    this.lastTargetDistance = Infinity;
     this.shootRange = stats.shootRange ?? defaults.shootRange;
     this.hitChance = stats.hitChance ?? defaults.hitChance ?? 1;
     this.attackRange = stats.attackRange ?? (this.kind === 'zombie' ? 1.55 : defaults.attackRange);
@@ -267,10 +268,15 @@ export class Enemy {
     return botLineOfSight(this.group.position, target, colliders, this.eyeHeight || BOT_EYE_HEIGHT);
   }
 
-  /** Speed multiplier for this frame: a sliding bot or dashing screamer covers more ground. */
+  /** Speed multiplier for this frame: a sliding bot, dashing screamer, or distant chasing zombie covers more ground. */
   get speedScale() {
     if (this.slide && this.slide.active) return slideSpeedCurve(this.slide.t / this.slide.dur);
     if (this.role === 'screamer' && this.screamerDashLeft > 0) return 1.38;
+    if (this.kind === 'zombie' && this.alerted) {
+      const d = this.lastTargetDistance;
+      if (Number.isFinite(d) && d > 26) return 1.42;
+      if (Number.isFinite(d) && d > 16) return 1.22;
+    }
     return 1;
   }
 
@@ -465,6 +471,7 @@ export class Enemy {
       }
     }
     if (!targetPlayer) { if (this.kind === 'bot') loseBotContact(this, dt); return; }
+    this.lastTargetDistance = distance;
 
     this.attackCooldown -= dt;
     if (this.kind === 'zombie' && !this.alerted) {
@@ -1057,6 +1064,9 @@ export class EnemyManager {
         }
       } else if (this.mode === 'zombie') {
         const decision = this.stepZombieDirector(dt, player);
+        if (decision.state === DIRECTOR_STATES.RELAX && this.aliveCount === 0 && this.waveQueue > 0) {
+          this.zombieDirector.stateTimer = Math.min(this.zombieDirector.stateTimer, 1.2);
+        }
         this.stepZombieAas(player, decision.state, cols, dt);
         if (this.waveIntermission > 0) {
           this.waveIntermission = Math.max(0, this.waveIntermission - dt);
@@ -1065,9 +1075,15 @@ export class EnemyManager {
           this.waveIntermission = 4;
           if (this.onWaveCleared) this.onWaveCleared(this.wave);
         } else {
-          if (this.waveQueue === 0 && this.aliveCount > 0 && this.aliveCount <= ZOMBIE_WANDER.stragglerAlertMaxAlive) {
+          if (this.waveQueue === 0 && this.aliveCount > 0) {
             let anyAlerted = false;
-            for (const enemy of this.enemies) if (enemy.alive && enemy.kind === 'zombie' && enemy.alerted) { anyAlerted = true; break; }
+            for (const enemy of this.enemies) {
+              if (!enemy.alive || enemy.kind !== 'zombie') continue;
+              if (!enemy.alerted && Number.isFinite(enemy.lastTargetDistance) && enemy.lastTargetDistance > 42) {
+                enemy.alert(false);
+              }
+              if (enemy.alerted) anyAlerted = true;
+            }
             if (!anyAlerted) {
               this.stragglerIdleTimer += dt;
               if (this.stragglerIdleTimer >= ZOMBIE_WANDER.stragglerAlertSeconds) {

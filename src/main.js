@@ -1219,8 +1219,18 @@ function launchMode(mode) {
   startGame(mode);
 }
 const syncMenuPlayCompat = (mode) => {
-  updateMapCompatibility(document.getElementById('map-grid'), MENU_MAPS, mode, preferences.lang);
-  const btn = document.getElementById('menu-play-btn'); if (btn) btn.disabled = !mapSupportsMode(mode, MAPS.find(m => m.id === menuMapId));
+  const grid = document.getElementById('map-grid');
+  updateMapCompatibility(grid, MENU_MAPS, mode, preferences.lang);
+  alignSelectedMap(grid);
+  const currentMap = MAPS.find(m => m.id === menuMapId);
+  const label = document.getElementById('map-current-label');
+  if (label) {
+    const needsBrPick = mode === 'br' && !currentMap?.br;
+    label.textContent = needsBrPick
+      ? (preferences.lang === 'en' ? '— Select a BR map' : '— نقشهٔ بتل رویال را انتخاب کن')
+      : ('— ' + (currentMap?.name || ''));
+  }
+  const btn = document.getElementById('menu-play-btn'); if (btn) btn.disabled = !mapSupportsMode(mode, currentMap);
 };
 const menuV2 = initMenuV2(startScreen, {
   storage: mapStorage, launch: launchMode, lang: preferences.lang, onSelect: syncMenuPlayCompat,
