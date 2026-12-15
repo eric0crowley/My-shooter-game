@@ -160,3 +160,7 @@ The menu is "tactical-shooter style" but uses no Valve/Activision names, logos o
 ## Hollow Wake Cleanroom Reference (MIT) — Procedural Patina, Impact Pool, Pupil Flashlight & Procedural Synth
 - **What:** Clean-room WebGL2/Three.js `r160.1` procedural systems adapted into `src/render/PatinaShader.js` (triplanar oxide/damp/puddle `onBeforeCompile` shader), `src/render/ImpactDecalPool.js` (zero-alloc `48` wet-to-dry decals + `64` sparks `InstancedMesh`), `src/render/PupilFlashlight.js` (`256×256` collimator `SpotLight.map` + 1-draw Fresnel cone), and `src/audio/ProceduralSynth.js` (zero-asset Web Audio synth & `BiquadFilter` occlusion).
 - **Licence:** © 2026 Clean-Room WebGL2 Reference Contributors, MIT Licence (`hollow-wake-cleanroom`).
+
+## Hazmob FPS Audio Pack & T2.2 Audio-Sprites (`public/licensed/hazmob-sfx/*`) — User-Approved
+- **What:** `58` weapon/step/UI/VO OGG clips plus `3` T2.2 Ogg Opus audio-sprites (`sprite_surfaces.ogg` for grass/water/wood footsteps and surface landings, `sprite_lowhealth.ogg` for heartbeat & low-health breathing, `sprite_flashbang.ogg` for `gr_flashbang_2`) extracted from `AudioClip.tar` (`356` AudioClips); missing distant gunfire echo, mechanical reload clicks, and zombie vocals are synthesized procedurally via `src/audio/ProceduralSynth.js` (`zombie SFX: procedural`).
+- **Licence:** User-approved licensed pack (`public/licensed/hazmob-sfx/NOTICE.md`, checksums in `SHA256SUMS`); `?nolicensed` disables cleanly with CC0/procedural fallbacks.

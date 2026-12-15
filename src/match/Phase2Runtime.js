@@ -62,7 +62,7 @@ export function createPhase2Runtime({
     camera,
     getElapsed,
     onSmokePop: () => soundEffects.ui?.('choose'),
-    onFlashPop: () => { soundEffects.explosion?.(0.55); soundEffects.duckMix?.(0.38, 0.35); },
+    onFlashPop: (pos) => { soundEffects.flashbang?.(pos, camera?.position, { colliders: world?.colliders || [] }); },
   });
 
   const killcam = new KillcamRecorder();

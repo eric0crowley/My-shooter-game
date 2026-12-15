@@ -48,6 +48,44 @@ export const LICENSED_SFX = Object.freeze([
   'match_start', 'siren', 'timer', 'jump', 'achieve',
 ]);
 export const LICENSED_MUSIC = Object.freeze({ menu: 'music_menu', win: 'music_win', lose: 'music_lose' });
+// T2.2: packed Ogg Opus audio-sprites inside public/licensed/hazmob-sfx/ (keeps public/ < 400 files).
+export const LICENSED_SPRITES = Object.freeze({
+  sprite_surfaces: Object.freeze({
+    step_grass_0: Object.freeze({ offset: 0.02, duration: 0.376 }),
+    step_grass_1: Object.freeze({ offset: 0.556, duration: 0.376 }),
+    step_grass_2: Object.freeze({ offset: 1.092, duration: 0.376 }),
+    step_grass_3: Object.freeze({ offset: 1.628, duration: 0.47 }),
+    step_grass_4: Object.freeze({ offset: 2.258, duration: 0.47 }),
+    step_water_0: Object.freeze({ offset: 2.888, duration: 0.47 }),
+    step_water_1: Object.freeze({ offset: 3.518, duration: 0.376 }),
+    step_water_2: Object.freeze({ offset: 4.054, duration: 0.47 }),
+    step_water_3: Object.freeze({ offset: 4.684, duration: 0.376 }),
+    step_water_4: Object.freeze({ offset: 5.22, duration: 0.47 }),
+    step_wood_0: Object.freeze({ offset: 5.85, duration: 0.376 }),
+    step_wood_1: Object.freeze({ offset: 6.386, duration: 0.376 }),
+    step_wood_2: Object.freeze({ offset: 6.922, duration: 0.376 }),
+    step_wood_3: Object.freeze({ offset: 7.458, duration: 0.376 }),
+    step_wood_4: Object.freeze({ offset: 7.994, duration: 0.376 }),
+    land_grass: Object.freeze({ offset: 8.53, duration: 0.95 }),
+    land_water: Object.freeze({ offset: 9.64, duration: 0.8 }),
+    land_wood: Object.freeze({ offset: 10.6, duration: 0.95 }),
+    land_metal: Object.freeze({ offset: 11.71, duration: 0.95 }),
+  }),
+  sprite_lowhealth: Object.freeze({
+    lowhealth_heartbeat: Object.freeze({ offset: 0.02, duration: 1.0 }),
+    lowhealth_breath: Object.freeze({ offset: 1.18, duration: 2.3 }),
+  }),
+  sprite_flashbang: Object.freeze({
+    gr_flashbang_2: Object.freeze({ offset: 0.02, duration: 4.5 }),
+  }),
+});
+export const LICENSED_SPRITE_INDEX = Object.freeze(
+  Object.fromEntries(
+    Object.entries(LICENSED_SPRITES).flatMap(([sprite, cues]) =>
+      Object.entries(cues).map(([cue, spec]) => [cue, Object.freeze({ sprite, ...spec })])
+    )
+  )
+);
 // Real per-gun recordings: OS-4 carbine → SCAR-L, D-50 → Desert Eagle, R-7 (Remington 700) → M24.
 export const LICENSED_SHOT_VOICES = Object.freeze({
   rifle: { id: 'shot_scar', volume: .5 },
@@ -263,7 +301,7 @@ export class SoundEffects {
 
   async loadLicensedSamples() {
     if (!this.licensed) return;
-    await Promise.all(LICENSED_SFX.map(name => this.sampleLoads.run(async () => {
+    await Promise.all([...LICENSED_SFX, ...Object.keys(LICENSED_SPRITES)].map(name => this.sampleLoads.run(async () => {
       try {
         const response = await fetch(assetUrl(`${LICENSED_DIR}${name}.ogg`));
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -483,7 +521,16 @@ export class SoundEffects {
   // Generic one-shot: optional rate, delay (s), and world position with
   // distance falloff + stereo pan relative to the camera.
   sfx(name, { volume = .5, rate = 1, jitter = .03, delay = 0, position = null, listener = null, camera = null, range = 40, colliders = null, muffle = .5, priority = false } = {}) {
-    const buffer = this.samples.get(`sfx:${name}`);
+    let buffer = this.samples.get(`sfx:${name}`);
+    let sampleKey = `sfx:${name}`;
+    let spriteCue = null;
+    if (!buffer && typeof name === 'string' && name.startsWith('hz:')) {
+      spriteCue = LICENSED_SPRITE_INDEX[name.slice(3)] || null;
+      if (spriteCue) {
+        sampleKey = `sfx:${hz(spriteCue.sprite)}`;
+        buffer = this.samples.get(sampleKey);
+      }
+    }
     if (!this.context || !this.master || !buffer) return false;
     let k = 1, pan = 0, blocked = false, elevation = null;
     if (position && listener) {
@@ -497,7 +544,7 @@ export class SoundEffects {
     source.buffer = buffer;
     const pitchMul = elevation?.pitchMul ?? 1;
     source.playbackRate.value = rate * pitchMul * (1 - jitter + Math.random() * jitter * 2);
-    gain.gain.value = volume * k * this.loudness.gainFor(`sfx:${name}`);
+    gain.gain.value = volume * k * this.loudness.gainFor(sampleKey);
     source.connect(gain);
     let out = gain;
     const chain = [gain];
@@ -528,7 +575,8 @@ export class SoundEffects {
     out.connect(this.master);
     this.release(source, ...chain);
     this.budgetVoice(source, gain, priority);
-    source.start(this.context.currentTime + delay);
+    if (spriteCue) source.start(this.context.currentTime + delay, spriteCue.offset, spriteCue.duration);
+    else source.start(this.context.currentTime + delay);
     return true;
   }
 
@@ -594,8 +642,16 @@ export class SoundEffects {
 
   bodyfall(position, listener, camera) { this.sfx('bodyfall', { volume: .35, position, listener, camera, range: 35 }); }
 
-  // Low-health heartbeat: a soft double thump (synthesized).
+  // Low-health heartbeat: Hazmob heartbeat + breath sprite when available, synthesized fallback otherwise.
   heartbeat(strength = 1) {
+    if (this.sfx(hz('lowhealth_heartbeat'), { volume: 0.38 * strength, rate: 0.96 + 0.12 * strength, jitter: 0.03 })) {
+      const now = this.context?.currentTime ?? 0;
+      if (strength >= 0.7 && now - (this.lastBreathAt ?? -99) >= 2.25) {
+        this.lastBreathAt = now;
+        this.sfx(hz('lowhealth_breath'), { volume: 0.16 * strength, jitter: 0.03 });
+      }
+      return;
+    }
     this.tone(62, .11, 'sine', .14 * strength, 44);
     if (typeof window !== 'undefined') window.setTimeout(() => this.tone(56, .12, 'sine', .1 * strength, 40), 170);
   }
@@ -911,6 +967,17 @@ export class SoundEffects {
     this.tone(3200 + Math.random() * 1400, 0.035, 'sine', 0.018 * k, 2600);
   }
 
+  flashbang(position = null, listener = null, { colliders = null } = {}) {
+    const k = (position && listener)
+      ? (0.25 + 0.75 * SoundEffects.falloff(position, listener, 32)) * (occludedBy(position, listener, colliders || []) ? .55 : 1)
+      : 0.85;
+    this.duckMix(Math.max(0.28, 0.56 - k * 0.24), 0.35);
+    if (this.sfx(hz('gr_flashbang_2'), { volume: Math.max(0.14, 0.52 * k), jitter: 0.02, priority: true })) return true;
+    this.tone(2850, 0.45, 'sine', 0.065 * k, 2400);
+    this.noise(0.14, 0.18 * k, 2600);
+    return false;
+  }
+
   footstep(sprinting = false, surface = 'concrete') {
     // Pillar 3: subtle tactical gear / sling rustle on movement
     this.noise(0.042, sprinting ? 0.028 : 0.014, sprinting ? 2150 : 1600);
@@ -925,6 +992,7 @@ export class SoundEffects {
     }
     const n = STEP_VARIANTS[surface];
     if (n && this.tp(`step_${surface}_${1 + Math.floor(Math.random() * n)}`, { volume: (sprinting ? .4 : .28) * (surface === 'water' ? .8 : 1), jitter: .06 })) return;
+    if ((surface === 'grass' || surface === 'water' || surface === 'wood') && this.sfx(hz(`step_${surface}_${Math.floor(Math.random() * 5)}`), { volume: (sprinting ? .36 : .25) * (surface === 'water' ? .85 : 1), jitter: .06 })) return;
     const base = surface === 'metal' ? 'step_metal' : 'step';
     if (this.sfx(hz(`${base}_${Math.floor(Math.random() * 5)}`), { volume: sprinting ? .34 : .24, jitter: .06 })) return;
     if (this.sfx(pick('step_concrete', 4), { volume: sprinting ? .3 : .2, jitter: .06 })) return;
@@ -942,6 +1010,8 @@ export class SoundEffects {
     }
     const ls = { metal: 'land_metal', wood: 'land_wood', water: 'land_water' }[surface];
     if (ls && this.tp(ls, { volume: .2 + .3 * k, jitter: .04 })) return;
+    const hls = { metal: 'land_metal', wood: 'land_wood', water: 'land_water', grass: 'land_grass' }[surface];
+    if (hls && this.sfx(hz(hls), { volume: .18 + .3 * k, jitter: .04 })) return;
     if (this.sfx(hz('land'), { volume: .18 + .3 * k, jitter: .04 })) return;
     this.noise(0.1, 0.08 * k, 300);
     this.tone(58, 0.12, 'sine', 0.09 * k, 38);

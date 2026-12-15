@@ -71,3 +71,6 @@ Checksums: `SHA256SUMS`.
 | `vo_penta.ogg` | `CAB-d041dfbf1095589b1d65367d1b9055a3_-4664081213315830401_Penta_kill__RadioFX_SOFT_0.wav` |
 | `vo_quad.ogg` | `CAB-d041dfbf1095589b1d65367d1b9055a3_-1745130490911979467_Quad_kill__RadioFX_SOFT_0.wav` |
 | `vo_triple.ogg` | `CAB-d041dfbf1095589b1d65367d1b9055a3_4013418500778903673_Triple_kill__RadioFX_SOFT_0.wav` |
+| `sprite_surfaces.ogg` | Audio-sprite (48 kHz mono Ogg Opus, 19 cues from `AudioClip.tar`): `footstep_grass_{0..4}_0.wav`, `footstep_water_{0..4}_0.wav`, `footstep_wood_{0..4}_0.wav`, `land_grass_0.wav`, `land_water_0.wav`, `land_wood_0.wav`, `land_metall_0.wav` |
+| `sprite_lowhealth.ogg` | Audio-sprite (48 kHz mono Ogg Opus, 2 cues from `AudioClip.tar`): `lowhealth_heartbeat_loop_0.wav` (single beat), `lowhealth_breath_loop_0.wav` |
+| `sprite_flashbang.ogg` | Audio-sprite (48 kHz mono Ogg Opus, 1 cue from `AudioClip.tar`): `gr_flashbang_2_0.wav` (trimmed 4.5s with fade-out) |

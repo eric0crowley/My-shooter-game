@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as tick } from 'node:timers/promises';
 import { SampleLoadQueue } from '../src/audio/SampleLoadQueue.js';
-import { SoundEffects, CC0_SFX, LICENSED_SFX, TEMPLATE_SFX } from '../src/audio/SoundEffects.js';
+import { SoundEffects, CC0_SFX, LICENSED_SFX, LICENSED_SPRITES, TEMPLATE_SFX } from '../src/audio/SoundEffects.js';
 
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 test('sample jobs share one FIFO concurrency budget until decode finishes', async () => {
@@ -34,10 +34,10 @@ test('all four real audio pack loaders share at most four fetch/decode jobs', as
   });
   s.context={ decodeAudioData:async () => { await tick(); active--; decoded++; return {duration:.5}; } };
   await Promise.all([s.loadRecoveredSamples(),s.loadCC0Samples(),s.loadLicensedSamples(),s.loadTemplateSamples()]);
-  const expected = 3+CC0_SFX.length+LICENSED_SFX.length+TEMPLATE_SFX.length;
+  const expected = 3+CC0_SFX.length+LICENSED_SFX.length+Object.keys(LICENSED_SPRITES).length+TEMPLATE_SFX.length;
   assert.equal(calls,expected); assert.equal(decoded,expected); assert.equal(s.samples.size,expected);
   assert.equal(active,0); assert.ok(peak<=4, `observed ${peak} simultaneous jobs`); assert.ok(peak>1);
-  assert.ok(s.samples.has('sfx:ak47_fire')); assert.ok(s.samples.has('sfx:hz:shot_scar')); assert.ok(s.samples.has('sfx:tp:m4_reload'));
+  assert.ok(s.samples.has('sfx:ak47_fire')); assert.ok(s.samples.has('sfx:hz:shot_scar')); assert.ok(s.samples.has('sfx:hz:sprite_surfaces')); assert.ok(s.samples.has('sfx:tp:m4_reload'));
 });
 test('HTTP and codec failure retain fallbacks while the remaining real pack completes', async t => {
   const s = new SoundEffects(); let calls=0;
