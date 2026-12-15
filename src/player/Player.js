@@ -363,9 +363,10 @@ export class Player {
     let nx = this.camera.position.x + this.vel.x * dt;
     let nz = this.camera.position.z + this.vel.z * dt;
     const feet = this.camera.position.y - this.eyeNow();
+    const terrainAtCur = typeof this.colliders?.terrainHeightAt === 'function' ? Math.max(0, this.colliders.terrainHeightAt(nx, nz)) : 0;
     // v1.6.2 mantle: airborne + pushing forward into a ledge within reach → climb it
-    if (!this.onGround && iz > .3 && this.tryMantle(forward, Math.max(0, feet), bounds)) return;
-    [nx, nz] = resolveCircleBoxes(nx, nz, this.radius, this.colliders, Math.max(0, feet), STEP_UP, this.eyeNow() + PLAYER_HEAD_CLEARANCE);
+    if (!this.onGround && iz > .3 && this.tryMantle(forward, Math.max(terrainAtCur, feet), bounds)) return;
+    [nx, nz] = resolveCircleBoxes(nx, nz, this.radius, this.colliders, Math.max(terrainAtCur, feet), STEP_UP, this.eyeNow() + PLAYER_HEAD_CLEARANCE);
     nx = clamp(nx, -bounds + this.radius, bounds - this.radius);
     nz = clamp(nz, -bounds + this.radius, bounds - this.radius);
 
@@ -381,7 +382,7 @@ export class Player {
     const eye = this.eyeNow();
     // Floor under the player: ground, reachable walkable obstacle top, or a solid roof landed on from above.
     const surf = this.surfaces(bounds);
-    const feetCheck = Math.max(0, feet);
+    const feetCheck = Math.max(terrainAtCur, feet);
     let ground = Math.max(
       floorHeightAt(nx, nz, feetCheck, surf),
       landingSurfaceAt(nx, nz, feetCheck, this.colliders),

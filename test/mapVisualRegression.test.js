@@ -40,8 +40,8 @@ function inspectMapScene(scene) {
   return { meshCount, instancedCount, totalTriangles, nonFiniteVerts };
 }
 
-test('3.6 automated map visual/structural regression across all 11 maps', () => withCanvasMock(() => {
-  assert.equal(MAPS.length, 11, 'all 11 maps must remain registered');
+test('3.6 automated map visual/structural regression across all 12 maps', () => withCanvasMock(() => {
+  assert.equal(MAPS.length, 12, 'all 12 maps must remain registered');
   for (const map of MAPS) {
     const scene = new THREE.Scene();
     const world = buildMap(map.id, scene, { tier: 'high', grass: false, motes: false });

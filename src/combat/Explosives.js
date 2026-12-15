@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeColoured } from '../render/StaticBatcher.js';
-import { segmentIntersectsBox3D } from '../core/collision.js';
+import { segmentIntersectsBox3D, spawnFloorAt } from '../core/collision.js';
 import { invalidateColliderBvh } from '../core/ColliderBvh.js';
 
 // Grenades, explosive barrels and the shared explosion model.
@@ -308,11 +308,12 @@ export class BarrelSystem {
       const inst = new THREE.Mesh(shell.geometry, shell.material);
       inst.castShadow = false; inst.receiveShadow = true;
       group.add(inst);
-      group.position.set(def.x, 0, def.z);
+      const by = Number.isFinite(def.y) ? def.y : spawnFloorAt(def.x, def.z, colliders);
+      group.position.set(def.x, by, def.z);
       // An inscribed square keeps player/enemy collision without letting the
       // box intercept bullets before they reach the round mesh.
       const half = BARREL.bodyRadius * 0.7;
-      const collider = { minX: def.x - half, maxX: def.x + half, minZ: def.z - half, maxZ: def.z + half, minY: 0, maxY: BARREL.height, barrel: true, ignoreBlast: true };
+      const collider = { minX: def.x - half, maxX: def.x + half, minZ: def.z - half, maxZ: def.z + half, minY: by, maxY: by + BARREL.height, barrel: true, ignoreBlast: true };
       const barrel = {
         kind: 'barrel', group, collider, alive: true, health: BARREL.health,
         fuse: -1, respawnRemaining: 0,

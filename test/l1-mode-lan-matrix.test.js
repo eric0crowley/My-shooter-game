@@ -32,7 +32,7 @@ test('L1-1: full mode x map compatibility matrix disables incomplete SND and BR 
   const sndMaps = compatibleMapsForMode('snd', MENU_MAPS).map((m) => m.id);
   const brMaps = compatibleMapsForMode('br', MENU_MAPS).map((m) => m.id);
   assert.deepEqual(sndMaps, ['bazaar', 'persepolis', 'metro', 'lenj', 'outpost']);
-  assert.deepEqual(brMaps, ['qayen', 'island']);
+  assert.deepEqual(brMaps, ['qayen', 'island', 'alcatraz']);
 
   for (const mode of MODE_CARDS.map((c) => c.id)) {
     for (const map of MENU_MAPS) {
@@ -66,6 +66,7 @@ test('L1-1: full mode x map compatibility matrix disables incomplete SND and BR 
   assert.equal(cards.find((c) => c.dataset.map === 'range').attrs.get('aria-disabled'), 'true');
   assert.equal(cards.find((c) => c.dataset.map === 'island').disabled, false);
   assert.equal(cards.find((c) => c.dataset.map === 'qayen').disabled, false);
+  assert.equal(cards.find((c) => c.dataset.map === 'alcatraz').disabled, false);
 
   updateMapCompatibility(container, MENU_MAPS, 'snd', 'en');
   assert.equal(cards.find((c) => c.dataset.map === 'range').disabled, true);

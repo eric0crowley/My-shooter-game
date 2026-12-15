@@ -26,6 +26,7 @@ export const AMBIENT_PROFILES = {
   outpost: { wind: .95, birds: 1, gunfire: 2 }, // v1.6.1 open desert: strong wind, a far firefight now and then
   qayen: { wind: .72, birds: 2.5, murmur: .25, gunfire: 2 }, // 1.4a Qaen city: plateau breeze, town murmur, far shots
   island: { wind: .45, waves: .85, gulls: 5, birds: 4, gunfire: 1.5 }, // 1.4b Open Island: sea breeze, surf, gulls & forest birds
+  alcatraz: { wind: .55, waves: .85, gulls: 6, birds: 2, gunfire: 1.5 }, // Alcatraz Island: San Francisco Bay breeze, surf & gulls
   metro: { hum: .5, murmur: .22, trains: 1.6 }, // v1.5 underground: electrical hum, far voices, passing trains
 };
 export const ambientProfile = (mapId) => AMBIENT_PROFILES[mapId] || AMBIENT_PROFILES.yard;

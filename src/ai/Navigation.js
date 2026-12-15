@@ -24,8 +24,9 @@ export class NavigationGrid {
     // decks marked `over` (bridges above another walkable level) are left to
     // the player — the grid keeps the level underneath. Neighbouring cells
     // connect only when the height step is climbable.
+    const hasTerrain = typeof colliders?.terrainHeightAt === 'function';
     const floors = colliders.filter(b => b.floor && !b.over);
-    this.multiLevel = floors.length > 0;
+    this.multiLevel = floors.length > 0 || hasTerrain;
     this.height = this.multiLevel ? new Float32Array(this.width * this.width) : null;
     this.maxClimb = 1.3;
     this.edgeBlocked = new Uint8Array(n); // 1=+x, 2=-x, 4=+z, 8=-z (blocks thin walls between open cell centers)
@@ -102,7 +103,7 @@ export class NavigationGrid {
     }
     for (let z = 0; z < this.width; z++) for (let x = 0; x < this.width; x++) {
       const p = this.position(x, z), id = z * this.width + x;
-      let h = 0;
+      let h = hasTerrain ? Math.max(0, colliders.terrainHeightAt(p.x, p.z)) : 0;
       if (this.multiLevel) {
         for (const b of floors) if (b.maxY > h && p.x >= b.minX && p.x <= b.maxX && p.z >= b.minZ && p.z <= b.maxZ) h = b.maxY;
         this.height[id] = h;

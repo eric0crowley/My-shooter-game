@@ -46,7 +46,7 @@ test('all MAPS including qayen and island expose valid barrelSpots and instantia
       assert.ok(Array.isArray(world.barrelSpots), `${m.id} must return barrelSpots array`);
       const barrels = new BarrelSystem(scene, world.barrelSpots ?? [], world.colliders, () => {});
       assert.equal(barrels.barrels.length, world.barrelSpots.length, `${m.id} spawns all barrels`);
-      if (m.id === 'qayen' || m.id === 'island') {
+      if (m.id === 'qayen' || m.id === 'island' || m.id === 'alcatraz') {
         assert.ok(world.barrelSpots.length >= 4, `${m.id} has >=4 tactical barrelSpots`);
         for (const b of world.barrelSpots) {
           assert.ok(Math.abs(b.x) < world.bounds - 1 && Math.abs(b.z) < world.bounds - 1, `${m.id} inside ${b.x},${b.z}`);

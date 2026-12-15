@@ -23,7 +23,34 @@ export function traceAimRay(origin, direction, range, { colliders = [], targetHi
     box = coverHit.box;
     kind = 'cover';
   }
-  if (dir.y < -1e-8) {
+  const terrainFn = typeof colliders?.terrainHeightAt === 'function' ? colliders.terrainHeightAt : null;
+  if (terrainFn) {
+    const maxD = Math.min(range, distance);
+    const step = 2.0;
+    let prevD = near;
+    let prevClear = origin.y + dir.y * near - terrainFn(origin.x + dir.x * near, origin.z + dir.z * near);
+    for (let d = near + step; d <= maxD + step * 0.999; d += step) {
+      const curD = Math.min(d, maxD);
+      const cx = origin.x + dir.x * curD;
+      const cz = origin.z + dir.z * curD;
+      const curClear = origin.y + dir.y * curD - terrainFn(cx, cz);
+      if (curClear <= 0 && prevClear >= 0) {
+        let lo = prevD, hi = curD;
+        for (let k = 0; k < 5; k++) {
+          const mid = (lo + hi) * 0.5;
+          const mClear = origin.y + dir.y * mid - terrainFn(origin.x + dir.x * mid, origin.z + dir.z * mid);
+          if (mClear <= 0) hi = mid; else lo = mid;
+        }
+        if (hi < distance || kind === 'range') {
+          distance = hi; normal = { x: 0, y: 1, z: 0 }; box = null; kind = 'ground';
+        }
+        break;
+      }
+      prevD = curD;
+      prevClear = curClear;
+      if (curD >= maxD) break;
+    }
+  } else if (dir.y < -1e-8) {
     const d = -origin.y / dir.y;
     if (d >= near && d <= range && (d < distance || kind === 'range')) {
       distance = d; normal = { x: 0, y: 1, z: 0 }; box = null; kind = 'ground';

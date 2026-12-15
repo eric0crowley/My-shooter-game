@@ -159,7 +159,7 @@ export function drawTacticalMap(ctx, size, state, pad = 18) {
 
   ctx.clearRect(0, 0, size, size);
   // Map surface tone
-  ctx.fillStyle = mapId === 'island' ? '#082c3a' : mapId === 'qayen' ? '#251e16' : '#10181b';
+  ctx.fillStyle = (mapId === 'island' || mapId === 'alcatraz') ? '#082c3a' : mapId === 'qayen' ? '#251e16' : '#10181b';
   ctx.fillRect(0, 0, size, size);
 
   const tl = worldToMapPx(-bounds, -bounds, bounds, size, pad);
@@ -167,7 +167,7 @@ export function drawTacticalMap(ctx, size, state, pad = 18) {
   const innerW = br.x - tl.x;
   const innerH = br.y - tl.y;
 
-  ctx.fillStyle = mapId === 'island' ? '#173828' : mapId === 'qayen' ? '#362d22' : '#162124';
+  ctx.fillStyle = (mapId === 'island' || mapId === 'alcatraz') ? '#173828' : mapId === 'qayen' ? '#362d22' : '#162124';
   ctx.fillRect(tl.x, tl.y, innerW, innerH);
 
   // Subtle tactical grid lines

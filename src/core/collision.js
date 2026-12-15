@@ -25,7 +25,7 @@ export function boxBlocks(b, feet = 0, step = STEP_UP, height = HEADROOM) {
 
 /** Spawning: the highest walkable surface at (x, z) (`over` decks — bridges above a level — excluded). */
 export function spawnFloorAt(x, z, boxes = []) {
-  let h = 0;
+  let h = typeof boxes?.terrainHeightAt === 'function' ? Math.max(0, boxes.terrainHeightAt(x, z)) : 0;
   for (const b of boxes) if (b.floor && !b.over && b.maxY > h && x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) h = b.maxY;
   return h;
 }
@@ -37,7 +37,7 @@ export function spawnFloorAt(x, z, boxes = []) {
  *   when descending from above (`feetY >= b.maxY - 0.6` and `(b.minY || 0) <= feetY + 0.05`).
  */
 export function landingSurfaceAt(x, z, feetY = Infinity, boxes = [], minRoofSpan = 1.0) {
-  let h = 0;
+  let h = typeof boxes?.terrainHeightAt === 'function' ? Math.max(0, boxes.terrainHeightAt(x, z)) : 0;
   for (const b of boxes) {
     if (!Number.isFinite(b.maxY) || b.maxY <= h) continue;
     if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
@@ -54,7 +54,7 @@ export function landingSurfaceAt(x, z, feetY = Infinity, boxes = [], minRoofSpan
 
 /** Height of the walkable surface under (x, z) for an actor whose feet are at `feet`. */
 export function floorHeightAt(x, z, feet = 0, boxes = [], step = STEP_UP) {
-  let h = 0;
+  let h = typeof boxes?.terrainHeightAt === 'function' ? Math.max(0, boxes.terrainHeightAt(x, z)) : 0;
   for (const b of boxes) {
     if (!b.floor || b.maxY > feet + step || b.maxY <= h) continue;
     if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) h = b.maxY;

@@ -3,6 +3,7 @@ import { metroSurfaceAt } from '../maps/MetroLayout.js';
 import { levelAt as lenjLevelAt } from '../maps/LenjLayout.js';
 import { qayenSurfaceAt } from '../maps/QayenLayout.js';
 import { islandSurfaceAt } from '../maps/IslandLayout.js';
+import { alcatrazSurfaceAt } from '../maps/AlcatrazLayout.js';
 // v1.4 per-material bullet impacts. Pure: which surface a collider (or the
 // ground) is made of, and how a bullet hit on it looks and sounds.
 //
@@ -69,6 +70,10 @@ export function materialForGround(mapId = 'yard', x = 0, z = 0) {
   if (mapId === 'qayen') return qayenSurfaceAt(x, z) === 'gravel' ? 'dirt' : qayenSurfaceAt(x, z);
   if (mapId === 'island') {
     const s = islandSurfaceAt(x, z);
+    return (s === 'gravel' || s === 'sand' || s === 'grass') ? 'dirt' : s;
+  }
+  if (mapId === 'alcatraz') {
+    const s = alcatrazSurfaceAt(x, z);
     return (s === 'gravel' || s === 'sand' || s === 'grass') ? 'dirt' : s;
   }
   return 'concrete';

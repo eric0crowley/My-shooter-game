@@ -19,7 +19,19 @@ export function botLineOfSight(from, target, colliders, eyeHeight = BOT_EYE_HEIG
   losFrom.x = from.x; losFrom.y = (from.y || 0) + eyeHeight; losFrom.z = from.z;
   losTo.x = target.x; losTo.y = Number.isFinite(target.y) ? target.y : 1.4; losTo.z = target.z;
   if (isSegmentBlockedBySmoke(losFrom, losTo)) return false;
-  return !anyColliderSegmentHit(losFrom, losTo, colliders);
+  if (anyColliderSegmentHit(losFrom, losTo, colliders)) return false;
+  const terrainFn = typeof colliders?.terrainHeightAt === 'function' ? colliders.terrainHeightAt : null;
+  if (terrainFn) {
+    const dx = losTo.x - losFrom.x, dy = losTo.y - losFrom.y, dz = losTo.z - losFrom.z;
+    const dist = Math.hypot(dx, dy, dz);
+    const steps = Math.min(48, Math.max(2, Math.ceil(dist / 2.5)));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const sx = losFrom.x + dx * t, sy = losFrom.y + dy * t, sz = losFrom.z + dz * t;
+      if (sy < terrainFn(sx, sz) - 0.08) return false;
+    }
+  }
+  return true;
 }
 
 /** Last-moment shot gate, AFTER shooter movement; acquisition is not permission

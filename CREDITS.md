@@ -153,3 +153,7 @@ The menu is "tactical-shooter style" but uses no Valve/Activision names, logos o
   - `tank/model.glb` (`d4b372a6-892c-49cd-ae8a-3fc6e41a996f`, decimated to `19,572` tris, source `ScenePocket-d4b372a6.zip`, GLB SHA-256 `0f5c42b12778d793dd0f9ad74e5005aaef489feb807a7d9713dd460901c255aa`)
   - `kaveh/model.glb` (`188ecd95-6ed3-43ba-8baa-b8661929a438`, decimated to `19,544` tris, playable `OperatorMenu` operator, source `ScenePocket-188ecd95.zip`, GLB SHA-256 `473da9d485134514d92ce271ec6bf547007888e9bc0067931458b60c6d823cbb`)
 - **Excluded:** All bundled `animations-public/human_*.fbx` clips in the source archives were rejected due to unverified origin; existing 52-bone OwnRig (`immortal/clips-core.glb`, `soldier/clips-core.glb`, `soldier/clips-lobby.glb`) and CC0 UAL (`ual-characters/animations.glb`) animations are used instead. See `public/assets/characters/NOTICE.md` and `docs/ASSET_LICENSES.md`.
+
+## Alcatraz Island (`public/assets/alcatraz/*`) — Poly Haven (CC0) & procedural textures / props
+- **Terrain, building & ground PBR textures + 6 Meshopt GLB props** (`old_military_crate_lod.glb`, `modular_wooden_pier_lod.glb`, `modular_chainlink_fence.glb`, `barrel_03.glb`, `portable_generator_mobile.glb`, `worn_metal_rack_lod_512.glb`): CC0 textures & models from Poly Haven (`https://polyhaven.com`) plus procedural baked terrain/water/road maps; exact URLs and asset breakdown in `docs/ALCATRAZ-ASSET-SOURCES.md`, Three.js MIT notice in `docs/THREE-MIT.txt`.
+

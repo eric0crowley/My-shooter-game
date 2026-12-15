@@ -21,6 +21,8 @@ import { buildQayen } from './Qayen.js';
 import { qayenColliders, QAYEN_HALF, qayenSurfaceAt, qayenHeightAt } from './QayenLayout.js';
 import { buildIsland } from './Island.js';
 import { islandColliders, ISLAND_HALF, islandSurfaceAt, islandHeightAt } from './IslandLayout.js';
+import { buildAlcatraz } from './Alcatraz.js';
+import { alcatrazColliders, ALCATRAZ_HALF, alcatrazSurfaceAt, alcatrazHeightAt } from './AlcatrazLayout.js';
 import { createGrassField } from '../render/GrassField.js';
 import { createAmbientMotes } from '../render/AmbientMotes.js';
 import { createMoodController } from '../render/MoodWeather.js';
@@ -43,6 +45,7 @@ export const MAPS = [
   { id: 'outpost', art: 'menu/map-outpost.webp', name: 'پاسگاه کویر', en: 'DESERT OUTPOST', desc: 'محوطهٔ متروکه وسط کویر: فروشگاه قدیمی وسط، کلبه‌های دوطبقه و آشیانه‌های زنگ‌زده در گوشه‌ها، دیوار بتنی و سیم‌خاردار؛ سایت A در حیاط شمال‌شرقی، B در حیاط غربی.', size: '60×60 m', snd: true },
   { id: 'qayen', art: 'menu/map-qayen.webp', name: 'شهر قاین', en: 'QAYEN CITY', desc: 'شهر تاریخی قاین (۲۴۰×۲۴۰): مسجد جامع در میانه، ارگ و قلعه در شمال، محلهٔ خشتی در غرب، بازار و جادهٔ سنتو در شرق و قنات در جنوب؛ ۵ محله و ۳ رده لوت بتل رویال.', size: '240×240 m', br: true },
   { id: 'island', art: 'menu/map-island.webp', name: 'جزیرهٔ جهان‌باز', en: 'OPEN ISLAND', desc: 'جزیرهٔ ساحلی و جنگلی (۲۸۰×۲۸۰): قلهٔ مخابراتی میانه، پایگاه رادار و آشیانه در شمال، اسکلهٔ چوبی در جنوب، روستای نخلستان در غرب و ویرانه‌های شرق؛ ۵ منطقه و ۳ رده لوت بتل رویال.', size: '280×280 m', br: true },
+  { id: 'alcatraz', art: 'menu/map-alcatraz.webp', name: 'آلکاتراز', en: 'ALCATRAZ', desc: 'جزیرهٔ زندان آلکاتراز (۴۰۰×۴۰۰): زندان مرکزی سه‌طبقه با زیرزمین و حیاط هواخوری، اسکله و انبار، صنایع مدل و جدید، نیروگاه، باشگاه افسران، خانهٔ رئیس، فانوس دریایی و لاشهٔ کشتی؛ ۱۲ منطقه و ۳ رده لوت بتل رویال.', size: '400×400 m', br: true },
 ];
 export const DEFAULT_MAP = 'range';
 export const TRAINING_MAP = 'yard';
@@ -179,6 +182,15 @@ function atmosphereConfigFor(id) {
       motes: { color: 0x9c8b74, radius: 14, height: 3.2, windSpeed: 0.25, opacity: 0.10 },
     };
   }
+  if (id === 'alcatraz') {
+    return {
+      windStrength: 0.13,
+      mood: 'calm',
+      supportedMoods: ['calm', 'windy', 'goldenHour', 'storm'],
+      heightAt: alcatrazHeightAt,
+      motes: { color: 0xc8dce6, radius: 22, height: 4.5, windSpeed: 1.30, opacity: 0.45 },
+    };
+  }
   return null;
 }
 
@@ -292,6 +304,7 @@ function buildMapRaw(id, scene, options) {
   else if (id === 'outpost') world = buildOutpost(scene, { ...options, pbr });
   else if (id === 'qayen') world = buildQayen(scene, { ...options, pbr });
   else if (id === 'island') world = buildIsland(scene, { ...options, pbr });
+  else if (id === 'alcatraz') world = buildAlcatraz(scene, { ...options, pbr });
   else world = { id: 'yard', mapProps: true, skyline: {}, ...buildWorld(scene, { ...options, pbr }) };
   if (world && !world.pbr && pbr !== FLAT_PBR) world.pbr = pbr;
   return world;
@@ -309,6 +322,7 @@ export function mapPreview(id) {
   if (id === 'outpost') return { half: OUTPOST_HALF, boxes: outpostColliders(), sand: true, sites: OUTPOST_SITES };
   if (id === 'qayen') return { half: QAYEN_HALF, boxes: qayenColliders(), sand: true, street: true };
   if (id === 'island') return { half: ISLAND_HALF, boxes: islandColliders(), sand: true, water: true };
+  if (id === 'alcatraz') return { half: ALCATRAZ_HALF, boxes: alcatrazColliders(), sand: true, water: true };
   const half = 30;
   const boxes = [
     { minX: -30.5, maxX: 30.5, minZ: -30.5, maxZ: -29.5, maxY: 6 }, { minX: -30.5, maxX: 30.5, minZ: 29.5, maxZ: 30.5, maxY: 6 },
@@ -328,5 +342,6 @@ export function surfaceAt(mapId, x = 0, z = 0) {
   if (mapId === 'outpost') return outpostSurfaceAt(x, z);
   if (mapId === 'qayen') return qayenSurfaceAt(x, z);
   if (mapId === 'island') return islandSurfaceAt(x, z);
+  if (mapId === 'alcatraz') return alcatrazSurfaceAt(x, z);
   return null;
 }
