@@ -21,6 +21,9 @@ import { SelectiveGlow } from '../src/render/SelectiveGlow.js';
 import { operatorMaterial } from '../src/characters/OperatorSkins.js';
 import { zombieMaterial } from '../src/characters/ZombieLook.js';
 import { applyFppSleeveMaterial } from '../src/player/FppArmsController.js';
+import { createPatinaBank } from '../src/render/PatinaShader.js';
+import { createDecalAndSparkPool } from '../src/render/ImpactDecalPool.js';
+import { createPupilFlashlight } from '../src/render/PupilFlashlight.js';
 import { buildMap } from '../src/maps/index.js';
 import { runWebglSmoke } from './webgl-smoke.mjs';
 
@@ -187,8 +190,26 @@ export function runStaticShaderSmoke() {
     checks.push(verifyShaderMaterial('SelectiveGlow:bloom', glow.material));
     glow.dispose();
 
+    const patina = createPatinaBank();
+    const patStone = patina.apply(new THREE.MeshStandardMaterial({ color: 0x888888 }), { mode: 'stone', wetFloor: true });
+    const patMetal = patina.apply(new THREE.MeshStandardMaterial({ color: 0x777777 }), { mode: 'metal' });
+    checks.push(verifyShaderMaterial('PatinaShader:stoneWet', patStone, { requireCompileHook: true }));
+    checks.push(verifyShaderMaterial('PatinaShader:metal', patMetal, { requireCompileHook: true }));
+    patStone.dispose();
+    patMetal.dispose();
+    patina.dispose();
+
+    const fxScene = new THREE.Scene();
+    const decalPool = createDecalAndSparkPool(fxScene);
+    checks.push(verifyShaderMaterial('ImpactDecalPool:decal', decalPool.decalMesh.material));
+    decalPool.dispose();
+
+    const flashlight = createPupilFlashlight(fxScene, { enabled: true });
+    checks.push(verifyShaderMaterial('PupilFlashlight:cone', flashlight.cone.material));
+    flashlight.dispose();
+
     // 8. Map-specific custom shader hooks across atmosphere maps + tiers
-    for (const mapId of ['island', 'qayen', 'persepolis']) {
+    for (const mapId of ['island', 'qayen', 'persepolis', 'alcatraz']) {
       for (const tier of Object.keys(GRASS_TIERS)) {
         const mapScene = new THREE.Scene();
         const world = buildMap(mapId, mapScene, { tier });

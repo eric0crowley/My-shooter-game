@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
 import { applyCanopyWind } from '../render/CanopyWind.js';
+import { createPatinaBank } from '../render/PatinaShader.js';
 import { buildLandmarkShadows } from '../render/LandmarkShadows.js';
 import { createGltfLoader } from '../core/GltfLoader.js';
 import { instanceModel } from './ModelProps.js';
@@ -309,6 +310,7 @@ export function buildIsland(scene, options = {}) {
   const concrete = pbr.material('concrete');
   const plaster = pbr.material('plaster');
   const planks = pbr.material('planks', { metres: 1.25 });
+  const patina = createPatinaBank();
   const texRock = loadMapTex(assetUrl, 'assets/alcatraz/rock_boulder_dry.jpg', { repeat: 2, srgb: true });
   const texBrick = loadMapTex(assetUrl, 'assets/alcatraz/white_bricks-muted.jpg', { repeat: 2, srgb: true });
   const texBrickN = loadMapTex(assetUrl, 'assets/alcatraz/white_bricks-normal-512.jpg', { repeat: 2, srgb: false });
@@ -352,6 +354,13 @@ export function buildIsland(scene, options = {}) {
     foliage: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 }),
     beacon: new THREE.MeshStandardMaterial({ color: 0xff3b2f, emissive: 0xff2211, emissiveIntensity: 1.4 }),
   };
+
+  patina.apply(M.rock.material, { mode: 'stone', strength: 0.48, wetFloor: true });
+  patina.apply(M.stone.material, { mode: 'stone', strength: 0.50 });
+  patina.apply(M.concrete.material, { mode: 'stone', strength: 0.48, wetFloor: true });
+  patina.apply(M.jersey.material, { mode: 'stone', strength: 0.45 });
+  patina.apply(M.metal.material, { mode: 'metal', strength: 0.62 });
+  patina.apply(M.barrel.material, { mode: 'metal', strength: 0.58 });
 
   buildTerrainMesh(root, assetUrl);
   const { oceanMat, waterMap } = buildOceanAndArchipelago(root, assetUrl);
@@ -752,6 +761,7 @@ export function buildIsland(scene, options = {}) {
   let clock = 0;
   const update = (dt, pos = null) => {
     clock += dt || 0;
+    patina.update(dt);
     canopyWind?.update(dt);
     radarPivot.rotation.y = clock * 0.7;
     oceanMat.roughness = 0.22 + Math.sin(clock * 1.4) * 0.04;
@@ -803,6 +813,7 @@ export function buildIsland(scene, options = {}) {
     stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length, assets: assetStats },
     canopyWind,
     landmarkShadows,
+    patina,
     setTier,
     ready: Promise.all([pbr.ready, realAssetsPromise]),
     update,

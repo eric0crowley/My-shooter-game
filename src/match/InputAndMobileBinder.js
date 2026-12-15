@@ -78,6 +78,7 @@ export function createInputAndMobileBinding({
   createMapVoteController,
   installBackHandler,
   getKillcamReplay,
+  flashlight,
   state,
 }) {
   const autoFire = new AutoFireController();
@@ -271,6 +272,7 @@ export function createInputAndMobileBinding({
     if (event.code === 'KeyQ') weapon.switchNext();
     if (event.code === 'KeyG' && !event.repeat) throwGrenade();
     if (event.code === 'KeyH' && !event.repeat) toggleFireMode();
+    if (event.code === 'KeyL' && !event.repeat && flashlight) { flashlight.toggle(); soundEffects.ui?.('click'); }
     if (event.code === 'KeyV' && !event.repeat) weapon.inspect();
     if (getPhase2()?.handleKeyDown(event)) return;
     if (event.code === 'KeyT' && !event.repeat) setViewMode(getViewMode() === 'tpp' ? 'fpp' : 'tpp');

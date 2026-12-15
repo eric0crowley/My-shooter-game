@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries, deinterleaveGeometry } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createPickups } from '../world/World.js';
 import { createGltfLoader } from '../core/GltfLoader.js';
+import { createPatinaBank } from '../render/PatinaShader.js';
 import {
   ALCATRAZ_TERRAIN_MX,
   ALCATRAZ_TERRAIN_MZ,
@@ -270,6 +271,18 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
     light: new THREE.MeshStandardMaterial({ color: 0xffedbb, emissive: 0xffd79b, emissiveIntensity: 1.15 }),
     yellow: new THREE.MeshStandardMaterial({ color: 0xb5a26e, roughness: 1 }),
   };
+
+  const patina = createPatinaBank();
+  patina.apply(M.wall, { mode: 'stone', strength: 0.50 });
+  patina.apply(M.wallDark, { mode: 'stone', strength: 0.56 });
+  patina.apply(M.floor, { mode: 'stone', strength: 0.45, wetFloor: true });
+  patina.apply(M.quay, { mode: 'stone', strength: 0.58, wetFloor: true });
+  patina.apply(M.lighthouseStone, { mode: 'stone', strength: 0.46 });
+  patina.apply(M.cellroof, { mode: 'stone', strength: 0.50, wetFloor: true });
+  patina.apply(M.prisonRoof, { mode: 'stone', strength: 0.50, wetFloor: true });
+  patina.apply(M.metal, { mode: 'metal', strength: 0.65 });
+  patina.apply(M.tank, { mode: 'metal', strength: 0.58 });
+  patina.apply(M.rust, { mode: 'metal', strength: 0.65 });
 
   // Water plane at y = ALCATRAZ_WATER_Y (0.0 m)
   const waterMap = makeTex('water', 18, 18);
@@ -1222,6 +1235,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
   let clock = 0;
   const update = (dt, pos = null) => {
     clock += dt || 0;
+    patina.update(dt);
     beaconPivot.rotation.y = clock * 0.85;
     seaMat.roughness = 0.28 + Math.sin(clock * 1.1) * 0.04;
     if (waterMap) {
@@ -1265,6 +1279,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
     grading: 'alcatraz',
     sky: { zenith: 0x3b6d8c, horizon: 0x9db8b9, sun: SUN_POS },
     atmosphere: { background: 0x9db8b9, fog: [0x9db8b9, 180, 560] },
+    patina,
     setTier,
     ready,
     update,

@@ -156,3 +156,7 @@ The menu is "tactical-shooter style" but uses no Valve/Activision names, logos o
 
 ## Alcatraz Island (`public/assets/alcatraz/*`) — Poly Haven (CC0) & procedural textures / props
 - **Terrain, building & ground PBR textures + 6 Meshopt GLB props** (`old_military_crate_lod.glb`, `modular_wooden_pier_lod.glb`, `modular_chainlink_fence.glb`, `barrel_03.glb`, `portable_generator_mobile.glb`, `worn_metal_rack_lod_512.glb`): CC0 textures & models from Poly Haven (`https://polyhaven.com`) plus procedural baked terrain/water/road maps; exact URLs and asset breakdown in `docs/ALCATRAZ-ASSET-SOURCES.md`, Three.js MIT notice in `docs/THREE-MIT.txt`.
+
+## Hollow Wake Cleanroom Reference (MIT) — Procedural Patina, Impact Pool, Pupil Flashlight & Procedural Synth
+- **What:** Clean-room WebGL2/Three.js `r160.1` procedural systems adapted into `src/render/PatinaShader.js` (triplanar oxide/damp/puddle `onBeforeCompile` shader), `src/render/ImpactDecalPool.js` (zero-alloc `48` wet-to-dry decals + `64` sparks `InstancedMesh`), `src/render/PupilFlashlight.js` (`256×256` collimator `SpotLight.map` + 1-draw Fresnel cone), and `src/audio/ProceduralSynth.js` (zero-asset Web Audio synth & `BiquadFilter` occlusion).
+- **Licence:** © 2026 Clean-Room WebGL2 Reference Contributors, MIT Licence (`hollow-wake-cleanroom`).

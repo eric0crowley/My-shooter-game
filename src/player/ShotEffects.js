@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { impactFx } from '../combat/Materials.js';
+import { createDecalAndSparkPool } from '../render/ImpactDecalPool.js';
 
 // A small fixed-size particle pool: no mesh or material allocated per shot.
 // Cosmetic only: gameplay collision is determined in Weapon/collision.js.
@@ -86,6 +87,9 @@ export class ShotEffects {
     this.puffs = new THREE.Points(this.puffGeo, new THREE.PointsMaterial({ size: .42, map: puffTex, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }));
     this.puffs.name = 'impact-puffs'; this.puffs.frustumCulled = false; this.puffs.raycast = () => {};
     scene.add(this.puffs);
+    this.scene = scene;
+    this.elapsed = 0;
+    this.impactPool = createDecalAndSparkPool(scene);
   }
   hideInstance(mesh, i) {
     this.decalTransform.position.set(0, -1000, 0); this.decalTransform.scale.setScalar(.0001); this.decalTransform.rotation.set(0, 0, 0);
@@ -117,6 +121,13 @@ export class ShotEffects {
     t.rotation.set(0, Math.random() * Math.PI * 2, 0);
     t.scale.setScalar((kill ? 1.1 : .6) * (.8 + Math.random() * .4));
     t.updateMatrix(); this.blood.setMatrixAt(i, t.matrix); this.blood.instanceMatrix.needsUpdate = true;
+    this.impactPool?.stampDecal?.(
+      { x: point.x + dir.x * .45, y: floorY + .016, z: point.z + dir.z * .45 },
+      { x: 0, y: 1, z: 0 },
+      this.elapsed,
+      0,
+      kill ? 1.15 : .78,
+    );
     return i;
   }
   hideDecal(i) {
@@ -144,7 +155,11 @@ export class ShotEffects {
   impact(point, normal, material = 'concrete') {
     const fx = impactFx(material);
     if (fx.hole >= 0) this.addDecal(point, normal, fx.hole);
+    if (fx.hole >= 0) {
+      this.impactPool?.stampDecal?.(point, normal, this.elapsed, 1, .72);
+    }
     const nx = normal?.x || 0, ny = normal?.y || 1, nz = normal?.z || 0;
+    if (fx.sparks) this.impactPool?.spawnSparks?.(point, normal, Math.min(10, fx.sparks + 2), 0.02);
     const spawn = (count, col, speed, life, up = 0) => {
       for (let p = 0; p < count; p++) {
         const i = this.next++ % this.capacity, k = i * 3;
@@ -197,13 +212,32 @@ export class ShotEffects {
       this.puffCol[i * 4 + 3] = .55 * t;
     }
     if (puffDirty) { this.puffGeo.attributes.position.needsUpdate = true; this.puffGeo.attributes.color.needsUpdate = true; }
+    this.elapsed += dt;
+    this.impactPool?.update?.(dt, this.elapsed);
   }
   clear() {
     for (let i = 0; i < this.decalCapacity; i++) this.hideDecal(i);
     this.decalAge.fill(Infinity); this.decals.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < this.bloodCapacity; i++) this.hideInstance(this.blood, i); this.blood.instanceMatrix.needsUpdate = true;
     if (this.puffLife) { this.puffLife.fill(0); for (let i = 0; i < this.puffCapacity; i++) this.puffPos[i * 3 + 1] = -1000; this.puffGeo.attributes.position.needsUpdate = true; }
-    this.life.fill(0);for(let i=0;i<this.capacity;i++)this.positions[i*3+1]=-1000;this.geometry.attributes.position.needsUpdate=true; }
+    this.life.fill(0);for(let i=0;i<this.capacity;i++)this.positions[i*3+1]=-1000;this.geometry.attributes.position.needsUpdate=true;
+    this.impactPool?.clear?.();
+  }
+  dispose() {
+    this.impactPool?.dispose?.();
+    this.geometry?.dispose?.();
+    this.material?.dispose?.();
+    this.decals?.geometry?.dispose?.();
+    this.decals?.material?.map?.dispose?.();
+    this.decals?.material?.dispose?.();
+    this.blood?.geometry?.dispose?.();
+    this.blood?.material?.map?.dispose?.();
+    this.blood?.material?.dispose?.();
+    this.puffGeo?.dispose?.();
+    this.puffs?.material?.map?.dispose?.();
+    this.puffs?.material?.dispose?.();
+    this.scene?.remove?.(this.points, this.decals, this.blood, this.puffs);
+  }
 }
 
 // v1.4 bullet-hole atlas (128 px, 2×2): procedural, no download.

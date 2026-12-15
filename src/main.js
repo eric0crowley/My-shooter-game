@@ -238,7 +238,7 @@ const worldBoot = setupRendererAndWorld({
 });
 const {
   renderer, gpu, scene, camera, viewCamera, skyDome, world, worldMaxY,
-  decals, skyline, blobShadows, selectiveGlow, shaderWarmup, dynamicRes, frameLimiter,
+  decals, skyline, blobShadows, selectiveGlow, flashlight, shaderWarmup, dynamicRes, frameLimiter,
   mapStorage, sessionStore, currentMapId, menuMapId,
   tierPreset, applyPixelRatio, applyHighGraphics, shareLightsWithViewmodel,
 } = worldBoot;
@@ -417,6 +417,8 @@ document.addEventListener('click', (e) => {
 }, true);
 const zombieAudio = new ZombieAudio((position) => soundEffects.zombie(position, camera.position, camera));
 const shotEffects = new ShotEffects(scene);
+world.registerDisposable?.(() => shotEffects.dispose?.());
+world.registerDisposable?.(() => soundEffects.disposeSynth?.());
 const killFx = new KillFx(scene); // v1.2 skin kill effects
 let skinStage = 1, fxClock = 0;
 const enemyVisualCuller = new EnemyVisualCuller();
@@ -1158,6 +1160,7 @@ inputBinding = createInputAndMobileBinding({
   AutoFireController: AutoFire, analogStick, gyroDelta, toggleSprintControl, resetSprintControl, sprintCtl,
   createMapVoteController, installBackHandler,
   getKillcamReplay: () => killcamReplay,
+  flashlight,
   state: {
     get running() { return running; }, set running(v) { running = v; },
     get gameOver() { return gameOver; },
@@ -1410,7 +1413,7 @@ const { stepFrameSimulation, presentFrame } = createFrameRunner({
     document, scene, camera, renderer, controls,
     world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells,
     enemyMgr, brRuntime, skyline, updateSky: (dt) => updateSky(skyDome, dt), cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion, killcamRing, killcamReplay,
-    secondaryFire, blobShadows, enemyVisualCuller,
+    secondaryFire, blobShadows, enemyVisualCuller, flashlight,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
     buildHostStatePacket, tickNet,
     lanTransport, getLanRole: () => lanRole, getLanMatchStarted: () => lanMatchStarted,

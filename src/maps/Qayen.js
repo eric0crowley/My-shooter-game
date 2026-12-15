@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
 import { applyCanopyWind } from '../render/CanopyWind.js';
+import { createPatinaBank } from '../render/PatinaShader.js';
 import { buildLandmarkShadows } from '../render/LandmarkShadows.js';
 import { createGltfLoader } from '../core/GltfLoader.js';
 import { instanceModel } from './ModelProps.js';
@@ -373,6 +374,7 @@ export function buildQayen(scene, options = {}) {
   const concrete = pbr.material('concrete');
   const plaster = pbr.material('plaster');
   const planks = pbr.material('planks', { metres: 1.25 });
+  const patina = createPatinaBank();
   const M = {
     earth: makeTexMat(plaster, 0xd8c8ae, { diff: 'assets/alcatraz/aerial_beach_01.jpg', norm: 'assets/alcatraz/gravel_concrete_03-normal-512.jpg' }, 36, 36, { roughness: 0.96 }),
     plaza: makeTexMat(concrete, 0xe8deca, { diff: 'assets/alcatraz/gravel_concrete_03.jpg', norm: 'assets/alcatraz/gravel_concrete_03-normal-512.jpg' }, 8, 8, { roughness: 0.88 }),
@@ -400,6 +402,11 @@ export function buildQayen(scene, options = {}) {
 
   // ---------- Ground + Mosque Plaza + Dry Qanat Channel ----------
   const groundMat = M.earth.material.clone(); groundMat.color.setHex(M.earth.color);
+  patina.apply(groundMat, { mode: 'stone', strength: 0.34 });
+  patina.apply(M.plaza.material, { mode: 'stone', strength: 0.44 });
+  patina.apply(M.qanatCurb.material, { mode: 'stone', strength: 0.52 });
+  patina.apply(M.mudWall.material, { mode: 'stone', strength: 0.45 });
+  patina.apply(M.wellStone.material, { mode: 'stone', strength: 0.48 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(540, 540), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -434,6 +441,7 @@ export function buildQayen(scene, options = {}) {
     bldMat.normalMap = loadMapTex(texLoader, assetUrl('assets/alcatraz/white_bricks-normal-512.jpg'), 0.25, 0.25, false);
     bldMat.normalScale = new THREE.Vector2(0.55, 0.55);
   }
+  patina.apply(bldMat, { mode: 'stone', strength: 0.38 });
   const chunksMap = new Map();
   const chunkFor = (x, z) => {
     const cx = Math.floor((x + H) / 80), cz = Math.floor((z + H) / 80);
@@ -736,6 +744,7 @@ export function buildQayen(scene, options = {}) {
     stats: { buildings: layout.buildings.length, buildingTris, chunks: chunks.length, assets: assetStats },
     canopyWind,
     landmarkShadows,
+    patina,
     setTier,
     ready: Promise.all([pbr.ready, realAssetsPromise]),
     update,

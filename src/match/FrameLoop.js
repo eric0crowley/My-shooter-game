@@ -175,6 +175,13 @@ export function createFrameRunner({ state, deps }) {
     } else state.stepDistance = Math.min(state.stepDistance, 1.2);
     shotEffects.update(dt);
     state.fxClock += dt; killFx.update(dt, state.fxClock);
+    deps.flashlight?.update?.(camera);
+    soundEffects.updateSynth?.(
+      state.fxClock,
+      state.activeMode === 'zombie' ? 0.55 : 1,
+      Math.max(0, 1 - (player.health || 100) / (player.maxHealth || 100)),
+      state.activeMode === 'zombie' ? 0.6 : 0,
+    );
     shells.update(dt);
     grenades.update(dt);
     enemyMgr.activeHazards = grenades.live?.length ? grenades.live : null;

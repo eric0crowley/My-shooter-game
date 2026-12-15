@@ -112,6 +112,7 @@ export function attachWorldDisposer(world, scene = null, trackedRoots = [], extr
     try { world.canopyWind?.dispose?.(); } catch { /* ignore */ }
     try { world.mood?.dispose?.(); } catch { /* ignore */ }
     try { world.pbr?.dispose?.(); } catch { /* ignore */ }
+    try { world.patina?.dispose?.(); } catch { /* ignore */ }
 
     for (const item of state.extras) {
       try {

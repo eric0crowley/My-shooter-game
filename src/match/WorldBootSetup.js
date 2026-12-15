@@ -1,4 +1,5 @@
 import { installMeshBvh, buildSceneMeshBvh, disposeSceneMeshBvh } from '../render/MeshBvh.js';
+import { createPupilFlashlight } from '../render/PupilFlashlight.js';
 
 /**
  * Renderer, camera/viewmodel dual-layer setup, map world build, decals,
@@ -189,6 +190,12 @@ export function setupRendererAndWorld({
     ? new SelectiveGlow({ width: window.innerWidth, height: window.innerHeight, enabled: graphicsTier === 'high' })
     : null;
   if (selectiveGlow) world.registerDisposable?.(selectiveGlow);
+  const flashlight = createPupilFlashlight(scene, {
+    enabled: currentMapId === 'metro' || world.mood?.getMood?.() === 'night',
+    shadowsOn: graphicsTier === 'high',
+    mapRes: graphicsTier === 'high' ? 1024 : 512,
+  });
+  world.registerDisposable?.(() => flashlight.dispose());
   const applyHighGraphics = createHdriController({ scene, renderer, assetUrl, debugFlags, world, preferences, shaderWarmup });
   window.addEventListener('pagehide', () => world?.dispose?.());
   mountMapPicker({
@@ -198,7 +205,7 @@ export function setupRendererAndWorld({
 
   return {
     renderer, gpu, scene, camera, viewCamera, skyDome, world, worldMaxY,
-    decals, skyline, blobShadows, selectiveGlow, shaderWarmup, dynamicRes, frameLimiter,
+    decals, skyline, blobShadows, selectiveGlow, flashlight, shaderWarmup, dynamicRes, frameLimiter,
     mapStorage, sessionStore, currentMapId, menuMapId,
     getGraphicsTier: () => graphicsTier,
     setGraphicsTier: (t) => { graphicsTier = t; },

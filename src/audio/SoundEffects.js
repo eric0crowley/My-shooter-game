@@ -3,6 +3,7 @@ import { SampleLoadQueue } from './SampleLoadQueue.js';
 import { spatialize, occludedBy } from './Spatial.js';
 import { gunfireMix } from './Gunfire.js';
 import { AudioLoudnessTable } from './AudioLoudness.js';
+import { createProceduralSynth } from './ProceduralSynth.js';
 
 const ZOMBIE_SAMPLES = Object.freeze({
   'zombie:0': 'third-party/zombie-sfx/01.mp3',
@@ -140,7 +141,22 @@ export class SoundEffects {
     this.musicEl = null; this.musicKind = null; this.musicFade = null;
     this.duckGain = null;
     this.onDuck = null;
+    this.synth = createProceduralSynth();
     this.acousticProfile = { zoneType: 'open', indoor: 0, reverbGain: REVERB.outdoor, toneHz: 1800, slapDelay: 0.12, slapGain: 0.04 };
+  }
+
+  updateSynth(time, openAmount = 1, stressLevel = 0, humGain = 0) {
+    if (!this.context) return;
+    this.synth?.update?.(time, openAmount, stressLevel, humGain);
+  }
+
+  playArcZap() {
+    if (!this.context) return;
+    this.synth?.playArcZap?.();
+  }
+
+  disposeSynth() {
+    this.synth?.dispose?.();
   }
 
   /**
@@ -887,6 +903,9 @@ export class SoundEffects {
   footstep(sprinting = false, surface = 'concrete') {
     // Pillar 3: subtle tactical gear / sling rustle on movement
     this.noise(0.042, sprinting ? 0.028 : 0.014, sprinting ? 2150 : 1600);
+    if (this.context && (surface === 'water' || surface === 'metal')) {
+      this.synth?.playStep?.(surface === 'water');
+    }
     if (surface === 'sand' || surface === 'dirt') {
       if (this.tp(`step_gravel_${1 + Math.floor(Math.random() * 4)}`, { volume: sprinting ? .36 : .25, rate: surface === 'sand' ? .88 : .96, jitter: .07 })) return;
       this.noise(0.075, sprinting ? 0.065 : 0.042, surface === 'sand' ? 920 : 1150);
