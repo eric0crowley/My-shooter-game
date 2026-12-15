@@ -1,3 +1,5 @@
+import { installMeshBvh, buildSceneMeshBvh, disposeSceneMeshBvh } from '../render/MeshBvh.js';
+
 /**
  * Renderer, camera/viewmodel dual-layer setup, map world build, decals,
  * props/skyline, and initial HDRI/shader-warmup wiring extracted from src/main.js.
@@ -140,6 +142,14 @@ export function setupRendererAndWorld({
   });
 
   if (!debugFlags.has('nobatch')) batchStaticMeshes(scene);
+  installMeshBvh();
+  if (!debugFlags.has('nobvh')) {
+    buildSceneMeshBvh(scene);
+    Promise.resolve(world.ready).then(() => {
+      if (!world.disposed) buildSceneMeshBvh(scene);
+    }).catch(() => {});
+  }
+  world.registerDisposable?.(() => disposeSceneMeshBvh(scene));
   const decals = debugFlags.has('nodecals') ? null : (() => {
     const theme = { range: 'desert', harbor: 'harbor', yard: 'yard' }[currentMapId] || 'desert';
     const plan = decalPlan(world.colliders, {

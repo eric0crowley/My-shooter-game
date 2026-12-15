@@ -52,6 +52,12 @@ export function disposeObjectTree(root, scene = null, context = {}) {
       if (obj.userData?.sharedAsset) return;
       if (obj.geometry && typeof obj.geometry.dispose === 'function' && !seenGeometries.has(obj.geometry)) {
         seenGeometries.add(obj.geometry);
+        if (obj.geometry.boundsTree) {
+          try {
+            if (typeof obj.geometry.disposeBoundsTree === 'function') obj.geometry.disposeBoundsTree();
+            else obj.geometry.boundsTree = null;
+          } catch { /* ignore */ }
+        }
         try { obj.geometry.dispose(); } catch { /* ignore */ }
       }
       if (obj.material) disposeMaterialResource(obj.material, seenMaterials, seenTextures);

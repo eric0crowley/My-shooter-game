@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeColoured } from '../render/StaticBatcher.js';
 import { segmentIntersectsBox3D } from '../core/collision.js';
+import { invalidateColliderBvh } from '../core/ColliderBvh.js';
 
 // Grenades, explosive barrels and the shared explosion model.
 // Design reference only: the sample APK's script names (GrenadeObject,
@@ -342,7 +343,10 @@ export class BarrelSystem {
     barrel.group.visible = false;
     barrel.respawnRemaining = BARREL.respawn;
     const index = this.colliders.indexOf(barrel.collider);
-    if (index >= 0) this.colliders.splice(index, 1);
+    if (index >= 0) {
+      this.colliders.splice(index, 1);
+      invalidateColliderBvh(this.colliders);
+    }
     this.onExplode?.(new THREE.Vector3(barrel.position.x, 0.7, barrel.position.z), { radius: BARREL.radius, maxDamage: BARREL.maxDamage, source: 'barrel', barrel });
   }
 
@@ -366,7 +370,10 @@ export class BarrelSystem {
     barrel.fuse = -1;
     barrel.group.visible = true;
     barrel.group.rotation.set(0, 0, 0);
-    if (!this.colliders.includes(barrel.collider)) this.colliders.push(barrel.collider);
+    if (!this.colliders.includes(barrel.collider)) {
+      this.colliders.push(barrel.collider);
+      invalidateColliderBvh(this.colliders);
+    }
   }
 
   reset() { for (const barrel of this.barrels) this.restore(barrel); }

@@ -128,6 +128,13 @@ The menu is "tactical-shooter style" but uses no Valve/Activision names, logos o
   index buffers for characters, bot rifles and map props.
 - **Source:** https://github.com/zeux/meshoptimizer — © Arseny Kapoulkine, MIT licence.
 
+## three-mesh-bvh (MIT) — T2.3 static mesh & collider BVH raycast acceleration
+
+- **What:** `three-mesh-bvh` (`v0.8.3`, `peerThree >= 0.159.0`) used to accelerate static scene
+  mesh raycasts (`acceleratedRaycast` + `computeBoundsTree` / `disposeBoundsTree`) alongside our
+  zero-allocation `ColliderBvh` binary AABB BVH for line-of-sight, ballistics, pullback, and ping queries.
+- **Source:** https://github.com/gkjohnson/three-mesh-bvh — © Garrett Johnson, MIT licence.
+
 ## v1.0.1 decals & colour grading
 - All decal art (stains, cracks, contact AO, rust, container labels, dry grass) is drawn procedurally at runtime in `src/Decals.js` (Canvas 2D) — no external assets.
 - Colour grading is an original GLSL snippet injected into three.js tone-mapping chunks (`src/Grading.js`).

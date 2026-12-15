@@ -1,4 +1,4 @@
-import { segmentBoxEntry } from '../core/collision.js';
+import { anyColliderSegmentHit } from '../core/ColliderBvh.js';
 import { isSegmentBlockedBySmoke } from '../combat/TacticalGear.js';
 
 // Shared by practice and team/S&D bots. Inputs are world-space feet (shooter)
@@ -19,10 +19,7 @@ export function botLineOfSight(from, target, colliders, eyeHeight = BOT_EYE_HEIG
   losFrom.x = from.x; losFrom.y = (from.y || 0) + eyeHeight; losFrom.z = from.z;
   losTo.x = target.x; losTo.y = Number.isFinite(target.y) ? target.y : 1.4; losTo.z = target.z;
   if (isSegmentBlockedBySmoke(losFrom, losTo)) return false;
-  for (let i = 0; i < colliders.length; i++) {
-    if (segmentBoxEntry(losFrom, losTo, colliders[i]) !== null) return false;
-  }
-  return true;
+  return !anyColliderSegmentHit(losFrom, losTo, colliders);
 }
 
 /** Last-moment shot gate, AFTER shooter movement; acquisition is not permission

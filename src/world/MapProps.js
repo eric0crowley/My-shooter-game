@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createGltfLoader } from '../core/GltfLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
+import { invalidateColliderBvh } from '../core/ColliderBvh.js';
 
 // Poly Haven (CC0) props that dress the arena edges: a parked car, road
 // barriers, dumpsters, utility boxes, a roller-shutter door and clutter.
@@ -102,6 +103,7 @@ export function addMapProps(scene, colliders, assetUrl, { visuals = true, clutte
     const box = propCollider(def);
     if (box) colliders.push(box);
   }
+  invalidateColliderBvh(colliders);
   const loader = createGltfLoader();
   const group = new THREE.Group();
   group.name = 'map-props';

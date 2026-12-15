@@ -1,4 +1,4 @@
-import { segmentBoxEntry, segmentBoxSpan } from '../core/collision.js';
+import { firstColliderSegmentHit, forEachColliderSegmentSpan } from '../core/ColliderBvh.js';
 import { resolvePenetration } from '../combat/Penetration.js';
 
 const EPS = 1e-6;
@@ -16,13 +16,12 @@ export function traceAimRay(origin, direction, range, { colliders = [], targetHi
   const start = origin.clone().addScaledVector(dir, near);
   const end = origin.clone().addScaledVector(dir, range);
   let distance = range, kind = 'range', normal = null, box = null, hit = null;
-  for (const candidate of colliders) {
-    const entry = segmentBoxEntry(start, end, candidate);
-    if (!entry) continue;
-    const d = near + entry.t * (range - near);
-    if (d <= distance && (kind === 'range' || d < distance)) {
-      distance = d; normal = entry.normal; box = candidate; kind = 'cover';
-    }
+  const coverHit = firstColliderSegmentHit(start, end, colliders, 1);
+  if (coverHit) {
+    distance = near + coverHit.t * (range - near);
+    normal = coverHit.normal;
+    box = coverHit.box;
+    kind = 'cover';
   }
   if (dir.y < -1e-8) {
     const d = -origin.y / dir.y;
@@ -37,18 +36,16 @@ export function traceAimRay(origin, direction, range, { colliders = [], targetHi
       ? targetHit.distance : Infinity;
     const segment = range - near;
     const crossings = [];
-    for (const candidate of colliders) {
-      const span = segmentBoxSpan(start, end, candidate);
-      if (!span) continue;
-      const d = near + span.enter * segment;
-      if (d > range || d > targetDistance) continue;
+    forEachColliderSegmentSpan(start, end, colliders, (enter, exit, candidate) => {
+      const d = near + enter * segment;
+      if (d > range || d > targetDistance) return;
       crossings.push({
         distance: d,
-        thickness: Math.max(MIN_COVER_THICKNESS_M, (span.exit - span.enter) * segment),
+        thickness: Math.max(MIN_COVER_THICKNESS_M, (exit - enter) * segment),
         material: typeof candidate.material === 'string' ? candidate.material : null,
         box: candidate,
       });
-    }
+    });
     crossings.sort((a, b) => a.distance - b.distance);
     const resolved = resolvePenetration({ budget: penetration, crossings, targetDist: targetDistance, range });
     pierced = resolved.crossed;

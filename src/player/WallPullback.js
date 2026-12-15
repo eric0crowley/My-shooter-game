@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { segmentBoxEntry } from '../core/collision.js';
+import { firstColliderSegmentHit } from '../core/ColliderBvh.js';
 
 const _pullOrigin = new THREE.Vector3();
 const _pullEnd = new THREE.Vector3();
 const _pullDir = new THREE.Vector3();
+const _pullHit = { t: 1, normal: { x: 0, y: 0, z: 0 }, box: null };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 const WEAPON_REACH = {
@@ -66,13 +67,9 @@ export class WallPullbackController {
     _pullEnd.copy(_pullOrigin).addScaledVector(_pullDir, reach);
 
     let minDist = reach;
-    if (Array.isArray(colliders)) {
-      for (let i = 0; i < colliders.length; i++) {
-        const entry = segmentBoxEntry(_pullOrigin, _pullEnd, colliders[i]);
-        if (!entry) continue;
-        const d = entry.t * reach;
-        if (d < minDist) minDist = d;
-      }
+    if (Array.isArray(colliders) && colliders.length) {
+      const entry = firstColliderSegmentHit(_pullOrigin, _pullEnd, colliders, 1, _pullHit);
+      if (entry) minDist = entry.t * reach;
     }
     this.closestDistance = minDist < reach ? minDist : Infinity;
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { segmentBoxEntry } from '../core/collision.js';
+import { firstColliderSegmentHit } from '../core/ColliderBvh.js';
 
 export const COMMAND_WHEEL_ITEMS = Object.freeze([
   { id: 'attack', fa: 'حمله!', en: 'Attack!', glyph: '⚡', color: '#ff8a3a' },
@@ -16,11 +16,8 @@ export function raycastPingPoint(origin, dir, colliders = [], maxDist = 75) {
     z: origin.z + dir.z * maxDist,
   };
   let bestT = 1;
-  for (let i = 0; i < colliders.length; i++) {
-    const hit = segmentBoxEntry(origin, end, colliders[i]);
-    const t = typeof hit === 'number' ? hit : hit?.t;
-    if (Number.isFinite(t) && t >= 0 && t < bestT) bestT = t;
-  }
+  const hit = firstColliderSegmentHit(origin, end, colliders, 1);
+  if (hit && Number.isFinite(hit.t) && hit.t >= 0 && hit.t < bestT) bestT = hit.t;
   if (dir.y < -0.02) {
     const groundT = (0 - origin.y) / (dir.y * maxDist);
     if (groundT > 0 && groundT < bestT) bestT = groundT;
