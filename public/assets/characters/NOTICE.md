@@ -17,18 +17,18 @@
      - Rodin UUID: `0ba25d0e-ddca-471e-9bf5-76ccdd4b57af`
      - Source archive: `zombie3.zip` (SHA-256 `d31de98b1a5ad65dd5f0ec86e16d2b3d0e7694903b3ea2bfb5bacf9353cba0e0`)
      - Output GLB SHA-256: `b1aaac504a0a4e613f59c8633d1890629fe4fb8f410804728662736788c1daa3`
-  4. **Spitter (`spitter/model.glb`, 19,687 tris)**
+  4. **Spitter (`spitter/model.glb`, 19,998 tris)**
      - Rodin UUID: `24f06ac9-0ff2-4cb1-aff4-2280a7568aa6`
      - Source archive: `ScenePocket-24f06ac9.zip` (MD5 `213a8b5acc6727724b712715f095f4d7`)
-     - Output GLB SHA-256: `25a3a50b49dfab9beacf63708249ccc9828b41907139d24de372184019af87fc`
-  5. **Tank (`tank/model.glb`, 19,572 tris)**
+     - Output GLB SHA-256: `ee6c5534f365201b0fe4b06d5681e00b6ebb436d4c51636a3f3c927961d8c2c4`
+  5. **Tank (`tank/model.glb`, 20,000 tris)**
      - Rodin UUID: `d4b372a6-892c-49cd-ae8a-3fc6e41a996f`
      - Source archive: `ScenePocket-d4b372a6.zip`
-     - Output GLB SHA-256: `0f5c42b12778d793dd0f9ad74e5005aaef489feb807a7d9713dd460901c255aa`
-  6. **Kaveh (`kaveh/model.glb`, 19,544 tris, playable `OperatorMenu` operator)**
+     - Output GLB SHA-256: `a2f6332a25cbf26eb8bf9e9959881db0b34c8d69d8c5031f10f5230513171794`
+  6. **Kaveh (`kaveh/model.glb`, 19,998 tris, playable `OperatorMenu` operator)**
      - Rodin UUID: `188ecd95-6ed3-43ba-8baa-b8661929a438`
      - Source archive: `ScenePocket-188ecd95.zip`
-     - Output GLB SHA-256: `473da9d485134514d92ce271ec6bf547007888e9bc0067931458b60c6d823cbb`
+     - Output GLB SHA-256: `6ad5b4dfa13b679e4239a28da305d3e82bf29d0cb4832b817a3a785e11ea815f`
   7. **Trooper (`trooper/model.glb`, 19,892 tris, enemy operator bot)**
      - Pipeline: Decimated to ~20k triangles via `tools/decimate-ownrig-glb.mjs`, `EXT_meshopt_compression`
      - Output GLB SHA-256: `65769ffc33c6eebaa44739634cc637d69a2681313ae95899338bac7ce19469b9`

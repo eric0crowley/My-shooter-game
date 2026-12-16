@@ -73,6 +73,55 @@ test('Rodin characters (walker, screamer, mutant, spitter, tank, kaveh) meet 52-
   }
 });
 
+test('clean OwnRig GLBs (immortal, soldier, kaveh, spitter, tank) have zero UV-seam tears and conversion tools forbid simplifySloppy', async () => {
+  for (const script of ['tools/convert-rodin-characters.mjs', 'tools/decimate-ownrig-glb.mjs']) {
+    const src = fs.readFileSync(new URL(`../${script}`, import.meta.url), 'utf8');
+    assert.equal(/\.simplifySloppy\s*\(/.test(src), false, `${script} must not call simplifySloppy`);
+  }
+  // Expand this list as the remaining 6 Rodin characters are rebuilt from raw 500k sources.
+  for (const id of ['immortal', 'soldier', 'kaveh', 'spitter', 'tank']) {
+    const gltf = await loadWithoutImages(pub(`assets/characters/${id}/model.glb`));
+    let mesh;
+    gltf.scene.traverse((o) => { if (o.isMesh) mesh = o; });
+    assert.ok(mesh, `${id} has mesh`);
+    const g = mesh.geometry;
+    const pos = g.attributes.position;
+    const norm = g.attributes.normal;
+    const uv = g.attributes.uv;
+    const idx = g.index;
+    const tris = idx.count / 3;
+    let hugeUv = 0;
+    let medUv = 0;
+    let flipped = 0;
+    for (let i = 0; i < idx.count; i += 3) {
+      const a = idx.getX(i), b = idx.getX(i + 1), c = idx.getX(i + 2);
+      const maxEdge = Math.max(
+        Math.hypot(uv.getX(a) - uv.getX(b), uv.getY(a) - uv.getY(b)),
+        Math.hypot(uv.getX(b) - uv.getX(c), uv.getY(b) - uv.getY(c)),
+        Math.hypot(uv.getX(c) - uv.getX(a), uv.getY(c) - uv.getY(a)),
+      );
+      if (maxEdge > 0.25) hugeUv++;
+      else if (maxEdge > 0.10) medUv++;
+      const ax = pos.getX(a), ay = pos.getY(a), az = pos.getZ(a);
+      const bx = pos.getX(b) - ax, by = pos.getY(b) - ay, bz = pos.getZ(b) - az;
+      const cx = pos.getX(c) - ax, cy = pos.getY(c) - ay, cz = pos.getZ(c) - az;
+      const nx = by * cz - bz * cy, ny = bz * cx - bx * cz, nz = bx * cy - by * cx;
+      const vnx = norm.getX(a) + norm.getX(b) + norm.getX(c);
+      const vny = norm.getY(a) + norm.getY(b) + norm.getY(c);
+      const vnz = norm.getZ(a) + norm.getZ(b) + norm.getZ(c);
+      if (nx * vnx + ny * vny + nz * vnz < 0) flipped++;
+    }
+    assert.equal(hugeUv, 0, `${id} has ${hugeUv} huge (>0.25) cross-seam UV triangles`);
+    assert.equal(medUv, 0, `${id} has ${medUv} medium (0.10-0.25) UV triangles`);
+    assert.ok(flipped / tris < 0.02, `${id} flipped winding ratio ${(flipped / tris * 100).toFixed(2)}%`);
+    gltf.scene.traverse((o) => {
+      o.geometry?.dispose?.();
+      if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose());
+      else o.material?.dispose?.();
+    });
+  }
+});
+
 test('chooseZombieRole spawns walker, screamer (wave 2+), and mutant (wave 3+) cleanly', () => {
   assert.equal(chooseZombieRole(1, {}, () => 0.25), 'walker');
   assert.equal(chooseZombieRole(1, {}, () => 0.40), 'walker');

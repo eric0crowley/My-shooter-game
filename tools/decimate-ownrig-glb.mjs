@@ -135,13 +135,28 @@ function decimateCharacter(id) {
     ['LockBorder'],
   );
   if (simplifiedIndices.length / 3 > TARGET_TRIS * 1.1) {
-    [simplifiedIndices, simplifyError] = MeshoptSimplifier.simplifySloppy(
+    const srcCount = positions.length / 3;
+    const uvAccNorm = gltf.accessors[prim.attributes.TEXCOORD_0];
+    const uvScale = uvAccNorm.componentType === 5123 && uvAccNorm.normalized ? 1 / 65535 : 1;
+    const attrs = new Float32Array(srcCount * 5);
+    for (let i = 0; i < srcCount; i++) {
+      attrs[i * 5] = normals[i * 3];
+      attrs[i * 5 + 1] = normals[i * 3 + 1];
+      attrs[i * 5 + 2] = normals[i * 3 + 2];
+      attrs[i * 5 + 3] = uvs[i * 2] * uvScale;
+      attrs[i * 5 + 4] = uvs[i * 2 + 1] * uvScale;
+    }
+    [simplifiedIndices, simplifyError] = MeshoptSimplifier.simplifyWithAttributes(
       indices,
       positions,
       3,
+      attrs,
+      5,
+      [0.5, 0.5, 0.5, 300, 300],
       null,
       targetCount,
-      0.16,
+      1.0,
+      ['Permissive'],
     );
   }
 

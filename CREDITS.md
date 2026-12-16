@@ -149,9 +149,9 @@ The menu is "tactical-shooter style" but uses no Valve/Activision names, logos o
   - `walker/model.glb` (`b0d71033-a94f-4f67-ab77-beae6818c00e`, source `zombie.zip` SHA-256 `712db450de0dc128e7a7d8fddc845288b1fbc813d5835a530291eb1b19ada402`)
   - `screamer/model.glb` (`f8c95a05-d5f5-4e21-819f-3143a1fdc106`, source `zombie2.zip` SHA-256 `ff66d72693f9df813af79c3b5ff95ae81359130fe202fe474a5a1bf908078a37`)
   - `mutant/model.glb` (`0ba25d0e-ddca-471e-9bf5-76ccdd4b57af`, source `zombie3.zip` SHA-256 `d31de98b1a5ad65dd5f0ec86e16d2b3d0e7694903b3ea2bfb5bacf9353cba0e0`)
-  - `spitter/model.glb` (`24f06ac9-0ff2-4cb1-aff4-2280a7568aa6`, decimated to `19,687` tris, source `ScenePocket-24f06ac9.zip` MD5 `213a8b5acc6727724b712715f095f4d7`, GLB SHA-256 `25a3a50b49dfab9beacf63708249ccc9828b41907139d24de372184019af87fc`)
-  - `tank/model.glb` (`d4b372a6-892c-49cd-ae8a-3fc6e41a996f`, decimated to `19,572` tris, source `ScenePocket-d4b372a6.zip`, GLB SHA-256 `0f5c42b12778d793dd0f9ad74e5005aaef489feb807a7d9713dd460901c255aa`)
-  - `kaveh/model.glb` (`188ecd95-6ed3-43ba-8baa-b8661929a438`, decimated to `19,544` tris, playable `OperatorMenu` operator, source `ScenePocket-188ecd95.zip`, GLB SHA-256 `473da9d485134514d92ce271ec6bf547007888e9bc0067931458b60c6d823cbb`)
+  - `spitter/model.glb` (`24f06ac9-0ff2-4cb1-aff4-2280a7568aa6`, decimated to `19,998` tris, source `ScenePocket-24f06ac9.zip` MD5 `213a8b5acc6727724b712715f095f4d7`, GLB SHA-256 `ee6c5534f365201b0fe4b06d5681e00b6ebb436d4c51636a3f3c927961d8c2c4`)
+  - `tank/model.glb` (`d4b372a6-892c-49cd-ae8a-3fc6e41a996f`, decimated to `20,000` tris, source `ScenePocket-d4b372a6.zip`, GLB SHA-256 `a2f6332a25cbf26eb8bf9e9959881db0b34c8d69d8c5031f10f5230513171794`)
+  - `kaveh/model.glb` (`188ecd95-6ed3-43ba-8baa-b8661929a438`, decimated to `19,998` tris, playable `OperatorMenu` operator, source `ScenePocket-188ecd95.zip`, GLB SHA-256 `6ad5b4dfa13b679e4239a28da305d3e82bf29d0cb4832b817a3a785e11ea815f`)
 - **Excluded:** All bundled `animations-public/human_*.fbx` clips in the source archives were rejected due to unverified origin; existing 52-bone OwnRig (`immortal/clips-core.glb`, `soldier/clips-core.glb`, `soldier/clips-lobby.glb`) and CC0 UAL (`ual-characters/animations.glb`) animations are used instead. See `public/assets/characters/NOTICE.md` and `docs/ASSET_LICENSES.md`.
 
 ## Alcatraz Island (`public/assets/alcatraz/*`) — Poly Haven (CC0) & procedural textures / props

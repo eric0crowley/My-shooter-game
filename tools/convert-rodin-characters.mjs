@@ -208,11 +208,27 @@ function convert(character) {
     }
 
     // Keep a production-friendly base mesh (<= 20k tris by default); game runtime adds two more distance LODs.
+    // Never use simplifySloppy: Rodin meshes split vertices along UV islands, so sloppy welding
+    // collapses triangles across disconnected UV seams and smears textures across the body.
     const maxTargetTris = Math.max(2000, Number(process.env.RODIN_TARGET_TRIS) || 20000);
     const targetTriangles = Math.min(maxTargetTris, Math.floor(mesh.num_faces() * 0.15));
-    const [simplifiedIndices, simplifyError] = MeshoptSimplifier.simplifySloppy(
-      pointIndices, positions, 3, null, Math.max(1000, targetTriangles * 3), 0.16,
+    const targetIndexCount = Math.max(1000, targetTriangles * 3);
+    let [simplifiedIndices, simplifyError] = MeshoptSimplifier.simplify(
+      pointIndices, positions, 3, targetIndexCount, 0.08, ['LockBorder'],
     );
+    if (simplifiedIndices.length / 3 > maxTargetTris * 1.1) {
+      const attrs = new Float32Array(sourcePointCount * 5);
+      for (let i = 0; i < sourcePointCount; i++) {
+        attrs[i * 5] = normals[i * 3];
+        attrs[i * 5 + 1] = normals[i * 3 + 1];
+        attrs[i * 5 + 2] = normals[i * 3 + 2];
+        attrs[i * 5 + 3] = uvs[i * 2];
+        attrs[i * 5 + 4] = uvs[i * 2 + 1];
+      }
+      [simplifiedIndices, simplifyError] = MeshoptSimplifier.simplifyWithAttributes(
+        pointIndices, positions, 3, attrs, 5, [0.5, 0.5, 0.5, 300, 300], null, targetIndexCount, 1.0, ['Permissive'],
+      );
+    }
     const remap = new Int32Array(sourcePointCount).fill(-1);
     const compactIndices = new Uint32Array(simplifiedIndices.length);
     const compactPositions = [], compactNormals = [], compactUvs = [], compactJoints = [], compactWeights = [];
