@@ -174,15 +174,53 @@ body.scoped #crosshair { opacity: 0 !important; }
   position: absolute;
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -54%);
-  color: var(--orange);
-  font-size: 32px;
-  line-height: 1;
-  font-weight: 500;
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  color: #f4f7fa;
   opacity: 0;
-  text-shadow: 0 0 10px rgba(255, 173, 101, 0.72);
-  transition: opacity 70ms ease-out;
+  pointer-events: none;
+  z-index: 6;
+  filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.72));
+  transition: opacity 75ms ease-out;
 }
+
+#hitmarker .hm-ticks,
+#hitmarker .hm-burst {
+  position: absolute;
+  inset: 0;
+}
+
+#hitmarker .hm-ticks i,
+#hitmarker .hm-burst i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2.5px;
+  height: 8px;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: center center;
+}
+
+#hitmarker .hm-ticks i:nth-child(1) { transform: translate(-50%, -50%) rotate(45deg) translateY(-8px); }
+#hitmarker .hm-ticks i:nth-child(2) { transform: translate(-50%, -50%) rotate(135deg) translateY(-8px); }
+#hitmarker .hm-ticks i:nth-child(3) { transform: translate(-50%, -50%) rotate(225deg) translateY(-8px); }
+#hitmarker .hm-ticks i:nth-child(4) { transform: translate(-50%, -50%) rotate(315deg) translateY(-8px); }
+
+#hitmarker .hm-burst {
+  opacity: 0;
+}
+
+#hitmarker .hm-burst i {
+  width: 2px;
+  height: 6px;
+}
+
+#hitmarker .hm-burst i:nth-child(1) { transform: translate(-50%, -50%) rotate(45deg) translateY(-14px); }
+#hitmarker .hm-burst i:nth-child(2) { transform: translate(-50%, -50%) rotate(135deg) translateY(-14px); }
+#hitmarker .hm-burst i:nth-child(3) { transform: translate(-50%, -50%) rotate(225deg) translateY(-14px); }
+#hitmarker .hm-burst i:nth-child(4) { transform: translate(-50%, -50%) rotate(315deg) translateY(-14px); }
 
 #bottom-left,
 #bottom-right {
@@ -295,9 +333,12 @@ body.br-in-storm #damage-vignette {
 
 .weapon-hint {
   grid-column: 1 / -1;
-  margin-top: 7px;
-  color: var(--muted);
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(235, 249, 251, 0.1);
+  color: rgba(206, 224, 229, 0.72);
   font-size: 9px;
+  line-height: 1.35;
 }
 
 /* ---------- Touch controls ---------- */

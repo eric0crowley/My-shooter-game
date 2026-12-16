@@ -208,6 +208,15 @@ test('buildMap("alcatraz"): registered, fast build (<1.5s), raycast matches coll
   assert.match(alcatrazSrc, /new THREE\.Box3\(\)\.setFromObject\(rowboat\)/, 'Alcatraz normalizes rowboat GLB bounds');
   assert.doesNotMatch(alcatrazSrc, /rb\.scale\.setScalar\(0\.95\)/, 'Alcatraz must not use unnormalized 0.95 rowboat scale');
 
+  // Dockyard fill & practical floodlights are present and gated cleanly on tier !== 'low'
+  const dockLights = [];
+  root.getObjectByName('docks')?.traverse((o) => { if (o.isPointLight) dockLights.push(o); });
+  assert.equal(dockLights.length, 4, 'Alcatraz dockyard has 4 practical PointLights');
+  world.setTier('low');
+  assert.ok(dockLights.every((l) => !l.visible), 'low tier disables dock PointLights');
+  world.setTier('medium');
+  assert.ok(dockLights.every((l) => l.visible), 'medium tier enables dock PointLights');
+
   world.dispose();
   console.log('# alcatraz', JSON.stringify({ buildMs: +buildMs.toFixed(1), visibleDraws, visibleTris }));
 });

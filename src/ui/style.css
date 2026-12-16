@@ -20,8 +20,11 @@
   -webkit-backdrop-filter: none;
 }
 
-#hitmarker[data-hit-type="head"] { color:#ffe49d; transform:translate(-50%, -54%) scale(1.12); text-shadow:0 0 10px rgba(255,228,157,.9); }
-#hitmarker[data-hit-type="kill"] { color:#ff7464; transform:translate(-50%, -54%) scale(1.24); text-shadow:0 0 14px rgba(255,80,70,.95); }
+#hitmarker[data-hit-type="head"] { color:#ffe49d; transform:translate(-50%, -50%) scale(1.15); filter:drop-shadow(0 0 8px rgba(255,228,157,.9)); }
+#hitmarker[data-hit-type="kill"] { color:#ff5b4d; transform:translate(-50%, -50%) scale(1.26); filter:drop-shadow(0 0 10px rgba(255,68,58,.95)); }
+#hitmarker[data-hit-type="head"] .hm-burst,
+#hitmarker[data-hit-type="kill"] .hm-burst,
+#hitmarker[data-armor-broken="1"] .hm-burst { opacity: 1; }
 
 /* =====================================================================
    v1.1.1 phone layout fix (Galaxy A52 report).
@@ -280,19 +283,19 @@ body.gg-dead::after {
 #optic-reticle.acog i { width: 0; height: 0; border-radius: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 11px solid var(--ret, #ffb43a); filter: drop-shadow(0 0 4px var(--ret)); transform: translate(-50%, 0); }
 body.optic-ads #crosshair { opacity: 0 !important; }
 
-/* ---------- v1.3 Search & Destroy ---------- */
-#snd-panel { position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 50px); left: 50%; transform: translateX(-50%); z-index: 6; pointer-events: none;
-  align-items: stretch; gap: 0; border-radius: 4px; overflow: hidden; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); direction: ltr; }
-#snd-panel > b { min-width: 30px; display: grid; place-items: center; font-size: 18px; font-weight: 900; color: #fff; padding: 0 6px; }
+/* ---------- v1.3 Search & Destroy / Team Match Bar ---------- */
+#snd-panel { position: fixed; top: calc(max(18px, env(safe-area-inset-top)) + 64px); left: 50%; transform: translateX(-50%); z-index: 6; pointer-events: none;
+  align-items: stretch; gap: 0; border-radius: 7px; overflow: hidden; border: 1px solid rgba(235, 249, 251, 0.14); box-shadow: 0 6px 18px rgba(0, 0, 0, .38); direction: ltr; }
+#snd-panel > b { min-width: 32px; display: grid; place-items: center; font-size: 17px; font-weight: 900; color: #fff; padding: 0 7px; font-variant-numeric: tabular-nums; }
 #snd-panel > b.us { background: linear-gradient(#2f8fd0, #1d6aa3); }
 #snd-panel > b.them { background: linear-gradient(#d23b44, #a32a31); }
-#snd-panel .mid { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px 10px; background: rgba(8, 12, 16, .78); min-width: 74px; direction: rtl; }
+#snd-panel .mid { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3px 12px; background: rgba(10, 16, 22, .84); min-width: 82px; direction: rtl; }
 #snd-panel .mid small { font-size: 9.5px; color: #c9d2d8; font-weight: 700; line-height: 1.2; }
-#snd-panel .mid strong { font-size: 14px; color: #fff; font-weight: 900; line-height: 1.15; }
+#snd-panel .mid strong { font-size: 13.5px; color: #fff; font-weight: 900; line-height: 1.15; }
 #snd-panel.planted .mid strong { color: #ff8a3a; }
 #snd-panel.urgent .mid strong { color: #ff4a3d; animation: sndPulse .5s ease-in-out infinite alternate; }
 @keyframes sndPulse { to { opacity: .45; } }
-#snd-alive { display: none; position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 59px); direction: ltr; width: 262px; justify-content: space-between; left: 50%; transform: translateX(-50%); gap: 18px; z-index: 6; pointer-events: none; }
+#snd-alive { display: none; position: fixed; top: calc(max(18px, env(safe-area-inset-top)) + 104px); direction: ltr; width: 262px; justify-content: space-between; left: 50%; transform: translateX(-50%); gap: 18px; z-index: 6; pointer-events: none; }
 #snd-alive span { display: flex; gap: 3px; }
 
 #snd-alive i { width: 9px; height: 12px; border-radius: 2px; background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .35); }
@@ -315,8 +318,8 @@ body:not(.touch-device) #snd-action small::after { content: ' (E)'; }
 .feed-row.mate b { color: #7fd3ff; }
 .mode-card.snd-card .mode-icon { color: #ff8a3a; }
 @media (max-height: 430px) {
-  #snd-panel { top: calc(max(6px, env(safe-area-inset-top)) + 42px); }
-  #snd-alive { top: calc(max(6px, env(safe-area-inset-top)) + 51px); }
+  body.touch-device #snd-panel { top: calc(max(6px, env(safe-area-inset-top)) + 58px); }
+  body.touch-device #snd-alive { top: calc(max(6px, env(safe-area-inset-top)) + 96px); }
   #snd-action { width: 64px; height: 64px; top: 56%; }
   #snd-bomb-chip { bottom: 64px; }
 }
@@ -453,7 +456,7 @@ body:not([data-colorblind="off"]) #hitmarker[data-hit-type="kill"] { color: var(
 /* ---------- v1.4 TDM / Domination ---------- */
 .mode-card.tdm-card .mode-icon { color: #5fc8ff; }
 .mode-card.dom-card .mode-icon { color: #ffd166; }
-#dom-flags { display: none; position: fixed; top: calc(max(8px, env(safe-area-inset-top)) + 53px); left: calc(50% + 82px); gap: 6px; z-index: 6; pointer-events: none; direction: ltr; }
+#dom-flags { display: none; position: fixed; top: calc(max(18px, env(safe-area-inset-top)) + 68px); left: calc(50% + 100px); gap: 6px; z-index: 6; pointer-events: none; direction: ltr; }
 #dom-flags i { position: relative; width: 24px; height: 24px; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 900; color: #fff;
   border-radius: 50%; background: rgba(10, 14, 18, .72); border: 2px solid rgba(232, 226, 208, .7); overflow: hidden; }
 #dom-flags i::before { content: ''; position: absolute; inset: 0; border-radius: 50%; z-index: -1; opacity: .85;

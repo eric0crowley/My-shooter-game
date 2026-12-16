@@ -917,8 +917,9 @@ body.touch-device #hud-editor .he-snap { min-height: 44px; }
 
 /* C15/C17: reserve separate phone HUD lanes for score, S&D and actions. */
 body.touch-device #snd-panel { top: calc(max(6px, env(safe-area-inset-top)) + 60px); }
-body.touch-device #snd-alive { top: calc(max(6px, env(safe-area-inset-top)) + 68px); }
-body.touch-device #snd-bomb-chip { top: calc(max(6px, env(safe-area-inset-top)) + 100px); bottom: auto; }
+body.touch-device #snd-alive { top: calc(max(6px, env(safe-area-inset-top)) + 98px); }
+body.touch-device #dom-flags { top: calc(max(6px, env(safe-area-inset-top)) + 64px); }
+body.touch-device #snd-bomb-chip { top: calc(max(6px, env(safe-area-inset-top)) + 114px); bottom: auto; }
 body.touch-device #streak-btn {
   top: calc(max(10px, env(safe-area-inset-top)) + 52px);
   right: calc(max(14px, env(safe-area-inset-right)) + 52px); width: 48px; height: 48px;

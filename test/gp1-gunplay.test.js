@@ -117,12 +117,16 @@ test('GP1-4: Range colliders allow thin plywood wallbangs and block thick concre
 });
 
 test('GP1-5: HUD hitmarker states, SoundEffects tiers, and main.js mobile sprintOut gate are wired', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
   const css = fs.readFileSync('src/ui/style.css', 'utf8');
   const inputSrc = fs.readFileSync('src/match/InputAndMobileBinder.js', 'utf8');
   const sfxSrc = fs.readFileSync('src/audio/SoundEffects.js', 'utf8');
 
+  assert.match(html, /id="hitmarker"[\s\S]*class="hm-ticks"/);
+  assert.match(html, /class="hm-burst"/);
   assert.match(css, /#hitmarker\[data-hit-type="head"\]/);
   assert.match(css, /#hitmarker\[data-hit-type="kill"\]/);
+  assert.match(css, /#snd-panel\s*\{[^}]*\+\s*64px/);
   assert.match(sfxSrc, /killConfirm\s*\(/);
   assert.match(inputSrc, /weapon\.sprintOut\?\.locked/);
   assert.match(inputSrc, /assistTargetForEnemy\s*\(/);

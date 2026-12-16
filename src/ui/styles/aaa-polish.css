@@ -1,8 +1,8 @@
 /* Pillar 5: AAA HUD, Killcam Replay, Armor Hitmarker & Optic Polish */
 
 @keyframes hitPulse {
-  0%   { transform: translate(-50%, -54%) scale(1.32); }
-  100% { transform: translate(-50%, -54%) scale(1.0); }
+  0%   { transform: translate(-50%, -50%) scale(1.36); }
+  100% { transform: translate(-50%, -50%) scale(1.0); }
 }
 
 #hitmarker.pulse {
@@ -10,12 +10,13 @@
 }
 
 #hitmarker[data-hit-type="armor"] {
-  color: #7cc8ff;
-  text-shadow: 0 0 11px rgba(100, 195, 255, 0.92);
+  color: #6bc4ff;
+  filter: drop-shadow(0 0 8px rgba(100, 195, 255, 0.92));
 }
 
 #hitmarker[data-armor-broken="1"] {
-  text-shadow: 0 0 15px rgba(110, 210, 255, 1), 0 0 4px #ffffff;
+  color: #a8e6ff;
+  filter: drop-shadow(0 0 12px rgba(110, 210, 255, 1)) drop-shadow(0 0 3px #ffffff);
 }
 
 /* Killcam / Play of the Match 20Hz replay HUD overlay */

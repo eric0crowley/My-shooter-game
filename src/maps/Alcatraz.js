@@ -211,7 +211,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
       map: makeTex('wall2', 1, 1),
       normalMap: makeNormalTex('normalFactory', 1, 1),
       normalScale: new THREE.Vector2(0.55, 0.55),
-      color: 0xa4aea5,
+      color: 0xc2cbc2,
       roughness: 1,
     }),
     plaster: new THREE.MeshStandardMaterial({ map: makeTex('warden', 1, 1), color: 0xb8c1bb, roughness: 1 }),
@@ -818,7 +818,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
   industrial(power, 'powerhouse_building', -111, -30, 52, 19, 2, 4.5, M.wallDark);
   industrial(power, 'powerhouse_annex', -103.5, -14.8, 23, 9, 1, 4.5, M.wallDark, { roofOpening: false });
   industrial(officers, 'officers_club_building', -45, -44, 45, 15, 2, 5, M.wall);
-  industrial(dock, 'docks_warehouse', 31, -58, 54, 22, 3, 1, M.wall, { roofOpening: false, facade: [M.wallDark, M.wall, M.wall] });
+  industrial(dock, 'docks_warehouse', 31, -58, 54, 22, 3, 1, M.wall, { roofOpening: false, facade: [M.wall, M.wall, M.wall] });
 
   box(officers, -55.38, 4.76, -51.75, 3, 0.18, 0.5, M.floor);
   ground(model, -131.9, 3, -3, 1.2, 1.6, M.floor);
@@ -1209,8 +1209,12 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
     });
   }
 
-  // Lighting (cool SF Bay ambient vs warm golden-hour rim sun)
-  scene.add(new THREE.HemisphereLight(0xdcecf2, 0x6f776a, 1.45));
+  // Lighting (cool SF Bay ambient + north bay sky bounce vs warm golden-hour rim sun)
+  scene.add(new THREE.HemisphereLight(0xe0f0f8, 0x828c7e, 1.62));
+  const bayFill = new THREE.DirectionalLight(0xaecbe0, 0.54);
+  bayFill.position.set(110, 85, -135);
+  bayFill.castShadow = false;
+  scene.add(bayFill);
   const sun = new THREE.DirectionalLight(0xfff0d4, 2.25);
   sun.position.set(...SUN_POS);
   sun.castShadow = tier === 'high';
@@ -1223,11 +1227,26 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
   root.add(sun.target);
   scene.add(sun);
 
+  const dockLights = [
+    [5, 6.8, -79.5, 0xffd9a0, 14, 28],
+    [34, 6.8, -79.5, 0xffd9a0, 14, 28],
+    [63, 6.8, -79.5, 0xffd9a0, 14, 28],
+    [31, 4.4, -58, 0xffdfb0, 18, 34],
+  ].map(([lx, ly, lz, color, intensity, dist]) => {
+    const pl = new THREE.PointLight(color, intensity, dist, 1.8);
+    pl.position.set(lx, ly, lz);
+    pl.castShadow = false;
+    pl.visible = tier !== 'low';
+    dock.add(pl);
+    return pl;
+  });
+
   const pickups = createPickups(scene, layout.pickups);
 
   const setTier = (nextTier) => {
     const high = nextTier === 'high';
     sun.castShadow = high;
+    for (let i = 0; i < dockLights.length; i++) dockLights[i].visible = nextTier !== 'low';
     if (!high) {
       sun.target.position.set(0, 0, 0);
       sun.position.set(...SUN_POS);

@@ -69,7 +69,7 @@ export function buildShahrak(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     iron: tint(rust, 0x3a3d40), grille: tint(rust, 0x2e5d4b), dumpster: tint(plate, 0x3f6e3a), jersey: tint(concrete, 0xd9d4c4),
     cooler: tint(corr, 0xd6d6d0), tank: tint(rust, 0xc9cdd0), shutter: tint(corr, 0x8d9499), roof: tint(concrete, 0x9f988b),
     busRed: tint(paint, 0xc8352b), busWhite: tint(paint, 0xeeeeea), car0: tint(paint, 0xe9e4d6), car1: tint(paint, 0x2f5f8f),
-    tyre: tint(rust, 0x1f1f1f), leaves: new THREE.MeshStandardMaterial({ color: 0x4f7a34, roughness: .9, flatShading: true }),
+    tyre: tint(rust, 0x1f1f1f), leaves: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .84 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x35505f, roughness: .15, metalness: .5, emissive: 0x0a141a }),
     lamp: new THREE.MeshStandardMaterial({ color: 0xfff4d8, emissive: 0xfff0c8, emissiveIntensity: 1.3 }),
     cable: new THREE.MeshStandardMaterial({ color: 0x202020, roughness: .6 }),
@@ -224,16 +224,40 @@ export function buildShahrak(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     for (let f = 1; f < h / 3; f++) batch.add(M.glass, x, f * 3, z, w + .04, .9, dd + .04, a);
   }
 
-  // instanced round things: tree crowns + rooftop water tanks
+  // instanced round things: organic multi-cluster tree crowns + rooftop water tanks
   {
     const crowns = trees.filter(t => !t.cyl);
-    const geo = new THREE.IcosahedronGeometry(1, 0); const o = new THREE.Object3D();
-    const inst = new THREE.InstancedMesh(geo, M.leaves, crowns.length * 2);
+    const geo = new THREE.IcosahedronGeometry(1, 1); const o = new THREE.Object3D();
+    const posAttr = geo.attributes.position;
+    for (let vi = 0; vi < posAttr.count; vi++) {
+      const vx = posAttr.getX(vi), vy = posAttr.getY(vi), vz = posAttr.getZ(vi);
+      const bump = 1 + 0.14 * Math.sin(vx * 3.7 + vy * 2.3) * Math.cos(vz * 3.1 - vy * 1.9);
+      posAttr.setXYZ(vi, vx * bump, vy * bump, vz * bump);
+    }
+    geo.computeVertexNormals();
+    const clusters = [
+      [0.0, 3.55, 0.0, 1.68, 1.24, 1.62, 0x4b7832],
+      [0.52, 4.35, -0.32, 1.26, 1.05, 1.22, 0x5d8b3e],
+      [-0.56, 3.92, 0.38, 1.18, 0.96, 1.15, 0x3f692a],
+      [0.12, 4.88, 0.16, 0.88, 0.82, 0.86, 0x6b9947],
+    ];
+    const inst = new THREE.InstancedMesh(geo, M.leaves, crowns.length * clusters.length);
+    const col = new THREE.Color();
     crowns.forEach((t, i) => {
-      o.position.set(t.x, 3.6, t.z); o.scale.set(1.7, 1.3, 1.7); o.rotation.set(0, i, 0); o.updateMatrix(); inst.setMatrixAt(i * 2, o.matrix);
-      o.position.set(t.x + .4, 4.5, t.z - .3); o.scale.set(1.2, 1, 1.2); o.updateMatrix(); inst.setMatrixAt(i * 2 + 1, o.matrix);
+      const rot = (i * 1.37) % (Math.PI * 2), c = Math.cos(rot), s = Math.sin(rot);
+      clusters.forEach(([ox, y, oz, sx, sy, sz, hex], k) => {
+        const idx = i * clusters.length + k;
+        o.position.set(t.x + ox * c - oz * s, y, t.z + ox * s + oz * c);
+        o.scale.set(sx, sy, sz);
+        o.rotation.set(k * 0.2, rot + k * 0.8, 0);
+        o.updateMatrix();
+        inst.setMatrixAt(idx, o.matrix);
+        col.setHex(hex);
+        inst.setColorAt(idx, col);
+      });
     });
-    inst.castShadow = true; inst.computeBoundingSphere(); root.add(inst);
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    inst.castShadow = true; inst.receiveShadow = true; inst.computeBoundingSphere(); root.add(inst);
     const tanks = trees.filter(t => t.cyl);
     const tg = new THREE.CylinderGeometry(.42, .42, .95, 12);
     const tankMat = M.tank.material.clone(); tankMat.color.setHex(M.tank.color);
@@ -257,7 +281,7 @@ export function buildShahrak(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
 
   // ---------- pickups / lighting (late-afternoon sun) ----------
   const pickups = createPickups(scene, layout.pickups);
-  scene.add(new THREE.HemisphereLight(0xdfe9f5, 0x9a8a72, 1.3));
+  scene.add(new THREE.HemisphereLight(0xe4eef8, 0xa8967c, 1.38));
   const sun = new THREE.DirectionalLight(0xffe2bc, 2.6);
   sun.position.set(-26, 34, 18); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -27, right: 27, top: 27, bottom: -27, far: 110 });
