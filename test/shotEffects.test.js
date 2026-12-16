@@ -21,3 +21,17 @@ test('impact sparks are bounded, expire, and clear without allocating new object
   for(let i=0;i<8;i++)assert.equal(fx.positions[i*3+1],-1000);
   fx.impact({x:0,y:0,z:0},{x:0,y:1,z:0});fx.clear();assert.ok(fx.life.every(v=>v===0));
 });
+
+test('armorHit and muzzleSmoke emit bounded cyan sparks/puffs and expire cleanly', () => {
+  const scene = new THREE.Scene(), fx = new ShotEffects(scene, 24);
+  fx.armorHit({ x: 1, y: 1.5, z: -4 }, { x: 0, y: 0, z: -1 }, { broken: false });
+  assert.ok(fx.life.some(v => v > 0));
+  fx.armorHit({ x: 1, y: 1.5, z: -4 }, { x: 0, y: 0, z: -1 }, { broken: true });
+  assert.ok(fx.puffLife.some(v => v > 0));
+  fx.muzzleSmoke({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 0, z: -1 }, { quiet: false });
+  assert.ok(fx.puffLife.some(v => v > 0));
+  fx.update(0.5);
+  assert.ok(fx.life.every(v => v === 0));
+  assert.ok(fx.puffLife.every(v => v === 0));
+  fx.dispose();
+});

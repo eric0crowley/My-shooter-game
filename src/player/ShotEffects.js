@@ -5,7 +5,7 @@ import { createDecalAndSparkPool } from '../render/ImpactDecalPool.js';
 // A small fixed-size particle pool: no mesh or material allocated per shot.
 // Cosmetic only: gameplay collision is determined in Weapon/collision.js.
 export class ShotEffects {
-  constructor(scene, capacity = 72) {
+  constructor(scene, capacity = 120) {
     this.capacity = capacity;
     this.next = 0;
     this.positions = new Float32Array(capacity * 3);
@@ -17,7 +17,22 @@ export class ShotEffects {
     this.geometry = new THREE.BufferGeometry();
     this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions,3).setUsage(THREE.DynamicDrawUsage));
     this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors,3).setUsage(THREE.DynamicDrawUsage));
-    this.material = new THREE.PointsMaterial({size:.075, vertexColors:true, transparent:true, depthWrite:false, sizeAttenuation:true});
+    let particleTex = null;
+    const sc = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    if (sc?.getContext) {
+      sc.width = sc.height = 32;
+      const sg = sc.getContext('2d', { willReadFrequently: true });
+      if (sg?.createRadialGradient) {
+        const gr = sg.createRadialGradient(16, 16, 1, 16, 16, 16);
+        gr.addColorStop(0, 'rgba(255,255,255,1)');
+        gr.addColorStop(0.45, 'rgba(255,255,255,0.88)');
+        gr.addColorStop(1, 'rgba(255,255,255,0)');
+        sg.fillStyle = gr;
+        sg.fillRect(0, 0, 32, 32);
+        particleTex = new THREE.CanvasTexture(sc);
+      }
+    }
+    this.material = new THREE.PointsMaterial({ size: .092, map: particleTex, vertexColors: true, transparent: true, alphaTest: 0.02, depthWrite: false, sizeAttenuation: true });
     this.points = new THREE.Points(this.geometry,this.material);
     this.points.frustumCulled = false;
     this.points.raycast = () => {};
@@ -130,6 +145,59 @@ export class ShotEffects {
     );
     return i;
   }
+
+  /** Armor-plate impact sparks (icy cyan + bright core), amplified on armor break. */
+  armorHit(point, dir, { broken = false } = {}) {
+    if (!point || !dir) return;
+    const count = broken ? 16 : 8;
+    const nx = -dir.x, ny = -dir.y, nz = -dir.z;
+    for (let p = 0; p < count; p++) {
+      const i = this.next++ % this.capacity, k = i * 3;
+      this.life[i] = (broken ? .22 : .15) + Math.random() * .14;
+      this.positions[k] = point.x; this.positions[k + 1] = point.y; this.positions[k + 2] = point.z;
+      const sp = (broken ? 2.8 : 1.9) + Math.random() * 2.1;
+      this.velocity[k] = nx * sp + (Math.random() - .5) * 2.6;
+      this.velocity[k + 1] = ny * sp + Math.random() * 1.9;
+      this.velocity[k + 2] = nz * sp + (Math.random() - .5) * 2.6;
+      const whiteCore = p % 3 === 0;
+      const c0 = whiteCore ? .95 : .42, c1 = whiteCore ? .98 : .86, c2 = 1.0;
+      this.base[k] = this.colors[k] = c0;
+      this.base[k + 1] = this.colors[k + 1] = c1;
+      this.base[k + 2] = this.colors[k + 2] = c2;
+    }
+    this.geometry.attributes.position.needsUpdate = true;
+    this.geometry.attributes.color.needsUpdate = true;
+    this.impactPool?.spawnSparks?.(point, { x: nx, y: Math.max(0.2, ny), z: nz }, broken ? 10 : 5, 0.02);
+    if (broken) {
+      for (let p = 0; p < 2; p++) {
+        const i = this.puffNext++ % this.puffCapacity, k = i * 3, c = i * 4;
+        this.puffLife[i] = this.puffMax[i] = .34;
+        this.puffPos[k] = point.x; this.puffPos[k + 1] = point.y + .05; this.puffPos[k + 2] = point.z;
+        this.puffVel[k] = (Math.random() - .5) * .9; this.puffVel[k + 1] = .45 + Math.random() * .4; this.puffVel[k + 2] = (Math.random() - .5) * .9;
+        this.puffCol[c] = .55; this.puffCol[c + 1] = .9; this.puffCol[c + 2] = 1.0; this.puffCol[c + 3] = .55;
+      }
+      this.puffGeo.attributes.position.needsUpdate = true;
+      this.puffGeo.attributes.color.needsUpdate = true;
+    }
+  }
+
+  /** Faint barrel gunsmoke wisp using the existing puff pool (zero extra draw calls). */
+  muzzleSmoke(point, dir, { quiet = false } = {}) {
+    if (!point || !dir) return;
+    const i = this.puffNext++ % this.puffCapacity, k = i * 3, c = i * 4;
+    const life = quiet ? .26 : .38;
+    this.puffLife[i] = this.puffMax[i] = life;
+    this.puffPos[k] = point.x + dir.x * .12;
+    this.puffPos[k + 1] = point.y + dir.y * .12;
+    this.puffPos[k + 2] = point.z + dir.z * .12;
+    this.puffVel[k] = dir.x * 1.15 + (Math.random() - .5) * .25;
+    this.puffVel[k + 1] = dir.y * 1.15 + .38;
+    this.puffVel[k + 2] = dir.z * 1.15 + (Math.random() - .5) * .25;
+    this.puffCol[c] = .82; this.puffCol[c + 1] = .84; this.puffCol[c + 2] = .86;
+    this.puffCol[c + 3] = quiet ? .22 : .34;
+    this.puffGeo.attributes.position.needsUpdate = true;
+    this.puffGeo.attributes.color.needsUpdate = true;
+  }
   hideDecal(i) {
     this.decalTransform.position.set(0, -1000, 0); this.decalTransform.scale.setScalar(.0001);
     this.decalTransform.updateMatrix(); this.decals.setMatrixAt(i, this.decalTransform.matrix);
@@ -226,6 +294,7 @@ export class ShotEffects {
   dispose() {
     this.impactPool?.dispose?.();
     this.geometry?.dispose?.();
+    this.material?.map?.dispose?.();
     this.material?.dispose?.();
     this.decals?.geometry?.dispose?.();
     this.decals?.material?.map?.dispose?.();

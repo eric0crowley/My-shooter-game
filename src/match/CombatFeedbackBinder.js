@@ -96,7 +96,13 @@ export function bindCombatEvents({
 
   weapon.onEnemyHit = (enemy, amount, point, dir, part) => {
     if (enemy.alive === false && weapon.skinFx?.kill) killFx.play(enemy, weapon.skinFx.kill, weapon.skinFx.killPower);
-    if (point && dir) shotEffects.bloodHit(point, dir, { gore: preferences.gore, headshot: part === 'head', kill: enemy.alive === false, floorY: enemy.group?.position?.y || 0 });
+    if (point && dir) {
+      const armorHit = enemyMgr.lastPlayerArmorHit;
+      if (armorHit?.armor) shotEffects.armorHit?.(point, dir, { broken: !!armorHit.broken });
+      if (!armorHit?.armor || armorHit?.broken || enemy.alive === false) {
+        shotEffects.bloodHit(point, dir, { gore: preferences.gore, headshot: part === 'head', kill: enemy.alive === false, floorY: enemy.group?.position?.y || 0 });
+      }
+    }
     sendEnemyDamage(enemy, amount);
   };
 

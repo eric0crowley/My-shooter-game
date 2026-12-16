@@ -448,6 +448,7 @@ let lastDamageSource = null;
 const haptics = createHapticsController({ isTouch: () => isTouchDevice, isEnabled: () => preferences.haptics !== false });
 const reloadAudioSync = createReloadAudioSync({ resolveReloadPhase, soundEffects, onStage: stage => { haptics.reloadStage(stage); if (stage === 'mag-out') callouts.trigger('reload'); } });
 const _muzzlePos = new THREE.Vector3();
+const _muzzleDir = new THREE.Vector3();
 // v1.9.4: cached DOM handles — these were looked up inside the per-frame / per-substep path
 const touchSprintBtn = document.getElementById('touch-sprint');
 const scopeOverlay = document.getElementById('scope-overlay');
@@ -737,7 +738,9 @@ weapon.onShot = (id) => {
   haptics.shot(id, { suppressed: !!weapon.current?.quiet });
   if (!weapon.current?.noFlash) {
     weapon.muzzleWorld(_muzzlePos);
+    camera.getWorldDirection(_muzzleDir);
     muzzleLights.flash(_muzzlePos, { color: weapon.skinFx?.tracerColor ?? 0xffc872, intensity: id === 'shotgun' ? 7 : id === 'sniper' ? 7.5 : 5.2, quiet: !!weapon.current?.quiet });
+    shotEffects.muzzleSmoke?.(_muzzlePos, _muzzleDir, { quiet: !!weapon.current?.quiet });
   }
   if (weapon.maxAmmo >= 6 && weapon.ammo > 0 && weapon.ammo <= 3) { soundEffects.lowAmmoTick(weapon.ammo); if (weapon.ammo === 2) callouts.trigger('lowAmmo'); }
   // v1.8: the bots hear the player's gunfire from where it came from (suppressed carries less)

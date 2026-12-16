@@ -1228,10 +1228,10 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
   scene.add(sun);
 
   const dockLights = [
-    [5, 6.8, -79.5, 0xffd9a0, 14, 28],
-    [34, 6.8, -79.5, 0xffd9a0, 14, 28],
-    [63, 6.8, -79.5, 0xffd9a0, 14, 28],
-    [31, 4.4, -58, 0xffdfb0, 18, 34],
+    [14, 6.8, -79.5, 0xffd9a0, 16, 32],
+    [50, 6.8, -79.5, 0xffd9a0, 16, 32],
+    [20, 2.65, -58, 0xffdfb0, 22, 36],
+    [42, 2.65, -58, 0xffdfb0, 22, 36],
   ].map(([lx, ly, lz, color, intensity, dist]) => {
     const pl = new THREE.PointLight(color, intensity, dist, 1.8);
     pl.position.set(lx, ly, lz);
