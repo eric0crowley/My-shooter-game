@@ -615,7 +615,7 @@ export function createLanGlue(deps) {
       spawn.x += Math.sin(angle) * 3;
       spawn.z -= Math.cos(angle) * 3;
       [spawn.x, spawn.z] = resolveCircleBoxes(spawn.x, spawn.z, 0.45, world.colliders);
-      player.reset(spawn);
+      player.reset(spawn, world.playerSpawnYaw || 0);
     }
     lanScreen.style.display = 'none';
     if (isTouchDevice) enterGame();

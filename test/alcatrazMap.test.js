@@ -192,6 +192,22 @@ test('buildMap("alcatraz"): registered, fast build (<1.5s), raycast matches coll
   world.setTier('medium');
   world.update(0.25, { x: 20, y: 2, z: -76 });
   assert.equal(world.stormWeather?.lines?.visible, true, 'medium tier activates storm rain in storm mood');
+
+  // Spawn sightline along playerSpawnYaw must look into open island docks (>20m), not off the pier or into a boat hull
+  assert.ok(Number.isFinite(world.playerSpawnYaw), 'alcatraz exports finite playerSpawnYaw');
+  const spawnHit = traceAimRay(
+    new THREE.Vector3(world.playerSpawn.x, world.playerSpawn.y, world.playerSpawn.z),
+    new THREE.Vector3(-Math.sin(world.playerSpawnYaw), 0, -Math.cos(world.playerSpawnYaw)),
+    180,
+    { colliders: world.colliders },
+  );
+  assert.ok(spawnHit.kind === 'none' || spawnHit.distance > 20, `alcatraz spawn sightline too short: ${spawnHit.distance}`);
+
+  // rowboat.glb has ~338 raw units; Alcatraz.js must normalize it by bounding box instead of applying 0.95 raw scale
+  const alcatrazSrc = fs.readFileSync('src/maps/Alcatraz.js', 'utf8');
+  assert.match(alcatrazSrc, /new THREE\.Box3\(\)\.setFromObject\(rowboat\)/, 'Alcatraz normalizes rowboat GLB bounds');
+  assert.doesNotMatch(alcatrazSrc, /rb\.scale\.setScalar\(0\.95\)/, 'Alcatraz must not use unnormalized 0.95 rowboat scale');
+
   world.dispose();
   console.log('# alcatraz', JSON.stringify({ buildMs: +buildMs.toFixed(1), visibleDraws, visibleTris }));
 });

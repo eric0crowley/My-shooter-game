@@ -886,14 +886,16 @@ function ensureTeamLayout() {
 }
 function teamPlacePlayer(spot = null) {
   const p = spot || teamLayout.ally[0];
-  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), 0);
+  const yaw = spot ? openYaw(p, world.colliders) : (world.playerSpawnYaw ?? openYaw(p, world.colliders));
+  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), yaw);
   player.health = player.maxHealth;
   armPlayerShield();
   document.body.classList.remove('gg-dead');
 }
 function ffaPlacePlayer(spot = null) {
   const p = spot || modeCtl.ensureFfaLayout().spawns[0] || { x: 0, z: 0 };
-  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), 0);
+  const yaw = !spot && world.playerSpawnYaw != null ? world.playerSpawnYaw : openYaw(p, world.colliders);
+  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), yaw);
   player.health = player.maxHealth;
   armPlayerShield();
   document.body.classList.remove('gg-dead');
@@ -901,7 +903,8 @@ function ffaPlacePlayer(spot = null) {
 function sndPlacePlayer() {
   const side = snd.playerSide;
   const p = (side === 'att' ? world.attackerSpawns : world.defenderSpawns)[0];
-  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), side === 'att' ? 0 : Math.PI);
+  const yaw = side === 'att' ? (world.playerSpawnYaw ?? 0) : Math.PI;
+  player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), yaw);
   player.health = player.maxHealth;
   armPlayerShield();
   weapon.setLoadout(mainMenu.loadout, { deferViewBuild: true }); weapon.onConfigSync?.();

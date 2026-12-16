@@ -1193,9 +1193,12 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
         bobbingBoats.push({ obj: boat, baseY: ALCATRAZ_WATER_Y + 0.15, phase: 0.4 });
       }
       if (rowboat) {
+        rowboat.updateMatrixWorld(true);
+        const rbSize = new THREE.Box3().setFromObject(rowboat).getSize(new THREE.Vector3());
+        const rbScale = 3.6 / Math.max(0.01, rbSize.z, rbSize.x);
         for (const [bx, bz, ry, ph] of [[56, -89, -0.35, 1.7], [-24, -82, 0.8, 2.9]]) {
           const rb = rowboat.clone(true);
-          rb.scale.setScalar(0.95);
+          rb.scale.setScalar(rbScale);
           rb.position.set(bx, ALCATRAZ_WATER_Y + 0.08, bz);
           rb.rotation.y = ry;
           root.add(rb);
@@ -1267,6 +1270,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
     pickups,
     barrelSpots: layout.barrelSpots,
     playerSpawn: layout.playerSpawn,
+    playerSpawnYaw: Math.PI * 0.85,
     attackerSpawns: layout.attackerSpawns,
     defenderSpawns: layout.defenderSpawns,
     enemySpawns: layout.enemySpawns,

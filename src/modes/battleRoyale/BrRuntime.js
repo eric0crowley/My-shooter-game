@@ -237,7 +237,7 @@ export class BrRuntime {
     const pSpot = this.squad
       ? allyAnchor
       : pickFfaSpawn(layout.spawns, threats, { fallback: { x: 0, z: 0 } });
-    player.reset(new THREE.Vector3(pSpot.x, world.playerSpawn.y, pSpot.z), 0);
+    player.reset(new THREE.Vector3(pSpot.x, world.playerSpawn.y, pSpot.z), world.playerSpawnYaw || 0);
     player.health = player.maxHealth;
     player.downed = false;
     player.armorFilter = (amount) => absorbBrArmor(this.inventory, amount).hpDamage;

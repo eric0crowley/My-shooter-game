@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as THREE from 'three';
 import { shahrakLayout, shahrakColliders, shahrakSurfaceAt, SHAHRAK_HALF, FENCE_H, CAR, BUS, HOUSE } from '../src/maps/ShahrakLayout.js';
 import { buildMap, MAPS, mapPreview, surfaceAt } from '../src/maps/index.js';
@@ -7,6 +8,7 @@ import { NavigationGrid } from '../src/ai/Navigation.js';
 import { botLineOfSight } from '../src/ai/EnemyManager.js';
 import { BARREL } from '../src/combat/Explosives.js';
 import { segmentIntersectsBox3D } from '../src/core/collision.js';
+import { traceAimRay } from '../src/player/AimSolution.js';
 
 const PLAYER_EYE = 1.7, PLAYER_CROUCH_EYE = 1.12;
 const inside = (p, b, r = 0) => p.x > b.minX - r && p.x < b.maxX + r && p.z > b.minZ - r && p.z < b.maxZ + r;
@@ -104,5 +106,20 @@ test('buildMap("shahrak"): registered small map, batched, within mobile budgets'
   assert.ok(plain <= 8, `plain meshes ${plain}`);
   assert.ok(tris < 50000, `shahrak triangles ${tris}`);
   assert.equal(mapPreview('shahrak').boxes.length, world.colliders.length);
+
+  // Shahrak spawns behind the south house; playerSpawnYaw (-PI/2) faces East down the yard (>20m clear),
+  // and main.js teamPlacePlayer / ffaPlacePlayer must honor world.playerSpawnYaw rather than forcing yaw 0.
+  assert.ok(Math.abs(world.playerSpawnYaw - (-Math.PI / 2)) < 1e-6);
+  const hitYaw = traceAimRay(
+    new THREE.Vector3(world.playerSpawn.x, world.playerSpawn.y, world.playerSpawn.z),
+    new THREE.Vector3(-Math.sin(world.playerSpawnYaw), 0, -Math.cos(world.playerSpawnYaw)),
+    50,
+    { colliders: world.colliders },
+  );
+  assert.ok(hitYaw.kind === 'none' || hitYaw.distance > 20, `shahrak spawn sightline clear (${hitYaw.distance})`);
+  const mainSrc = fs.readFileSync('src/main.js', 'utf8');
+  assert.match(mainSrc, /function teamPlacePlayer[\s\S]*?world\.playerSpawnYaw/);
+  assert.match(mainSrc, /function ffaPlacePlayer[\s\S]*?world\.playerSpawnYaw/);
+
   console.log('# shahrak', JSON.stringify({ draws, tris, plain, stats: world.stats }));
 });
