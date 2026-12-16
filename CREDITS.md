@@ -142,16 +142,19 @@ The menu is "tactical-shooter style" but uses no Valve/Activision names, logos o
 ## v1.1 operator skins
 - Operator outfits, camo, energy camo, glow, kill counter and blood splats are procedural (GLSL + Canvas 2D in `src/OperatorSkins.js`, `src/OperatorView.js`, `src/ShotEffects.js`) — no new external assets. Gear pieces are generated three.js primitives skinned to the existing UAL soldier skeleton.
 
-## Hyper3D Rodin (Deemos) Characters — Zombies & Kaveh (`public/assets/characters/{walker,screamer,mutant,spitter,tank,kaveh}/model.glb`)
+## Hyper3D Rodin (Deemos) Characters — Zombies, Bots & Kaveh (`public/assets/characters/{walker,screamer,mutant,spitter,tank,kaveh,trooper,heavy,sniper}/model.glb`)
 - **Source:** Generated with **Hyper3D Rodin (rodinagentic)** / Deemos (`https://hyper3d.ai`) from user-supplied reference imagery.
 - **Licence:** Hyper3D Rodin Free plan (§5(b) permits output use without platform restriction; attribution included per project-owner decision).
-- **Assets included (rigged to 52-bone OwnRig, Meshopt-compressed):**
-  - `walker/model.glb` (`b0d71033-a94f-4f67-ab77-beae6818c00e`, source `zombie.zip` SHA-256 `712db450de0dc128e7a7d8fddc845288b1fbc813d5835a530291eb1b19ada402`)
-  - `screamer/model.glb` (`f8c95a05-d5f5-4e21-819f-3143a1fdc106`, source `zombie2.zip` SHA-256 `ff66d72693f9df813af79c3b5ff95ae81359130fe202fe474a5a1bf908078a37`)
-  - `mutant/model.glb` (`0ba25d0e-ddca-471e-9bf5-76ccdd4b57af`, source `zombie3.zip` SHA-256 `d31de98b1a5ad65dd5f0ec86e16d2b3d0e7694903b3ea2bfb5bacf9353cba0e0`)
+- **Assets included (rigged to 52-bone OwnRig, Meshopt-compressed, rebuilt from 500k raw sources via `simplifyWithAttributes`):**
+  - `walker/model.glb` (`b0d71033-a94f-4f67-ab77-beae6818c00e`, `20,000` tris, source `zombie.zip` SHA-256 `712db450de0dc128e7a7d8fddc845288b1fbc813d5835a530291eb1b19ada402`, GLB SHA-256 `01fe207fb9d37c92d36f98176d051891fc2a606ef2d11a446ec52e2697f29c3d`)
+  - `screamer/model.glb` (`f8c95a05-d5f5-4e21-819f-3143a1fdc106`, `19,998` tris, source `zombie2.zip` SHA-256 `ff66d72693f9df813af79c3b5ff95ae81359130fe202fe474a5a1bf908078a37`, GLB SHA-256 `6e12f58010609a5b3a6efc42b6e007db859e54a7be3d2ffbeb59fcd5b2e7f388`)
+  - `mutant/model.glb` (`0ba25d0e-ddca-471e-9bf5-76ccdd4b57af`, `20,000` tris, source `zombie3.zip` SHA-256 `d31de98b1a5ad65dd5f0ec86e16d2b3d0e7694903b3ea2bfb5bacf9353cba0e0`, GLB SHA-256 `72941ac6fcc61a1f21678e640686c556818d01711a0430237b955b725c905acd`)
   - `spitter/model.glb` (`24f06ac9-0ff2-4cb1-aff4-2280a7568aa6`, decimated to `19,998` tris, source `ScenePocket-24f06ac9.zip` MD5 `213a8b5acc6727724b712715f095f4d7`, GLB SHA-256 `ee6c5534f365201b0fe4b06d5681e00b6ebb436d4c51636a3f3c927961d8c2c4`)
   - `tank/model.glb` (`d4b372a6-892c-49cd-ae8a-3fc6e41a996f`, decimated to `20,000` tris, source `ScenePocket-d4b372a6.zip`, GLB SHA-256 `a2f6332a25cbf26eb8bf9e9959881db0b34c8d69d8c5031f10f5230513171794`)
   - `kaveh/model.glb` (`188ecd95-6ed3-43ba-8baa-b8661929a438`, decimated to `19,998` tris, playable `OperatorMenu` operator, source `ScenePocket-188ecd95.zip`, GLB SHA-256 `6ad5b4dfa13b679e4239a28da305d3e82bf29d0cb4832b817a3a785e11ea815f`)
+  - `trooper/model.glb` (`cff4c71e-bbc7-4cc2-9b83-c47c0c2bee3f`, `20,000` tris, enemy bot, source `trooper.zip`, GLB SHA-256 `285e2679691fc548e04186f673128b005d9258ef391c44bf13d39f6bb3b9641b`)
+  - `heavy/model.glb` (`0c97aad8-95ae-47e6-9769-596a1af28f11`, `19,998` tris, enemy bot, source `heavy.zip`, GLB SHA-256 `b1c7a859496143d173bbd6d8b438c046eb9b3efbe29ec47d1703f5524dcf9174`)
+  - `sniper/model.glb` (`b08bd47d-a3e7-40d9-b5d8-54a2e360f19c`, `20,000` tris, enemy bot, source `sniper.zip`, GLB SHA-256 `eaa25b2c9413d4971351b32be0b845527d4e34643d1e940ea5f44e29d8517cd`)
 - **Excluded:** All bundled `animations-public/human_*.fbx` clips in the source archives were rejected due to unverified origin; existing 52-bone OwnRig (`immortal/clips-core.glb`, `soldier/clips-core.glb`, `soldier/clips-lobby.glb`) and CC0 UAL (`ual-characters/animations.glb`) animations are used instead. See `public/assets/characters/NOTICE.md` and `docs/ASSET_LICENSES.md`.
 
 ## Alcatraz Island (`public/assets/alcatraz/*`) — Poly Haven (CC0) & procedural textures / props

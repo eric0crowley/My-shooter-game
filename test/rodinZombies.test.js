@@ -73,13 +73,12 @@ test('Rodin characters (walker, screamer, mutant, spitter, tank, kaveh) meet 52-
   }
 });
 
-test('clean OwnRig GLBs (immortal, soldier, kaveh, spitter, tank) have zero UV-seam tears and conversion tools forbid simplifySloppy', async () => {
+test('all 11 OwnRig GLBs (immortal, soldier, kaveh, spitter, tank, trooper, heavy, sniper, walker, screamer, mutant) have zero UV-seam tears and conversion tools forbid simplifySloppy', async () => {
   for (const script of ['tools/convert-rodin-characters.mjs', 'tools/decimate-ownrig-glb.mjs']) {
     const src = fs.readFileSync(new URL(`../${script}`, import.meta.url), 'utf8');
     assert.equal(/\.simplifySloppy\s*\(/.test(src), false, `${script} must not call simplifySloppy`);
   }
-  // Expand this list as the remaining 6 Rodin characters are rebuilt from raw 500k sources.
-  for (const id of ['immortal', 'soldier', 'kaveh', 'spitter', 'tank']) {
+  for (const id of ['immortal', 'soldier', 'kaveh', 'spitter', 'tank', 'trooper', 'heavy', 'sniper', 'walker', 'screamer', 'mutant']) {
     const gltf = await loadWithoutImages(pub(`assets/characters/${id}/model.glb`));
     let mesh;
     gltf.scene.traverse((o) => { if (o.isMesh) mesh = o; });

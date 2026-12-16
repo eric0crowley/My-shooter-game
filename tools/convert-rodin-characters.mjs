@@ -1,6 +1,7 @@
 // Converts the recovered Rodin Draco mesh + .rodinrig packages into standalone,
 // skinned glTF binary assets for this game's existing 52-bone OwnRig pipeline.
 // Usage: node tools/convert-rodin-characters.mjs [ingest-root] [output-root] [comma-ids]
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -280,8 +281,15 @@ function convert(character) {
     const w0 = addBuffer(weights, 5121, 'VEC4', pointCount, { normalized: true });
     const indexAcc = addBuffer(finalIndices, 5125, 'SCALAR', finalIndices.length);
     const imageViews = new Set();
-    const appendImage = (file, label) => {
-      const jpeg = fs.readFileSync(file);
+    const readOptimizedJpeg = (file, maxDim, quality) => {
+      const raw = fs.readFileSync(file);
+      if (raw.length <= 220 * 1024) return raw;
+      return execFileSync('convert', [
+        file, '-resize', `${maxDim}x${maxDim}>`, '-quality', String(quality), '-strip', 'jpg:-',
+      ], { maxBuffer: 16 * 1024 * 1024 });
+    };
+    const appendImage = (file, label, maxDim = 1024, quality = 82) => {
+      const jpeg = readOptimizedJpeg(file, maxDim, quality);
       while (binaryLength % 4) { binaryParts.push(Buffer.alloc(1)); binaryLength++; }
       const viewIdx = gltf.bufferViews.length;
       gltf.bufferViews.push({ buffer: 0, byteOffset: binaryLength, byteLength: jpeg.length });
@@ -294,8 +302,8 @@ function convert(character) {
       return texIdx;
     };
     gltf.samplers.push({ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 });
-    const diffuseTex = appendImage(textureFile, 'diffuse');
-    const emissiveTex = emissiveFile ? appendImage(emissiveFile, 'emissive') : null;
+    const diffuseTex = appendImage(textureFile, 'diffuse', 1024, 82);
+    const emissiveTex = emissiveFile ? appendImage(emissiveFile, 'emissive', 512, 80) : null;
     const mat = {
       name: `${character} original diffuse`,
       doubleSided: true,

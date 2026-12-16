@@ -8,15 +8,15 @@ Summary registry of audited third-party and generated assets (complementing `CRE
 - **Models & Hashes:**
   | Character | Role(s) in Game | Rodin UUID | Source ZIP SHA-256 | Converted GLB SHA-256 |
   |---|---|---|---|---|
-  | Walker | `walker` | `b0d71033-a94f-4f67-ab77-beae6818c00e` | `712db450de0dc128e7a7d8fddc845288b1fbc813d5835a530291eb1b19ada402` | `ef80809ec0822774e9fab2dde0c7c69798d005d70ab37c0011b1db6e3f64cad8` |
-  | Screamer | `screamer`, `stalker`, `caller` | `f8c95a05-d5f5-4e21-819f-3143a1fdc106` | `ff66d72693f9df813af79c3b5ff95ae81359130fe202fe474a5a1bf908078a37` | `d377e89767a802b584c128bfc1a1e2c4c9865e52b7aa904209596df40c750885` |
-  | Mutant | `mutant`, `breaker` | `0ba25d0e-ddca-471e-9bf5-76ccdd4b57af` | `d31de98b1a5ad65dd5f0ec86e16d2b3d0e7694903b3ea2bfb5bacf9353cba0e0` | `b1aaac504a0a4e613f59c8633d1890629fe4fb8f410804728662736788c1daa3` |
+  | Walker | `walker` | `b0d71033-a94f-4f67-ab77-beae6818c00e` | `712db450de0dc128e7a7d8fddc845288b1fbc813d5835a530291eb1b19ada402` | `01fe207fb9d37c92d36f98176d051891fc2a606ef2d11a446ec52e2697f29c3d` |
+  | Screamer | `screamer`, `stalker`, `caller` | `f8c95a05-d5f5-4e21-819f-3143a1fdc106` | `ff66d72693f9df813af79c3b5ff95ae81359130fe202fe474a5a1bf908078a37` | `6e12f58010609a5b3a6efc42b6e007db859e54a7be3d2ffbeb59fcd5b2e7f388` |
+  | Mutant | `mutant`, `breaker` | `0ba25d0e-ddca-471e-9bf5-76ccdd4b57af` | `d31de98b1a5ad65dd5f0ec86e16d2b3d0e7694903b3ea2bfb5bacf9353cba0e0` | `72941ac6fcc61a1f21678e640686c556818d01711a0430237b955b725c905acd` |
   | Spitter | `spitter` | `24f06ac9-0ff2-4cb1-aff4-2280a7568aa6` | `ScenePocket-24f06ac9.zip` (MD5 `213a8b5acc6727724b712715f095f4d7`) | `ee6c5534f365201b0fe4b06d5681e00b6ebb436d4c51636a3f3c927961d8c2c4` |
   | Tank | `tank` | `d4b372a6-892c-49cd-ae8a-3fc6e41a996f` | `ScenePocket-d4b372a6.zip` | `a2f6332a25cbf26eb8bf9e9959881db0b34c8d69d8c5031f10f5230513171794` |
   | Kaveh | `kaveh` (playable operator) | `188ecd95-6ed3-43ba-8baa-b8661929a438` | `ScenePocket-188ecd95.zip` | `6ad5b4dfa13b679e4239a28da305d3e82bf29d0cb4832b817a3a785e11ea815f` |
-  | Trooper | `trooper` (enemy bot) | — | Decimated via `tools/decimate-ownrig-glb.mjs` (19,892 tris) | `65769ffc33c6eebaa44739634cc637d69a2681313ae95899338bac7ce19469b9` |
-  | Heavy | `heavy` (enemy bot) | — | Decimated via `tools/decimate-ownrig-glb.mjs` (19,871 tris) | `0ce949856fd1eefc12592f6debfe7372327a5e1291f003b8602dd0d2919c2edd` |
-  | Sniper | `sniper` (enemy bot) | — | Decimated via `tools/decimate-ownrig-glb.mjs` (19,996 tris) | `07ad14d4019d43d0174affd7bb383440c123c45e7c1d38a117727ffb3b57bf4d` |
+  | Trooper | `trooper` (enemy bot) | `cff4c71e-bbc7-4cc2-9b83-c47c0c2bee3f` | `trooper.zip` (20,000 tris) | `285e2679691fc548e04186f673128b005d9258ef391c44bf13d39f6bb3b9641b` |
+  | Heavy | `heavy` (enemy bot) | `0c97aad8-95ae-47e6-9769-596a1af28f11` | `heavy.zip` (19,998 tris) | `b1c7a859496143d173bbd6d8b438c046eb9b3efbe29ec47d1703f5524dcf9174` |
+  | Sniper | `sniper` (enemy bot) | `b08bd47d-a3e7-40d9-b5d8-54a2e360f19c` | `sniper.zip` (20,000 tris) | `eaa25b2c9413d4971351b32be0b845527d4e34643d1e940ea5f44e29d8517cd` |
 - **Rejected Assets:** `animations-public/human_000000.fbx`..`human_000092.fbx` (93 clips of unverified provenance) excluded; animations use existing `public/assets/characters/immortal/clips-core.glb` and CC0 `public/third-party/ual-characters/animations.glb`.
 
 ## 2. Core Third-Party & Licensed Packs
