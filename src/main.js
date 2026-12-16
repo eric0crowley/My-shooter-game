@@ -485,6 +485,16 @@ const invalidateMovePadRect = () => inputBinding?.invalidateMovePadRect?.();
 const syncGyroListener = () => inputBinding?.syncGyroListener?.();
 const aimSensitivityScale = () => inputBinding?.aimSensitivityScale?.() ?? 1;
 const assistLos = (eye, p) => inputBinding?.assistLos?.(eye, p) ?? true;
+const clearInput = () => inputBinding?.clearInput();
+const pauseGame = () => inputBinding?.pauseGame();
+const resumeFromPause = () => inputBinding?.resumeFromPause();
+const resetMobileAim = () => inputBinding?.resetMobileAim();
+const updateMobileAim = (dt, frozen) => inputBinding?.updateMobileAim(dt, frozen);
+const syncTouchAimButton = () => inputBinding?.syncTouchAimButton();
+const rotateView = (y, p) => inputBinding?.rotateView(y, p);
+const startVote = () => inputBinding?.startVote();
+const stopVote = () => inputBinding?.stopVote();
+const onTap = (el, fn) => el?.addEventListener('pointerdown', (event) => { event.preventDefault(); event.stopPropagation(); fn(event); });
 const shakeOffset = new THREE.Vector3();
 // v1.9.5: one scratch velocity instead of a fresh Vector3 every frame.
 const visualVelocity = new THREE.Vector3();
@@ -1049,22 +1059,11 @@ function canPlayerAttack() {
 }
 weapon.canFire = canPlayerAttack;
 
-const clearInput = () => inputBinding?.clearInput();
-const pauseGame = () => inputBinding?.pauseGame();
-const resumeFromPause = () => inputBinding?.resumeFromPause();
-const resetMobileAim = () => inputBinding?.resetMobileAim();
-const updateMobileAim = (dt, frozen) => inputBinding?.updateMobileAim(dt, frozen);
-const syncTouchAimButton = () => inputBinding?.syncTouchAimButton();
-const rotateView = (y, p) => inputBinding?.rotateView(y, p);
-const startVote = () => inputBinding?.startVote();
-const stopVote = () => inputBinding?.stopVote();
-const onTap = (el, fn) => el?.addEventListener('pointerdown', (event) => { event.preventDefault(); event.stopPropagation(); fn(event); });
-
 // ---------- Zombie perks & session ----------
 const BASE_GROUND_SPEED = player.groundSpeed;
 const zombiePerks = createZombiePerkController({ perkPicker: document.getElementById('perk-picker'), REGEN, perkModifiers, rollPerks, renderPerkChoices, getActiveMode: () => activeMode, player, weapon, combatFeed, soundEffects, numberFa, updateHud });
 const { regenConfig, offerPerks, choosePerk, updatePerkPicker, resetPerks } = zombiePerks;
-const zombieSession = createZombieSessionController({ scene, document, getActiveMode: () => activeMode, getLanRole: () => lanRole, getRunning: () => running, getGameOver: () => gameOver, isTouchDevice, requestGamePointerLock, controls, player, weapon, grenades, combatFeed, soundEffects, numberFa, updateHud, baseDamageMul: () => zombiePerks.getDamageMul(), endGame });
+const zombieSession = createZombieSessionController({ scene, document, getActiveMode: () => activeMode, getLanRole: () => lanRole, getRunning: () => running, getGameOver: () => gameOver, isTouchDevice, requestGamePointerLock, controls, player, weapon, grenades, combatFeed, soundEffects, numberFa, updateHud, baseDamageMul: () => zombiePerks.getDamageMul(), endGame: (o) => endGame(o) });
 
 const lowHealthEl = document.getElementById('low-health');
 const lowHealthCtl = createLowHealthController({ lowHealthEl, lowHealthLevel, soundEffects });
