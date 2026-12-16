@@ -21,11 +21,11 @@ export function stepCasing(c, dt, floorY = 0.012) {
   return c.life > 0;
 }
 
-const SHELL_STYLE = {
-  rifle: { color: 0xc99a3c, length: 0.045, radius: 0.0055 },
-  pistol: { color: 0xd1a446, length: 0.024, radius: 0.0055 },
-  shotgun: { color: 0xa3261d, length: 0.06, radius: 0.0095 },
-  sniper: { color: 0xcf9f42, length: 0.068, radius: 0.0062 },
+export const SHELL_STYLE = {
+  rifle: { color: 0xc99a3c, length: 0.036, radius: 0.0040 },
+  pistol: { color: 0xd1a446, length: 0.020, radius: 0.0042 },
+  shotgun: { color: 0xa3261d, length: 0.052, radius: 0.0078 },
+  sniper: { color: 0xcf9f42, length: 0.056, radius: 0.0048 },
 };
 
 export class ShellCasings {
@@ -35,7 +35,7 @@ export class ShellCasings {
     this.next = 0;
     this.onBounce = null;
     const geometry = new THREE.CylinderGeometry(1, 1, 1, 7);
-    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.85 });
+    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.24, metalness: 0.9 });
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -55,7 +55,7 @@ export class ShellCasings {
     this.transform.updateMatrix(); this.mesh.setMatrixAt(i, this.transform.matrix);
   }
 
-  // Spawns at the right of the camera and kicks the casing right/up/back.
+  // Spawns at the receiver ejection port and kicks the casing right/up/back.
   eject(camera, weaponId = 'rifle', playerVelocity = { x: 0, z: 0 }) {
     const style = SHELL_STYLE[weaponId] || SHELL_STYLE.rifle;
     const e = camera.matrixWorld.elements;
@@ -64,16 +64,16 @@ export class ShellCasings {
     const back = { x: e[8], y: e[9], z: e[10] };
     const origin = new THREE.Vector3(); camera.getWorldPosition(origin);
     const i = this.next++ % this.capacity;
-    const side = 1.6 + Math.random() * 1.2, lift = 1.4 + Math.random() * 1.0, rear = 0.4 + Math.random() * 0.6;
+    const side = 1.7 + Math.random() * 1.1, lift = 1.3 + Math.random() * 0.9, rear = 0.5 + Math.random() * 0.6;
     this.items[i] = {
-      life: 2.4, resting: false, bounces: 0, style,
-      x: origin.x + right.x * 0.16 - up.x * 0.1 - back.x * 0.42,
-      y: origin.y + right.y * 0.16 - up.y * 0.1 - back.y * 0.42,
-      z: origin.z + right.z * 0.16 - up.z * 0.1 - back.z * 0.42,
+      life: 2.2, resting: false, bounces: 0, style,
+      x: origin.x + right.x * 0.20 - up.x * 0.12 - back.x * 0.52,
+      y: origin.y + right.y * 0.20 - up.y * 0.12 - back.y * 0.52,
+      z: origin.z + right.z * 0.20 - up.z * 0.12 - back.z * 0.52,
       vx: right.x * side + up.x * lift + back.x * rear + (playerVelocity.x || 0),
       vy: right.y * side + up.y * lift + back.y * rear,
       vz: right.z * side + up.z * lift + back.z * rear + (playerVelocity.z || 0),
-      rx: Math.random() * 3, rz: Math.random() * 3, spin: 18 + Math.random() * 14,
+      rx: Math.random() * 3, rz: Math.random() * 3, spin: 20 + Math.random() * 14,
     };
     this.mesh.setColorAt(i, this.color.set(style.color));
     this.mesh.instanceColor.needsUpdate = true;
@@ -104,5 +104,11 @@ export class ShellCasings {
   clear() {
     for (let i = 0; i < this.capacity; i++) { this.items[i] = { life: 0 }; this.hide(i); }
     this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  dispose() {
+    this.mesh.parent?.remove(this.mesh);
+    this.mesh.geometry?.dispose?.();
+    this.mesh.material?.dispose?.();
   }
 }

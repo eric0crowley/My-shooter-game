@@ -141,7 +141,28 @@ test('AAA-P1-3 wiring: FPP body is production-enabled and WallPullback brackets 
   assert.doesNotMatch(frameSrc, /debugFlags\?\.has\?\.\('fppbody'\)/);
   assert.match(frameSrc, /!debugFlags\?\.has\?\.\('nofppbody'\)/);
   assert.match(frameSrc, /resolveFppBodyPlacement\(/);
+  assert.match(frameSrc, /hideGun:\s*fppBodyActive/);
   assert.ok(frameSrc.indexOf('wallPullback?.applyToView(weapon.view') < frameSrc.indexOf('updateFppArms(elapsed)'));
   assert.ok(frameSrc.indexOf('else renderWorldAndViewmodel()') < frameSrc.indexOf('wallPullback?.revertView(weapon.view)'));
   assert.match(lifecycleSrc, /wallPullback\?\.reset\?\.\(\)/);
+});
+
+test('AAA-Turn3 FPP ghost gun fix: gun stays hidden even if RifleRig re-enables it per frame, and restores in TPP', () => {
+  const rig = makeRig('soldier-rig');
+  const gun = new THREE.Group();
+  gun.visible = true;
+  const actor = { model: rig.root, puppet: null, visualModel: rig.root, gun };
+  const ctl = createFppBodySampleController();
+
+  assert.equal(ctl.apply({ actor }, { enabled: true, running: true, thirdPerson: false, playerAlive: true }), true);
+  assert.equal(gun.visible, false);
+
+  // Simulate RifleRig.update() setting gun.visible = true on the frame.
+  gun.visible = true;
+  assert.equal(ctl.apply({ actor }, { enabled: true, running: true, thirdPerson: false, playerAlive: true }), true);
+  assert.equal(gun.visible, false, 'subsequent FPP frame must re-hide TPP gun');
+
+  // Switching to TPP restores gun visibility.
+  assert.equal(ctl.apply({ actor }, { enabled: true, running: true, thirdPerson: true, playerAlive: true }), false);
+  assert.equal(gun.visible, true);
 });

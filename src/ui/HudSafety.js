@@ -10,6 +10,7 @@ export const HUD_SAFETY_TARGETS = [
   ['bottom-left', 'سلامتی', false], ['bottom-right', 'مهمات', false],
   ['radar', 'رادار', false], ['kill-feed', 'فهرست حذف', false],
   ['top-bar', 'نوار امتیاز', false],
+  ['perf-stats', 'آمار عملکرد', false], ['net-stats', 'وضعیت شبکه', false],
   ['snd-panel', 'امتیاز بمب', false], ['snd-bomb-chip', 'وضعیت بمب', false],
   ['snd-action', 'کاشتن/خنثی کردن', true], ['streak-btn', 'کیل‌استریک', true],
   ['perk-choice-0', 'مهارت اول', true], ['perk-choice-1', 'مهارت دوم', true], ['perk-choice-2', 'مهارت سوم', true],

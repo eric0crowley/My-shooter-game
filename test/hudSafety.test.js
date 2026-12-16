@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auditHudBoxes } from '../src/ui/HudSafety.js';
+import { readFileSync } from 'node:fs';
+import { auditHudBoxes, HUD_SAFETY_TARGETS } from '../src/ui/HudSafety.js';
 const viewport = { width: 640, height: 360, insets: { left: 32, right: 32, top: 8, bottom: 20 } };
 const box = (id,x,y,w=46,h=46,interactive=true) => ({id,x,y,w,h,interactive});
 test('C17 44px target and exact safe-area boundary are allowed', () => {
@@ -61,4 +62,16 @@ test('C17 pause inside its score bar is intentional containment, not a collision
 test('C17 critical mode readout overlapping score bar is a collision, even without buttons',()=>{
  const b=[{...box('snd-panel',200,50,100,30,false),critical:true},box('top-bar',180,30,180,40,false)];
  assert.equal(auditHudBoxes(b,viewport).filter(i=>i.type==='overlap').length,1);
+});
+
+test('AAA-Turn3 HUD safety targets include perf-stats/net-stats and CSS separates top-left controls from overlays', () => {
+  const ids = HUD_SAFETY_TARGETS.map((t) => t.id);
+  assert.ok(ids.includes('perf-stats'));
+  assert.ok(ids.includes('net-stats'));
+
+  const modalsCss = readFileSync(new URL('../src/ui/styles/modals.css', import.meta.url), 'utf8');
+  const hudCss = readFileSync(new URL('../src/ui/styles/hud.css', import.meta.url), 'utf8');
+  assert.match(modalsCss, /#perf-stats\s*\{[^}]*bottom:\s*max\(14px/);
+  assert.match(modalsCss, /#net-stats\s*\{[^}]*bottom:\s*calc\(max\(14px/);
+  assert.match(hudCss, /#kill-feed\s*\{[^}]*top:\s*calc\(max\(18px,\s*env\(safe-area-inset-top\)\)\s*\+\s*100px\)/);
 });

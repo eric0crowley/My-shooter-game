@@ -619,8 +619,8 @@ body:not(.zombie-mode) #top-bar {
 .motion-setting { display:flex; align-items:center; gap:7px; white-space:nowrap; }
 .motion-setting input { accent-color:var(--cyan); }
 
-#perf-stats { white-space:pre; position:absolute; left:max(12px,env(safe-area-inset-left)); top:calc(max(18px,env(safe-area-inset-top)) + 48px); padding:6px 9px; font:11px ui-monospace,monospace; direction:ltr; color:#d9e9df; }
-#net-stats { position:absolute; left:max(12px,env(safe-area-inset-left)); top:calc(max(18px,env(safe-area-inset-top)) + 22px); padding:3px 8px; font:11px ui-monospace,monospace; direction:ltr; color:#8ef0b2; border-radius:4px; }
+#perf-stats { white-space:pre; position:absolute; left:50%; top:auto; bottom:max(14px,env(safe-area-inset-bottom)); transform:translateX(-50%); padding:6px 11px; font:11px ui-monospace,monospace; direction:ltr; text-align:center; max-width:min(56vw,680px); color:#d9e9df; z-index:6; }
+#net-stats { position:absolute; left:50%; top:auto; bottom:calc(max(14px,env(safe-area-inset-bottom)) + 44px); transform:translateX(-50%); padding:3px 9px; font:11px ui-monospace,monospace; direction:ltr; color:#8ef0b2; border-radius:4px; z-index:6; }
 #net-stats[data-quality="fair"] { color:#ffd36a; }
 #net-stats[data-quality="poor"], #net-stats[data-quality="reconnecting"] { color:#ff7c7c; }
 

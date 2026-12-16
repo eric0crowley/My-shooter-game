@@ -143,6 +143,9 @@ export function createFppBodySampleController() {
       active = true;
       activeRoot = root;
       activeGun = gun;
+    } else if (gun && gun.visible) {
+      // External animation rigs (e.g. RifleRig.update) run each frame and may set gun.visible = true.
+      gun.visible = false;
     }
     return true;
   }

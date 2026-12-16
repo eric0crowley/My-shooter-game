@@ -298,6 +298,7 @@ export function createFrameRunner({ state, deps }) {
             sprint: !!input.sprint, crouch: (player.crouchBlend || 0) > .5, onGround: player.onGround,
             aiming: (weapon.aimBlend || 0) > .2 || weapon.triggerDown, reloading: !!weapon.reloading,
             sliding: !!player.sliding, reloadTime: weapon.current?.reloadRemaining || weapon.current?.reload || 1.4,
+            hideGun: fppBodyActive,
           });
         }
       } else if (viewMode.mode === 'tpp' || (running && fppBodyEnabled)) ensurePlayerBody();

@@ -7,7 +7,7 @@ import {
 } from '../src/combat/Explosives.js';
 import { createStamina, updateStamina, resetStamina, STAMINA } from '../src/player/Stamina.js';
 import { worldToRadar, relativeBearing, toLocal } from '../src/ui/Radar.js';
-import { stepCasing } from '../src/player/ShellCasings.js';
+import { stepCasing, ShellCasings, SHELL_STYLE } from '../src/player/ShellCasings.js';
 import { updatePickups } from '../src/world/Pickups.js';
 import { Player } from '../src/player/Player.js';
 import { findEnemyFromObject } from '../src/player/Weapon.js';
@@ -206,4 +206,19 @@ test('ammo crate also tops up grenades, and is consumed when only grenades are l
   assert.equal(grenades.count, 2);
   assert.equal(weapon.refilled, undefined, 'full magazines are not touched');
   assert.equal(pickup.active, false);
+});
+
+test('ShellCasings uses realistic rifle proportions and disposes mesh resources cleanly', () => {
+  assert.ok(SHELL_STYLE.rifle.radius <= 0.0045 && SHELL_STYLE.rifle.length <= 0.04);
+  const scene = new THREE.Scene();
+  const casings = new ShellCasings(scene, 4);
+  assert.equal(casings.mesh.parent, scene);
+  const cam = new THREE.PerspectiveCamera();
+  cam.position.set(0, 1.6, 0);
+  cam.updateMatrixWorld(true);
+  casings.eject(cam, 'rifle', { x: 0, z: 0 });
+  casings.update(0.016);
+  assert.ok(casings.items[0].life > 0);
+  casings.dispose();
+  assert.equal(casings.mesh.parent, null);
 });

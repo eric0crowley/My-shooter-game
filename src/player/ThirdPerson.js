@@ -271,7 +271,7 @@ export class PlayerBody {
     this.wasReloading = !!reloading;
     this._snapNext = true;
   }
-  update(dt, { position, feetY, yaw, pitch, velocity, sprint, crouch, onGround, aiming, reloading, sliding = false, reloadTime = 1.4 }) {
+  update(dt, { position, feetY, yaw, pitch, velocity, sprint, crouch, onGround, aiming, reloading, sliding = false, reloadTime = 1.4, hideGun = false }) {
     this.fireHold = Math.max(0, this.fireHold - dt);
     const snap = this._snapNext;
     this._snapNext = false;
@@ -347,5 +347,9 @@ export class PlayerBody {
     }
     const rifleWeight = this.emoteId ? 0 : (slideTuck ? 0.58 : 1);
     this.rifle?.update(dt, { yaw, pitch: spinePitch, mode: rifleMode, weight: rifleWeight });
+    if (hideGun) {
+      if (this.actor.gun) this.actor.gun.visible = false;
+      if (this.actor.flash) this.actor.flash.visible = false;
+    }
   }
 }

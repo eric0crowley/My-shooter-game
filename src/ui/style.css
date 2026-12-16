@@ -63,6 +63,7 @@ body.touch-device.radar-off #kill-feed { top: max(8px, env(safe-area-inset-top))
 body.touch-device .feed-row { font-size: 10.5px; padding: 2px 7px; gap: 5px; }
 body.touch-device .feed-row:nth-child(n+4) { display: none; }
 body.touch-device #perf-stats { top: auto; bottom: 70px; left: 50%; transform: translateX(-50%); font-size: 9px; }
+body.touch-device #net-stats { top: auto; bottom: 102px; left: 50%; transform: translateX(-50%); font-size: 9.5px; }
 
 /* FPP/TPP toggle: 44px touch target, inset safely from rounded corners/cutouts */
 body.touch-device .view-toggle {
