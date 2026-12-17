@@ -6,7 +6,7 @@ const _zeroFlinch = { pitch: 0, yaw: 0, roll: 0 };
 export function createFrameRunner({ state, deps }) {
   const {
     document, scene, camera, renderer, controls,
-    world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells,
+    world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells, droppedWeapons,
     enemyMgr, brRuntime, skyline, updateSky, cameraFeel, stepSmoothing, muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion,
     killcamRing, killcamReplay, secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
@@ -191,6 +191,7 @@ export function createFrameRunner({ state, deps }) {
       state.activeMode === 'zombie' ? 0.6 : 0,
     );
     shells.update(dt);
+    droppedWeapons?.update(dt, world.colliders);
     grenades.update(dt);
     enemyMgr.activeHazards = grenades.live?.length ? grenades.live : null;
     barrels.update(dt, isBarrelTrigger);

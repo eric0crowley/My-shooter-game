@@ -49,6 +49,7 @@ export function buildFallbackEnemyModel(enemy) {
     gunA.dispose(); gunB.dispose();
 
     enemy.fallbackVisual.add(mergedBody, mergedHead, mergedGun);
+    enemy.fallbackGun = mergedGun;
 
     const cloth = new THREE.MeshStandardMaterial({ color: 0x66715a, roughness: 0.95 });
     const mesh = (geometry, material, x, y, z, part = 'body') => {

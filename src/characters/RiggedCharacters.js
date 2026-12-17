@@ -558,6 +558,26 @@ export class RiggedActor {
     if (this.current === old) { old?.fadeOut(.35); this.current = null; this.play('idle', true, .35); }
     return true;
   }
+  setGunVisible(visible) {
+    const show = !!visible;
+    if (this.gun) this.gun.visible = show;
+    if (this.flash && !show) { this.flash.visible = false; this.flashRemaining = 0; }
+    if (this.botRifleStage) this.botRifleStage.foldedArms = !show;
+  }
+  getHeldGunPose() {
+    if (!this.gun || !this.gun.visible) return null;
+    this.group.updateWorldMatrix(true, false);
+    const position = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
+    this.gun.getWorldPosition(position);
+    this.gun.getWorldQuaternion(quaternion);
+    return {
+      object: this.gun,
+      position,
+      quaternion,
+      length: this.gun.userData?.length || 0.56,
+    };
+  }
   reset() {
     this.hurtFlinch?.reset();
     this.footIk?.reset();
@@ -567,6 +587,7 @@ export class RiggedActor {
     this.aimHold = 0;
     this._airTime = 0;
     this._wasAirborne = false;
+    this.setGunVisible(true);
     this.mixer.stopAllAction();
     this.puppet?.mixer.stopAllAction(); if (this.puppet) { this.puppet.current = null; this.puppet.currentKey = null; if (this.puppet.zombieProfile) { this.puppet.zombieAttackTimer = 0; this.puppet.zombiePoseWeight = 1; } }
     this.current = null;

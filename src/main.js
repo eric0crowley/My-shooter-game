@@ -112,6 +112,7 @@ import { GrenadeSystem, BarrelSystem, ExplosionEffects, collectExplosionHits } f
 import { createStamina, updateStamina, resetStamina } from './player/Stamina.js';
 import { Radar, relativeBearing } from './ui/Radar.js';
 import { ShellCasings } from './player/ShellCasings.js';
+import { DroppedWeaponPool } from './combat/DroppedWeapons.js';
 import { MainMenu } from './ui/MainMenu.js';
 import { OperatorMenu } from './ui/OperatorMenu.js';
 import { useDetailedBotModels, getOperatorSkin, armTint } from './characters/OperatorSkins.js';
@@ -441,6 +442,13 @@ let cameraShake = 0;
 const cameraFeel = new CameraFeel();
 const stepSmoothing = new StepSmoothing();
 const muzzleLights = new MuzzleLightPool(scene, { capacity: 3, viewLayer: VIEW_LAYER });
+const droppedWeapons = new DroppedWeaponPool(scene, {
+  capacity: 6,
+  onBounce: (pos) => {
+    const d = Math.hypot(pos.x - camera.position.x, pos.z - camera.position.z);
+    if (d < 22) soundEffects.tone?.(210, 0.045, 'triangle', Math.max(0.008, 0.028 * (1 - d / 22)), 95);
+  },
+});
 const damageFlinch = new DamageFlinchController();
 const wallPullback = new WallPullbackController();
 const weaponMotion = new WeaponMotionLayer();
@@ -814,6 +822,10 @@ enemyMgr.onBotGrenade = (bot, plan) => {
   if (!plan) return;
   bot?.animatedZombie?.throwGrenade?.();
   grenades.throwAt(plan.from, plan.vel, { fuse: plan.fuse });
+};
+enemyMgr.onBotDropWeapon = (bot, pose) => {
+  if (!pose) return;
+  droppedWeapons.spawn({ ...pose, shooterPos: bot?.lastHit?.from || null });
 };
 // ---------- Combat feedback (kill feed, points, streaks, wave banners) ----------
 const scoreKeeper = new ScoreKeeper();
@@ -1319,7 +1331,7 @@ const matchLifecycle = createMatchLifecycle({
     resetStamina, stamina, resetPerks, usesSkillCard, skillPerks, streakPrefs,
     zombiePerks, zombieSession, zombieAudio, streakTracker, updateStreakButton,
     scoreKeeper, matchStats, statsActor, combatFeed, lowHealthEl,
-    opticReticle, shotEffects, killFx, explosionFx, shells, cameraFeel, stepSmoothing,
+    opticReticle, shotEffects, killFx, explosionFx, shells, droppedWeapons, cameraFeel, stepSmoothing,
     muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion, killcamRing, killcamReplay,
     performanceMeter, perfReport, soundEffects, ambience, mainMenu,
     preferences, preferenceStorage, dailyJournal, recoverDailyProgress,
@@ -1421,7 +1433,7 @@ const { stepFrameSimulation, presentFrame } = createFrameRunner({
   },
   deps: {
     document, scene, camera, renderer, controls,
-    world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells,
+    world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells, droppedWeapons,
     enemyMgr, brRuntime, skyline, updateSky: (dt) => updateSky(skyDome, dt), cameraFeel, stepSmoothing, muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion, killcamRing, killcamReplay,
     secondaryFire, blobShadows, enemyVisualCuller, flashlight,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,

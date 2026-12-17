@@ -87,6 +87,20 @@ export class Operator {
     this.model.add(gun); this.gun = gun; this.hasRealGun = true;
   }
   shot() { this.flashRemaining = .07; this.flash.visible = true; }
+  setGunVisible(visible) {
+    const show = !!visible;
+    if (this.gun) this.gun.visible = show;
+    if (this.flash && !show) { this.flash.visible = false; this.flashRemaining = 0; }
+  }
+  getHeldGunPose() {
+    if (!this.gun || !this.gun.visible) return null;
+    this.group.updateWorldMatrix(true, false);
+    const position = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
+    this.gun.getWorldPosition(position);
+    this.gun.getWorldQuaternion(quaternion);
+    return { object: this.gun, position, quaternion, length: 0.56 };
+  }
   flinch(opts = {}) { this.hurtFlinch?.impulse(opts); }
   resetFlinch() { this.hurtFlinch?.reset(); }
   armPose() {

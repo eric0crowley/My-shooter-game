@@ -179,6 +179,7 @@ export class Enemy {
     if (spawnRoot) { spawnRoot.rotation.x = 0; spawnRoot.rotation.y = 0; spawnRoot.position.y = 0; }
     this.brDowned = false;
     this.animatedZombie?.reset();
+    this.setGunVisible(true);
     this.deathRemaining = 0;
     restoreKillFx(this); // v1.2 skin kill effects
     // v1.5 multi-level maps: stand on the platform under the spawn (never a balcony / bridge)
@@ -250,6 +251,26 @@ export class Enemy {
     }
   }
 
+  setGunVisible(visible) {
+    const show = !!visible;
+    this.animatedZombie?.setGunVisible?.(show);
+    this.operator?.setGunVisible?.(show);
+    if (this.fallbackGun) this.fallbackGun.visible = show;
+  }
+
+  getGunWorldPose() {
+    if (this.kind !== 'bot') return null;
+    if (this.animatedZombie?.group?.visible) {
+      const pose = this.animatedZombie.getHeldGunPose?.();
+      if (pose) return pose;
+    }
+    if (this.operator?.group?.visible) {
+      const pose = this.operator.getHeldGunPose?.();
+      if (pose) return pose;
+    }
+    return null;
+  }
+
   die(opts = null) {
     this.operator?.resetFlinch?.();
     if (this.manager?.br?.handleBotLethal?.(this)) return;
@@ -259,10 +280,13 @@ export class Enemy {
     if (root) { root.rotation.x = 0; root.rotation.y = 0; root.position.y = 0; }
     this.visualYaw = null;
     if (!this.alive) return;
+    const dropPose = this.kind === 'bot' ? this.getGunWorldPose() : null;
+    this.setGunVisible(false);
     this.alive = false;
     // v1.1 directional death: Death01 falls backwards, so face the shooter first.
     const from = this.lastHit?.from;
     if (from && this.animatedZombie) this.group.rotation.y = Math.atan2(from.x - this.group.position.x, from.z - this.group.position.z);
+    if (dropPose) this.manager?.onBotDropWeapon?.(this, dropPose);
     const playingDeath = this.animatedZombie?.play('death', false, .15, opts);
     if (playingDeath) {
       const ownDeath = this.animatedZombie.puppet?.duration('death');
@@ -646,7 +670,7 @@ export class Enemy {
       this.group.rotation.y = Math.atan2(dx, dz);
       this.attackCooldown = this.attackRate + this.windupTime;
       this.windup = this.windupTime;
-      this.animatedZombie?.attack();
+      this.animatedZombie?.attack(false);
       this.manager?.onZombieTelegraph?.(this);
       return;
     }
@@ -715,6 +739,7 @@ export class EnemyManager {
     this.onKillEvent = null;
     this.onWaveCleared = null;
     this.onBotShot = null;
+    this.onBotDropWeapon = null;
     this.botDifficulty = DEFAULT_BOT_DIFFICULTY;
     this.onWaveStart = null;
     this.recoveredZombieTemplate = null;
