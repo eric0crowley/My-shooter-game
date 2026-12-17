@@ -451,3 +451,79 @@ test('BrDrop blocks horizontal glide through walls, respects over decks, and pre
   assert.ok(bot.group.position.x <= -0.49, `coarse dt bot stayed on -X side of thin wall: x=${bot.group.position.x}`);
 });
 
+test('BR-001 & BR-002: aboard chase camera has zero aircraft submesh occlusion and FPP glider/wings stay hidden behind camera', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.1, 1000);
+  camera.rotation.order = 'YXZ';
+  const player = new Player(camera, [], new THREE.Vector3(0, 0, 0));
+  const drop = new BrDrop();
+  drop.ensureVisuals(scene);
+  drop.start({
+    bounds: 120,
+    pois: [{ name: 'مرکز', x: 0, z: 0, tier: 'S' }],
+    spawns: [{ x: 0, z: 0 }],
+    squad: false,
+    bots: [],
+    player,
+    random: () => 0.5,
+  });
+
+  // BR-001: camera is clear of all plane submeshes while aboard and right after ramp exit
+  drop.stepPlayer(0.016, {}, { player, camera, colliders: [], bounds: 120 });
+  scene.updateMatrixWorld(true);
+  camera.updateMatrixWorld(true);
+  const camFwd = new THREE.Vector3();
+  camera.getWorldDirection(camFwd);
+  const submeshes = [];
+  drop.planeMesh.traverse((c) => { if (c.isMesh) submeshes.push(c); });
+  assert.ok(submeshes.length >= 12, 'tactical airlifter has multi-part geometry');
+  for (const m of submeshes) {
+    const box = new THREE.Box3().setFromObject(m);
+    assert.equal(box.containsPoint(camera.position), false, `aboard camera inside submesh ${m.name}`);
+  }
+  const planeBox = new THREE.Box3().setFromObject(drop.planeMesh);
+  assert.equal(planeBox.containsPoint(camera.position), false, 'aboard camera sits outside plane bounding box');
+
+  // Jump exit is clear of plane bounding box
+  drop.stepPlayer(0.05, { jump: true }, { player, camera, colliders: [], bounds: 120 });
+  assert.equal(drop.playerPhase, 'freefall');
+  assert.equal(planeBox.containsPoint(camera.position), false, 'jump exit camera clears plane bounding box');
+
+  // BR-002: FPP (fppThirdPerson = false) hides glider, wings, pack, flames AND places them behind camera (-Z forward)
+  drop.fppThirdPerson = false;
+  for (let i = 0; i < 6; i++) {
+    drop.stepPlayer(0.05, { forward: true, jetpack: true }, { player, camera, colliders: [], bounds: 120 });
+  }
+  assert.equal(drop.playerGlider.visible, false, 'FPP freefall hides playerGlider');
+  drop.stepPlayer(0.05, { jump: true }, { player, camera, colliders: [], bounds: 120 });
+  assert.equal(drop.playerPhase, 'parachute');
+  scene.updateMatrixWorld(true);
+  camera.updateMatrixWorld(true);
+  camera.getWorldDirection(camFwd);
+  assert.equal(drop.playerGlider.visible, false, 'FPP hides playerGlider');
+  assert.equal(drop.playerGlider.userData.wings.visible, false, 'FPP hides wings');
+  assert.equal(drop.playerGlider.userData.pack.visible, false, 'FPP hides pack');
+  assert.equal(drop.playerGlider.userData.flames[0].visible, false, 'FPP hides flames');
+
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+  );
+  drop.playerGlider.traverse((m) => {
+    if (!m.isMesh) return;
+    const box = new THREE.Box3().setFromObject(m);
+    const center = box.getCenter(new THREE.Vector3());
+    assert.ok(center.sub(camera.position).dot(camFwd) < 0, 'glider rig sits behind camera (+Z)');
+    assert.equal(frustum.intersectsBox(box), false, 'glider rig stays outside camera frustum');
+  });
+
+  // TPP (fppThirdPerson = true) shows glider + folded wings + thruster flames cleanly
+  drop.fppThirdPerson = true;
+  drop.stepPlayer(0.05, { forward: true, jetpack: true }, { player, camera, colliders: [], bounds: 120 });
+  assert.equal(drop.playerGlider.visible, true);
+  assert.equal(drop.playerGlider.userData.wings.visible, true);
+  assert.equal(drop.playerGlider.userData.pack.visible, true);
+  assert.equal(drop.playerGlider.userData.flames[0].visible, true);
+  assert.ok(drop.playerGlider.userData.wings.scale.x < 0.5);
+});
+
+

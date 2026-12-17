@@ -53,13 +53,24 @@ class IslandGeomBuilder {
   constructor() {
     this.pos = [];
     this.nrm = [];
+    this.uv = [];
     this.w = [];
     this.i = [];
+  }
+  tri(a, b, c, n, wa, wb, wc, info) {
+    for (const [p, uv] of [[a, wa], [b, wb], [c, wc]]) {
+      this.pos.push(p[0], p[1], p[2]);
+      this.nrm.push(n[0], n[1], n[2]);
+      this.uv.push(uv[0] * 0.25, uv[1] * 0.25);
+      this.w.push(uv[0], uv[1], uv[2]);
+      this.i.push(info[0], info[1], info[2]);
+    }
   }
   quad(a, b, c, d, n, wa, wb, wc, wd, info) {
     for (const [p, uv] of [[a, wa], [b, wb], [c, wc], [a, wa], [c, wc], [d, wd]]) {
       this.pos.push(p[0], p[1], p[2]);
       this.nrm.push(n[0], n[1], n[2]);
+      this.uv.push(uv[0] * 0.25, uv[1] * 0.25);
       this.w.push(uv[0], uv[1], uv[2]);
       this.i.push(info[0], info[1], info[2]);
     }
@@ -72,10 +83,23 @@ class IslandGeomBuilder {
     this.quad([x - hx, y, z - hz], [x - hx, y, z + hz], [x - hx, y + sy, z + hz], [x - hx, y + sy, z - hz], [-1, 0, 0], [0, 0, kind], [sz, 0, kind], [sz, sy, kind], [0, sy, kind], info);
     this.quad([x - hx, y + sy, z + hz], [x + hx, y + sy, z + hz], [x + hx, y + sy, z - hz], [x - hx, y + sy, z - hz], [0, 1, 0], [0, 0, kind], [1, 0, kind], [1, 1, kind], [0, 1, kind], info);
   }
+  gable(x, y, z, w, d, rise, overhang, info) {
+    const hx = w / 2 + overhang, hz = d / 2 + overhang;
+    const x0 = x - hx, x1 = x + hx, z0 = z - hz, z1 = z + hz;
+    const len = Math.hypot(hz, rise) || 1;
+    const ny = hz / len, nz = rise / len;
+    // South & North pitched slopes (ridge along X)
+    this.quad([x0, y, z1], [x1, y, z1], [x1, y + rise, z], [x0, y + rise, z], [0, ny, nz], [0, 0, 1], [w, 0, 1], [w, len, 1], [0, len, 1], info);
+    this.quad([x1, y, z0], [x0, y, z0], [x0, y + rise, z], [x1, y + rise, z], [0, ny, -nz], [0, 0, 1], [w, 0, 1], [w, len, 1], [0, len, 1], info);
+    // East & West gable end walls
+    this.tri([x1, y, z1], [x1, y, z0], [x1, y + rise, z], [1, 0, 0], [0, 0, 0], [d, 0, 0], [d * 0.5, rise, 0], info);
+    this.tri([x0, y, z0], [x0, y, z1], [x0, y + rise, z], [-1, 0, 0], [0, 0, 0], [d, 0, 0], [d * 0.5, rise, 0], info);
+  }
   build() {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     geo.setAttribute('aW', new THREE.Float32BufferAttribute(this.w, 3));
     geo.setAttribute('aI', new THREE.Float32BufferAttribute(this.i, 3));
     geo.computeBoundingSphere();
@@ -102,13 +126,52 @@ function addBuildingToBuilder(builder, b, index, lowLod) {
   // Roof slab
   builder.quad([x0, top, z1], [x1, top, z1], [x1, top, z0], [x0, top, z0], [0, 1, 0], [x0, z1, 1], [x1, z1, 1], [x1, z0, 1], [x0, z0, 1], info);
 
-  if (lowLod || b.landmark || b.w < 4 || b.d < 4) return;
+  if (lowLod) return;
+
+  if (b.landmark === 'radio-tower') {
+    builder.box(b.x, y0 + 5.5, b.z, b.w + 1.2, 0.35, b.d + 1.2, 3, info);
+    builder.box(b.x, y0 + 10.8, b.z, b.w + 0.85, 0.35, b.d + 0.85, 3, info);
+    builder.box(b.x, y0 + h, b.z, b.w * 1.15, 0.55, b.d * 1.15, 3, info);
+    return;
+  }
+  if (b.landmark === 'hangar') {
+    builder.box(b.x, top, b.z, b.w * 0.94, 0.85, b.d * 0.72, 1, info);
+    builder.box(b.x, top + 0.85, b.z, b.w * 0.88, 0.65, b.d * 0.44, 1, info);
+    builder.box(b.x, y0 + h * 0.72, z1 + 0.55, b.w * 0.76, 0.25, 1.1, 3, info);
+    return;
+  }
+  if (b.landmark === 'radar-mast') {
+    builder.box(b.x, y0 + h, b.z, b.w * 1.4, 0.45, b.d * 1.4, 3, info);
+    builder.box(b.x, y0 + h + 0.45, b.z, 0.7, 1.6, 2.8, 3, info);
+    return;
+  }
+
+  // Architectural roof & facade profiles per building family
+  if (b.fam === 1 && b.w >= 6 && b.d >= 5) {
+    // Coastal timber cabins: pitched gabled roof + eaves
+    builder.gable(b.x, top, b.z, b.w, b.d, 1.45, 0.38, info);
+  } else if (b.fam === 2 && b.w >= 6 && b.d >= 5) {
+    // Metal hangars: stepped barrel truss roof
+    builder.box(b.x, top, b.z, b.w * 0.96, 0.65, b.d * 0.72, 1, info);
+    builder.box(b.x, top + 0.65, b.z, b.w * 0.92, 0.45, b.d * 0.42, 1, info);
+  } else if (b.fam === 3 && b.w >= 4 && b.d >= 4) {
+    // Limestone ruins: broken crenellations & stone cornice
+    builder.box(b.x - b.w * 0.34, top, b.z - b.d * 0.34, 1.4, 0.85, 1.4, 0, info);
+    builder.box(b.x + b.w * 0.34, top, b.z + b.d * 0.34, 1.5, 1.1, 1.3, 0, info);
+    builder.box(b.x, top - 0.12, b.z, b.w + 0.22, 0.22, b.d + 0.22, 0, info);
+  } else if (b.fam === 0 && b.w >= 6 && b.d >= 5) {
+    // Concrete bunkers: overhanging roof lip & reinforced parapet piers
+    builder.box(b.x, top - 0.14, b.z, b.w + 0.28, 0.24, b.d + 0.28, 1, info);
+    builder.box(b.x, top + 0.1, b.z, b.w * 0.42, 0.55, b.d * 0.42, 3, info);
+  }
+
+  if (b.landmark || b.w < 4 || b.d < 4 || b.fam === 1) return;
   // Rooftop AC unit / solar panel / skylight detail
   const r = hash01(index, 11);
-  if (r < 0.7) {
+  if (r < 0.72) {
     builder.box(
       b.x + (hash01(index, 3) - 0.5) * Math.min(2.4, b.w * 0.32),
-      top,
+      top + (b.fam === 2 ? 1.1 : 0),
       b.z + (hash01(index, 5) - 0.5) * Math.min(2.4, b.d * 0.32),
       1.2, 0.75, 1.2, 3, info,
     );
@@ -259,6 +322,27 @@ function buildOceanAndArchipelago(root, assetUrl = null) {
   ocean.updateMatrix();
   root.add(ocean);
 
+  // Shoreline white surf foam collar hugging the ±142 beach edge (1 draw call)
+  const surfGeo = new THREE.RingGeometry(193, 201, 48, 1);
+  surfGeo.rotateX(-Math.PI / 2);
+  const sPos = surfGeo.attributes.position;
+  for (let i = 0; i < sPos.count; i++) {
+    const sx = sPos.getX(i), sz = sPos.getZ(i);
+    const ang = Math.atan2(sz, sx);
+    const maxC = Math.max(Math.abs(Math.cos(ang)), Math.abs(Math.sin(ang))) || 1;
+    const isOuter = Math.hypot(sx, sz) > 197;
+    const rSquare = (isOuter ? 147.2 : 141.4) / maxC;
+    sPos.setX(i, Math.cos(ang) * rSquare);
+    sPos.setZ(i, Math.sin(ang) * rSquare);
+  }
+  const surf = new THREE.Mesh(surfGeo, new THREE.MeshStandardMaterial({
+    color: 0xdff4f7, roughness: 0.45, metalness: 0.05, transparent: true, opacity: 0.52,
+  }));
+  surf.position.y = -0.25;
+  surf.matrixAutoUpdate = false;
+  surf.updateMatrix();
+  root.add(surf);
+
   // Distant archipelago silhouettes (1 draw call)
   const archPos = [], archNrm = [];
   const islands = [
@@ -368,12 +452,38 @@ export function buildIsland(scene, options = {}) {
   const groundBatch = new BoxBatch();
   const batch = new BoxBatch();
 
-  // Coastal reef sea-wall boulders along the ±140 perimeter (matches collider wall)
-  const wallT = 1.4, wallH = 3.6;
-  batch.add(M.rock, 0, wallH / 2, -H, H * 2 + wallT, wallH, wallT);
-  batch.add(M.rock, 0, wallH / 2, H, H * 2 + wallT, wallH, wallT);
-  batch.add(M.rock, -H, wallH / 2, 0, wallT, wallH, H * 2);
-  batch.add(M.rock, H, wallH / 2, 0, wallT, wallH, H * 2);
+  // Sculpted jagged coastal cliffs & sea-stacks along ±140.5..±145 (batched, 0 extra draws, open cove at southern pier)
+  let rockIdx = 0;
+  const addCliffSide = (fixedSign, alongZ) => {
+    for (let t = -H; t <= H; t += 7.5) {
+      rockIdx += 1;
+      // Leave scenic harbor opening at southern fishing pier (z = +H, |x| <= 12)
+      if (!alongZ && fixedSign > 0 && Math.abs(t) <= 12) {
+        if (Math.abs(t) >= 8.5) {
+          const rx = t, rz = fixedSign * (H + 0.6);
+          batch.add(M.rock, rx, 0.55, rz, 3.8, 1.5, 3.2);
+        }
+        continue;
+      }
+      const n1 = hash01(rockIdx, 19);
+      const n2 = hash01(rockIdx, 31);
+      const h = 2.4 + n1 * 3.1;
+      const span = 7.8 + n2 * 2.6;
+      const thick = 2.6 + n1 * 2.4;
+      const off = (n2 - 0.35) * 1.4;
+      const rx = alongZ ? fixedSign * (H + 0.9 + off) : t;
+      const rz = alongZ ? t : fixedSign * (H + 0.9 + off);
+      batch.add(M.rock, rx, h * 0.42 - 0.3, rz, alongZ ? thick : span, h, alongZ ? span : thick);
+      if (n1 > 0.45) {
+        const sH = h + 0.8 + n2 * 1.4;
+        batch.add(M.rock, rx + (alongZ ? fixedSign * 0.9 : 1.1), sH * 0.4 - 0.3, rz + (alongZ ? 1.1 : fixedSign * 0.9), alongZ ? thick * 0.72 : span * 0.55, sH, alongZ ? span * 0.55 : thick * 0.72);
+      }
+    }
+  };
+  addCliffSide(-1, false);
+  addCliffSide(1, false);
+  addCliffSide(-1, true);
+  addCliffSide(1, true);
 
   // Walkable stepped platforms (terrace, pier, eastern ruins)
   for (const p of layout.platforms) {
@@ -381,21 +491,27 @@ export function buildIsland(scene, options = {}) {
     const mat = p.kind === 'pier' ? M.pier : p.kind === 'ruin' ? M.stone : M.rock;
     batch.add(mat, (p.minX + p.maxX) / 2, p.minY + h / 2, (p.minZ + p.maxZ) / 2, w, h, d);
   }
-  // Pier support pilings + south pier beacon light pole (outside walkable lane & raycast probes)
+  // Pier support pilings, mooring bollards & south pier beacon light pole (outside walkable lane & raycast probes)
   for (const pz of [98, 108, 118, 125]) {
     batch.add(M.wood, -4.8, -0.3, pz, 0.36, 1.1, 0.36);
     batch.add(M.wood, 4.8, -0.3, pz, 0.36, 1.1, 0.36);
+    batch.add(M.wood, -5.2, 0.72, pz, 0.24, 0.45, 0.24);
+    batch.add(M.wood, 5.2, 0.72, pz, 0.24, 0.45, 0.24);
   }
   batch.add(M.metal, -5.6, 1.8, 125.5, 0.22, 3.6, 0.22);
   batch.add(M.beacon, -5.6, 3.75, 125.5, 0.36, 0.36, 0.36);
 
-  // Helipad concrete apron & H markings in the Northern Radar Base
+  // Helipad concrete apron, H markings & safety border bars in the Northern Radar Base
   const apron = finishPlate(0.015, 0.015);
   groundBatch.add(M.concrete, 0, apron.centerY, -94, 16, 0.015, 16);
   const mark = finishPlate(0.03, 0.01);
   groundBatch.add(M.helipad, -2.5, mark.centerY, -94, 0.8, 0.01, 6.2);
   groundBatch.add(M.helipad, 2.5, mark.centerY, -94, 0.8, 0.01, 6.2);
   groundBatch.add(M.helipad, 0, mark.centerY, -94, 5.0, 0.01, 0.8);
+  for (const s of [-1, 1]) {
+    groundBatch.add(M.helipad, 0, mark.centerY, -94 + s * 6.8, 13.6, 0.01, 0.45);
+    groundBatch.add(M.helipad, s * 6.8, mark.centerY, -94, 0.45, 0.01, 13.6);
+  }
 
   // ---------- Chunked Building Meshes (3×3 LOD chunks, 93.3×93.3 m) ----------
   const bldMat = createIslandBuildingMaterial();

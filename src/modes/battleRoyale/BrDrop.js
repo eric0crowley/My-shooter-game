@@ -166,50 +166,118 @@ export function planBotDrops({ path, bots = [], pois = [], spawns = [], squad = 
 
 function buildPlaneMesh() {
   const root = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4b565e, roughness: 0.55, metalness: 0.35 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0xd99b38, roughness: 0.45, metalness: 0.25 });
-  const propMat = new THREE.MeshBasicMaterial({ color: 0xdbe6ec, transparent: true, opacity: 0.65, side: THREE.DoubleSide });
-
-  const fuselage = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.45, 7.6), bodyMat);
-  root.add(fuselage);
-  const rampMat = new THREE.MeshStandardMaterial({ color: 0x2a3137, roughness: 0.72, metalness: 0.25 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x455059, roughness: 0.48, metalness: 0.42 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x262d34, roughness: 0.62, metalness: 0.32 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xde932e, roughness: 0.42, metalness: 0.28 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x16293a, roughness: 0.16, metalness: 0.72, emissive: 0x0b1f33, emissiveIntensity: 0.35 });
+  const propMat = new THREE.MeshBasicMaterial({ color: 0xdbe6ec, transparent: true, opacity: 0.62, side: THREE.DoubleSide });
   const rampLightMat = new THREE.MeshBasicMaterial({ color: 0x38e8a8 });
-  const cargoRamp = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.14, 2.2), rampMat);
-  cargoRamp.position.set(0, -0.78, -4.6);
+  const portBeaconMat = new THREE.MeshBasicMaterial({ color: 0xff4040 });
+  const stbdBeaconMat = new THREE.MeshBasicMaterial({ color: 0x3cf078 });
+
+  // Streamlined cylindrical cargo airlifter fuselage along +Z
+  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 7.2, 14), bodyMat);
+  fuselage.rotation.x = Math.PI * 0.5;
+  fuselage.name = 'fuselage';
+  root.add(fuselage);
+
+  // Dorsal spine fairing
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.38, 6.2), darkMat);
+  spine.position.set(0, 0.95, -0.35);
+  spine.name = 'spine';
+  root.add(spine);
+
+  // Tapered nose cone & armored cockpit canopy
+  const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.94, 1.9, 14), trimMat);
+  nose.rotation.x = Math.PI * 0.5;
+  nose.position.set(0, -0.08, 4.5);
+  nose.name = 'nose';
+  root.add(nose);
+  const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.52, 1.25), glassMat);
+  cockpit.position.set(0, 0.46, 3.72);
+  cockpit.rotation.x = 0.36;
+  cockpit.name = 'cockpit';
+  root.add(cockpit);
+
+  // Upswept aft tailcone & open rear cargo ramp
+  const tailCone = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.92, 2.2, 12), bodyMat);
+  tailCone.rotation.x = Math.PI * 0.5;
+  tailCone.position.set(0, 0.24, -4.5);
+  tailCone.rotation.x += -0.14;
+  tailCone.name = 'tailCone';
+  root.add(tailCone);
+
+  const cargoRamp = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.14, 2.15), darkMat);
+  cargoRamp.position.set(0, -0.78, -4.55);
   cargoRamp.rotation.x = 0.28;
+  cargoRamp.name = 'cargoRamp';
   root.add(cargoRamp);
-  for (const sx of [-0.68, 0.68]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 2.1), trimMat);
-    rail.position.set(sx, -0.58, -4.6);
+  for (const sx of [-0.66, 0.66]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 2.05), trimMat);
+    rail.position.set(sx, -0.58, -4.55);
     rail.rotation.x = 0.28;
+    rail.name = 'rampRail';
     root.add(rail);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.6), rampLightMat);
-    strip.position.set(sx * 0.92, -0.68, -4.5);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.55), rampLightMat);
+    strip.position.set(sx * 0.92, -0.68, -4.45);
     strip.rotation.x = 0.28;
+    strip.name = 'rampBeacon';
     root.add(strip);
   }
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.1, 1.5), trimMat);
-  nose.position.set(0, -0.1, 4.3);
-  root.add(nose);
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.22, 1.9), bodyMat);
-  wing.position.set(0, 0.42, 0.3);
-  root.add(wing);
-  const tailWing = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.18, 1.1), bodyMat);
-  tailWing.position.set(0, 0.45, -3.4);
-  root.add(tailWing);
-  const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.9, 1.35), trimMat);
-  tailFin.position.set(0, 1.35, -3.3);
-  root.add(tailFin);
 
+  // Swept high-mounted main wings + wingtip nav strobes
+  const centerWing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.26, 2.2), bodyMat);
+  centerWing.position.set(0, 0.88, 0.25);
+  centerWing.name = 'centerWing';
+  root.add(centerWing);
+  for (const sx of [-1, 1]) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.20, 1.75), bodyMat);
+    panel.position.set(sx * 3.55, 0.78, -0.08);
+    panel.rotation.y = sx * -0.16;
+    panel.rotation.z = sx * -0.04;
+    panel.name = sx < 0 ? 'wingPort' : 'wingStarboard';
+    root.add(panel);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.18, 1.1), trimMat);
+    tip.position.set(sx * 6.15, 0.72, -0.52);
+    tip.rotation.y = sx * -0.16;
+    tip.name = 'wingTip';
+    root.add(tip);
+    const nav = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), sx < 0 ? portBeaconMat : stbdBeaconMat);
+    nav.position.set(sx * 6.38, 0.74, -0.56);
+    nav.name = 'wingNav';
+    root.add(nav);
+  }
+
+  // Swept vertical tail stabilizer + high T-tail horizontal stabilizer
+  const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.35, 1.65), trimMat);
+  tailFin.position.set(0, 1.78, -4.35);
+  tailFin.rotation.x = -0.26;
+  tailFin.name = 'tailFin';
+  root.add(tailFin);
+  const tailWing = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.18, 1.15), bodyMat);
+  tailWing.position.set(0, 2.65, -4.65);
+  tailWing.name = 'tailWing';
+  root.add(tailWing);
+
+  // 4 underwing turboprop engine nacelles + spinning 4-blade props
   const props = [];
-  for (const sx of [-2.8, 2.8]) {
-    const pod = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 1.4), trimMat);
-    pod.position.set(sx, 0.15, 0.8);
+  for (const [sx, sz] of [[-4.1, 0.2], [-2.15, 0.6], [2.15, 0.6], [4.1, 0.2]]) {
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 1.55, 10), darkMat);
+    pod.rotation.x = Math.PI * 0.5;
+    pod.position.set(sx, 0.50, sz + 0.35);
+    pod.name = 'enginePod';
     root.add(pod);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.14, 0.08), propMat);
-    blade.position.set(sx, 0.15, 1.58);
-    root.add(blade);
-    props.push(blade);
+    const spinner = new THREE.Group();
+    spinner.position.set(sx, 0.50, sz + 1.16);
+    const hub = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.28, 8), trimMat);
+    hub.rotation.x = Math.PI * 0.5;
+    spinner.add(hub);
+    const b1 = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.12, 0.05), propMat);
+    const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.45, 0.05), propMat);
+    spinner.add(b1, b2);
+    spinner.name = 'propSpinner';
+    root.add(spinner);
+    props.push(spinner);
   }
   root.userData.props = props;
   root.visible = false;
@@ -218,24 +286,59 @@ function buildPlaneMesh() {
 
 function buildCanopyMesh(color = 0x4cc4ff, scale = 1) {
   const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({
+  const mainMat = new THREE.MeshStandardMaterial({
     color,
-    roughness: 0.6,
-    metalness: 0.1,
+    roughness: 0.52,
+    metalness: 0.12,
     side: THREE.DoubleSide,
   });
-  const canopy = new THREE.Mesh(
-    new THREE.SphereGeometry(1.65 * scale, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48),
-    mat,
-  );
-  canopy.scale.set(1.15, 0.65, 0.85);
-  g.add(canopy);
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: 0xf4a436,
+    roughness: 0.45,
+    metalness: 0.15,
+    side: THREE.DoubleSide,
+  });
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x1e2833, roughness: 0.65 });
   const cordMat = new THREE.MeshBasicMaterial({ color: 0xd8e4ea });
+
+  // 7-cell arched ram-air sport parachute canopy
+  const cells = 7;
+  const span = 3.55 * scale;
+  const cellW = span / cells;
+  for (let i = 0; i < cells; i++) {
+    const u = (i / (cells - 1)) * 2 - 1; // -1..+1
+    const archY = (1 - u * u * 0.72) * 0.48 * scale;
+    const bankZ = -u * 0.42;
+    const isOuter = i === 0 || i === cells - 1;
+    const cell = new THREE.Mesh(
+      new THREE.BoxGeometry(cellW * 0.96, 0.16 * scale, 1.38 * scale),
+      isOuter ? accentMat : mainMat,
+    );
+    cell.position.set(u * (span * 0.46), archY, 0);
+    cell.rotation.z = bankZ;
+    g.add(cell);
+    if (i < cells - 1) {
+      const seamU = ((i + 0.5) / (cells - 1)) * 2 - 1;
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.03 * scale, 0.18 * scale, 1.40 * scale), ribMat);
+      seam.position.set(seamU * (span * 0.46), (1 - seamU * seamU * 0.72) * 0.48 * scale, 0);
+      seam.rotation.z = -seamU * 0.42;
+      g.add(seam);
+    }
+  }
+
+  // Angled suspension cords converging cleanly to left/right risers
   for (const sx of [-1, 1]) {
-    for (const sz of [-0.6, 0.6]) {
-      const cord = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.8 * scale, 0.03), cordMat);
-      cord.position.set(sx * 0.85 * scale, -0.95 * scale, sz * scale);
-      cord.rotation.z = sx * 0.32;
+    const riserX = sx * 0.24 * scale;
+    const riserY = -1.75 * scale;
+    for (const [cx, cz] of [[sx * 0.55 * scale, -0.45 * scale], [sx * 0.55 * scale, 0.45 * scale], [sx * 1.38 * scale, -0.35 * scale], [sx * 1.38 * scale, 0.35 * scale]]) {
+      const topY = (1 - Math.min(1, Math.abs(cx) / (span * 0.48)) * 0.65) * 0.42 * scale;
+      const dx = cx - riserX;
+      const dy = topY - riserY;
+      const dz = cz;
+      const len = Math.hypot(dx, dy, dz);
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012 * scale, 0.012 * scale, len, 5), cordMat);
+      cord.position.set((cx + riserX) * 0.5, (topY + riserY) * 0.5, cz * 0.5);
+      cord.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / len, dy / len, dz / len));
       g.add(cord);
     }
   }
@@ -250,17 +353,18 @@ function buildGliderJetpackMesh() {
   const trimMat = new THREE.MeshStandardMaterial({ color: 0x5ae6ff, emissive: 0x1c99c8, emissiveIntensity: 0.65, roughness: 0.35 });
   const flameMat = new THREE.MeshBasicMaterial({ color: 0x6ef3ff, transparent: true, opacity: 0.9 });
 
+  // Mounted at +Z (behind the player's back; camera looks along -Z) so it never blocks FPP sightlines.
   const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.24), packMat);
-  pack.position.set(0, 0, -0.22);
+  pack.position.set(0, 0, 0.36);
   g.add(pack);
 
   const wings = new THREE.Group();
   const wingSpan = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.05, 0.68), wingMat);
-  wingSpan.position.set(0, 0.12, -0.28);
+  wingSpan.position.set(0, 0.12, 0.42);
   wings.add(wingSpan);
   for (const sx of [-1.2, 1.2]) {
     const tip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.56), trimMat);
-    tip.position.set(sx, 0.18, -0.34);
+    tip.position.set(sx, 0.18, 0.48);
     tip.rotation.z = sx * -0.28;
     wings.add(tip);
   }
@@ -269,11 +373,11 @@ function buildGliderJetpackMesh() {
   const flames = [];
   for (const sx of [-0.14, 0.14]) {
     const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 0.18, 8), packMat);
-    nozzle.position.set(sx, -0.28, -0.24);
+    nozzle.position.set(sx, -0.28, 0.38);
     g.add(nozzle);
     const flame = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.68, 8), flameMat);
     flame.rotation.x = Math.PI;
-    flame.position.set(sx, -0.66, -0.24);
+    flame.position.set(sx, -0.66, 0.38);
     flame.visible = false;
     g.add(flame);
     flames.push(flame);
@@ -382,13 +486,13 @@ export class BrDrop {
     if (player?.camera) {
       const lookYaw = this.path.heading + Math.PI;
       player.camera.position.set(
-        p0.x - this.path.dir.x * 4.2,
-        p0.y - 1.2,
-        p0.z - this.path.dir.z * 4.2,
+        p0.x - this.path.dir.x * 13.5,
+        p0.y + 4.2,
+        p0.z - this.path.dir.z * 13.5,
       );
       player.camera.rotation.order = 'YXZ';
       player.camera.rotation.y = lookYaw;
-      player.camera.rotation.x = -0.32;
+      player.camera.rotation.x = -0.24;
       player.onGround = false;
       player.floorY = p0.y - 2.9;
       player.vel?.set?.(0, 0, 0);
@@ -426,7 +530,11 @@ export class BrDrop {
     this.bankRoll = 0;
     const cam = camera || player?.camera;
     if (cam) {
-      cam.position.set(p.x, Math.max(8, p.y - 1.6), p.z);
+      cam.position.set(
+        p.x - this.path.dir.x * 5.0,
+        Math.max(8, p.y - 2.2),
+        p.z - this.path.dir.z * 5.0,
+      );
       cam.getWorldDirection(_fwd);
     }
     if (player) {
@@ -476,7 +584,7 @@ export class BrDrop {
 
     if (this.playerPhase === 'aboard') {
       const p = planePositionAt(this.path, this.progress);
-      cam.position.set(p.x - this.path.dir.x * 4.45, p.y - 0.55, p.z - this.path.dir.z * 4.45);
+      cam.position.set(p.x - this.path.dir.x * 13.5, p.y + 4.2, p.z - this.path.dir.z * 13.5);
       if (player) {
         player.onGround = false;
         player.floorY = p.y - 2.9;
@@ -628,24 +736,26 @@ export class BrDrop {
       if (this.playerChute) {
         this.playerChute.visible = this.playerPhase === 'parachute';
         if (this.playerChute.visible) {
-          this.playerChute.position.set(nx, ny + 2.35, nz);
+          this.playerChute.position.set(nx, ny + 2.85, nz);
           this.playerChute.rotation.y = cam.rotation.y;
           this.playerChute.rotation.z = this.bankRoll * 0.45;
         }
       }
       if (this.playerGlider) {
-        this.playerGlider.visible = true;
+        const thirdPersonVisible = this.fppThirdPerson !== false;
+        this.playerGlider.visible = thirdPersonVisible;
         this.playerGlider.position.set(nx, ny - 0.55, nz);
         this.playerGlider.rotation.set(diveFactor * 0.32, cam.rotation.y, this.bankRoll);
         if (this.playerGlider.userData.pack) {
-          this.playerGlider.userData.pack.visible = this.fppThirdPerson !== false;
+          this.playerGlider.userData.pack.visible = thirdPersonVisible;
         }
         if (this.playerGlider.userData.wings) {
+          this.playerGlider.userData.wings.visible = thirdPersonVisible;
           this.playerGlider.userData.wings.scale.x = this.playerPhase === 'parachute' ? 0.34 : 1;
         }
         for (const flame of this.playerGlider.userData.flames || []) {
-          flame.visible = this.jetpackActive;
-          if (this.jetpackActive) flame.scale.y = 0.85 + Math.sin(this.clock * 42) * 0.22;
+          flame.visible = thirdPersonVisible && this.jetpackActive;
+          if (flame.visible) flame.scale.y = 0.85 + Math.sin(this.clock * 42) * 0.22;
         }
       }
     }

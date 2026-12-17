@@ -112,3 +112,52 @@ test('first-person rifle arms take the clip shape: trigger elbow ≈ clip, suppo
   assert.ok(arms.stance.phi < 0, 'bladed toward the support side');
   const e = arms.reachError(m, t); assert.ok(e.r < .01 && e.l < .01);
 });
+
+test('all 8 weapon grip calibrations have orthogonal hand axes and zero reach error on SkinViewArms', async () => {
+  const { applyExtraCalibration } = await import('../src/player/ExtraWeaponCalibrations.js');
+  const { VIEW_PROFILES, bindViewProfile, resolveViewCalibration } = await import('../src/player/ViewCalibration.js');
+  const { body } = await load();
+  const weapons = [
+    ['carbine', 'openstrike/weapons/carbine.glb', 'carbine', 'os-carbine-v1'],
+    ['deagle', 'third-party/dustline/view_deagle.glb', 'view_deagle', 'dustline-deagle-v1'],
+    ['ak47', 'third-party/cc0-guns/ak47.glb', 'ak47', null],
+    ['m4a1', 'third-party/cc0-guns/m4a1.glb', 'm4a1', null],
+    ['makarov', 'third-party/cc0-guns/makarov.glb', 'makarov', null],
+    ['pump', 'third-party/cc0-guns/shotgun.glb', 'shotgun', null],
+    ['classic', 'third-party/cc0-guns/shotgun.glb', 'classic', null],
+    ['r700', 'third-party/cc0-guns/sniper.glb', 'sniper', null],
+  ];
+  for (const [id, rel, modelId, profileId] of weapons) {
+    const cam = new THREE.PerspectiveCamera();
+    new THREE.Scene().add(cam);
+    cam.updateMatrixWorld(true);
+    const arms = new SkinViewArms(body, {});
+    cam.add(arms.group);
+    const model = (await loadWithoutImages(pub(rel))).scene;
+    if (profileId) {
+      bindViewProfile(model, profileId);
+      const p = VIEW_PROFILES[profileId];
+      model.position.set(...p.hip.position);
+      model.scale.setScalar(p.hip.scale);
+    } else {
+      model.position.set(0.24, -0.27, -0.52);
+    }
+    extendViewArms(model, eyeInModelSpace(model));
+    const resolved = profileId ? resolveViewCalibration(model)?.targets : null;
+    const rawTargets = resolved || handTargetsFrom(model, eyeInModelSpace(model)) || {
+      r: { wrist: new THREE.Vector3(), finger: new THREE.Vector3(0, 0, -1), palm: new THREE.Vector3(-1, 0, 0) },
+      l: { wrist: new THREE.Vector3(), finger: new THREE.Vector3(0, 0, -1), palm: new THREE.Vector3(1, 0, 0) },
+    };
+    const targets = applyExtraCalibration(rawTargets, { modelId, weaponId: id, armReach: arms.reach0 });
+    assert.ok(targets?.r?.wrist && targets?.l?.wrist, `${id} calibrated`);
+    assert.ok(Math.abs(targets.r.finger.dot(targets.r.palm)) < 0.05, `${id} right hand axes orthogonal`);
+    assert.ok(Math.abs(targets.l.finger.dot(targets.l.palm)) < 0.05, `${id} left hand axes orthogonal`);
+    cam.add(model);
+    model.updateMatrixWorld(true);
+    for (let i = 0; i < 40; i++) arms.update(model, targets);
+    const err = arms.reachError(model, targets);
+    assert.ok(err.r < 0.005 && err.l < 0.005, `${id} reachErr r=${err.r.toFixed(4)} l=${err.l.toFixed(4)}`);
+    arms.dispose();
+  }
+});
+

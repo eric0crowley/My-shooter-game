@@ -15,46 +15,84 @@ const freeze = value => {
 export const EXTRA_WEAPON_PROFILES = freeze({
   ak47: {
     family: 'rifle',
-    elbows: { r: 86, l: 120 },
-    poles: { r: [0.9, -0.45, 0.05], l: [-0.45, -1.0, 0.25] },
-    rigWrists: { ual: { l: [-0.015, 0.010, -0.200] } },
+    elbows: { r: 86, l: 116 },
+    poles: { r: [0.9, -0.45, 0.05], l: [-0.40, -1.0, 0.28] },
+    rWristOverride: [-0.002, -0.078, 0.004],
+    lWristOverride: [-0.032, -0.072, -0.220],
+    rFingerOverride: [-0.15, -0.82, -0.55],
+    rPalmOverride: [-0.98, 0.16, 0.03],
+    lFingerOverride: [0.88, 0.12, -0.45],
+    lPalmOverride: [-0.14, 0.99, 0.00],
+    rigWrists: { ual: { l: [-0.028, -0.056, -0.215] } },
     reloadSockets: { mag: [0.0, -0.14, -0.16], bolt: [0.04, 0.05, -0.12] },
     reachLimit: 0.51,
   },
   m4a1: {
     family: 'rifle',
-    elbows: { r: 85, l: 120 },
-    poles: { r: [0.91, -0.42, 0.06], l: [-0.45, -1.0, 0.25] },
-    rigWrists: { ual: { l: [-0.015, 0.010, -0.200] } },
+    elbows: { r: 85, l: 116 },
+    poles: { r: [0.91, -0.42, 0.06], l: [-0.40, -1.0, 0.28] },
+    rWristOverride: [-0.002, -0.072, 0.004],
+    lWristOverride: [-0.032, -0.068, -0.215],
+    rFingerOverride: [-0.15, -0.82, -0.55],
+    rPalmOverride: [-0.98, 0.16, 0.03],
+    lFingerOverride: [0.88, 0.12, -0.45],
+    lPalmOverride: [-0.14, 0.99, 0.00],
+    rigWrists: { ual: { l: [-0.028, -0.054, -0.210] } },
     reloadSockets: { mag: [0.0, -0.15, -0.15], bolt: [0.0, 0.06, -0.04] },
     reachLimit: 0.51,
   },
   makarov: {
     family: 'pistol',
-    elbows: { r: 85, l: 140 },
+    elbows: { r: 85, l: 138 },
     poles: { r: [0.8, -1.0, 0.0], l: [-0.9, -1.0, 0.0] },
+    rWristOverride: [0.024, -0.228, 0.082],
+    lWristOverride: [-0.028, -0.248, 0.055],
+    rFingerOverride: [-0.15, -0.82, -0.55],
+    rPalmOverride: [-0.98, 0.16, 0.03],
+    lFingerOverride: [0.32, -0.72, -0.60],
+    lPalmOverride: [0.92, 0.34, 0.08],
     reloadSockets: { mag: [0.0, -0.16, 0.02], bolt: [0.0, 0.05, -0.05] },
     reachLimit: 0.48,
   },
   pump: {
     family: 'shotgun',
-    elbows: { r: 84, l: 122 },
-    poles: { r: [0.9, -0.45, 0.06], l: [-0.45, -1.0, 0.25] },
+    elbows: { r: 84, l: 118 },
+    poles: { r: [0.9, -0.45, 0.06], l: [-0.42, -1.0, 0.28] },
+    rWristOverride: [-0.002, -0.066, 0.012],
+    lWristOverride: [-0.028, -0.068, -0.255],
+    rFingerOverride: [-0.15, -0.82, -0.55],
+    rPalmOverride: [-0.98, 0.16, 0.03],
+    lFingerOverride: [0.88, 0.12, -0.45],
+    lPalmOverride: [-0.14, 0.99, 0.00],
+    rigWrists: { ual: { l: [-0.026, -0.054, -0.245] } },
     reloadSockets: { mag: [0.0, -0.08, -0.22], pump: [0.0, -0.03, -0.28] },
     reachLimit: 0.52,
   },
   classic: {
     family: 'shotgun',
-    elbows: { r: 84, l: 122 },
-    poles: { r: [0.9, -0.45, 0.06], l: [-0.45, -1.0, 0.25] },
+    elbows: { r: 84, l: 118 },
+    poles: { r: [0.9, -0.45, 0.06], l: [-0.42, -1.0, 0.28] },
+    rWristOverride: [-0.002, -0.072, 0.010],
+    lWristOverride: [-0.030, -0.068, -0.245],
+    rFingerOverride: [-0.15, -0.82, -0.55],
+    rPalmOverride: [-0.98, 0.16, 0.03],
+    lFingerOverride: [0.88, 0.12, -0.45],
+    lPalmOverride: [-0.14, 0.99, 0.00],
+    rigWrists: { ual: { l: [-0.028, -0.054, -0.240] } },
     reloadSockets: { mag: [0.0, -0.08, -0.22], pump: [0.0, -0.03, -0.28] },
     reachLimit: 0.52,
   },
   r700: {
     family: 'rifle',
-    elbows: { r: 82, l: 120 },
-    poles: { r: [0.92, -0.42, 0.05], l: [-0.45, -1.0, 0.25] },
-    rigWrists: { ual: { l: [-0.015, 0.010, -0.200] } },
+    elbows: { r: 82, l: 118 },
+    poles: { r: [0.92, -0.42, 0.05], l: [-0.40, -1.0, 0.28] },
+    rWristOverride: [0.006, -0.072, 0.025],
+    lWristOverride: [-0.026, -0.070, -0.215],
+    rFingerOverride: [-0.15, -0.82, -0.55],
+    rPalmOverride: [-0.98, 0.16, 0.03],
+    lFingerOverride: [0.88, 0.12, -0.45],
+    lPalmOverride: [-0.14, 0.99, 0.00],
+    rigWrists: { ual: { l: [-0.024, -0.056, -0.210] } },
     reloadSockets: { mag: [0.0, -0.12, -0.15], bolt: [0.05, 0.05, -0.06] },
     reachLimit: 0.52,
   },
@@ -65,14 +103,20 @@ export const EXTRA_WEAPON_PROFILES = freeze({
     poles: { r: [0.91, -0.42, 0.06], l: [-0.35, -1.0, 0.30] },
     rWristOverride: [-0.001, -0.065, 0.005],
     lWristOverride: [-0.034, -0.070, -0.205],
-    lFingerOverride: [0.86, 0.00, -0.44],
-    lPalmOverride: [0.74, 0.67, 0.0],
-    ualLeftWristOverride: [-0.025, -0.014, -0.205],
+    rFingerOverride: [-0.15, -0.82, -0.55],
+    rPalmOverride: [-0.98, 0.16, 0.03],
+    lFingerOverride: [0.88, 0.12, -0.45],
+    lPalmOverride: [-0.14, 0.99, 0.00],
+    ualLeftWristOverride: [-0.030, -0.056, -0.205],
     reloadSockets: { mag: [0.0, -0.14, -0.16], bolt: [0.0, 0.05, -0.06] },
     reachLimit: 0.52,
   },
   deagle: {
     family: 'pistol',
+    rFingerOverride: [-0.15, -0.82, -0.55],
+    rPalmOverride: [-0.98, 0.16, 0.03],
+    lFingerOverride: [0.32, -0.72, -0.60],
+    lPalmOverride: [0.92, 0.34, 0.08],
     reloadSockets: { mag: [0.0, -0.18, 0.02], bolt: [0.0, 0.06, -0.04] },
     reachLimit: 0.48,
   },
@@ -116,6 +160,12 @@ export function applyExtraCalibration(targets, { modelId = null, weaponId = null
   };
   if (profile) {
     out.pistol = out.pistol ?? (profile.family === 'pistol');
+    if (profile.rWristOverride) out.r.wrist.set(...profile.rWristOverride);
+    if (profile.lWristOverride) out.l.wrist.set(...profile.lWristOverride);
+    if (profile.rFingerOverride) out.r.finger = new THREE.Vector3(...profile.rFingerOverride);
+    if (profile.rPalmOverride) out.r.palm = new THREE.Vector3(...profile.rPalmOverride);
+    if (profile.lFingerOverride) out.l.finger = new THREE.Vector3(...profile.lFingerOverride);
+    if (profile.lPalmOverride) out.l.palm = new THREE.Vector3(...profile.lPalmOverride);
     if (!targets.profileId) {
       if (profile.elbows && !targets.elbows) out.elbows = { ...profile.elbows };
       if (profile.poles) {
@@ -130,14 +180,7 @@ export function applyExtraCalibration(targets, { modelId = null, weaponId = null
           );
         }
       }
-    } else if (targets.profileId === 'os-carbine-v1') {
-      // FP-POSE rest-grip refinement (non-protected wrapper over os-carbine-v1):
-      // wraps support hand under/alongside handguard without top-rail finger poke
-      // and frames trigger grip cleanly while keeping left elbow below bottom edge.
-      if (profile.rWristOverride) out.r.wrist.set(...profile.rWristOverride);
-      if (profile.lWristOverride) out.l.wrist.set(...profile.lWristOverride);
-      if (profile.lFingerOverride) out.l.finger = new THREE.Vector3(...profile.lFingerOverride);
-      if (profile.lPalmOverride) out.l.palm = new THREE.Vector3(...profile.lPalmOverride);
+    } else if (targets.profileId === 'os-carbine-v1' || targets.profileId === 'dustline-deagle-v1') {
       if (profile.elbows) out.elbows = { ...profile.elbows };
       if (profile.poles) {
         if (profile.poles.r) out.poles.r = new THREE.Vector3(...profile.poles.r);

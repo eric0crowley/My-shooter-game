@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadWithoutImages } from '../test-support/glb-helper.js';
 import { loadGameData } from '../test-support/catalog-helper.js';
 import { RiggedActor, RiggedLibrary } from '../src/characters/RiggedCharacters.js';
-import { OWN_ONCE } from '../src/characters/OwnRig.js';
+import { OWN_ONCE, OwnRigPuppet } from '../src/characters/OwnRig.js';
 import { PlayerBody } from '../src/player/ThirdPerson.js';
 import { Enemy } from '../src/ai/EnemyManager.js';
 
@@ -146,3 +146,61 @@ test('RiggedActor and Enemy bots animate backpedal, airborne jump, and wall-stop
     GLTFLoader.prototype.loadAsync = orig;
   }
 });
+
+test('OwnRigPuppet normalizes shared-pack foot grounding and clamps crouchWalk/death XZ drift across skeletons', async () => {
+  const { ZOMBIE_OWN_SPECS } = await import('../src/characters/RiggedCharacters.js');
+  const immClips = new Map((await loadWithoutImages('public/assets/characters/immortal/clips-core.glb')).animations.map((c) => [c.name, c]));
+  const solClips = new Map((await loadWithoutImages('public/assets/characters/soldier/clips-core.glb')).animations.map((c) => [c.name, c]));
+
+  const cases = [
+    ['screamer', 'public/' + ZOMBIE_OWN_SPECS.screamer.model, immClips, ZOMBIE_OWN_SPECS.screamer],
+    ['spitter', 'public/' + ZOMBIE_OWN_SPECS.spitter.model, immClips, ZOMBIE_OWN_SPECS.spitter],
+    ['tank', 'public/' + ZOMBIE_OWN_SPECS.tank.model, immClips, ZOMBIE_OWN_SPECS.tank],
+    ['trooper', 'public/assets/characters/trooper/model.glb', solClips, { id: 'trooper' }],
+    ['sniper', 'public/assets/characters/sniper/model.glb', solClips, { id: 'sniper' }],
+    ['kaveh', 'public/assets/characters/kaveh/model.glb', solClips, { id: 'kaveh' }],
+  ];
+
+  for (const [id, modelPath, clips, item] of cases) {
+    const gltf = await loadWithoutImages(modelPath);
+    const root = gltf.scene;
+    root.updateMatrixWorld(true);
+    const bindFootY = Math.min(
+      root.getObjectByName('LeftFoot').getWorldPosition(new THREE.Vector3()).y,
+      root.getObjectByName('RightFoot').getWorldPosition(new THREE.Vector3()).y,
+    );
+    const puppet = new OwnRigPuppet({ scene: root, clips, item });
+    puppet.play('idle', true, 0);
+    puppet.update(0.1);
+    puppet.model.updateMatrixWorld(true);
+    const idleFootY = Math.min(
+      puppet.model.getObjectByName('LeftFoot').getWorldPosition(new THREE.Vector3()).y,
+      puppet.model.getObjectByName('RightFoot').getWorldPosition(new THREE.Vector3()).y,
+    );
+    assert.ok(Math.abs(idleFootY - bindFootY) <= 0.015, `${id} idleFootY=${idleFootY.toFixed(3)} matches bindFootY=${bindFootY.toFixed(3)}`);
+
+    if (id === 'screamer') {
+      puppet.play('sprint', true, 0);
+      puppet.update(0.15);
+      puppet.model.updateMatrixWorld(true);
+      const headY = puppet.model.getObjectByName('Head').getWorldPosition(new THREE.Vector3()).y;
+      assert.ok(headY >= 1.20, `screamer sprint headY=${headY.toFixed(2)} stays upright`);
+    }
+    if (id === 'kaveh') {
+      puppet.play('crouchWalk', true, 0);
+      puppet.update(0.25);
+      const dx = Math.abs(puppet.hipsBone.position.x - puppet.clipRefHipsPos.x);
+      const dz = Math.abs(puppet.hipsBone.position.z - puppet.clipRefHipsPos.z);
+      assert.ok(dx <= 0.075 && dz <= 0.095, `crouchWalk XZ drift clamped (${dx.toFixed(3)}, ${dz.toFixed(3)})`);
+      puppet.play('death', true, 0);
+      puppet.update(1.5);
+      const dHoriz = Math.hypot(
+        puppet.hipsBone.position.x - puppet.clipRefHipsPos.x,
+        puppet.hipsBone.position.z - puppet.clipRefHipsPos.z,
+      );
+      assert.ok(dHoriz <= 0.43, `death root travel clamped (${dHoriz.toFixed(3)}m)`);
+    }
+    puppet.dispose();
+  }
+});
+

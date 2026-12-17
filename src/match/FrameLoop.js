@@ -276,11 +276,12 @@ export function createFrameRunner({ state, deps }) {
       const fppBodyEnabled = !debugFlags?.has?.('nofppbody');
       const fppScoped = deps.viewPresentationState().scopedOverlay;
       if (playerBodyCtl) {
+        const brAboard = activeMode === 'br' && brRuntime?.drop?.playerPhase === 'aboard';
         const fppBodyActive = !!fppBodyCtl?.apply(playerBodyCtl, {
-          enabled: fppBodyEnabled && !fppScoped,
+          enabled: fppBodyEnabled && !fppScoped && !brAboard,
           running,
           thirdPerson: viewMode.thirdPerson,
-          playerAlive: player.alive !== false,
+          playerAlive: player.alive !== false && !brAboard,
         });
         const show = deps.viewPresentationState().showThirdBody || fppBodyActive;
         if (show && !playerBody.visible) playerBodyCtl.snapPose(camera.rotation.y + devBodyYaw, { reloading: !!weapon.reloading });

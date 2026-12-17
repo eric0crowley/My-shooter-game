@@ -111,13 +111,58 @@ function addBuildingToBuilder(builder, b, index, lowLod) {
   // Roof
   builder.quad([x0, h, z1], [x1, h, z1], [x1, h, z0], [x0, h, z0], [0, 1, 0], [x0, z1, 1], [x1, z1, 1], [x1, z0, 1], [x0, z0, 1], info);
 
-  if (lowLod || b.landmark || b.w < 3 || b.d < 3) return;
-  // Rooftop evaporative cooler (کولر آبی) + water tank on residential/commercial roofs
+  if (lowLod) return;
+
+  // Minaret stepped balconies & mosque Pishtaq (iwan crown)
+  if (b.landmark === 'minaret') {
+    builder.box(b.x, 8.2, b.z, b.w + 0.85, 0.55, b.d + 0.85, 2, info);
+    builder.box(b.x, 11.4, b.z, b.w + 0.65, 0.45, b.d + 0.65, 2, info);
+    builder.box(b.x, h, b.z, b.w * 0.72, 0.85, b.d * 0.72, 2, info);
+    return;
+  }
+  if (b.landmark === 'mosque-west' || b.landmark === 'mosque-east') {
+    const inwardX = b.landmark === 'mosque-west' ? b.x + hx - 0.65 : b.x - hx + 0.65;
+    builder.box(inwardX, h, b.z, 1.3, 2.3, 8.4, 2, info);
+    builder.box(b.x, h, b.z - hz + 1.1, b.w * 0.88, 1.1, 1.4, 2, info);
+    builder.box(b.x, h, b.z + hz - 1.1, b.w * 0.88, 1.1, 1.4, 2, info);
+    return;
+  }
+  if (b.landmark || b.w < 3 || b.d < 3) return;
+
+  // Architectural cornice lip & stone plinth trim to break flat box silhouettes
+  builder.box(b.x, 0, b.z, b.w + 0.18, 0.52, b.d + 0.18, 2, info);
+  builder.box(b.x, top - 0.16, b.z, b.w + 0.24, 0.22, b.d + 0.24, 2, info);
+
+  // Overhanging upper timber awnings / bazaar shade ledges (y >= 3.0m, clear of player movement)
   const r = hash01(index, 7);
-  if (r < 0.72) {
+  if (h >= 4.4 && b.w >= 10 && r < 0.65) {
+    const side = hash01(index, 13) > 0.5 ? 1 : -1;
+    builder.box(b.x, 3.05, b.z + side * (hz + 0.45), Math.min(b.w * 0.65, 8.5), 0.16, 0.9, 5, info);
+  }
+
+  // Rooftop Badgir windcatchers / adobe domes on mud-brick quarters; stair penthouses & coolers on modern roofs
+  if ((b.fam === 0 || b.fam === 3) && b.w >= 8 && b.d >= 8) {
+    if (r < 0.52) {
+      // Stepped adobe vault dome
+      const dx = b.x + (hash01(index, 5) - 0.5) * 1.4;
+      const dz = b.z + (hash01(index, 6) - 0.5) * 1.4;
+      builder.box(dx, h, dz, Math.min(4.2, b.w * 0.38), 0.75, Math.min(4.2, b.d * 0.38), 0, info);
+      builder.box(dx, h + 0.75, dz, Math.min(2.6, b.w * 0.24), 0.65, Math.min(2.6, b.d * 0.24), 0, info);
+    } else {
+      // Khorasan Badgir windcatcher tower
+      const bx = b.x + (hash01(index, 15) - 0.5) * (b.w * 0.3);
+      const bz = b.z + (hash01(index, 16) - 0.5) * (b.d * 0.3);
+      builder.box(bx, h, bz, 2.0, 2.1, 1.8, 0, info);
+      builder.box(bx, h + 2.1, bz, 2.25, 0.25, 2.05, 2, info);
+    }
+  } else if (b.w * b.d >= 75 && h >= 5.0) {
+    builder.box(b.x + (hash01(index, 17) - 0.5) * (b.w * 0.28), h, b.z + (hash01(index, 18) - 0.5) * (b.d * 0.28), 2.5, 2.1, 2.3, 0, info);
+  }
+
+  if (r < 0.78) {
     builder.box(b.x + (hash01(index, 3) - 0.5) * Math.min(2.5, b.w * 0.35), h, b.z + (hash01(index, 4) - 0.5) * Math.min(2.5, b.d * 0.35), 1.1, 0.95, 1.1, 3, info);
   }
-  if (r > 0.45 && b.w * b.d >= 64) {
+  if (r > 0.40 && b.w * b.d >= 64) {
     builder.box(b.x + (hash01(index, 9) - 0.5) * Math.min(3.5, b.w * 0.35), h, b.z + (hash01(index, 11) - 0.5) * Math.min(3.5, b.d * 0.35), 0.9, 1.25, 0.9, 4, info);
   }
 }
@@ -189,19 +234,30 @@ float qbox(vec2 p, vec2 c, vec2 s){ vec2 d = abs(p - c) - s; return max(d.x, d.y
     col = mix(vec3(.38, .38, .37), vec3(.72, .72, .70), step(.45, qh1(seed*2.3)))*(.85 + .25*sv);
   } else if (kind < 3.5) {
     col = vec3(.70, .71, .70)*(.85 + .15*step(.5, fract(uv.y*9.)));
-  } else {
+  } else if (kind < 4.5) {
     col = vec3(.80, .80, .78);
+  } else {
+    // Timber / woven bazaar awning stripes
+    col = mix(vec3(.38, .25, .15), vec3(.62, .44, .24), step(.5, fract(uv.x * 2.4)));
   }
   diffuseColor.rgb = col;
 }`);
   };
-  mat.customProgramCacheKey = () => 'qaen-bld-v2';
+  mat.customProgramCacheKey = () => 'qaen-bld-v3';
   return mat;
 }
 
-function createRoadMaterial() {
+function createRoadMaterial(texLoader = null, assetUrl = null) {
+  const map = texLoader && assetUrl ? loadMapTex(texLoader, assetUrl('assets/alcatraz/weathered-road.jpg'), 0.14, 0.14, true) : null;
+  const normalMap = texLoader && assetUrl ? loadMapTex(texLoader, assetUrl('assets/alcatraz/gravel_concrete_03-normal-512.jpg'), 0.14, 0.14, false) : null;
   const mat = new THREE.MeshStandardMaterial({
-    color: 0x55555a, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    color: map ? 0x9c9890 : 0x55555a,
+    ...(map ? { map } : {}),
+    ...(normalMap ? { normalMap, normalScale: new THREE.Vector2(0.55, 0.55) } : {}),
+    roughness: 0.92,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -222,12 +278,16 @@ float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return m
 }
 
 /** Merge non-overlapping street quads & lane dashes into 2 draw calls total. */
-function buildRoadMeshes(root, roads) {
-  const pos = [], nrm = [];
+function buildRoadMeshes(root, roads, texLoader = null, assetUrl = null) {
+  const pos = [], nrm = [], uv = [];
   const pushQuad = (x, z, w, d, y) => {
     const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2;
     const pts = [[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z1], [x1, y, z0], [x0, y, z0]];
-    for (const p of pts) { pos.push(p[0], p[1], p[2]); nrm.push(0, 1, 0); }
+    for (const p of pts) {
+      pos.push(p[0], p[1], p[2]);
+      nrm.push(0, 1, 0);
+      uv.push(p[0] * 0.14, p[2] * 0.14);
+    }
   };
   // Split east-west roads around the central north-south & secondary avenues so no triangles overlap
   const yRoad = finishPlate(0.025, 0.01).top;
@@ -245,8 +305,9 @@ function buildRoadMeshes(root, roads) {
   const roadGeo = new THREE.BufferGeometry();
   roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   roadGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   roadGeo.computeBoundingSphere();
-  const roadMesh = new THREE.Mesh(roadGeo, createRoadMaterial());
+  const roadMesh = new THREE.Mesh(roadGeo, createRoadMaterial(texLoader, assetUrl));
   roadMesh.receiveShadow = true;
   roadMesh.matrixAutoUpdate = false;
   root.add(roadMesh);
@@ -407,33 +468,83 @@ export function buildQayen(scene, options = {}) {
   patina.apply(M.qanatCurb.material, { mode: 'stone', strength: 0.52 });
   patina.apply(M.mudWall.material, { mode: 'stone', strength: 0.45 });
   patina.apply(M.wellStone.material, { mode: 'stone', strength: 0.48 });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(540, 540), groundMat);
-  ground.rotation.x = -Math.PI / 2;
+  const groundGeo = new THREE.PlaneGeometry(540, 540, 56, 56);
+  groundGeo.rotateX(-Math.PI / 2);
+  {
+    const gPos = groundGeo.attributes.position;
+    const gCol = new Float32Array(gPos.count * 3);
+    for (let i = 0; i < gPos.count; i++) {
+      const gx = gPos.getX(i);
+      const gz = gPos.getZ(i);
+      const edge = Math.max(Math.abs(gx), Math.abs(gz)) - 122;
+      let y = 0;
+      if (edge > 0) {
+        const t = Math.min(1, edge / 140);
+        const dune = Math.sin(gx * 0.045 + gz * 0.03) * 2.8 + Math.cos(gz * 0.055 - gx * 0.025) * 2.2;
+        y = Math.max(0, t * t * 14.5 + dune * Math.min(1, edge / 30));
+      }
+      gPos.setY(i, y);
+      const shade = edge > 0 ? Math.min(1.08, 0.94 + y * 0.012) : 1.0;
+      gCol[i * 3] = 1.0 * shade;
+      gCol[i * 3 + 1] = 0.96 * shade;
+      gCol[i * 3 + 2] = 0.90 * shade;
+    }
+    groundGeo.setAttribute('color', new THREE.BufferAttribute(gCol, 3));
+    groundGeo.computeVertexNormals();
+  }
+  groundMat.vertexColors = true;
+  const ground = new THREE.Mesh(groundGeo, groundMat);
   ground.receiveShadow = true;
   root.add(ground);
 
   const groundBatch = new BoxBatch();
   const batch = new BoxBatch();
-  // Perimeter mud-brick walls
-  const wallT = 1.2, wallH = 4.5;
+  // Fortified Khorasan mud-brick ramparts with exterior bastions & arched boulevard gates
+  const wallT = 1.2, wallH = 4.6;
   batch.add(M.mudWall, 0, wallH / 2, -H, H * 2 + wallT, wallH, wallT);
   batch.add(M.mudWall, 0, wallH / 2, H, H * 2 + wallT, wallH, wallT);
   batch.add(M.mudWall, -H, wallH / 2, 0, wallT, wallH, H * 2);
   batch.add(M.mudWall, H, wallH / 2, 0, wallT, wallH, H * 2);
+  // Exterior bastion buttresses (outside playable [-119.4, 119.4]) + 4 boulevard gatehouses
+  for (let p = -104; p <= 104; p += 26) {
+    if (Math.abs(p) < 12) continue;
+    batch.add(M.mudWall, p, 3.0, -H - 0.85, 2.8, 6.0, 1.4);
+    batch.add(M.mudWall, p, 3.0, H + 0.85, 2.8, 6.0, 1.4);
+    batch.add(M.mudWall, -H - 0.85, 3.0, p, 1.4, 6.0, 2.8);
+    batch.add(M.mudWall, H + 0.85, 3.0, p, 1.4, 6.0, 2.8);
+  }
+  // 4 Monumental city gates framing the central avenues (overhead arch lintel y = 4.8..6.8m)
+  for (const s of [-1, 1]) {
+    const gz = s * (H - 0.8);
+    batch.add(M.mudWall, -8.8, 3.5, gz, 2.2, 7.0, 2.4);
+    batch.add(M.mudWall, 8.8, 3.5, gz, 2.2, 7.0, 2.4);
+    batch.add(M.mudWall, 0, 5.9, gz, 19.8, 2.2, 2.4);
+    batch.add(M.turq, 0, 6.1, gz - s * 1.22, 11.0, 0.9, 0.14);
+    const gx = s * (H - 0.8);
+    batch.add(M.mudWall, gx, 3.5, -8.8, 2.4, 7.0, 2.2);
+    batch.add(M.mudWall, gx, 3.5, 8.8, 2.4, 7.0, 2.2);
+    batch.add(M.mudWall, gx, 5.9, 0, 2.4, 2.2, 19.8);
+    batch.add(M.turq, gx - s * 1.22, 6.1, 0, 0.14, 0.9, 11.0);
+  }
 
   // Central Mosque paved stone square (lifted 1 mm above earth, below asphalt)
   const plazaPlate = finishPlate(0.014, 0.01);
   groundBatch.add(M.plaza, 0, plazaPlate.centerY, 0, 48, 0.01, 48);
 
-  // Dry Qanat channel bed along z = 72
+  // Dry Qanat channel bed along z = 72 + stone bridge parapets at Saadi & Bozorgmehr avenues
   const qPlate = finishPlate(0.018, 0.012);
   groundBatch.add(M.qanatBed, 0, qPlate.centerY, 72, 228, 0.012, 5.4);
   const cPlate = finishPlate(0.03, 0.015);
   groundBatch.add(M.qanatCurb, 0, cPlate.centerY, 69.1, 228, 0.015, 0.45);
   groundBatch.add(M.qanatCurb, 0, cPlate.centerY, 74.9, 228, 0.015, 0.45);
+  for (const bx of [-57, 0, 57]) {
+    const hw = bx === 0 ? 7.2 : 5.2;
+    batch.add(M.qanatCurb, bx - hw, 0.48, 72, 0.45, 0.96, 6.2);
+    batch.add(M.qanatCurb, bx + hw, 0.48, 72, 0.45, 0.96, 6.2);
+  }
 
   // Roads (merged into 2 meshes)
-  buildRoadMeshes(root, layout.roads);
+  buildRoadMeshes(root, layout.roads, texLoader, assetUrl);
 
   // ---------- Chunked Building Meshes (3×3 LOD chunks, 80×80 m) ----------
   const bldMat = createBuildingMaterial();

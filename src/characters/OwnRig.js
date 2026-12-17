@@ -171,7 +171,7 @@ export class OwnRigPuppet {
     this.zombieProfile = ZOMBIE_POSE_PROFILES[this.item?.id] || null;
     this.zombieTime = Math.random() * 6.28;
     this.zombieAttackTimer = 0;
-    this.zombieAttackDur = 0.52;
+    this.zombieAttackDur = 0.60;
     this.zombieAttackHand = 1;
     this.zombiePoseWeight = this.zombieProfile ? 1 : 0;
     this.zombieBones = this.zombieProfile ? {
@@ -185,6 +185,52 @@ export class OwnRigPuppet {
       RightArm: this.model.getObjectByName('RightArm'),
       RightForeArm: this.model.getObjectByName('RightForeArm'),
     } : null;
+
+    // Ground-contact & root-travel calibration when a shared clip pack (immortal/soldier)
+    // drives an OwnRig skeleton with different bind-pose pelvis/foot proportions.
+    this.hipsBone = this.model.getObjectByName('Hips') || null;
+    this.bindHipsPos = this.hipsBone ? this.hipsBone.position.clone() : null;
+    this.clipRefHipsPos = null;
+    this.hipsYAdjust = 0;
+    const idleClip = asset.clips.get(this.map.idle || 'idle');
+    if (this.hipsBone && idleClip) {
+      const posTrack = idleClip.tracks?.find((t) => t.name === 'Hips.position');
+      if (posTrack && posTrack.values?.length >= 3) {
+        this.clipRefHipsPos = new THREE.Vector3(posTrack.values[0], posTrack.values[1], posTrack.values[2]);
+      }
+      const lFoot = this.model.getObjectByName('LeftFoot');
+      const rFoot = this.model.getObjectByName('RightFoot');
+      if (lFoot && rFoot) {
+        this.model.updateMatrixWorld(true);
+        const _lf = new THREE.Vector3();
+        const _rf = new THREE.Vector3();
+        lFoot.getWorldPosition(_lf);
+        rFoot.getWorldPosition(_rf);
+        const bindFootY = Math.min(_lf.y, _rf.y);
+        const savedBones = [];
+        this.model.traverse((o) => {
+          if (o.isBone) savedBones.push([o, o.position.clone(), o.quaternion.clone()]);
+        });
+        const tmpMixer = new THREE.AnimationMixer(this.model);
+        const tmpAction = tmpMixer.clipAction(idleClip);
+        tmpAction.play();
+        tmpMixer.update(0.05);
+        this.model.updateMatrixWorld(true);
+        lFoot.getWorldPosition(_lf);
+        rFoot.getWorldPosition(_rf);
+        const idleFootY = Math.min(_lf.y, _rf.y);
+        const rawAdjust = bindFootY - idleFootY;
+        this.hipsYAdjust = Math.abs(rawAdjust) > 0.008 ? THREE.MathUtils.clamp(rawAdjust, -0.14, 0.14) : 0;
+        tmpAction.stop();
+        tmpMixer.stopAllAction();
+        tmpMixer.uncacheRoot(this.model);
+        for (const [b, p, q] of savedBones) {
+          b.position.copy(p);
+          b.quaternion.copy(q);
+        }
+        this.model.updateMatrixWorld(true);
+      }
+    }
   }
   action(id) {
     if (!this.actions.get(id)) { const c = this.asset.clips.get(id); if (!c) return null; this.actions.set(id, this.mixer.clipAction(c)); }
@@ -255,6 +301,7 @@ export class OwnRigPuppet {
   update(dt) {
     if (this.locked && (this.emoteLeft -= dt) <= 0) this.release(.35);
     this.mixer.update(dt);
+    this.normalizeHipsGrounding();
     if (this.zombieProfile && this.zombieBones) {
       this.applyZombiePose(dt);
     }
@@ -268,6 +315,29 @@ export class OwnRigPuppet {
       total = Math.max(total, w);
     }
     this.holdWeight = total;
+  }
+  normalizeHipsGrounding() {
+    if (!this.hipsBone || !this.bindHipsPos) return;
+    if (this.hipsYAdjust !== 0) {
+      this.hipsBone.position.y += this.hipsYAdjust;
+    }
+    if (this.clipRefHipsPos) {
+      const isDead = this.currentKey === 'death' || this.currentKey === 'death2' || this.currentKey === 'death3' || this.currentKey === 'death4';
+      const dx = this.hipsBone.position.x - this.clipRefHipsPos.x;
+      const dz = this.hipsBone.position.z - this.clipRefHipsPos.z;
+      if (isDead) {
+        const horiz = Math.hypot(dx, dz);
+        if (horiz > 0.42) {
+          const s = 0.42 / horiz;
+          this.hipsBone.position.x = this.clipRefHipsPos.x + dx * s;
+          this.hipsBone.position.z = this.clipRefHipsPos.z + dz * s;
+        }
+      } else if (!this.locked && this.currentKey !== 'roll' && this.currentKey !== 'slide') {
+        // Keep shared-pack locomotion & crouchWalk centered over the collider capsule.
+        this.hipsBone.position.x = this.clipRefHipsPos.x + THREE.MathUtils.clamp(dx, -0.07, 0.07);
+        this.hipsBone.position.z = this.clipRefHipsPos.z + THREE.MathUtils.clamp(dz, -0.09, 0.09);
+      }
+    }
   }
   rotateZombieBone(bone, rx, ry, rz) {
     if (!bone || !bone.parent) return;
@@ -302,26 +372,29 @@ export class OwnRigPuppet {
     const twitch = Math.sin(t * 2.3) * 0.5 + Math.cos(t * 1.1) * 0.5;
     const moving = this.currentKey === 'move' || this.currentKey === 'sprint' || this.currentKey === 'attack';
     const moveMul = moving ? 1 : 0.42;
+    const isSprint = this.currentKey === 'sprint';
+    const hunchMul = isSprint ? 0.36 : 1.0;
 
     this.model.updateMatrixWorld(true);
     const b = this.zombieBones;
-    this.rotateZombieBone(b.Spine, (p.hunch + slash * 0.24) * w, lurch * 0.06 * moveMul * w, lurch * p.sway * 0.55 * moveMul * w);
-    this.rotateZombieBone(b.Spine1, (p.spine1 + slash * 0.16) * w, 0, Math.cos(t) * p.sway * 0.45 * moveMul * w);
-    this.rotateZombieBone(b.Head, (p.headNod - slash * 0.18) * w, twitch * 0.16 * w, (p.headTilt + twitch * 0.12) * w);
+    this.rotateZombieBone(b.Spine, (p.hunch * hunchMul + slash * 0.22) * w, lurch * 0.06 * moveMul * w, lurch * p.sway * 0.55 * moveMul * w);
+    this.rotateZombieBone(b.Spine1, (p.spine1 * hunchMul + slash * 0.14) * w, 0, Math.cos(t) * p.sway * 0.45 * moveMul * w);
+    this.rotateZombieBone(b.Head, (p.headNod * hunchMul - slash * 0.16) * w, twitch * 0.16 * w, (p.headTilt + twitch * 0.12) * w);
 
     const hand = this.zombieAttackHand;
     const rSlash = hand > 0 ? (-0.75 * slash + 0.55 * windup) : (-0.35 * slash);
     const lSlash = hand < 0 ? (-0.75 * slash + 0.55 * windup) : (-0.35 * slash);
+    const armScale = isSprint ? 0.72 : 1.0;
     this.rotateZombieBone(
       b.LeftArm,
-      (p.armPitch + Math.sin(t + 0.4) * 0.16 * moveMul + lSlash) * w,
+      (p.armPitch * armScale + Math.sin(t + 0.4) * 0.16 * moveMul + lSlash) * w,
       (0.14 + Math.cos(t) * 0.10) * w,
       (-0.10 - slash * 0.14 * hand) * w,
     );
     this.rotateZombieBone(b.LeftForeArm, (p.forePitch - slash * 0.32) * w, -0.24 * w, 0);
     this.rotateZombieBone(
       b.RightArm,
-      (p.armPitch * 0.94 - Math.sin(t) * 0.16 * moveMul + rSlash) * w,
+      (p.armPitch * armScale * 0.94 - Math.sin(t) * 0.16 * moveMul + rSlash) * w,
       (-0.14 - Math.cos(t) * 0.10) * w,
       (0.10 + slash * 0.14 * hand) * w,
     );
