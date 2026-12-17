@@ -19,12 +19,12 @@ export const OWN_BODY_CLIPS = {
   idle: 'idle', aim: 'idle', shoot: 'idle', reload: 'idle',
   walk: 'walk', move: 'jog', sprint: 'sprint', runBack: 'runBack', strafe: 'strafe',
   crouchIdle: 'crouchWalk', crouchMove: 'crouchWalk', jump: 'jump', runJump: 'runJump', slide: 'slide', roll: 'roll',
-  hit: 'hit', hitHead: 'hitHead', death: 'death',
+  hit: 'hit', hitHead: 'hitHead', hitBig: 'hitBig', death: 'death',
 };
 // States whose clip is held on one frame instead of looping (no dedicated clip in the pack).
 export const OWN_HOLD = { crouchIdle: .25 };
 // One-shot clips (never loop). `jump` loops smoothly while airborne so long drops never freeze.
-export const OWN_ONCE = new Set(['slide', 'roll', 'hit', 'hitHead', 'death', 'death2', 'death3', 'death4', 'attack']);
+export const OWN_ONCE = new Set(['slide', 'roll', 'hit', 'hitHead', 'hitBig', 'land', 'throw', 'melee', 'death', 'death2', 'death3', 'death4', 'attack']);
 
 const _zwModelW = new THREE.Quaternion();
 const _zwParentW = new THREE.Quaternion();
@@ -211,7 +211,7 @@ export class OwnRigPuppet {
       return true;
     }
     let id = this.map[key] || key;
-    if (this.zombieProfile && key === 'death') {
+    if (key === 'death') {
       const deaths = ['death', 'death2', 'death3', 'death4'].filter((c) => this.asset.clips.has(c));
       if (deaths.length) id = deaths[Math.floor(Math.random() * deaths.length)];
     }

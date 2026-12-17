@@ -715,6 +715,7 @@ function throwGrenade() {
     return;
   }
   soundEffects.grenadeThrow();
+  if (typeof playerBodyCtl !== 'undefined') playerBodyCtl?.throwGrenade?.();
   if (typeof callouts !== 'undefined') callouts.trigger('grenade');
   updateHud();
 }
@@ -811,6 +812,7 @@ enemyMgr.onBotGrenadeWindup = (bot) => {
 // The lob itself: the trajectory was solved by the bot brain, this just makes the metal real.
 enemyMgr.onBotGrenade = (bot, plan) => {
   if (!plan) return;
+  bot?.animatedZombie?.throwGrenade?.();
   grenades.throwAt(plan.from, plan.vel, { fuse: plan.fuse });
 };
 // ---------- Combat feedback (kill feed, points, streaks, wave banners) ----------
@@ -1046,7 +1048,7 @@ const { flushPendingKills, runFeedDemo } = bindCombatEvents({
   camera, player, weapon, enemyMgr, hud, shotEffects, killFx, damageFlinch, weaponMotion, killcamRing, killcamReplay, cameraFeel, haptics,
   soundEffects, combatFeed, scoreKeeper, matchStats, statsActor, callouts, preferences, numberFa,
   isTeamMode, relativeBearing, groundSurface, sendEnemyDamage, creditKill,
-  getPhase2: () => phase2, getZombiePerks: () => zombiePerks, getZombieSession: () => zombieSession,
+  getPhase2: () => phase2, getPlayerBodyCtl: () => playerBodyCtl, getZombiePerks: () => zombiePerks, getZombieSession: () => zombieSession,
   offerPerks: () => offerPerks(), gunGameDeath, teamPlayerDied, ffaPlayerDied, sndPlayerDied,
   brRuntime, clearInput, endGame: (o) => endGame(o),
   state: {
@@ -1138,6 +1140,7 @@ const phase2 = createPhase2Runtime({
   getElapsed: () => enemyMgr.elapsed, isRunning: () => running, isGameOver: () => gameOver,
   isFrozen: () => activeMode === 'snd' && snd && (snd.phase === 'prep' || (sndHold && sndActionOn)),
   onKill: ({ enemy, headshot }) => { if (enemy) creditKill(enemy, { headshot, explosion: false, melee: true }); },
+  getPlayerBodyCtl: () => playerBodyCtl,
   onTap,
 });
 {

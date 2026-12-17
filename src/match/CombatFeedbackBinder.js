@@ -30,6 +30,7 @@ export function bindCombatEvents({
   sendEnemyDamage,
   creditKill,
   getPhase2,
+  getPlayerBodyCtl,
   getZombiePerks,
   getZombieSession,
   offerPerks,
@@ -153,6 +154,7 @@ export function bindCombatEvents({
     weapon.land(speed);
     weaponMotion?.onLand?.(speed);
     cameraFeel.land(speed);
+    if (speed >= 2.2) getPlayerBodyCtl?.()?.land?.();
   };
 
   void callouts;

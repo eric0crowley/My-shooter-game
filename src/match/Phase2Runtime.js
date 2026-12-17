@@ -48,6 +48,7 @@ export function createPhase2Runtime({
   matchStats = null, scoreKeeper = null, playerCard = null,
   preferenceStorage = null, isTouchDevice = false, input = null,
   getElapsed, isRunning, isGameOver, isFrozen, onKill,
+  getPlayerBodyCtl = null,
   onTap,
 }) {
   const flashEl = document.getElementById('flash-overlay');
@@ -111,6 +112,7 @@ export function createPhase2Runtime({
     const origin = camera.position.clone().addScaledVector(dir, 0.55);
     const ok = tactical.throwFrom(origin, dir, tactical.selected);
     if (ok) {
+      getPlayerBodyCtl?.()?.throwGrenade?.();
       matchStats?.tacticalUsed?.();
       tutorial.completeStep('tactical');
       soundEffects.ui?.('choose');
@@ -146,6 +148,7 @@ export function createPhase2Runtime({
       barrels,
       colliders: world.colliders || [],
       onSwing: () => {
+        getPlayerBodyCtl?.()?.melee?.();
         cameraFeel?.punch?.({ kick: 0.04, roll: 0.04, fovKick: -1.5 });
         soundEffects.ui?.('click');
       },

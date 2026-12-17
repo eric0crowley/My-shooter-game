@@ -36,11 +36,13 @@ export class AnimatedZombie {
     this.actions = new Map(gltf.animations.map(clip => [clip.name.toLowerCase(), this.mixer.clipAction(clip)]));
     this.current = null;
     this.oneShotRemaining = 0;
+    this.dead = false;
     this.play('idle', true);
   }
   play(name, loop = true) {
     const action = this.actions.get(name);
     if (!action || (action === this.current && loop)) return false;
+    if (name === 'death') this.dead = true;
     if (this.current) this.current.fadeOut(.12);
     action.reset(); action.enabled = true;
     action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
@@ -49,12 +51,34 @@ export class AnimatedZombie {
     if (!loop) this.oneShotRemaining = action.getClip().duration;
     return true;
   }
-  attack() { return this.play('punch', false); }
-  update(dt, moving) {
+  attack(moving = false) {
+    if (this.dead) return false;
+    if (moving && this.actions.has('run_attack')) return this.play('run_attack', false);
+    return this.play('punch', false);
+  }
+  hitReact() {
+    if (this.dead || this.oneShotRemaining > 0) return false;
+    return this.play('hitreact', false);
+  }
+  update(dt, moving, speed = null, opts = null) {
+    if (this.dead) { this.mixer.update(dt); return; }
     if (this.oneShotRemaining > 0) this.oneShotRemaining = Math.max(0, this.oneShotRemaining - dt);
-    if (this.oneShotRemaining === 0) this.play(moving ? 'walk' : 'idle', true);
+    if (this.oneShotRemaining === 0) {
+      let clip = moving ? 'walk' : 'idle';
+      if (moving && opts?.wounded && this.actions.has('crawl')) {
+        clip = 'crawl';
+      } else if (moving && Number.isFinite(speed) && speed >= 2.8) {
+        if (this.actions.has('run_arms')) clip = 'run_arms';
+        else if (this.actions.has('run')) clip = 'run';
+      }
+      this.play(clip, true);
+      if (Number.isFinite(speed) && this.current) {
+        const ref = clip === 'crawl' ? 1.1 : (clip === 'run' || clip === 'run_arms') ? 4.2 : 1.9;
+        this.current.timeScale = THREE.MathUtils.clamp(speed / ref, 0.45, 2.1);
+      }
+    }
     this.mixer.update(dt);
   }
-  reset() { this.oneShotRemaining = 0; this.play('idle', true); }
+  reset() { this.dead = false; this.oneShotRemaining = 0; this.play('idle', true); }
   dispose() { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.model); }
 }

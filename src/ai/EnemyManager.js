@@ -229,7 +229,7 @@ export class Enemy {
     this.health -= amount;
     // Flinch: being shot delays a bot's next shot and triggers additive upper-body spring flinch.
     if (this.kind === 'bot') this.attackCooldown = Math.max(this.attackCooldown || 0, getBotDifficulty(this.manager.botDifficulty).flinch);
-    if (this.health <= 0) this.die();
+    if (this.health <= 0) this.die({ heavy: amount >= 65 || !!info?.explosion });
     else {
       let yawSign = 0;
       if (info?.from && this.group?.position) {
@@ -240,7 +240,7 @@ export class Enemy {
         yawSign = (Math.cos(y) * dx - Math.sin(y) * dz) / len;
       }
       const strength = Math.min(1.45, Math.max(0.35, amount / 32)) * (armoredHit ? 0.65 : 1);
-      const flinchOpts = { strength, yawSign, headshot: info?.part === 'head' };
+      const flinchOpts = { strength, yawSign, headshot: info?.part === 'head', heavy: amount >= 45 || !!info?.explosion };
       this.operator?.flinch?.(flinchOpts);
       if ((this.role !== 'breaker' && this.role !== 'mutant' && this.role !== 'tank') || amount >= 45) {
         this.animatedZombie?.hitReact?.(info?.part, flinchOpts);
@@ -250,7 +250,7 @@ export class Enemy {
     }
   }
 
-  die() {
+  die(opts = null) {
     this.operator?.resetFlinch?.();
     if (this.manager?.br?.handleBotLethal?.(this)) return;
     if (this.slide) { this.slide.active = false; this.slide.t = 0; }
@@ -263,7 +263,7 @@ export class Enemy {
     // v1.1 directional death: Death01 falls backwards, so face the shooter first.
     const from = this.lastHit?.from;
     if (from && this.animatedZombie) this.group.rotation.y = Math.atan2(from.x - this.group.position.x, from.z - this.group.position.z);
-    const playingDeath = this.animatedZombie?.play('death', false);
+    const playingDeath = this.animatedZombie?.play('death', false, .15, opts);
     if (playingDeath) {
       const ownDeath = this.animatedZombie.puppet?.duration('death');
       this.deathRemaining = ownDeath > 0 ? Math.min(5, Math.max(.4, ownDeath)) : Math.min(2.5, Math.max(.4, this.animatedZombie.oneShotRemaining));
@@ -343,6 +343,9 @@ export class Enemy {
       if (strafe) { animOpts.strafe = true; animOpts.strafeDir = strafeDir; }
       if (slide) animOpts.slide = true;
       if (crouch) animOpts.crouch = true;
+      if (this.kind === 'zombie' && this.maxHealth > 0 && (this.health / this.maxHealth) <= 0.28) {
+        animOpts.wounded = true;
+      }
       this.animatedZombie?.setFootIkContext?.({
         x: this.group.position.x,
         z: this.group.position.z,
@@ -679,7 +682,7 @@ export class Enemy {
 
     this.attackCooldown = this.attackRate + this.windupTime;
     this.windup = this.windupTime;
-    this.animatedZombie?.attack();
+    this.animatedZombie?.attack(this.botMoving);
     this.manager.onZombieTelegraph?.(this);
   }
 }

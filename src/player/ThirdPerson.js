@@ -249,6 +249,9 @@ export class PlayerBody {
     if (this.rifle) { this.rifle.shot(); const a = this.actor; if (a.flash) { a.flash.visible = true; a.flashRemaining = .06; } }
     else this.actor.shot?.();
   }
+  throwGrenade() { this.cancelEmote(); return this.actor.throwGrenade?.() ?? false; }
+  melee() { this.cancelEmote(); return this.actor.melee?.() ?? false; }
+  land() { if (!this.emoteId) return this.actor.land?.() ?? false; return false; }
   /** Emote / dance (own-rig operators): plays a clip id with the arms free and the rifle stowed. */
   emote(clipId, { loop = false, duration = 8 } = {}) {
     const p = this.actor.puppet;
@@ -298,6 +301,7 @@ export class PlayerBody {
     }
     const firing = this.fireHold > 0;
     let key = this.emoteId ? null : chooseBodyClip({ speed, sprint, crouch, onGround, aiming, firing, reloading, sliding });
+    if (key === 'jump' && speed > 4.2 && puppet?.has('runJump')) key = 'runJump';
     if (key && back && puppet?.has('runBack') && ((key === 'walk' && speed > 1.2) || key === 'jog' || key === 'move' || key === 'sprint')) key = 'runBack';
     else if (key === 'sprint' && back && !puppet?.has('runBack')) key = 'jog';
     else if (key && !back && strafeSign && !sprint && !crouch && onGround && speed > 0.6 && puppet?.has('strafe') && (key === 'walk' || key === 'jog' || key === 'move')) key = 'strafe';

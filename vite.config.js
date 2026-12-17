@@ -34,7 +34,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 700,
     rolldownOptions: {
       // review.html = owner's operator review page (not linked from the game)
-      input: { main: 'index.html', review: 'review.html', cameraAudit: 'tools/camera-audit.html', aimAudit: 'tools/aim-audit.html', gripAudit: 'tools/grip-audit.html' },
+      input: { main: 'index.html', review: 'review.html', cameraAudit: 'tools/camera-audit.html', aimAudit: 'tools/aim-audit.html', gripAudit: 'tools/grip-audit.html', animAtlas: 'tools/anim-atlas.html' },
       output: {
         codeSplitting: {
           groups: [

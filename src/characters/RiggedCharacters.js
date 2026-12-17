@@ -129,8 +129,12 @@ export const ZOMBIE_OWN_MODEL_BY_ROLE = Object.freeze({
 });
 
 export const SOLDIER_CLIPS = {
-  idle: 'Pistol_Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', move: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', jump: 'Jump_Loop',
-  aim: 'Pistol_Aim_Neutral', shoot: 'Pistol_Shoot', reload: 'Pistol_Reload', hit: 'Hit_Chest', hitHead: 'Hit_Head', death: 'Death01',
+  idle: 'Pistol_Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', move: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop',
+  jump: 'Jump_Loop', land: 'Jump_Land', roll: 'Roll',
+  aim: 'Pistol_Aim_Neutral', shoot: 'Pistol_Shoot', reload: 'Pistol_Reload',
+  melee: 'Melee_Hook', throw: 'OverhandThrow',
+  hit: 'Hit_Chest', hitHead: 'Hit_Head', hitBig: 'Hit_Chest',
+  death: 'Death01', death2: 'Hit_Knockback',
 };
 
 // Deterministic role mix: no Breakers/Mutants/Tanks before wave 3, no Screamers/Stalkers/Callers/Spitters before wave 2,
@@ -250,6 +254,8 @@ export class RiggedActor {
     this.oneShotRemaining = 0;
     this.dead = false;
     this.aimHold = 0;
+    this._airTime = 0;
+    this._wasAirborne = false;
     this.hand = this.model.getObjectByName('hand_r');
     this.flash = null;
     this.flashRemaining = 0;
@@ -279,10 +285,13 @@ export class RiggedActor {
     this.flash.position.set(0, .02, -(template.userData.length || .7));
     gun.add(this.flash);
   }
-  play(key, loop = true, fade = .15) {
+  play(key, loop = true, fade = .15, opts = null) {
     if (this.puppet) { this.puppet.restKey = loop ? key : this.puppet.restKey; if (!this.puppet.locked) this.puppet.play(key, loop, fade); }
     this.currentKey = key;
-    const action = this.actions.get(key);
+    let action = this.actions.get(key);
+    if (key === 'death' && !this.puppet && this.actions.has('death2') && (opts?.heavy || Math.random() < 0.3)) {
+      action = this.actions.get('death2');
+    }
     if (!action) return !!this.puppet?.has(key);
     if (key === 'death') { this.dead = true; this.hurtFlinch?.reset(); this.footIk?.reset(); }
     if (action === this.current && loop) return true;
@@ -318,12 +327,22 @@ export class RiggedActor {
     }
     this.aimHold = Math.max(0, this.aimHold - dt);
     if (this.oneShotRemaining > 0) this.oneShotRemaining = Math.max(0, this.oneShotRemaining - dt);
+    const airborneState = opts?.onGround === false && this.kind === 'bot' && (this.actions.has('jump') || this.puppet?.has('jump'));
+    if (airborneState) {
+      this._wasAirborne = true;
+      this._airTime += Math.max(0, dt);
+    }
     if (this.oneShotRemaining === 0 && !this.dead) {
       const actual = Number.isFinite(speed) ? Math.max(0, speed) : null;
       const back = !!opts?.back;
-      const airborne = opts?.onGround === false && this.kind === 'bot' && (this.actions.has('jump') || this.puppet?.has('jump'));
+      const airborne = airborneState;
       const activeMove = moving && (actual === null || actual >= 0.18);
       const slide = this.kind === 'bot' && !!opts?.slide && (this.puppet?.has('slide') || this.actions.has('slide'));
+      const landedHard = !airborne && this._wasAirborne && this._airTime >= 0.3 && !slide && !this.downed && (!activeMove || (actual ?? 0) < 2.2) && (this.actions.has('land') || this.puppet?.has('land'));
+      if (!airborne) {
+        this._wasAirborne = false;
+        this._airTime = 0;
+      }
       const crouch = this.kind === 'bot' && !airborne && !slide && !!opts?.crouch && (this.puppet?.has('crouchMove') || this.puppet?.has('crouchIdle'));
       const strafe = this.kind === 'bot' && !airborne && !slide && !crouch && !back && !!opts?.strafe && activeMove && actual !== null && actual >= 0.45 && this.puppet?.has('strafe');
       const jogRef = this.puppet?.speeds?.jog;
@@ -332,7 +351,10 @@ export class RiggedActor {
       let key;
       let rev = 1;
       if (airborne) {
-        key = 'jump';
+        key = (actual !== null && actual > 4.2 && this.puppet?.has('runJump')) ? 'runJump' : 'jump';
+      } else if (landedHard) {
+        this.play('land', false, 0.08);
+        key = null;
       } else if (slide) {
         key = 'slide';
       } else if (crouch) {
@@ -354,20 +376,22 @@ export class RiggedActor {
         key = activeMove ? (this.kind === 'zombie' && actual !== null && actual >= 3.4 && (this.actions.has('sprint') || this.puppet?.has('sprint')) ? 'sprint' : 'move')
           : (this.aimHold > 0 && this.actions.has('aim') ? 'aim' : 'idle');
       }
-      this.play(key, true);
-      if (key === 'jump' || key === 'slide') {
-        const action = this.actions.get(key);
-        if (action) action.timeScale = 1;
-        this.puppet?.setRate(key, null, 1);
-      } else if (key === 'crouchIdle') {
-        this.puppet?.setRate('crouchIdle', 0, 1);
-      } else if (this.kind === 'bot' && activeMove && actual !== null) {
-        const refs = { walk: 1.6, jog: 3.4, move: 3.4, sprint: 5.5, runBack: 3.0, crouchMove: 1.35, strafe: 3.23 };
-        const action = this.actions.get(key);
-        if (action) action.timeScale = THREE.MathUtils.clamp(actual / (refs[key] || 3.4), .35, 2.2) * rev;
-        this.puppet?.setRate(key, actual, rev);
-      } else if (this.kind === 'zombie' && activeMove && actual !== null) {
-        this.puppet?.setRate(key, actual, 1);
+      if (key) {
+        this.play(key, true);
+        if (key === 'jump' || key === 'runJump' || key === 'slide') {
+          const action = this.actions.get(key);
+          if (action) action.timeScale = 1;
+          this.puppet?.setRate(key, null, 1);
+        } else if (key === 'crouchIdle') {
+          this.puppet?.setRate('crouchIdle', 0, 1);
+        } else if (this.kind === 'bot' && activeMove && actual !== null) {
+          const refs = { walk: 1.6, jog: 3.4, move: 3.4, sprint: 5.5, runBack: 3.0, crouchMove: 1.35, strafe: 3.23 };
+          const action = this.actions.get(key);
+          if (action) action.timeScale = THREE.MathUtils.clamp(actual / (refs[key] || 3.4), .35, 2.2) * rev;
+          this.puppet?.setRate(key, actual, rev);
+        } else if (this.kind === 'zombie' && activeMove && actual !== null) {
+          this.puppet?.setRate(key, actual, 1);
+        }
       }
     }
     if (opts && (opts.terrainHeightAt !== undefined || opts.x !== undefined)) {
@@ -426,6 +450,18 @@ export class RiggedActor {
     this.hurtFlinch?.impulse(opts);
     return true;
   }
+  throwGrenade() {
+    if (this.dead) return false;
+    return this.play('throw', false, .08);
+  }
+  melee() {
+    if (this.dead) return false;
+    return this.play('melee', false, .07);
+  }
+  land() {
+    if (this.dead || this.downed) return false;
+    return this.play('land', false, .08);
+  }
   hitReact(part = 'body', opts = null) {
     if (this.dead) return false;
     this.hurtFlinch?.impulse({
@@ -434,7 +470,8 @@ export class RiggedActor {
       headshot: part === 'head',
     });
     if (this.oneShotRemaining > 0) return false;
-    return this.play(part === 'head' && this.actions.has('hitHead') ? 'hitHead' : 'hit', false, .06);
+    if (opts?.heavy && (this.puppet?.has('hitBig') || this.actions.has('hitBig'))) return this.play('hitBig', false, .06);
+    return this.play(part === 'head' && (this.actions.has('hitHead') || this.puppet?.has('hitHead')) ? 'hitHead' : 'hit', false, .06);
   }
   /** Attach the 52-bone Rodin OwnRig zombie puppet for the active zombie role. */
   setZombieSkin(role = this.role, opts = {}) {
@@ -528,6 +565,8 @@ export class RiggedActor {
     this.downed = false;
     this.oneShotRemaining = 0;
     this.aimHold = 0;
+    this._airTime = 0;
+    this._wasAirborne = false;
     this.mixer.stopAllAction();
     this.puppet?.mixer.stopAllAction(); if (this.puppet) { this.puppet.current = null; this.puppet.currentKey = null; if (this.puppet.zombieProfile) { this.puppet.zombieAttackTimer = 0; this.puppet.zombiePoseWeight = 1; } }
     this.current = null;

@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rage of Fight — 3D Animation Atlas (All 93+ Clips)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #0d131a; color: #e6eff5; font: 13px/1.45 system-ui, -apple-system, sans-serif; display: grid; grid-template-columns: 360px 1fr; height: 100vh; overflow: hidden; }
+    aside { background: #121a24; border-right: 1px solid #243344; display: flex; flex-direction: column; overflow: hidden; }
+    header { padding: 12px 14px; border-bottom: 1px solid #243344; }
+    header h1 { font-size: 16px; margin: 0 0 4px; color: #7fe8bd; }
+    header p { margin: 0; font-size: 11px; color: #8da4b8; }
+    .controls { padding: 10px 14px; border-bottom: 1px solid #243344; display: grid; gap: 8px; }
+    select, input[type="search"] { width: 100%; padding: 7px 9px; border-radius: 6px; border: 1px solid #304459; background: #0d141d; color: #e6eff5; font-size: 12px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 4px; }
+    .pill { padding: 4px 8px; border-radius: 999px; border: 1px solid #304459; background: #15202c; color: #b7c9d8; cursor: pointer; font-size: 11px; }
+    .pill.active { background: #1e4d45; border-color: #5eead4; color: #fff; }
+    #clip-list { flex: 1; overflow-y: auto; padding: 8px; display: grid; gap: 4px; align-content: start; }
+    .clip-row { padding: 8px 10px; border-radius: 7px; border: 1px solid #223040; background: #16202b; cursor: pointer; display: grid; gap: 3px; }
+    .clip-row:hover { border-color: #466685; }
+    .clip-row.active { border-color: #7fe8bd; background: #193138; }
+    .clip-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .clip-name { font-weight: 600; font-size: 12px; color: #f0f6fa; word-break: break-all; }
+    .badge { font-size: 9px; padding: 2px 5px; border-radius: 4px; font-weight: 700; letter-spacing: .03em; white-space: nowrap; }
+    .b-wired { background: #173f33; color: #6ee7b7; }
+    .b-turn8 { background: #3f3112; color: #fcd34d; }
+    .b-lobby { background: #1e2d4a; color: #93c5fd; }
+    .b-artifact { background: #471c22; color: #fca5a5; }
+    .clip-sub { font-size: 11px; color: #8da4b8; }
+    main { position: relative; display: grid; grid-template-rows: 1fr auto; overflow: hidden; }
+    #viewport { width: 100%; height: 100%; position: relative; }
+    #hud-overlay { position: absolute; top: 12px; left: 12px; background: rgba(13,19,26,.82); border: 1px solid #2c4055; border-radius: 8px; padding: 10px 12px; max-width: 440px; pointer-events: none; }
+    #hud-title { font-size: 15px; font-weight: 700; color: #fcd34d; margin-bottom: 3px; }
+    #hud-meta { font-size: 11px; color: #9fc0d4; margin-bottom: 4px; font-family: ui-monospace, monospace; }
+    #hud-usage { font-size: 12px; color: #dce9f2; }
+    .transport { padding: 10px 14px; background: #121a24; border-top: 1px solid #243344; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    button { padding: 6px 11px; border-radius: 6px; border: 1px solid #355168; background: #1a2d3d; color: #e6eff5; cursor: pointer; font-size: 12px; }
+    button:hover { background: #233b4f; }
+    button.on { background: #1f5446; border-color: #6ee7b7; }
+    label { font-size: 11px; color: #a7bccd; display: flex; align-items: center; gap: 6px; }
+    input[type="range"] { accent-color: #7fe8bd; }
+    #scrub { flex: 1; min-width: 160px; }
+  </style>
+</head>
+<body>
+  <aside>
+    <header>
+      <h1>3D Animation Atlas</h1>
+      <p id="status">Loading character rigs & animation packs…</p>
+    </header>
+    <div class="controls">
+      <select id="rig-select">
+        <option value="soldier_own">OwnRig Soldier (Core 21 + Lobby 25 = 46)</option>
+        <option value="immortal_own">OwnRig Immortal (Core 21 + Lobby 25 = 46)</option>
+        <option value="ual_soldier">UAL Soldier (animations.glb = 26)</option>
+        <option value="ual_zombie">UAL Zombie (animations.glb = 26)</option>
+        <option value="zombie_a">Quaternius Zombie A (16 clips)</option>
+        <option value="zombie_b">Quaternius Zombie B (14 clips)</option>
+        <option value="zombie_c">Quaternius Zombie C (16 clips)</option>
+      </select>
+      <input id="search" type="search" placeholder="Search clip name or usage…" />
+      <div class="pills" id="filters">
+        <span class="pill active" data-cat="all">All</span>
+        <span class="pill" data-cat="loco">Locomotion</span>
+        <span class="pill" data-cat="combat">Combat/Hit</span>
+        <span class="pill" data-cat="death">Death</span>
+        <span class="pill" data-cat="zombie">Zombie</span>
+        <span class="pill" data-cat="lobby">Lobby/Emote</span>
+      </div>
+    </div>
+    <div id="clip-list"></div>
+  </aside>
+  <main>
+    <div id="viewport">
+      <div id="hud-overlay">
+        <div id="hud-title">—</div>
+        <div id="hud-meta">Select a clip from the list</div>
+        <div id="hud-usage">Drag to orbit · Scroll to zoom · Inspect root motion, loop seam, and upper/full-body tracks.</div>
+      </div>
+    </div>
+    <div class="transport">
+      <button id="btn-play" class="on">Pause</button>
+      <button id="btn-prev">◀ Prev</button>
+      <button id="btn-next">Next ▶</button>
+      <input id="scrub" type="range" min="0" max="1" step="0.002" value="0" />
+      <span id="time-label" style="font-family: ui-monospace, monospace; font-size: 11px; min-width: 82px;">0.00 / 0.00s</span>
+      <label>Speed
+        <select id="speed-select" style="width:auto">
+          <option value="0.25">0.25x</option>
+          <option value="0.5">0.5x</option>
+          <option value="1" selected>1.0x</option>
+          <option value="1.5">1.5x</option>
+        </select>
+      </label>
+      <button id="btn-bones">Bones</button>
+      <button id="btn-hold">Rifle Hold</button>
+    </div>
+  </main>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+    import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+    import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+    import { ClipPoseLayer } from '../src/characters/RifleRig.js';
+
+    const CLIP_NOTES = {
+      'Armature|Take 001|BaseLayer': ['artifact', 'Bind/export artifact (0.07s T-pose arm extend). Never use in gameplay.'],
+      'Idle_Loop': ['wired', 'Standing combat idle (UAL).'],
+      'Idle_FoldArms_Loop': ['wired', 'Lobby MVP / Legendary pose with arms crossed.'],
+      'Walk_Loop': ['wired', 'Slow tactical walk (1.6 m/s ref).'],
+      'Jog_Fwd_Loop': ['wired', 'Standard combat jog (3.4 m/s ref).'],
+      'Sprint_Loop': ['wired', 'Full sprint cycle (5.5 m/s ref).'],
+      'Crouch_Idle_Loop': ['wired', 'Crouched hold pose.'],
+      'Crouch_Fwd_Loop': ['wired', 'Crouched walk cycle (1.4 m/s ref).'],
+      'Jump_Start': ['lobby', 'Jump takeoff crouch/launch (optional pre-jump telegraph).'],
+      'Jump_Loop': ['wired', 'Airborne loop while jumping/falling.'],
+      'Jump_Land': ['turn8', 'NEW TURN 8: Landing impact absorption on onGround transition after >0.3s air time.'],
+      'Roll': ['turn8', 'Combat forward dodge roll (available in SOLDIER_CLIPS.roll).'],
+      'OverhandThrow': ['turn8', 'NEW TURN 8: Grenade / tactical overhand throw (bots + TPP player).'],
+      'Melee_Hook': ['turn8', 'NEW TURN 8: Quick melee hook (KeyX / close-quarters).'],
+      'Punch_Cross': ['wired', 'Stalker zombie quick cross punch attack.'],
+      'Pistol_Aim_Neutral': ['wired', 'Upper-body pistol/rifle aim neutral pose.'],
+      'Pistol_Idle_Loop': ['wired', 'Armed standing idle loop.'],
+      'Pistol_Reload': ['wired', 'Armed reload clip.'],
+      'Pistol_Shoot': ['wired', 'Armed shot recoil clip.'],
+      'Hit_Chest': ['wired', 'Torso hit reaction.'],
+      'Hit_Head': ['wired', 'Headshot recoil hit reaction.'],
+      'Hit_Knockback': ['turn8', 'NEW TURN 8: Heavy knockback fall (death2 on heavy/explosive lethal hits).'],
+      'Death01': ['wired', 'Primary backward fall death clip.'],
+      'Zombie_Idle_Loop': ['wired', 'Hunched zombie idle loop.'],
+      'Zombie_Walk_Fwd_Loop': ['wired', 'Hunched zombie shamble walk.'],
+      'Zombie_Scratch': ['wired', 'Zombie claw slash attack.'],
+      'idle': ['wired', 'OwnRig primary idle (8.33s mocap).'],
+      'walk': ['wired', 'OwnRig walk cycle (1.69 m/s ref).'],
+      'jog': ['wired', 'OwnRig combat jog cycle.'],
+      'sprint': ['wired', 'OwnRig sprint cycle.'],
+      'runBack': ['wired', 'OwnRig backpedal run cycle.'],
+      'strafe': ['wired', 'OwnRig lateral strafe cycle.'],
+      'crouchWalk': ['wired', 'OwnRig crouch locomotion (+0.25 hold for crouchIdle).'],
+      'jump': ['wired', 'OwnRig airborne jump loop.'],
+      'runJump': ['turn8', 'NEW TURN 8: Running leap jump when airborne at speed > 4.2 m/s.'],
+      'slide': ['wired', 'OwnRig tactical combat slide.'],
+      'roll': ['lobby', 'OwnRig 360 tactical roll.'],
+      'hit': ['wired', 'OwnRig torso hit reaction.'],
+      'hitHead': ['wired', 'OwnRig headshot flinch reaction.'],
+      'hitBig': ['turn8', 'NEW TURN 8: Heavy stagger (>=45 dmg / shotgun / sniper / blast).'],
+      'death': ['wired', 'OwnRig primary death fall.'],
+      'death2': ['turn8', 'NEW TURN 8: Death variation 2 now enabled for ALL OwnRig soldiers & player!'],
+      'death3': ['turn8', 'NEW TURN 8: Death variation 3 now enabled for ALL OwnRig soldiers & player!'],
+      'death4': ['turn8', 'NEW TURN 8: Death variation 4 now enabled for ALL OwnRig soldiers & player!'],
+      'rifleIdle': ['wired', '13-track upper-body additive rifle hold (idle).'],
+      'rifleWalk': ['wired', '13-track upper-body additive rifle hold (walk).'],
+      'rifleRun': ['wired', '13-track upper-body additive rifle hold (jog/run).'],
+      'Idle': ['wired', 'Quaternius zombie idle.'],
+      'Walk': ['wired', 'Quaternius zombie walk.'],
+      'Run': ['turn8', 'Quaternius zombie sprint.'],
+      'Run_Arms': ['turn8', 'NEW TURN 8: Quaternius zombie fast chase with outstretched arms (>=2.8 m/s).'],
+      'Run_Attack': ['turn8', 'NEW TURN 8: Quaternius zombie moving lunge attack.'],
+      'Idle_Attack': ['turn8', 'NEW TURN 8: Quaternius zombie stationary lunge attack variation.'],
+      'Crawl': ['turn8', 'NEW TURN 8: Quaternius zombie low crawl when critically wounded (<=28% HP).'],
+      'HitReact': ['turn8', 'NEW TURN 8: Quaternius zombie hit stagger reaction.'],
+      'Death': ['turn8', 'NEW TURN 8: Quaternius zombie lethal fall + death state lock.'],
+      'Punch': ['wired', 'Quaternius zombie primary swipe.'],
+    };
+
+    function classifyClip(name) {
+      const n = name.toLowerCase();
+      if (n.includes('take 001')) return 'combat';
+      if (n.includes('death') || n.includes('knockback')) return 'death';
+      if (n.includes('zombie') || n.includes('crawl') || n.includes('run_arms') || n.includes('run_attack') || n.includes('idle_attack') || n === 'hitreact' || n === 'punch' || n === 'wave' || n === 'yes' || n === 'no') return 'zombie';
+      if (n.includes('dance') || n.includes('idle2') || n.includes('idle3') || n.includes('idle4') || n.includes('salute') || n.includes('taunt') || n.includes('entry') || n.includes('happy') || n.includes('sad') || n.includes('singing') || n.includes('stretch') || n.includes('point') || n.includes('joyjump') || n.includes('offensive') || n.includes('foldarms')) return 'lobby';
+      if (n.includes('hit') || n.includes('melee') || n.includes('punch') || n.includes('throw') || n.includes('shoot') || n.includes('reload') || n.includes('aim') || n.includes('rifle')) return 'combat';
+      return 'loco';
+    }
+
+    const RIGS = {
+      soldier_own: { model: '/assets/characters/soldier/model.glb', packs: ['/assets/characters/soldier/clips-core.glb', '/assets/characters/soldier/clips-lobby.glb'] },
+      immortal_own: { model: '/assets/characters/immortal/model.glb', packs: ['/assets/characters/immortal/clips-core.glb', '/assets/characters/immortal/clips-lobby.glb'] },
+      ual_soldier: { model: '/third-party/ual-characters/soldier.glb', packs: ['/third-party/ual-characters/animations.glb'] },
+      ual_zombie: { model: '/third-party/ual-characters/zombie.glb', packs: ['/third-party/ual-characters/animations.glb'] },
+      zombie_a: { model: '/third-party/quaternius/zombie_a.glb', packs: [] },
+      zombie_b: { model: '/third-party/quaternius/zombie_b.glb', packs: [] },
+      zombie_c: { model: '/third-party/quaternius/zombie_c.glb', packs: [] },
+    };
+
+    const viewport = document.getElementById('viewport');
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    viewport.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f1720);
+    scene.add(new THREE.HemisphereLight(0xcce6ff, 0x26323d, 1.4));
+    const key = new THREE.DirectionalLight(0xfff1dc, 2.4);
+    key.position.set(2.5, 4.5, 3.5);
+    key.castShadow = true;
+    scene.add(key);
+    scene.add(new THREE.GridHelper(10, 20, 0x355068, 0x1e2c3a));
+
+    const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 80);
+    camera.position.set(2.1, 1.55, 3.1);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.95, 0);
+    controls.enableDamping = true;
+
+    await MeshoptDecoder.ready;
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const rigCache = new Map();
+
+    let currentActor = null, mixer = null, currentAction = null, currentClip = null;
+    let skeletonHelper = null, holdLayer = null, showBones = false, useHold = false;
+    let playing = true, speed = 1, activeCategory = 'all', currentClips = [];
+
+    function resize() {
+      const w = viewport.clientWidth || 800, h = viewport.clientHeight || 600;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    async function loadRig(id) {
+      if (!rigCache.has(id)) {
+        const spec = RIGS[id];
+        const gltf = await loader.loadAsync(spec.model);
+        const packGltfs = await Promise.all(spec.packs.map((p) => loader.loadAsync(p)));
+        const clips = [...gltf.animations, ...packGltfs.flatMap((g) => g.animations)];
+        rigCache.set(id, { scene: gltf.scene, clips });
+      }
+      return rigCache.get(id);
+    }
+
+    async function mountRig(id) {
+      document.getElementById('status').textContent = `Loading ${id}…`;
+      const asset = await loadRig(id);
+      if (currentActor) scene.remove(currentActor);
+      if (skeletonHelper) { scene.remove(skeletonHelper); skeletonHelper = null; }
+      mixer?.stopAllAction();
+      const root = cloneSkeleton(asset.scene);
+      root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(root);
+      const sz = box.getSize(new THREE.Vector3());
+      const scale = sz.y > 0.1 ? 1.75 / sz.y : 1;
+      root.scale.multiplyScalar(scale);
+      const box2 = new THREE.Box3().setFromObject(root);
+      root.position.y -= box2.min.y;
+      scene.add(root);
+      currentActor = root;
+      mixer = new THREE.AnimationMixer(root);
+      skeletonHelper = new THREE.SkeletonHelper(root);
+      skeletonHelper.visible = showBones;
+      scene.add(skeletonHelper);
+
+      const holdClip = asset.clips.find((c) => c.name === 'rifleIdle');
+      holdLayer = holdClip ? new ClipPoseLayer(holdClip, root) : null;
+      document.getElementById('btn-hold').disabled = !holdLayer;
+
+      currentClips = asset.clips;
+      document.getElementById('status').textContent = `${id} · ${currentClips.length} clips loaded`;
+      renderList();
+      const first = currentClips.find((c) => !c.name.includes('Take 001')) || currentClips[0];
+      if (first) selectClip(first);
+    }
+
+    function selectClip(clip) {
+      if (!mixer || !clip) return;
+      currentClip = clip;
+      if (currentAction) currentAction.stop();
+      currentAction = mixer.clipAction(clip);
+      currentAction.reset().play();
+      playing = true;
+      document.getElementById('btn-play').textContent = 'Pause';
+      document.getElementById('btn-play').classList.add('on');
+      const note = CLIP_NOTES[clip.name] || [classifyClip(clip.name) === 'lobby' ? 'lobby' : 'wired', `${clip.name} animation clip (${clip.duration.toFixed(2)}s, ${clip.tracks.length} tracks).`];
+      document.getElementById('hud-title').textContent = clip.name;
+      document.getElementById('hud-meta').textContent = `Duration: ${clip.duration.toFixed(2)}s | Tracks: ${clip.tracks.length} | Category: ${classifyClip(clip.name).toUpperCase()}`;
+      document.getElementById('hud-usage').textContent = note[1];
+      renderList();
+    }
+
+    function renderList() {
+      const q = document.getElementById('search').value.trim().toLowerCase();
+      const list = document.getElementById('clip-list');
+      list.innerHTML = '';
+      for (const clip of currentClips) {
+        const cat = classifyClip(clip.name);
+        if (activeCategory !== 'all' && cat !== activeCategory) continue;
+        const note = CLIP_NOTES[clip.name] || [cat === 'lobby' ? 'lobby' : 'wired', `${cat} clip`];
+        if (q && !clip.name.toLowerCase().includes(q) && !note[1].toLowerCase().includes(q)) continue;
+        const row = document.createElement('div');
+        row.className = 'clip-row' + (currentClip === clip ? ' active' : '');
+        const badgeClass = note[0] === 'turn8' ? 'b-turn8' : note[0] === 'artifact' ? 'b-artifact' : note[0] === 'lobby' ? 'b-lobby' : 'b-wired';
+        const badgeText = note[0] === 'turn8' ? 'TURN 8' : note[0] === 'artifact' ? 'ARTIFACT' : note[0] === 'lobby' ? 'LOBBY' : 'WIRED';
+        row.innerHTML = `<div class="clip-top"><span class="clip-name">${clip.name}</span><span class="badge ${badgeClass}">${badgeText}</span></div><div class="clip-sub">${clip.duration.toFixed(2)}s · ${clip.tracks.length} tracks · ${cat}</div>`;
+        row.onclick = () => selectClip(clip);
+        list.appendChild(row);
+      }
+    }
+
+    document.getElementById('rig-select').onchange = (e) => mountRig(e.target.value);
+    document.getElementById('search').oninput = renderList;
+    document.getElementById('filters').onclick = (e) => {
+      const pill = e.target.closest('.pill');
+      if (!pill) return;
+      activeCategory = pill.dataset.cat;
+      document.querySelectorAll('.pill').forEach((p) => p.classList.toggle('active', p === pill));
+      renderList();
+    };
+    document.getElementById('btn-play').onclick = () => {
+      playing = !playing;
+      document.getElementById('btn-play').textContent = playing ? 'Pause' : 'Play';
+      document.getElementById('btn-play').classList.toggle('on', playing);
+    };
+    document.getElementById('btn-prev').onclick = () => {
+      const i = currentClips.indexOf(currentClip);
+      if (i >= 0) selectClip(currentClips[(i - 1 + currentClips.length) % currentClips.length]);
+    };
+    document.getElementById('btn-next').onclick = () => {
+      const i = currentClips.indexOf(currentClip);
+      if (i >= 0) selectClip(currentClips[(i + 1) % currentClips.length]);
+    };
+    document.getElementById('scrub').oninput = (e) => {
+      if (!mixer || !currentClip || !currentAction) return;
+      playing = false;
+      document.getElementById('btn-play').textContent = 'Play';
+      document.getElementById('btn-play').classList.remove('on');
+      currentAction.time = Number(e.target.value) * Math.max(0.01, currentClip.duration);
+      mixer.update(0);
+    };
+    document.getElementById('speed-select').onchange = (e) => { speed = Number(e.target.value) || 1; };
+    document.getElementById('btn-bones').onclick = (e) => {
+      showBones = !showBones;
+      e.target.classList.toggle('on', showBones);
+      if (skeletonHelper) skeletonHelper.visible = showBones;
+    };
+    document.getElementById('btn-hold').onclick = (e) => {
+      useHold = !useHold;
+      e.target.classList.toggle('on', useHold);
+    };
+
+    const clock = new THREE.Clock();
+    function loop() {
+      requestAnimationFrame(loop);
+      const dt = Math.min(0.05, clock.getDelta());
+      if (mixer && currentClip && currentAction) {
+        if (playing) mixer.update(dt * speed);
+        else mixer.update(0);
+        if (holdLayer) holdLayer.apply(dt, useHold ? 1 : 0, 1);
+        const dur = Math.max(0.01, currentClip.duration);
+        const t = currentAction.time % dur;
+        document.getElementById('scrub').value = String(t / dur);
+        document.getElementById('time-label').textContent = `${t.toFixed(2)} / ${dur.toFixed(2)}s`;
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    await mountRig('soldier_own');
+    loop();
+  </script>
+</body>
+</html>
