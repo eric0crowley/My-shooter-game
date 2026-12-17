@@ -50,6 +50,7 @@ test('tracers travel and expire', () => {
   const scene = new THREE.Scene(), t = new TracerPool(scene, 4);
   t.spawn(new THREE.Vector3(), new THREE.Vector3(0, 0, -40)); assert.equal(t.active, 1);
   t.update(.05); assert.equal(t.active, 1); for (let i = 0; i < 10; i++) t.update(.05); assert.equal(t.active, 0);
+  t.dispose(); assert.equal(t.mesh.parent, null);
 });
 
 test('edge wear mask: box corners are convex, values stay in range', () => {

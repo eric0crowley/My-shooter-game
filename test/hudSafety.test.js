@@ -72,6 +72,8 @@ test('AAA-Turn3 HUD safety targets include perf-stats/net-stats and CSS separate
   const modalsCss = readFileSync(new URL('../src/ui/styles/modals.css', import.meta.url), 'utf8');
   const hudCss = readFileSync(new URL('../src/ui/styles/hud.css', import.meta.url), 'utf8');
   assert.match(modalsCss, /#perf-stats\s*\{[^}]*bottom:\s*max\(14px/);
+  assert.match(modalsCss, /#perf-stats\s*\{[^}]*left:\s*calc\(50%\s*-\s*48px\)/);
+  assert.match(modalsCss, /#perf-stats\s*\{[^}]*font:\s*10px\b/);
   assert.match(modalsCss, /#net-stats\s*\{[^}]*bottom:\s*calc\(max\(14px/);
   assert.match(hudCss, /#kill-feed\s*\{[^}]*top:\s*calc\(max\(18px,\s*env\(safe-area-inset-top\)\)\s*\+\s*100px\)/);
 });

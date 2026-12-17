@@ -8,6 +8,24 @@ import { KILL_FX } from '../progression/SkinFx.js';
 
 const MAX_PARTICLES = 220;
 
+function makeSoftKillTexture() {
+  if (typeof document === 'undefined' || !document.createElement) return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const ctx = c.getContext?.('2d', { willReadFrequently: true });
+  if (!ctx || typeof ctx.createRadialGradient !== 'function') return null;
+  const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+  if (!g?.addColorStop) return null;
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.42, 'rgba(255,255,255,0.72)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 32);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function makeMaterials() {
   return {
     gold: new THREE.MeshStandardMaterial({ color: 0xffc94a, metalness: 1, roughness: .22, emissive: 0x3a2400 }),
@@ -26,7 +44,11 @@ export class KillFx {
     this.pos = new Float32Array(MAX_PARTICLES * 3); this.col = new Float32Array(MAX_PARTICLES * 3);
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
-    this.points = new THREE.Points(geo, new THREE.PointsMaterial({ size: .09, vertexColors: true, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+    this.particleTex = makeSoftKillTexture();
+    this.points = new THREE.Points(geo, new THREE.PointsMaterial({
+      size: .14, map: this.particleTex, vertexColors: true, transparent: true, opacity: .95, alphaTest: 0.02,
+      blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+    }));
     this.points.frustumCulled = false; this.points.visible = false; this.points.raycast = () => {};
     this.parts = Array.from({ length: MAX_PARTICLES }, () => ({ life: 0, x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, g: 0, r: 1, gg: 1, b: 1 }));
     this.next = 0;
@@ -98,6 +120,16 @@ export class KillFx {
     for (const q of this.parts) q.life = 0;
     this.pos.fill(0); for (let i = 0; i < MAX_PARTICLES; i++) this.pos[i * 3 + 1] = -99;
     this.points.visible = false;
+  }
+
+  dispose() {
+    this.clear();
+    this.points.parent?.remove(this.points);
+    this.points.geometry?.dispose?.();
+    this.points.material?.dispose?.();
+    this.particleTex?.dispose?.();
+    this.particleTex = null;
+    for (const m of Object.values(this.materials)) m?.dispose?.();
   }
 }
 

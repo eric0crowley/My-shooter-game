@@ -89,6 +89,7 @@ test('KillFx: swaps only drawn meshes, restores on respawn, particles expire', (
   assert.equal(fx.points.visible, false); assert.equal(fx.active.length, 0);
   restoreKillFx(enemy); assert.equal(body.material, own); assert.equal(enemy.fxSaved, null);
   fx.play(enemy, 'dissolve'); fx.update(.5); assert.ok(fx.materials.dissolve.opacity < 1); fx.clear(); assert.equal(body.material, own);
+  fx.dispose(); assert.equal(fx.points.parent, null);
 });
 
 test('skins 2.0 wiring: weapon applies tracer/flash colours, kills trigger the effect, menu panel exists', () => {

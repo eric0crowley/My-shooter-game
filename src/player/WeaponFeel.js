@@ -245,18 +245,24 @@ export class TracerPool {
     for (let i = 0; i < this.capacity; i++) {
       const it = this.items[i]; if (it.life <= 0) continue;
       it.d += it.speed * dt;
-      if (it.d - 2.4 > it.dist) { it.life = 0; this.hide(i); continue; }
+      if (it.d - 1.9 > it.dist) { it.life = 0; this.hide(i); continue; }
       // drawn from ~2.5 m out: closer than that a streak fills the screen
-      const head = Math.min(it.d, it.dist), tail = Math.max(2.5, it.d - 2.4);
+      const head = Math.min(it.d, it.dist), tail = Math.max(2.5, it.d - 1.9);
       const len = Math.max(.01, head - tail);
       this.obj.position.copy(it.from).addScaledVector(it.dir, head);
       this.obj.lookAt(this.obj.position.x + it.dir.x, this.obj.position.y + it.dir.y, this.obj.position.z + it.dir.z);
-      this.obj.scale.set(.012, .012, len);
+      this.obj.scale.set(.009, .009, len);
       this.obj.updateMatrix(); this.mesh.setMatrixAt(i, this.obj.matrix);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
   }
   clear() { for (let i = 0; i < this.capacity; i++) { this.items[i].life = 0; this.hide(i); } }
+  dispose() {
+    this.clear();
+    this.mesh.parent?.remove(this.mesh);
+    this.mesh.geometry?.dispose?.();
+    this.mesh.material?.dispose?.();
+  }
 }
 
 // ------------------------------------------------------------- edge wear ----
