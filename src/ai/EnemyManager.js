@@ -343,6 +343,12 @@ export class Enemy {
       if (strafe) { animOpts.strafe = true; animOpts.strafeDir = strafeDir; }
       if (slide) animOpts.slide = true;
       if (crouch) animOpts.crouch = true;
+      this.animatedZombie?.setFootIkContext?.({
+        x: this.group.position.x,
+        z: this.group.position.z,
+        terrainHeightAt: this.manager?.colliders?.terrainHeightAt || null,
+        enabled: onGround && !slide && !this.brDowned,
+      });
       this.animatedZombie?.update(lod.dt, this.botMoving, walkSpeed, animOpts);
       this.operator?.pose(lod.dt, this.botMoving, walkSpeed);
       if (this.kind === 'bot' && this.botLegL) {

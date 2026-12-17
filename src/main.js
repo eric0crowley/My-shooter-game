@@ -1,6 +1,7 @@
 import { updateCharacterLod } from './characters/CharacterOptimizer.js';
 import { ViewModeController, PlayerBody, resolveViewPresentation, TPP } from './player/ThirdPerson.js';
 import { constrainCamera } from './player/CameraSafety.js';
+import { StepSmoothing } from './player/StepSmoothing.js';
 import { PlayerAim } from './player/PlayerAim.js';
 import { installGrading, applyVignette, GRADES } from './render/Grading.js';
 import { decalPlan, addDecals, decalAtlas } from './render/Decals.js';
@@ -438,6 +439,7 @@ let moveStickMag = 0;
 let sprintHeld = false;
 let cameraShake = 0;
 const cameraFeel = new CameraFeel();
+const stepSmoothing = new StepSmoothing();
 const muzzleLights = new MuzzleLightPool(scene, { capacity: 3, viewLayer: VIEW_LAYER });
 const damageFlinch = new DamageFlinchController();
 const wallPullback = new WallPullbackController();
@@ -1314,7 +1316,7 @@ const matchLifecycle = createMatchLifecycle({
     resetStamina, stamina, resetPerks, usesSkillCard, skillPerks, streakPrefs,
     zombiePerks, zombieSession, zombieAudio, streakTracker, updateStreakButton,
     scoreKeeper, matchStats, statsActor, combatFeed, lowHealthEl,
-    opticReticle, shotEffects, killFx, explosionFx, shells, cameraFeel,
+    opticReticle, shotEffects, killFx, explosionFx, shells, cameraFeel, stepSmoothing,
     muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion, killcamRing, killcamReplay,
     performanceMeter, perfReport, soundEffects, ambience, mainMenu,
     preferences, preferenceStorage, dailyJournal, recoverDailyProgress,
@@ -1417,7 +1419,7 @@ const { stepFrameSimulation, presentFrame } = createFrameRunner({
   deps: {
     document, scene, camera, renderer, controls,
     world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells,
-    enemyMgr, brRuntime, skyline, updateSky: (dt) => updateSky(skyDome, dt), cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion, killcamRing, killcamReplay,
+    enemyMgr, brRuntime, skyline, updateSky: (dt) => updateSky(skyDome, dt), cameraFeel, stepSmoothing, muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion, killcamRing, killcamReplay,
     secondaryFire, blobShadows, enemyVisualCuller, flashlight,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
     buildHostStatePacket, tickNet,

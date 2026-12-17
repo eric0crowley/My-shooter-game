@@ -7,7 +7,7 @@ export function createFrameRunner({ state, deps }) {
   const {
     document, scene, camera, renderer, controls,
     world, player, weapon, ballistics, grenades, barrels, shotEffects, killFx, explosionFx, shells,
-    enemyMgr, brRuntime, skyline, updateSky, cameraFeel, muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion,
+    enemyMgr, brRuntime, skyline, updateSky, cameraFeel, stepSmoothing, muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion,
     killcamRing, killcamReplay, secondaryFire, blobShadows, enemyVisualCuller,
     playerAim, networkPlayers, remotePlayerStates, getLanPlayersSnapshot, getLocalPlayerState,
     buildHostStatePacket, tickNet,
@@ -82,6 +82,14 @@ export function createFrameRunner({ state, deps }) {
     updateMobileAim(dt, sndFrozen);
     const dxVisual = camera.position.x - oldX, dzVisual = camera.position.z - oldZ;
     visualVelocity.x += dxVisual; visualVelocity.z += dzVisual;
+    stepSmoothing?.update(dt, {
+      floorY: player.floorY ?? 0,
+      onGround: !!player.onGround,
+      mantling: !!player.mantling,
+      alive: player.alive !== false,
+      teleported: Math.hypot(dxVisual, dzVisual) > 1.5,
+      reduceMotion: preferences.reduceMotion,
+    });
     const moveSpeed = dt > 0 ? Math.hypot(dxVisual, dzVisual) / dt : 0;
     skyline.update(dt);
     updateSky?.(dt);
@@ -299,6 +307,7 @@ export function createFrameRunner({ state, deps }) {
             aiming: (weapon.aimBlend || 0) > .2 || weapon.triggerDown, reloading: !!weapon.reloading,
             sliding: !!player.sliding, reloadTime: weapon.current?.reloadRemaining || weapon.current?.reload || 1.4,
             hideGun: fppBodyActive,
+            terrainHeightAt: world.colliders?.terrainHeightAt || null,
           });
         }
       } else if (viewMode.mode === 'tpp' || (running && fppBodyEnabled)) ensurePlayerBody();
@@ -353,7 +362,8 @@ export function createFrameRunner({ state, deps }) {
     const brBank = feelOn && activeMode === 'br' && brRuntime?.drop?.isPlayerAirborne?.() && !viewMode.thirdPerson && !preferences.reduceMotion
       ? (brRuntime.drop.bankRoll || 0) * 0.34
       : 0;
-    const viewDX = punch.pitch + feel.pitch + flinch.pitch, viewDY = punch.yaw + feel.yaw + flinch.yaw, viewDZ = feel.roll + flinch.roll + brBank, viewDYPos = feel.y;
+    const stepY = feelOn && stepSmoothing && !preferences.reduceMotion ? stepSmoothing.offsetY : 0;
+    const viewDX = punch.pitch + feel.pitch + flinch.pitch, viewDY = punch.yaw + feel.yaw + flinch.yaw, viewDZ = feel.roll + flinch.roll + brBank, viewDYPos = feel.y + stepY;
     camera.rotation.x += viewDX; camera.rotation.y += viewDY; camera.rotation.z += viewDZ; camera.position.y += viewDYPos;
     // Cosmetic translation is part of the ACTUAL endpoint too. Do not let shake
     // or the landing dip push a previously safe TPP camera through cover.

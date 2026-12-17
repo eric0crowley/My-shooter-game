@@ -271,7 +271,7 @@ export class PlayerBody {
     this.wasReloading = !!reloading;
     this._snapNext = true;
   }
-  update(dt, { position, feetY, yaw, pitch, velocity, sprint, crouch, onGround, aiming, reloading, sliding = false, reloadTime = 1.4, hideGun = false }) {
+  update(dt, { position, feetY, yaw, pitch, velocity, sprint, crouch, onGround, aiming, reloading, sliding = false, reloadTime = 1.4, hideGun = false, terrainHeightAt = null }) {
     this.fireHold = Math.max(0, this.fireHold - dt);
     const snap = this._snapNext;
     this._snapNext = false;
@@ -325,6 +325,12 @@ export class PlayerBody {
       puppet.holdKey = HOLD_RUN.has(key) ? 'run' : 'idle';
       puppet.holdRate = THREE.MathUtils.clamp(speed / HOLD_RUN_SPEED, .5, 1.6);
     }
+    this.actor.setFootIkContext?.({
+      x: position.x,
+      z: position.z,
+      terrainHeightAt,
+      enabled: !!onGround && !sliding && !this.emoteId,
+    });
     this.actor.tick(dt);
     const rawTwist = Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw));
     const twist = Math.max(-0.85, Math.min(0.85, rawTwist));

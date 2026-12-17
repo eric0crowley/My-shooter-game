@@ -13,7 +13,7 @@ export function createMatchLifecycle({ state, deps }) {
     resetStamina, stamina, resetPerks, usesSkillCard, skillPerks, streakPrefs,
     zombiePerks, zombieSession, zombieAudio, streakTracker, updateStreakButton,
     scoreKeeper, matchStats, statsActor, combatFeed, lowHealthEl,
-    opticReticle, shotEffects, killFx, explosionFx, shells, cameraFeel,
+    opticReticle, shotEffects, killFx, explosionFx, shells, cameraFeel, stepSmoothing,
     muzzleLights, damageFlinch, reloadAudioSync, wallPullback, weaponMotion, killcamRing, killcamReplay,
     performanceMeter, perfReport, soundEffects, ambience, mainMenu,
     preferences, preferenceStorage, dailyJournal, recoverDailyProgress,
@@ -71,6 +71,7 @@ export function createMatchLifecycle({ state, deps }) {
     resetStamina(stamina);
     state.cameraShake = 0;
     cameraFeel.reset();
+    stepSmoothing?.reset?.();
     muzzleLights?.clear?.();
     damageFlinch?.reset?.();
     reloadAudioSync?.reset?.();
@@ -226,6 +227,7 @@ export function createMatchLifecycle({ state, deps }) {
     document.body.classList.remove('br-mode', 'br-in-storm');
     state.gameOver = true;
     state.running = false;
+    stepSmoothing?.reset?.();
     muzzleLights?.clear?.();
     damageFlinch?.reset?.();
     reloadAudioSync?.reset?.();

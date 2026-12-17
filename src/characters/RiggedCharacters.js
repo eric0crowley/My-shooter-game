@@ -10,6 +10,7 @@ import { loadOwnRig, OwnRigPuppet } from './OwnRig.js';
 import { syncSoldierLobbyGun, updateSoldierLobbyGun } from '../ui/SoldierLobbyGun.js';
 import { applyCameraDitherToRoot } from '../render/CameraDither.js';
 import { HurtFlinch } from './HurtFlinch.js';
+import { FootIK, findFootIkBones } from './FootIK.js';
 
 function findUpperFlinchBones(root) {
   if (!root || typeof root.getObjectByName !== 'function') return {};
@@ -228,6 +229,10 @@ export class RiggedActor {
     this.hurtFlinch = new HurtFlinch();
     this._ualFlinchBones = null;
     this._puppetFlinchBones = null;
+    this.footIk = new FootIK();
+    this._ualFootIkBones = null;
+    this._puppetFootIkBones = null;
+    this._footIkCtx = { x: 0, z: 0, terrainHeightAt: null, enabled: false };
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(.34 * scale, .75 * scale, 4, 8), hitMaterial);
     body.position.y = .88 * scale; body.userData.part = 'body';
     const head = new THREE.Mesh(new THREE.SphereGeometry(.22 * scale, 10, 8), hitMaterial);
@@ -279,7 +284,7 @@ export class RiggedActor {
     this.currentKey = key;
     const action = this.actions.get(key);
     if (!action) return !!this.puppet?.has(key);
-    if (key === 'death') { this.dead = true; this.hurtFlinch?.reset(); }
+    if (key === 'death') { this.dead = true; this.hurtFlinch?.reset(); this.footIk?.reset(); }
     if (action === this.current && loop) return true;
     if (this.current && this.current !== action) this.current.fadeOut(fade);
     action.reset();
@@ -294,6 +299,12 @@ export class RiggedActor {
   setMoveRate(rate, calibrated = false) {
     const a = this.actions.get('move');
     if (a) a.timeScale = calibrated ? rate : rate * (this.spec?.moveRate ?? 1);
+  }
+  setFootIkContext({ x = 0, z = 0, terrainHeightAt = null, enabled = true } = {}) {
+    this._footIkCtx.x = x;
+    this._footIkCtx.z = z;
+    this._footIkCtx.terrainHeightAt = terrainHeightAt || null;
+    this._footIkCtx.enabled = !this.dead && !this.downed && !!enabled;
   }
   update(dt, moving, speed = null, opts = null) {
     if (speed !== null) {
@@ -359,6 +370,12 @@ export class RiggedActor {
         this.puppet?.setRate(key, actual, 1);
       }
     }
+    if (opts && (opts.terrainHeightAt !== undefined || opts.x !== undefined)) {
+      this._footIkCtx.x = opts.x ?? this.group.position.x;
+      this._footIkCtx.z = opts.z ?? this.group.position.z;
+      this._footIkCtx.terrainHeightAt = opts.terrainHeightAt || null;
+      this._footIkCtx.enabled = !this.dead && !this.downed && opts.onGround !== false && !opts.slide;
+    }
     this.tick(dt);
   }
   /** Advance the skeleton(s): the UAL mixer and, for own-rig operators, the puppet. */
@@ -368,6 +385,7 @@ export class RiggedActor {
       if (this.flash) this.flash.visible = this.flashRemaining > 0;
     }
     this.hurtFlinch?.unapply();
+    this.footIk?.unapply();
     this.mixer.update(dt); this.puppet?.update(dt);
     this.syncWeaponPose(dt);
     if (this.hurtFlinch && !this.dead && (this.hurtFlinch.update(dt) || this.hurtFlinch.active)) {
@@ -375,6 +393,14 @@ export class RiggedActor {
         ? (this._puppetFlinchBones ||= findUpperFlinchBones(this.puppet.model))
         : (this._ualFlinchBones ||= findUpperFlinchBones(this.model));
       this.hurtFlinch.applyToBones(bones);
+    }
+    if (this.footIk && !this.dead && !this.downed) {
+      if (this.footIk.update(dt, this._footIkCtx)) {
+        const bones = this.puppet
+          ? (this._puppetFootIkBones ||= findFootIkBones(this.puppet.model))
+          : (this._ualFootIkBones ||= findFootIkBones(this.model));
+        this.footIk.applyToBones(bones, this.visualModel);
+      }
     }
   }
   syncWeaponPose(dt = 0) {
@@ -476,6 +502,8 @@ export class RiggedActor {
     if (!this.puppet) return;
     this.hurtFlinch?.reset();
     this._puppetFlinchBones = null;
+    this.footIk?.reset();
+    this._puppetFootIkBones = null;
     this.puppet.dispose(); this.puppet = null;
     if (this.botRifleStage) { syncSoldierLobbyGun(this.botRifleStage); this.botRifleStage = null; }
     this.model.traverse((o) => { if (o.userData.hiddenByOwnRig) { o.visible = true; delete o.userData.hiddenByOwnRig; } });
@@ -495,6 +523,7 @@ export class RiggedActor {
   }
   reset() {
     this.hurtFlinch?.reset();
+    this.footIk?.reset();
     this.dead = false;
     this.downed = false;
     this.oneShotRemaining = 0;
