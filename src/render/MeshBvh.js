@@ -91,6 +91,73 @@ export function buildSceneMeshBvh(root, {
 }
 
 /**
+ * Cooperative time-sliced MeshBVH builder for late-arriving async GLB map props.
+ * Keeps main-thread slices within `budgetMs` so loading large props never stalls frames.
+ */
+export function buildSceneMeshBvhAsync(root, {
+  minTriangles = 24,
+  strategy = CENTER,
+  maxDepth = 32,
+  maxLeafSize = 10,
+  budgetMs = 4.5,
+  isAborted = null,
+} = {}) {
+  installMeshBvh();
+  const queue = [];
+  let skipped = 0;
+  if (root && typeof root.traverse === 'function') {
+    const seen = new Set();
+    root.traverse((obj) => {
+      if (!obj?.isMesh) return;
+      const geo = obj.geometry;
+      if (!geo || seen.has(geo)) return;
+      if (!isBvhEligibleMesh(obj, minTriangles)) {
+        skipped += 1;
+        return;
+      }
+      seen.add(geo);
+      queue.push(geo);
+    });
+  }
+  if (!queue.length) {
+    return Promise.resolve({ built: 0, skipped, triangles: 0, slices: 0 });
+  }
+  let idx = 0;
+  let built = 0;
+  let triangles = 0;
+  let slices = 0;
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const schedule = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 0));
+
+  return new Promise((resolve) => {
+    const step = () => {
+      if (isAborted?.()) {
+        resolve({ built, skipped, triangles, slices, aborted: true });
+        return;
+      }
+      slices += 1;
+      const sliceStart = now();
+      while (idx < queue.length) {
+        const geo = queue[idx++];
+        if (!geo.boundsTree) {
+          try {
+            geo.computeBoundsTree({ strategy, maxDepth, maxLeafSize });
+            built += 1;
+            triangles += geometryTriangleCount(geo);
+          } catch {
+            skipped += 1;
+          }
+        }
+        if (idx < queue.length && (now() - sliceStart) >= budgetMs) break;
+      }
+      if (idx < queue.length) schedule(step);
+      else resolve({ built, skipped, triangles, slices });
+    };
+    step();
+  });
+}
+
+/**
  * Releases MeshBVH boundsTree references across all geometries under `root`.
  */
 export function disposeSceneMeshBvh(root) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveAcousticZone, probeEnclosure } from '../src/audio/Acoustics.js';
+import { resolveAcousticZone, probeEnclosure, buildProceduralImpulseData } from '../src/audio/Acoustics.js';
 import { elevationCue, spatialize } from '../src/audio/Spatial.js';
 import { CalloutController, calloutMessage } from '../src/audio/Callouts.js';
 import { SoundEffects } from '../src/audio/SoundEffects.js';
@@ -44,9 +44,13 @@ function makeMockAudioContext() {
     createConvolver: () => makeNode('convolver'),
     createDynamicsCompressor: () => ({ ...makeNode('comp'), threshold: makeParam(-10), knee: makeParam(12), ratio: makeParam(6), attack: makeParam(0.003), release: makeParam(0.16) }),
     createStereoPanner: () => makeNode('panner'),
+    createDelay: (max = 1) => ({ ...makeNode('delay'), delayTime: makeParam(0), max }),
     createOscillator: () => makeNode('osc'),
     createBufferSource: () => makeNode('bufsrc'),
-    createBuffer: (ch, len) => ({ getChannelData: () => new Float32Array(len) }),
+    createBuffer: (ch, len) => {
+      const chans = Array.from({ length: ch }, () => new Float32Array(len));
+      return { getChannelData: (c = 0) => chans[c] };
+    },
   };
 }
 
@@ -118,6 +122,15 @@ test('SoundEffects applies acoustic profiles, elevation filtering, armor crack, 
     sfx.setAcousticProfile(resolveAcousticZone({ mapId: 'metro', zoneName: 'تونل مترو' }));
     assert.ok(sfx.reverbSend.gain.value > 0.5);
     assert.ok(sfx.reverbTone.frequency.value >= 4000);
+    assert.equal(sfx._activeIrZone, 'tunnel');
+    assert.ok(sfx.slapDelayNode && sfx.slapDelayNode.delayTime.value > 0.03);
+    assert.ok(sfx.slapGainNode && sfx.slapGainNode.gain.value > 0.05);
+
+    const openIr = buildProceduralImpulseData(44100, 'open');
+    const tunnelIr = buildProceduralImpulseData(44100, 'tunnel');
+    assert.equal(openIr.channels.length, 2);
+    assert.ok(tunnelIr.duration > openIr.duration);
+    assert.ok(openIr.channels[0].some((v) => v !== 0));
 
     const beforeSources = ctx.nodes.filter(n => n.kind === 'bufsrc').length;
     sfx.shot('rifle', 'scar', false);

@@ -12,6 +12,7 @@ import { ClipPoseLayer } from './RifleRig.js';
 import { buildLods, LOD_TABLE } from './CharacterOptimizer.js';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { applyCameraDitherToRoot } from '../render/CameraDither.js';
 
 // Actor/PlayerBody state → clip id in the operator's packs (catalogue `body_clips` overrides).
 export const OWN_BODY_CLIPS = {
@@ -153,6 +154,7 @@ export class OwnRigPuppet {
     this.model = cloneSkeleton(asset.scene);
     this.model.name = 'own-rig-body';
     this.model.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.raycast = () => {}; } });
+    applyCameraDitherToRoot(this.model);
     this.mixer = new THREE.AnimationMixer(this.model);
     this.map = { ...OWN_BODY_CLIPS, ...(bodyClips || this.item.bodyClips || {}) };
     this.speeds = speeds || this.item.clipSpeeds || {};

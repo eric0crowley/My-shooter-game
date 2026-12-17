@@ -1,4 +1,4 @@
-import { installMeshBvh, buildSceneMeshBvh, disposeSceneMeshBvh } from '../render/MeshBvh.js';
+import { installMeshBvh, buildSceneMeshBvh, buildSceneMeshBvhAsync, disposeSceneMeshBvh } from '../render/MeshBvh.js';
 import { createPupilFlashlight } from '../render/PupilFlashlight.js';
 
 /**
@@ -149,7 +149,7 @@ export function setupRendererAndWorld({
   if (!debugFlags.has('nobvh')) {
     buildSceneMeshBvh(scene);
     Promise.resolve(world.ready).then(() => {
-      if (!world.disposed) buildSceneMeshBvh(scene);
+      if (!world.disposed) return buildSceneMeshBvhAsync(scene, { isAborted: () => world.disposed });
     }).catch(() => {});
   }
   world.registerDisposable?.(() => disposeSceneMeshBvh(scene));

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { applyCameraDitherToRoot } from '../render/CameraDither.js';
 
 // Every enemy owns an independent skeleton/mixer but shares immutable source
 // geometry and materials. The manager must not dispose those shared resources.
@@ -23,6 +24,7 @@ export class AnimatedZombie {
       o.frustumCulled = false;
     });
     this.group.add(this.model);
+    applyCameraDitherToRoot(this.model);
     // Simple, fixed hit volume. It is an approximation, not bone-following.
     const hitMaterial = new THREE.MeshBasicMaterial({ transparent:true, opacity:0, colorWrite:false, depthWrite:false, visible:false });
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(.38,.7,4,8), hitMaterial);

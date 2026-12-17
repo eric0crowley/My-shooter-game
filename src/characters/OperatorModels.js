@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createGltfLoader } from '../core/GltfLoader.js';
+import { applyCameraDitherToRoot } from '../render/CameraDither.js';
 
 // v1.6.1 — operator bodies from Sketchfab (CC BY 4.0, credited in CREDITS.md and
 // public/third-party/sketchfab/NOTICE.md). tools/sketchfab-retarget.mjs moved each
@@ -83,6 +84,7 @@ export function attachOperatorBody(model, parts, id = 'body') {
     mesh.castShadow = true; mesh.frustumCulled = false; mesh.raycast = () => {};
     main.parent.add(mesh);
     mesh.bind(main.skeleton, main.bindMatrix);
+    applyCameraDitherToRoot(mesh);
     meshes.push(mesh);
   }
   // hide the soldier's own skinned parts (same skeleton) — never the gun or anything else under the hand

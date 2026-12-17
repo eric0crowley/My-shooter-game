@@ -8,6 +8,16 @@ import { loadOperatorBody, attachOperatorBody, detachOperatorBody } from './Oper
 import { assetUrl } from '../core/AssetUrl.js';
 import { loadOwnRig, OwnRigPuppet } from './OwnRig.js';
 import { syncSoldierLobbyGun, updateSoldierLobbyGun } from '../ui/SoldierLobbyGun.js';
+import { applyCameraDitherToRoot } from '../render/CameraDither.js';
+import { HurtFlinch } from './HurtFlinch.js';
+
+function findUpperFlinchBones(root) {
+  if (!root || typeof root.getObjectByName !== 'function') return {};
+  const spine = root.getObjectByName('Spine') || root.getObjectByName('spine_01') || root.getObjectByName('spine') || null;
+  const chest = root.getObjectByName('Spine2') || root.getObjectByName('Spine1') || root.getObjectByName('spine_03') || root.getObjectByName('spine_02') || root.getObjectByName('chest') || null;
+  const head = root.getObjectByName('Head') || root.getObjectByName('head') || null;
+  return { spine, chest, head };
+}
 
 // Characters re-skinned onto Quaternius' Universal Animation Library skeleton
 // (CC0). Every enemy owns its skeleton clone and mixer; geometry, materials and
@@ -214,6 +224,10 @@ export class RiggedActor {
       }
     });
     this.group.add(this.model);
+    applyCameraDitherToRoot(this.model);
+    this.hurtFlinch = new HurtFlinch();
+    this._ualFlinchBones = null;
+    this._puppetFlinchBones = null;
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(.34 * scale, .75 * scale, 4, 8), hitMaterial);
     body.position.y = .88 * scale; body.userData.part = 'body';
     const head = new THREE.Mesh(new THREE.SphereGeometry(.22 * scale, 10, 8), hitMaterial);
@@ -265,7 +279,7 @@ export class RiggedActor {
     this.currentKey = key;
     const action = this.actions.get(key);
     if (!action) return !!this.puppet?.has(key);
-    if (key === 'death') this.dead = true;
+    if (key === 'death') { this.dead = true; this.hurtFlinch?.reset(); }
     if (action === this.current && loop) return true;
     if (this.current && this.current !== action) this.current.fadeOut(fade);
     action.reset();
@@ -353,8 +367,15 @@ export class RiggedActor {
       this.flashRemaining = Math.max(0, this.flashRemaining - dt);
       if (this.flash) this.flash.visible = this.flashRemaining > 0;
     }
+    this.hurtFlinch?.unapply();
     this.mixer.update(dt); this.puppet?.update(dt);
     this.syncWeaponPose(dt);
+    if (this.hurtFlinch && !this.dead && (this.hurtFlinch.update(dt) || this.hurtFlinch.active)) {
+      const bones = this.puppet
+        ? (this._puppetFlinchBones ||= findUpperFlinchBones(this.puppet.model))
+        : (this._ualFlinchBones ||= findUpperFlinchBones(this.model));
+      this.hurtFlinch.applyToBones(bones);
+    }
   }
   syncWeaponPose(dt = 0) {
     if (!this.botRifleStage) return;
@@ -374,8 +395,19 @@ export class RiggedActor {
     this.botRifleStage?.soldierLobbyRifle?.shot();
     if (!this.botRifleStage && this.oneShotRemaining === 0 && this.actions.has('shoot')) this.play('shoot', false, .06);
   }
-  hitReact(part = 'body') {
-    if (this.dead || this.oneShotRemaining > 0) return false;
+  flinch(opts = {}) {
+    if (this.dead) return false;
+    this.hurtFlinch?.impulse(opts);
+    return true;
+  }
+  hitReact(part = 'body', opts = null) {
+    if (this.dead) return false;
+    this.hurtFlinch?.impulse({
+      strength: opts?.strength ?? (part === 'head' ? 1.15 : 0.85),
+      yawSign: opts?.yawSign ?? 0,
+      headshot: part === 'head',
+    });
+    if (this.oneShotRemaining > 0) return false;
     return this.play(part === 'head' && this.actions.has('hitHead') ? 'hitHead' : 'hit', false, .06);
   }
   /** Attach the 52-bone Rodin OwnRig zombie puppet for the active zombie role. */
@@ -391,6 +423,7 @@ export class RiggedActor {
     if (this.kind === 'zombie') return null;
     const wantsBody = !!getOperatorSkin(skinId).body && opts.body !== false;
     const res = applyOperatorSkin(this.model, skinId, wantsBody ? { ...opts, gear: false } : opts);
+    applyCameraDitherToRoot(this.model);
     if (res.gear) res.gear.castShadow = false;
     this.operatorSkin = res.skin;
     // v1.6.1: Sketchfab body (async; the procedural soldier shows until it arrives)
@@ -441,6 +474,8 @@ export class RiggedActor {
   }
   dropPuppet() {
     if (!this.puppet) return;
+    this.hurtFlinch?.reset();
+    this._puppetFlinchBones = null;
     this.puppet.dispose(); this.puppet = null;
     if (this.botRifleStage) { syncSoldierLobbyGun(this.botRifleStage); this.botRifleStage = null; }
     this.model.traverse((o) => { if (o.userData.hiddenByOwnRig) { o.visible = true; delete o.userData.hiddenByOwnRig; } });
@@ -459,6 +494,7 @@ export class RiggedActor {
     return true;
   }
   reset() {
+    this.hurtFlinch?.reset();
     this.dead = false;
     this.downed = false;
     this.oneShotRemaining = 0;

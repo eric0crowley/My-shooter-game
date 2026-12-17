@@ -4,6 +4,7 @@ import { spatialize, occludedBy } from './Spatial.js';
 import { gunfireMix } from './Gunfire.js';
 import { AudioLoudnessTable } from './AudioLoudness.js';
 import { createProceduralSynth } from './ProceduralSynth.js';
+import { buildProceduralImpulseData } from './Acoustics.js';
 
 const ZOMBIE_SAMPLES = Object.freeze({
   'zombie:0': 'third-party/zombie-sfx/01.mp3',
@@ -240,11 +241,24 @@ export class SoundEffects {
       } else {
         this.duckGain.connect(this.context.destination);
       }
-      // v1.4 room reverb send: a generated impulse response; louder indoors (setIndoor / setAcousticProfile)
+      // v1.4 + v1.9.46 multi-zone stereo impulse response + acoustic slapback echo tap
       try {
-        const ctx = this.context, len = Math.floor(ctx.sampleRate * 1.5), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-        for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2) * (i < ctx.sampleRate * .012 ? i / (ctx.sampleRate * .012) : 1); }
-        this.reverb = ctx.createConvolver(); this.reverb.buffer = ir;
+        const ctx = this.context;
+        this._zoneIrBuffers = new Map();
+        this._activeIrZone = 'alley';
+        const getZoneIr = (zoneType) => {
+          const z = zoneType || 'alley';
+          if (this._zoneIrBuffers.has(z)) return this._zoneIrBuffers.get(z);
+          const data = buildProceduralImpulseData(ctx.sampleRate, z);
+          const buf = ctx.createBuffer(2, data.length, ctx.sampleRate);
+          buf.getChannelData(0).set(data.channels[0]);
+          buf.getChannelData(1).set(data.channels[1]);
+          this._zoneIrBuffers.set(z, buf);
+          return buf;
+        };
+        this._getZoneIr = getZoneIr;
+        this.reverb = ctx.createConvolver();
+        this.reverb.buffer = getZoneIr('alley');
         this.reverbSend = ctx.createGain(); this.reverbSend.gain.value = REVERB.outdoor;
         this.reverbTone = ctx.createBiquadFilter?.();
         if (this.reverbTone) {
@@ -257,8 +271,17 @@ export class SoundEffects {
           this.master.connect(this.reverbSend);
           this.reverbSend.connect(this.reverb);
         }
+        if (typeof ctx.createDelay === 'function') {
+          this.slapDelayNode = ctx.createDelay(0.35);
+          this.slapDelayNode.delayTime.value = this.acousticProfile?.slapDelay || 0.055;
+          this.slapGainNode = ctx.createGain();
+          this.slapGainNode.gain.value = (this.acousticProfile?.slapGain || 0.04) * 0.45;
+          this.master.connect(this.slapDelayNode);
+          this.slapDelayNode.connect(this.slapGainNode);
+          this.slapGainNode.connect(this.reverbTone || this.reverb);
+        }
         this.reverb.connect(ctx.destination);
-      } catch { this.reverb = null; this.reverbTone = null; }
+      } catch { this.reverb = null; this.reverbTone = null; this.slapDelayNode = null; this.slapGainNode = null; }
       this.noiseBuffer = this.context.createBuffer(1, Math.floor(this.context.sampleRate * 0.22), this.context.sampleRate);
       const samples = this.noiseBuffer.getChannelData(0);
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
@@ -403,6 +426,18 @@ export class SoundEffects {
       this.reverbSend.gain.setTargetAtTime(targetGain, this.context.currentTime, .2);
       if (this.reverbTone && Number.isFinite(profile.toneHz)) {
         this.reverbTone.frequency.setTargetAtTime(profile.toneHz, this.context.currentTime, .2);
+      }
+      if (this.slapDelayNode && this.slapGainNode) {
+        if (Number.isFinite(profile.slapDelay)) {
+          this.slapDelayNode.delayTime.setTargetAtTime(Math.max(0.01, Math.min(0.3, profile.slapDelay)), this.context.currentTime, .15);
+        }
+        if (Number.isFinite(profile.slapGain)) {
+          this.slapGainNode.gain.setTargetAtTime(Math.max(0, Math.min(0.4, profile.slapGain * 0.45)), this.context.currentTime, .15);
+        }
+      }
+      if (this.reverb && this._getZoneIr && profile.zoneType && profile.zoneType !== this._activeIrZone) {
+        this._activeIrZone = profile.zoneType;
+        this.reverb.buffer = this._getZoneIr(profile.zoneType);
       }
     } else {
       this.setIndoor(ind);

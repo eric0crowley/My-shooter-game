@@ -24,6 +24,7 @@ import { applyFppSleeveMaterial } from '../src/player/FppArmsController.js';
 import { createPatinaBank } from '../src/render/PatinaShader.js';
 import { createDecalAndSparkPool } from '../src/render/ImpactDecalPool.js';
 import { createPupilFlashlight } from '../src/render/PupilFlashlight.js';
+import { applyCameraDither } from '../src/render/CameraDither.js';
 import { buildMap } from '../src/maps/index.js';
 import { runWebglSmoke } from './webgl-smoke.mjs';
 
@@ -207,6 +208,17 @@ export function runStaticShaderSmoke() {
     const flashlight = createPupilFlashlight(fxScene, { enabled: true });
     checks.push(verifyShaderMaterial('PupilFlashlight:cone', flashlight.cone.material));
     flashlight.dispose();
+
+    const ditherStd = applyCameraDither(new THREE.MeshStandardMaterial({ color: 0x777777 }));
+    const ditherLambert = applyCameraDither(new THREE.MeshLambertMaterial({ color: 0x777777 }));
+    const ditherOp = applyCameraDither(operatorMaterial(new THREE.MeshStandardMaterial({ color: 0x555555 }), 'op-nightfall', { team: 'enemy', quality: 'high' }));
+    const ditherZombie = applyCameraDither(zombieMaterial(new THREE.MeshStandardMaterial({ name: 'skin', color: 0x446644 }), 'walker'));
+    checks.push(verifyShaderMaterial('CameraDither:standard', ditherStd, { requireCompileHook: true }));
+    checks.push(verifyShaderMaterial('CameraDither:lambert', ditherLambert, { requireCompileHook: true }));
+    checks.push(verifyShaderMaterial('CameraDither:chainedOperator', ditherOp, { requireCompileHook: true }));
+    checks.push(verifyShaderMaterial('CameraDither:chainedZombie', ditherZombie, { requireCompileHook: true }));
+    ditherStd.dispose();
+    ditherLambert.dispose();
 
     // 8. Map-specific custom shader hooks across atmosphere maps + tiers
     for (const mapId of ['island', 'qayen', 'persepolis', 'alcatraz']) {

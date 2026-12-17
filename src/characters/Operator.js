@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { NOMINAL_SPEED, gaitAmplitude, gaitPhase, gaitWave } from './Gait.js';
+import { applyCameraDitherToRoot } from '../render/CameraDither.js';
+import { HurtFlinch } from './HurtFlinch.js';
 
 // v1.9.3: the walk cycle is driven by real ground speed (see Gait.js) and allocates nothing per frame.
 const DOWN = new THREE.Vector3(0, -0.44, 0);
@@ -69,6 +71,8 @@ export class Operator {
     this.flash.position.set(0,0,-.57); this.flash.visible = false;
     this.flash.raycast = () => {};
     this.gun.add(this.flash); this.flashRemaining = 0;
+    this.hurtFlinch = new HurtFlinch();
+    applyCameraDitherToRoot(this.model);
     this.armPose();
     this.pose(0,false);
   }
@@ -83,6 +87,8 @@ export class Operator {
     this.model.add(gun); this.gun = gun; this.hasRealGun = true;
   }
   shot() { this.flashRemaining = .07; this.flash.visible = true; }
+  flinch(opts = {}) { this.hurtFlinch?.impulse(opts); }
+  resetFlinch() { this.hurtFlinch?.reset(); }
   armPose() {
     const {upper_r,upper_l,fore_r,fore_l} = this.joints;
     // Two-bone arm solve toward two approximate grips. This adapts the
@@ -112,6 +118,7 @@ export class Operator {
    *   is the old fixed 8 rad/s at the nominal 3.2 m/s, and 45% of that while strafing)
    */
   pose(dt, moving, speed = moving ? NOMINAL_SPEED : 0) {
+    this.hurtFlinch?.unapply();
     this.time += dt;
     this.flashRemaining = Math.max(0,this.flashRemaining-dt);
     this.flash.visible = this.flashRemaining > 0;
@@ -126,5 +133,8 @@ export class Operator {
     // a small head-height bob at double cadence sells the weight without moving the hitboxes
     const pelvis = this.joints.pelvis;
     if (pelvis) pelvis.position.y = this.pelvisBaseY + Math.abs(Math.sin(this.phase)) * .03 * gaitAmplitude(sp);
+    if (this.hurtFlinch?.update(dt) || this.hurtFlinch?.active) {
+      this.hurtFlinch.applyToBones({ chest: this.joints.chest, head: this.joints.head });
+    }
   }
 }

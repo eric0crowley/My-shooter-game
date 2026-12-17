@@ -227,13 +227,31 @@ export class Enemy {
     // at (reaction, cover, slide); before this, a player's bullet never updated it.
     if (!info?.storm) this.lastDamagedAt = Number.isFinite(this.manager?.elapsed) ? this.manager.elapsed : (this.lastDamagedAt ?? -9);
     this.health -= amount;
-    // Flinch: being shot delays a bot's next shot.
+    // Flinch: being shot delays a bot's next shot and triggers additive upper-body spring flinch.
     if (this.kind === 'bot') this.attackCooldown = Math.max(this.attackCooldown || 0, getBotDifficulty(this.manager.botDifficulty).flinch);
     if (this.health <= 0) this.die();
-    else if ((this.role !== 'breaker' && this.role !== 'mutant' && this.role !== 'tank') || amount >= 45) this.animatedZombie?.hitReact?.(info?.part);
+    else {
+      let yawSign = 0;
+      if (info?.from && this.group?.position) {
+        const dx = info.from.x - this.group.position.x;
+        const dz = info.from.z - this.group.position.z;
+        const len = Math.hypot(dx, dz) || 1;
+        const y = this.group.rotation?.y || 0;
+        yawSign = (Math.cos(y) * dx - Math.sin(y) * dz) / len;
+      }
+      const strength = Math.min(1.45, Math.max(0.35, amount / 32)) * (armoredHit ? 0.65 : 1);
+      const flinchOpts = { strength, yawSign, headshot: info?.part === 'head' };
+      this.operator?.flinch?.(flinchOpts);
+      if ((this.role !== 'breaker' && this.role !== 'mutant' && this.role !== 'tank') || amount >= 45) {
+        this.animatedZombie?.hitReact?.(info?.part, flinchOpts);
+      } else {
+        this.animatedZombie?.flinch?.(flinchOpts);
+      }
+    }
   }
 
   die() {
+    this.operator?.resetFlinch?.();
     if (this.manager?.br?.handleBotLethal?.(this)) return;
     if (this.slide) { this.slide.active = false; this.slide.t = 0; }
     const root = this.slideRoot();
