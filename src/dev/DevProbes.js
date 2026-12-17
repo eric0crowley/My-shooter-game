@@ -62,10 +62,15 @@ export function installDevMatchDemos({
   if (debugFlags.has('stickdemo')) setInterval(() => { if (isRunning() && !isGameOver()) setDemoStick(0, 1, +(debugFlags.get('stickdemo') || 1.3)); }, 50);
   if (debugFlags.has('killfxdemo')) setInterval(() => {
     if (!isRunning() || isGameOver()) return;
-    const e = enemyMgr.enemies.find(x => x.alive && x.group.visible);
+    const e = enemyMgr.enemies.find(x => x.alive && x.group.visible && x.team !== 'ally')
+      || enemyMgr.enemies.find(x => x.alive && x.group.visible);
     if (!e) return;
     const yaw = camera.rotation.y;
-    e.group.position.set(camera.position.x - Math.sin(yaw) * 5, 0, camera.position.z - Math.cos(yaw) * 5);
+    const x = camera.position.x - Math.sin(yaw) * 5;
+    const z = camera.position.z - Math.cos(yaw) * 5;
+    const fy = Number.isFinite(player?.floorY) ? player.floorY : (world?.heightAt?.(x, z) ?? 0);
+    e.floorY = fy;
+    e.group.position.set(x, fy, z);
     e.group.rotation.y = yaw;
     e.takeDamage(9999, { part: 'body', from: camera.position.clone() });
     killFx.play(e, debugFlags.get('killfxdemo') || 'gold', 1.7);

@@ -46,11 +46,11 @@ export class KillFx {
     geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
     this.particleTex = makeSoftKillTexture();
     this.points = new THREE.Points(geo, new THREE.PointsMaterial({
-      size: .14, map: this.particleTex, vertexColors: true, transparent: true, opacity: .95, alphaTest: 0.02,
+      size: .22, map: this.particleTex, vertexColors: true, transparent: true, opacity: .95, alphaTest: 0.02,
       blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
     }));
     this.points.frustumCulled = false; this.points.visible = false; this.points.raycast = () => {};
-    this.parts = Array.from({ length: MAX_PARTICLES }, () => ({ life: 0, x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, g: 0, r: 1, gg: 1, b: 1 }));
+    this.parts = Array.from({ length: MAX_PARTICLES }, () => ({ life: 0, x: 0, y: -99, z: 0, floorY: .02, vx: 0, vy: 0, vz: 0, g: 0, r: 1, gg: 1, b: 1 }));
     this.next = 0;
     scene?.add(this.points);
   }
@@ -67,16 +67,18 @@ export class KillFx {
     const dur = Math.max(.6, enemy.deathRemaining || 1);
     this.active.push({ enemy, kind, t: 0, dur });
     const p = enemy.group.position;
-    this.burst(kind, p.x, p.y + 1, p.z, Math.round(36 * power));
+    this.burst(kind, p.x, p.y + 1, p.z, Math.round(44 * power));
     return true;
   }
 
   burst(kind, x, y, z, n) {
     const c = new THREE.Color(KILL_FX[kind].color), c2 = new THREE.Color(kind === 'burn' ? 0xffd27a : kind === 'gold' ? 0xfff2c0 : 0xffffff);
+    const floorY = y - .98;
     for (let i = 0; i < n; i++) {
       const q = this.parts[this.next]; this.next = (this.next + 1) % MAX_PARTICLES;
       const a = Math.random() * Math.PI * 2, s = kind === 'dissolve' ? .5 : 1.2 + Math.random() * 1.8;
       q.x = x + (Math.random() - .5) * .5; q.y = y + (Math.random() - .5) * 1.2; q.z = z + (Math.random() - .5) * .5;
+      q.floorY = floorY;
       q.vx = Math.cos(a) * s; q.vz = Math.sin(a) * s;
       q.vy = kind === 'burn' || kind === 'dissolve' ? .8 + Math.random() * 1.4 : 1 + Math.random() * 2.2;
       q.g = kind === 'burn' || kind === 'dissolve' ? -.4 : 6;
@@ -102,7 +104,7 @@ export class KillFx {
       const q = this.parts[i];
       if (q.life > 0) {
         q.life -= dt; q.vy -= q.g * dt;
-        q.x += q.vx * dt; q.y = Math.max(.02, q.y + q.vy * dt); q.z += q.vz * dt;
+        q.x += q.vx * dt; q.y = Math.max(q.floorY ?? .02, q.y + q.vy * dt); q.z += q.vz * dt;
         q.vx *= 1 - 2 * dt; q.vz *= 1 - 2 * dt;
         const k = Math.max(0, Math.min(1, q.life * 1.6));
         this.pos[i * 3] = q.x; this.pos[i * 3 + 1] = q.life > 0 ? q.y : -99; this.pos[i * 3 + 2] = q.z;

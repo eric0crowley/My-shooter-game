@@ -89,6 +89,13 @@ test('KillFx: swaps only drawn meshes, restores on respawn, particles expire', (
   assert.equal(fx.points.visible, false); assert.equal(fx.active.length, 0);
   restoreKillFx(enemy); assert.equal(body.material, own); assert.equal(enemy.fxSaved, null);
   fx.play(enemy, 'dissolve'); fx.update(.5); assert.ok(fx.materials.dissolve.opacity < 1); fx.clear(); assert.equal(body.material, own);
+  // Elevated floors (e.g. Alcatraz quay y=2.6) must clamp particles to enemy floor, not y=0.02 underground
+  group.position.set(10, 2.6, -20);
+  fx.play(enemy, 'gold', 1.7);
+  for (let i = 0; i < 6; i++) fx.update(.05, i * .05);
+  const ys = [];
+  for (let i = 0; i < fx.pos.length; i += 3) if (fx.pos[i + 1] > -90) ys.push(fx.pos[i + 1]);
+  assert.ok(ys.length > 0 && ys.every(y => y >= 2.6));
   fx.dispose(); assert.equal(fx.points.parent, null);
 });
 
