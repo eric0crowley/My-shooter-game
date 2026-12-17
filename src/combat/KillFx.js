@@ -17,7 +17,8 @@ function makeSoftKillTexture() {
   const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
   if (!g?.addColorStop) return null;
   g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.42, 'rgba(255,255,255,0.72)');
+  g.addColorStop(0.34, 'rgba(255,255,255,0.92)');
+  g.addColorStop(0.72, 'rgba(255,255,255,0.36)');
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 32, 32);
@@ -28,10 +29,10 @@ function makeSoftKillTexture() {
 
 function makeMaterials() {
   return {
-    gold: new THREE.MeshStandardMaterial({ color: 0xffc94a, metalness: 1, roughness: .22, emissive: 0x3a2400 }),
-    ice: new THREE.MeshStandardMaterial({ color: 0xcdf1ff, metalness: .1, roughness: .08, emissive: 0x1f5f8a, emissiveIntensity: .6 }),
-    burn: new THREE.MeshStandardMaterial({ color: 0x140c08, metalness: 0, roughness: .95, emissive: 0xff4a10, emissiveIntensity: .9 }),
-    dissolve: new THREE.MeshStandardMaterial({ color: 0x9affef, metalness: .2, roughness: .4, emissive: 0x2affd0, emissiveIntensity: .8, transparent: true, opacity: 1, depthWrite: false }),
+    gold: new THREE.MeshStandardMaterial({ color: 0xffc94a, metalness: 1, roughness: .22, emissive: 0x6b4400, emissiveIntensity: .65 }),
+    ice: new THREE.MeshStandardMaterial({ color: 0xcdf1ff, metalness: .1, roughness: .08, emissive: 0x1f5f8a, emissiveIntensity: .85 }),
+    burn: new THREE.MeshStandardMaterial({ color: 0x140c08, metalness: 0, roughness: .95, emissive: 0xff4a10, emissiveIntensity: 1.15 }),
+    dissolve: new THREE.MeshStandardMaterial({ color: 0x9affef, metalness: .2, roughness: .4, emissive: 0x2affd0, emissiveIntensity: .95, transparent: true, opacity: 1, depthWrite: false }),
   };
 }
 
@@ -46,7 +47,7 @@ export class KillFx {
     geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
     this.particleTex = makeSoftKillTexture();
     this.points = new THREE.Points(geo, new THREE.PointsMaterial({
-      size: .22, map: this.particleTex, vertexColors: true, transparent: true, opacity: .95, alphaTest: 0.02,
+      size: .38, map: this.particleTex, vertexColors: true, transparent: true, opacity: .98, alphaTest: 0.02,
       blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
     }));
     this.points.frustumCulled = false; this.points.visible = false; this.points.raycast = () => {};
@@ -80,10 +81,10 @@ export class KillFx {
       q.x = x + (Math.random() - .5) * .5; q.y = y + (Math.random() - .5) * 1.2; q.z = z + (Math.random() - .5) * .5;
       q.floorY = floorY;
       q.vx = Math.cos(a) * s; q.vz = Math.sin(a) * s;
-      q.vy = kind === 'burn' || kind === 'dissolve' ? .8 + Math.random() * 1.4 : 1 + Math.random() * 2.2;
+      q.vy = kind === 'burn' || kind === 'dissolve' ? 1.1 + Math.random() * 1.6 : 1.3 + Math.random() * 2.4;
       q.g = kind === 'burn' || kind === 'dissolve' ? -.4 : 6;
       const mix = Math.random(); q.r = c.r + (c2.r - c.r) * mix; q.gg = c.g + (c2.g - c.g) * mix; q.b = c.b + (c2.b - c.b) * mix;
-      q.life = .7 + Math.random() * .7;
+      q.life = .85 + Math.random() * .7;
     }
     this.points.visible = true;
   }

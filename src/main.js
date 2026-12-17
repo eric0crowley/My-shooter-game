@@ -1057,7 +1057,7 @@ enemyMgr.onSndEvent = (event, bot) => {
   } else if (event === 'pickup' && ally) combatFeed.botKill(bot.sndName, 'بمب را برداشت', { killerAlly: true });
 };
 const { flushPendingKills, runFeedDemo } = bindCombatEvents({
-  camera, player, weapon, enemyMgr, hud, shotEffects, killFx, damageFlinch, weaponMotion, killcamRing, killcamReplay, cameraFeel, haptics,
+  camera, world, player, weapon, enemyMgr, hud, shotEffects, killFx, damageFlinch, weaponMotion, killcamRing, killcamReplay, cameraFeel, haptics,
   soundEffects, combatFeed, scoreKeeper, matchStats, statsActor, callouts, preferences, numberFa,
   isTeamMode, relativeBearing, groundSurface, sendEnemyDamage, creditKill,
   getPhase2: () => phase2, getPlayerBodyCtl: () => playerBodyCtl, getZombiePerks: () => zombiePerks, getZombieSession: () => zombieSession,

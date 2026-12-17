@@ -309,6 +309,7 @@ export function createFrameRunner({ state, deps }) {
             sliding: !!player.sliding, reloadTime: weapon.current?.reloadRemaining || weapon.current?.reload || 1.4,
             hideGun: fppBodyActive,
             terrainHeightAt: world.colliders?.terrainHeightAt || null,
+            aimTarget: playerAim?.lastSolution?.target || null,
           });
         }
       } else if (viewMode.mode === 'tpp' || (running && fppBodyEnabled)) ensurePlayerBody();

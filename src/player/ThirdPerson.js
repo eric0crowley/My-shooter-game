@@ -177,6 +177,32 @@ export function rifleModeFor(key, { aiming = false, firing = false } = {}) {
 }
 
 const _ax = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
+
+/** Align TPP rifle aim yaw/pitch with the world crosshair target so the barrel
+ * converges on close/mid targets instead of firing parallel from the right shoulder. */
+export function solveTppRifleAim({ eyePos, yaw, pitch, aimTarget, aiming, maxTurn = 0.45 } = {}) {
+  if (!aiming || !aimTarget || !eyePos) return { yaw, pitch };
+  const rx = Math.cos(yaw);
+  const rz = -Math.sin(yaw);
+  const px = eyePos.x + rx * 0.16;
+  const py = eyePos.y - 0.28;
+  const pz = eyePos.z + rz * 0.16;
+  const dx = aimTarget.x - px;
+  const dy = aimTarget.y - py;
+  const dz = aimTarget.z - pz;
+  const horiz = Math.hypot(dx, dz);
+  const dist = Math.hypot(horiz, dy);
+  if (!(dist > 1.25)) return { yaw, pitch };
+  const targetYaw = Math.atan2(-dx, -dz);
+  const targetPitch = Math.atan2(dy, Math.max(1e-4, horiz));
+  const dYaw = Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw));
+  const dPitch = targetPitch - pitch;
+  return {
+    yaw: yaw + Math.max(-maxTurn, Math.min(maxTurn, dYaw)),
+    pitch: pitch + Math.max(-maxTurn, Math.min(maxTurn, dPitch)),
+  };
+}
+
 export class PlayerBody {
   constructor(library, gunTemplate) {
     this.actor = new RiggedActor(library, 'bot', 'soldier', gunTemplate);
@@ -274,7 +300,7 @@ export class PlayerBody {
     this.wasReloading = !!reloading;
     this._snapNext = true;
   }
-  update(dt, { position, feetY, yaw, pitch, velocity, sprint, crouch, onGround, aiming, reloading, sliding = false, reloadTime = 1.4, hideGun = false, terrainHeightAt = null }) {
+  update(dt, { position, feetY, yaw, pitch, velocity, sprint, crouch, onGround, aiming, reloading, sliding = false, reloadTime = 1.4, hideGun = false, terrainHeightAt = null, aimTarget = null }) {
     this.fireHold = Math.max(0, this.fireHold - dt);
     const snap = this._snapNext;
     this._snapNext = false;
@@ -356,7 +382,14 @@ export class PlayerBody {
       });
     }
     const rifleWeight = this.emoteId ? 0 : (slideTuck ? 0.58 : 1);
-    this.rifle?.update(dt, { yaw, pitch: spinePitch, mode: rifleMode, weight: rifleWeight });
+    const rifleAim = solveTppRifleAim({
+      eyePos: position,
+      yaw,
+      pitch: spinePitch,
+      aimTarget,
+      aiming: (aiming || firing) && !slideTuck,
+    });
+    this.rifle?.update(dt, { yaw: rifleAim.yaw, pitch: rifleAim.pitch, mode: rifleMode, weight: rifleWeight });
     if (hideGun) {
       if (this.actor.gun) this.actor.gun.visible = false;
       if (this.actor.flash) this.actor.flash.visible = false;

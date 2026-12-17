@@ -4,6 +4,7 @@
  */
 export function bindCombatEvents({
   camera,
+  world,
   player,
   weapon,
   enemyMgr,
@@ -101,7 +102,7 @@ export function bindCombatEvents({
       const armorHit = enemyMgr.lastPlayerArmorHit;
       if (armorHit?.armor) shotEffects.armorHit?.(point, dir, { broken: !!armorHit.broken });
       if (!armorHit?.armor || armorHit?.broken || enemy.alive === false) {
-        shotEffects.bloodHit(point, dir, { gore: preferences.gore, headshot: part === 'head', kill: enemy.alive === false, floorY: enemy.group?.position?.y || 0 });
+        shotEffects.bloodHit(point, dir, { gore: preferences.gore, headshot: part === 'head', kill: enemy.alive === false, floorY: enemy.group?.position?.y || 0, colliders: world?.colliders });
       }
     }
     sendEnemyDamage(enemy, amount);

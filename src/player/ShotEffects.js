@@ -1,6 +1,50 @@
 import * as THREE from 'three';
 import { impactFx } from '../combat/Materials.js';
 import { createDecalAndSparkPool } from '../render/ImpactDecalPool.js';
+import { segmentBoxEntry } from '../core/collision.js';
+
+const _bloodStart = { x: 0, y: 0, z: 0 };
+const _bloodEnd = { x: 0, y: 0, z: 0 };
+
+/** Raycast behind a hit target onto nearby cover/walls for projected blood splatter. */
+export function projectBloodToCollider(point, dir, colliders, maxDist = 3.6) {
+  if (!point || !dir || !colliders?.length) return null;
+  const len = Math.hypot(dir.x, dir.y, dir.z);
+  if (!(len > 1e-5)) return null;
+  const dx = dir.x / len;
+  const dy = dir.y / len;
+  const dz = dir.z / len;
+  _bloodStart.x = point.x;
+  _bloodStart.y = point.y;
+  _bloodStart.z = point.z;
+  _bloodEnd.x = point.x + dx * maxDist;
+  _bloodEnd.y = point.y + dy * maxDist;
+  _bloodEnd.z = point.z + dz * maxDist;
+
+  let bestT = Infinity;
+  let bestNormal = null;
+  for (let i = 0; i < colliders.length; i++) {
+    const b = colliders[i];
+    if (!b) continue;
+    // Skip ground/floor slabs strictly under the hit height; walls, crates, and pillars catch splatter.
+    if (b.floor && (b.maxY ?? -Infinity) <= point.y - 0.15) continue;
+    const hit = segmentBoxEntry(_bloodStart, _bloodEnd, b);
+    if (!hit || hit.t <= 0.01 || hit.t >= bestT) continue;
+    bestT = hit.t;
+    bestNormal = hit.normal;
+  }
+  if (!bestNormal) return null;
+  const dist = bestT * maxDist;
+  return {
+    distance: dist,
+    normal: bestNormal,
+    point: {
+      x: _bloodStart.x + dx * dist + bestNormal.x * 0.014,
+      y: _bloodStart.y + dy * dist + bestNormal.y * 0.014,
+      z: _bloodStart.z + dz * dist + bestNormal.z * 0.014,
+    },
+  };
+}
 
 // A small fixed-size particle pool: no mesh or material allocated per shot.
 // Cosmetic only: gameplay collision is determined in Weapon/collision.js.
@@ -114,7 +158,7 @@ export class ShotEffects {
    * v1.1 body hit: point = hit position, dir = bullet direction, gore: 'full'|'reduced'|'off'.
    * 'off' shows a grey dust puff only; 'reduced' a few dark drops and no floor splat.
    */
-  bloodHit(point, dir, { gore = 'full', headshot = false, kill = false, floorY = 0 } = {}) {
+  bloodHit(point, dir, { gore = 'full', headshot = false, kill = false, floorY = 0, colliders = null } = {}) {
     const n = gore === 'full' ? (headshot ? 10 : 7) : 3;
     const col = gore === 'off' ? [.55, .53, .5] : gore === 'reduced' ? [.22, .02, .02] : [.5, .03, .03];
     for (let p = 0; p < n; p++) {
@@ -129,7 +173,14 @@ export class ShotEffects {
       this.colors[k] = col[0]; this.colors[k + 1] = col[1]; this.colors[k + 2] = col[2];
     }
     this.geometry.attributes.position.needsUpdate = true; this.geometry.attributes.color.needsUpdate = true;
-    if (gore !== 'full' || (!kill && Math.random() > .45)) return -1;
+    if (gore !== 'full') return -1;
+    // Project directional blood splatter onto walls / cover behind the victim.
+    const wallHit = colliders ? projectBloodToCollider(point, dir, colliders, kill || headshot ? 3.8 : 2.8) : null;
+    if (wallHit) {
+      const wallScale = (kill || headshot ? 1.15 : 0.82) * Math.max(0.55, 1.15 - wallHit.distance * 0.14);
+      this.impactPool?.stampDecal?.(wallHit.point, wallHit.normal, this.elapsed, 0, wallScale);
+    }
+    if (!kill && Math.random() > .45) return -1;
     const i = this.bloodNext++ % this.bloodCapacity;
     const t = this.decalTransform;
     t.position.set(point.x + dir.x * .45, floorY + .012, point.z + dir.z * .45);
@@ -143,6 +194,15 @@ export class ShotEffects {
       0,
       kill ? 1.15 : .78,
     );
+    if (kill || headshot) {
+      this.impactPool?.stampDecal?.(
+        { x: point.x + dir.x * .95, y: floorY + .018, z: point.z + dir.z * .95 },
+        { x: 0, y: 1, z: 0 },
+        this.elapsed,
+        0,
+        headshot ? .92 : .72,
+      );
+    }
     return i;
   }
 
