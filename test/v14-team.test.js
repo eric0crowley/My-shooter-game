@@ -138,3 +138,19 @@ test('Domination bots on the Bazaar: flags get captured by both teams and the sc
   assert.ok(state.score.ally + state.score.enemy > 10, `score ${JSON.stringify(state.score)}`);
   console.log('# dom sim', JSON.stringify({ score: state.score, caps: caps.map(e => e.team[0] + e.flag).join(' '), flags: state.flags.map(f => f.owner) }));
 });
+
+test('objective runners on both sides commit until reaching the actual hill floor', async () => {
+  const { TeamDirector } = await import('../src/ai/TeamBots.js');
+  const director = Object.create(TeamDirector.prototype);
+  director.mode = 'hp';
+  director.state = { flags: [{ name: 'H', x: 0, y: 4, z: 0, r: 4 }] };
+  for (const [team, slot] of [['ally', 0], ['enemy', TEAM.size - 1]]) {
+    const position = { x: 0, y: 0, z: 0 };
+    const runner = { team, slot, group: { position } };
+    assert.equal(director.goalFor(runner).action, 'capture');
+    assert.equal(runner.goal.y, 4);
+    assert.equal(director.goalFor({ ...runner, goal: null, slot: slot + 1 }).action, null);
+    position.y = 4;
+    assert.equal(director.goalFor(runner).action, null);
+  }
+});

@@ -123,8 +123,13 @@ export class TeamDirector extends SndDirector {
         f = this.pickFlag(bot); bot.goalAge = 0;
         if (!f) return { x: bot.group.position.x, z: bot.group.position.z, hold: true };
         const a = bot.slot * 2.4, r = f.r * .45;
-        bot.goal = { flag: f.name, x: f.x + Math.cos(a) * r, z: f.z + Math.sin(a) * r, hold: true };
+        // Pair an objective runner with a free support bot on each side.
+        // Global slots start at 0 for allies and 3 for enemies.
+        const localSlot = bot.team === 'ally' ? bot.slot : bot.slot - (TEAM.size - 1);
+        const action = localSlot % 2 === 0 && !insideObjective(bot.group.position, f) ? 'capture' : null;
+        bot.goal = { flag: f.name, action, y: f.y ?? 0, x: f.x + Math.cos(a) * r, z: f.z + Math.sin(a) * r, hold: true };
       }
+      if (insideObjective(bot.group.position, f)) bot.goal.action = null;
       return bot.goal;
     }
     if (!bot.goal || bot.goalAge > 16 || bot.goalHeld > ROAM_HOLD) {

@@ -1,3 +1,4 @@
+import { sameObjectiveLevel } from '../modes/ObjectiveSpace.js';
 // v1.3 Search & Destroy bot director. Owns the round flow for the bots: puts
 // both teams on their spawns, hands out the bomb, picks the attack plan, keeps
 // defenders on their sites and rotates them on a callout, and drives every
@@ -508,7 +509,9 @@ export class SndDirector {
       if (goal && goal.action) {
         const gd = Math.hypot(goal.x - from.x, goal.z - from.z);
         const speed = bot.speed; bot.speed = speed * .7;
-        if (gd > .6) bot.navigateToward(goal, dt, colliders, bounds, gd, false);
+        if (gd > .6 || (goal.flag && !sameObjectiveLevel(from, goal))) {
+          bot.navigateToward(goal, dt, colliders, bounds, gd, false, goal.flag ? goal.y : null);
+        }
         bot.speed = speed;
         bot.group.rotation.y = Math.atan2(dx, dz);
       } else if (this.tryCover(bot, tp, colliders, bounds, dt, distance)) {
@@ -652,7 +655,7 @@ export class SndDirector {
       return;
     }
     if (goal.action === 'pickup' && gd < 1) return; // update() handles the pickup
-    if (gd < (goal.hold ? 1.1 : .5)) { // holding: watch the likely approach and crouch-hold cover
+    if (gd < (goal.hold ? 1.1 : .5) && (!goal.flag || sameObjectiveLevel(from, goal))) { // holding: watch the likely approach and crouch-hold cover
       const look = this.watchPoint(bot);
       const cycle = (Number.isFinite(this.m.elapsed) ? this.m.elapsed : 0) * 0.55 + (bot.slot || 0) * 1.7;
       const sweep = Math.tanh(Math.sin(cycle) * 2.2) * 0.52;
@@ -664,7 +667,7 @@ export class SndDirector {
     const travelScale = (gd > 13 || (goal.action && gd > 6)) ? 1.32 : (gd < 3.2 ? 0.56 : 1);
     const baseSpeed = bot.speed;
     bot.speed = baseSpeed * travelScale;
-    bot.navigateToward(goal, dt, colliders, bounds, gd, false);
+    bot.navigateToward(goal, dt, colliders, bounds, gd, false, goal.flag ? goal.y : null);
     bot.speed = baseSpeed;
     const mx = from.x - before.x, mz = from.z - before.z;
     if (Math.abs(mx) + Math.abs(mz) > 1e-4) bot.group.rotation.y = Math.atan2(mx, mz);

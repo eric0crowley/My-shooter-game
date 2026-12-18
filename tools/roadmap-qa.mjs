@@ -46,6 +46,7 @@ check('performance',[2,8,9],['node','tools/perf-baseline.mjs','--json'],text=>{
 check('shaders',[9],['npm','run','smoke:shaders']);
 const built=check('web',[15],['npm','run','build']);
 if(process.argv.includes('--browser')){
+  check('results',[12],['node','tools/results-layout.mjs'],null,!built);
   check('webgl',[9],['npm','run','smoke:shaders:webgl']);
   check('boot',[3,15],['npm','run','smoke:boot'],null,!built);
   for(const map of ['qayen','island','alcatraz'])check(map,[4,8,9],['node',`tools/${map}-view.mjs`]);
