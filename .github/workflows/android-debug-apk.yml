@@ -128,14 +128,20 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          set +e
-          ./gradlew --no-daemon --stacktrace assembleDebug > /tmp/gradle.log 2>&1
-          code=$?
+          for attempt in 1 2; do
+            code=0
+            ./gradlew --no-daemon --stacktrace assembleDebug > /tmp/gradle.log 2>&1 || code=$?
+            if (( code == 0 || attempt == 2 )); then break; fi
+            if ! grep -Eq 'Could not (resolve|download|get resource|GET|HEAD)' /tmp/gradle.log; then break; fi
+            echo '::warning::Gradle dependency resolution failed; retrying once'
+            cp /tmp/gradle.log /tmp/gradle-first.log
+            sleep 10
+          done
           if [ $code -ne 0 ]; then
             echo "---- gradle failure tail ----"
             tail -n 80 /tmp/gradle.log
             # Preserve the diagnosis before Gradle's long stack trace crowds it out.
-            msg=$(awk '/^\* What went wrong:/{show=1} /^\* Try:/{show=0} show && n++<14 {print substr($0,1,240)}' /tmp/gradle.log)
+            msg=$(awk '/^\* What went wrong:/{show=1} /^\* Try:/{show=0} show && !/root project : >|Required by:/ && n++<14 {print substr($0,1,240)}' /tmp/gradle.log)
             if [ -z "$msg" ]; then msg=$(tail -c 2400 /tmp/gradle.log); fi
             msg=${msg//'%'/'%25'}
             msg=${msg//$'\r'/'%0D'}
