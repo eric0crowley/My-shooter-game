@@ -45,8 +45,16 @@ try {
         await page.waitForFunction(()=>{const w=window.fixture.weapon;return w.ammo<w.maxAmmo;});
         await page.tap('#touch-aim');
         await page.waitForFunction(()=>window.fixture.weapon.aimBlend<.05 && !window.fixture.weapon.busy);
+        // Capture the transition even when the shortest reload finishes between polls.
+        await page.evaluate(()=>{
+          const w=window.fixture.weapon,previous=w.onReload;
+          w.onReload=id=>{
+            if(w.current.reloading && w.ammo<w.maxAmmo)window.fixture.startedReload=id;
+            previous?.call(w,id);
+          };
+        });
         await page.tap('#touch-reload');
-        await page.waitForFunction(()=>window.fixture.weapon.current.reloading);
+        await page.waitForFunction(slot=>window.fixture.startedReload===slot,slot);
         await page.waitForFunction(()=>{const w=window.fixture.weapon;return !w.current.reloading && w.ammo===w.maxAmmo;});
       } else {
         // Inject only the terminal result, testing settlement and menu, not mode balance.
@@ -64,7 +72,7 @@ try {
       }
       assert.deepEqual(errors,[]);
       console.log('PASS',key);
-    } catch(e){console.error('FAIL',key,e.message,errors);await shot('failure');process.exitCode=1;}
+    } catch(e){console.error('FAIL',key,e.stack,errors);await shot('failure');process.exitCode=1;}
     finally{await page.close();}
   }
 } finally {await browser.close();await server.close();}

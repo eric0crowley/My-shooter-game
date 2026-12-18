@@ -24,7 +24,9 @@ try {
     try {
       await page.goto(`${server.resolvedUrls.local[0]}?map=${id}&autostart=${mode}&touch&fastload&nohdri`);
       await page.waitForSelector(mode==='br'?'body.playing.br-aboard':'body.playing');
-      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      await page.evaluate(async()=>{
+        for(let frame=0;frame<6;frame++) await new Promise(resolve=>requestAnimationFrame(resolve));
+      });
       await capture('start');
       if (mode==='br') {
         await page.tap(id==='island' ? '#touch-jump' : '#snd-action');

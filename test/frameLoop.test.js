@@ -238,3 +238,13 @@ test('FrameLoop presentFrame restores camera position and rotation after render-
   assert.ok(h.calls.some(c => c[0] === 'applyPixelRatio'));
   assert.ok(h.calls.some(c => c[0] === 'updatePerfStatsOverlay'));
 });
+
+test('dynamic resolution resizes once before drawing, never clearing a completed frame', () => {
+  const h = makeHarness({deps:{dynamicRes:{frame:()=>.8}}});
+  for(let i=0;i<2;i++) {
+    h.calls.length=0;
+    h.runner.presentFrame({elapsed:.05,wallElapsed:.1,visualDt:.05});
+    const order=h.calls.map(([name])=>name).filter(name=>['applyPixelRatio','renderWorldPasses'].includes(name));
+    assert.deepEqual(order,['applyPixelRatio','renderWorldPasses']);
+  }
+});

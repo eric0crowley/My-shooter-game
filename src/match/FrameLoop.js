@@ -389,7 +389,10 @@ export function createFrameRunner({ state, deps }) {
     if (postVisible) postMatch.update(wallElapsed);
     // v1.1.2: the lobby is one character — render it sharp (full device pixels, max 2)
     // instead of the in-match tier/dynamic-resolution ratio that made it look pixelated.
-    if (menuVisible !== state.lastMenuVisible) {
+    // A drawing-buffer resize clears WebGL. Resize before drawing, never
+    // between the last pass and the browser presenting that frame.
+    const resolutionChanged = running && !gameOver && dynamicRes.frame(wallElapsed) !== null;
+    if (resolutionChanged || menuVisible !== state.lastMenuVisible) {
       state.lastMenuVisible = menuVisible;
       state.menuSharp = menuVisible;
       applyPixelRatio();
@@ -421,9 +424,6 @@ export function createFrameRunner({ state, deps }) {
     camera.position.sub(shakeOffset);
     camera.position.sub(tppOffset);
     camera.rotation.x -= viewDX; camera.rotation.y -= viewDY; camera.rotation.z -= viewDZ; camera.position.y -= viewDYPos;
-    if (running && !gameOver) {
-      if (dynamicRes.frame(wallElapsed) !== null) applyPixelRatio();
-    }
     updatePerfStatsOverlay({
       perfStats, active: running && !gameOver, showStats: preferences.showStats,
       wallElapsed, perfReport, performanceMeter, perfTelemetry, renderer, graphicsTier,
