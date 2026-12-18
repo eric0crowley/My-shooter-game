@@ -119,6 +119,7 @@ test('processHostLanMessage enforces 12-player ceiling, answers ping/pong, and a
   await processHostLanMessage('p1', { type: 'ping', t: 4950 }, ctx);
   assert.deepEqual(pongs, [{ peerId: 'p1', msg: { type: 'pong', t: 4950, seq: 9 } }]);
 
+  ctx.remotePlayerStates.set('p1',{alive:true,health:100});
   // Stale lag claim (enemy moved 20m since ts=5000) is rejected
   await processHostLanMessage('p1', { type: 'damage', enemyId: 3, amount: 40, ts: 5000 }, ctx);
   assert.deepEqual(enemy.hits, []);
@@ -147,4 +148,25 @@ test('rejoining a running match sends fresh state without resetting the guest ga
   await processHostLanMessage('newPeer',{type:'join',playerId:'guest-a',resuming:true},ctx);
   assert.deepEqual(sent,[['newPeer','welcome'],['newPeer','state']]);
   assert.equal(ctx.lanPeers.get('newPeer').playerId,'guest-a');
+});
+
+test('movement budget cannot be multiplied by packet rate or clock rollback',()=>{
+  for(const hz of [10,60,200]){
+    const v=new PeerRateValidator({maxHorizSpeed:10,maxVertSpeed:8});
+    v.validateMovement('p',{x:0,y:1.7,z:0},0);
+    let result;
+    for(let i=1;i<=hz;i++) result=v.validateMovement('p',{x:100,y:100,z:0,feetY:98.3},1000*i/hz);
+    assert.ok(Math.abs(result.x-11.5)<1e-7);
+    assert.ok(Math.abs(result.feetY-9.4)<1e-7);
+    for(const t of [1000,900,1000]) assert.equal(v.validateMovement('p',{x:150,y:100,z:0},t).x,result.x);
+  }
+});
+
+test('transport peer cannot claim host, duplicate or swap a live identity',async()=>{
+  const ctx={lanPeers:new Map(),renderLanPlayers(){},lanTransport:{async sendTo(){}}};
+  const join=(id,playerId)=>processHostLanMessage(id,{type:'join',playerId},ctx);
+  await join('a','host'); await join('a','   '); assert.equal(ctx.lanPeers.size,0);
+  await join('a','guest'); await join('b','guest'); await join('a','another');
+  assert.equal(ctx.lanPeers.size,1);
+  assert.equal(ctx.lanPeers.get('a').playerId,'guest');
 });

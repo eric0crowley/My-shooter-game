@@ -19,7 +19,7 @@ export function makePlayerState(id, name, state, { worldBounds, maxHealth, world
   const clampedY = clamp(y, 0.5, maxY);
   const rawFeet = Number(state?.feetY);
   const feetY = Number.isFinite(rawFeet)
-    ? clamp(rawFeet, 0, maxY - 0.5)
+    ? clamp(rawFeet, Math.max(0, clampedY - 1.9), clampedY - .5)
     : clamp(clampedY - (state.crouch === true ? 1.12 : 1.7), 0, maxY - 0.5);
   return {
     id,
@@ -138,10 +138,15 @@ export async function processHostLanMessage(peerId, message, ctx) {
   const peer = ctx.lanPeers.get(peerId);
   const nowMs = ctx.nowMs?.() ?? Date.now();
   if (message.type === 'join') {
+    const requestedId = (typeof message.playerId === 'string' ? message.playerId : peerId).slice(0, 60).trim();
+    if (!requestedId || requestedId === 'host' || (peer?.joined && peer.playerId !== requestedId)) return;
+    for (const other of ctx.lanPeers.values()) {
+      if (other !== peer && other.joined && other.playerId === requestedId) return;
+    }
     const joinedPeer = peer || { id: peerId, joined: false, name: 'مهمان' };
     joinedPeer.joined = true;
     joinedPeer.name = String(message.name || 'مهمان').slice(0, 20);
-    joinedPeer.playerId = typeof message.playerId === 'string' ? message.playerId.slice(0, 60) : peerId;
+    joinedPeer.playerId = requestedId;
     const usedSlots = new Set();
     for (const [id, other] of ctx.lanPeers) {
       if (id !== peerId && Number.isInteger(other?.spawnSlot)) usedSlots.add(other.spawnSlot);
@@ -212,8 +217,10 @@ export async function processHostLanMessage(peerId, message, ctx) {
   // Ignore damage until this transport peer has actually joined the room.
   // Also enforce host DPS/rate validation and optional lag-compensated position check.
   if (message.type === 'damage' && ctx.lanMatchStarted && peer?.joined) {
-    const id = Number(message.enemyId);
-    const amount = Number(message.amount);
+    const shooter = ctx.remotePlayerStates.get(peerId);
+    if (!shooter?.alive || !(shooter.health > 0)) return;
+    const id = message.enemyId;
+    const amount = message.amount;
     if (!Number.isInteger(id) || !Number.isFinite(amount) || amount <= 0 || amount > 75) return;
     const enemy = ctx.enemyMgr.enemies.find((candidate) => candidate.netId === id);
     if (!enemy?.alive) return;
@@ -233,16 +240,7 @@ export async function processHostLanMessage(peerId, message, ctx) {
     return;
   }
 
-  if (message.type === 'heal' && ctx.lanMatchStarted && peer?.joined) {
-    const amount = Number(message.amount);
-    const now = Number.isFinite(ctx.enemyMgr?.elapsed) ? ctx.enemyMgr.elapsed : Date.now() / 1000;
-    const remotePlayer = ctx.remotePlayerStates.get(peerId);
-    if (!remotePlayer?.alive || !Number.isFinite(amount) || amount <= 0 || amount > 30 || now - (peer.lastHealAt ?? -9) < 1.5) return;
-    peer.lastHealAt = now;
-    remotePlayer.health = Math.min(ctx.player.maxHealth, remotePlayer.health + amount);
-    return;
-  }
-
+  // No guest-authorized healing. Only a host-resolved interaction can grant HP.
   if (message.type === 'leave') {
     ctx.rateValidator?.drop?.(peerId);
     ctx.removeLanPeer(peerId);
@@ -599,7 +597,6 @@ export function createLanGlue(deps) {
       st.health = player.maxHealth;
       st.alive = true;
     }
-    for (const peer of lanPeers.values()) peer.lastHealAt = -9;
     clearReconnectTimer();
     netMetrics.reset();
     lagHistory.clear();

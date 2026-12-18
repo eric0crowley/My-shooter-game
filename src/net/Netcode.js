@@ -112,19 +112,23 @@ export class PeerRateValidator {
     const alive = state.alive !== false;
     const respawned = e.lastAlive === false && alive;
     if (!e.lastPos || !Number.isFinite(e.lastMoveAt) || respawned || !alive) {
+      e.horizontalSlack = 1.5;
+      e.verticalSlack = 1.4;
       e.lastPos = { x: state.x, y: state.y, z: state.z };
       e.lastMoveAt = nowMs;
       e.lastAlive = alive;
       return state;
     }
 
-    const dt = Math.max(0.03, (nowMs - e.lastMoveAt) / 1000);
+    // Jitter allowance belongs to a connection, not each packet. Never
+    // replenish it by resending snapshots or by moving the clock backwards.
+    const dt = Math.min(.5, Math.max(0, (nowMs - e.lastMoveAt) / 1000));
     const dx = state.x - e.lastPos.x;
     const dy = state.y - e.lastPos.y;
     const dz = state.z - e.lastPos.z;
     const horizDist = Math.hypot(dx, dz);
-    const maxHorizDist = this.maxHorizSpeed * dt + 1.5;
-    const maxVertDist = this.maxVertSpeed * dt + 1.4;
+    const maxHorizDist = this.maxHorizSpeed * dt + e.horizontalSlack;
+    const maxVertDist = this.maxVertSpeed * dt + e.verticalSlack;
 
     let out = state;
     if (horizDist > maxHorizDist || Math.abs(dy) > maxVertDist) {
@@ -139,8 +143,14 @@ export class PeerRateValidator {
       };
     }
 
+    e.horizontalSlack = Math.min(1.5, Math.max(0, maxHorizDist - horizDist));
+    e.verticalSlack = Math.min(1.4, Math.max(0, maxVertDist - Math.abs(dy)));
+    if (Number.isFinite(state.feetY)) {
+      const eye = Math.min(1.9, Math.max(.5, state.y - state.feetY));
+      out = { ...out, feetY: Math.max(0, out.y - eye) };
+    }
     e.lastPos = { x: out.x, y: out.y, z: out.z };
-    e.lastMoveAt = nowMs;
+    e.lastMoveAt = Math.max(e.lastMoveAt, nowMs);
     e.lastAlive = alive;
     return out;
   }

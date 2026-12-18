@@ -167,7 +167,7 @@ test('L1-3: TDM, S&D, and BR match states progress cleanly from spawn/score to c
   assert.equal(br.actors.get('player').place, 1);
 });
 
-test('L1-4: LAN host rate-limits heal spam and rematch resets dead peer health/alive', async () => {
+test('L1-4: LAN host rejects guest-authorized healing and rematch resets dead peer health/alive', async () => {
   const peer = { id: 'p1', joined: true, name: 'guest', playerId: 'g1', spawnSlot: 1, lastHealAt: -9 };
   const remoteState = { id: 'g1', name: 'guest', x: 0, y: 1.7, z: 0, yaw: 0, pitch: 0, health: 40, alive: true };
   const hCtx = {
@@ -181,13 +181,13 @@ test('L1-4: LAN host rate-limits heal spam and rematch resets dead peer health/a
   };
 
   await processHostLanMessage('p1', { type: 'heal', amount: 25 }, hCtx);
-  assert.equal(remoteState.health, 65, 'first valid heal accepted');
+  assert.equal(remoteState.health, 40, 'guest cannot grant health');
   hCtx.enemyMgr.elapsed = 5.4;
   await processHostLanMessage('p1', { type: 'heal', amount: 25 }, hCtx);
-  assert.equal(remoteState.health, 65, 'rapid heal within 1.5s rejected');
+  assert.equal(remoteState.health, 40, 'rapid heal within 1.5s rejected');
   hCtx.enemyMgr.elapsed = 7.0;
   await processHostLanMessage('p1', { type: 'heal', amount: 25 }, hCtx);
-  assert.equal(remoteState.health, 90, 'heal after cooldown accepted');
+  assert.equal(remoteState.health, 40, 'waiting cannot authorize a heal');
 
   // Rematch via startLanMatch restores dead peers and clears pause screen.
   remoteState.alive = false;

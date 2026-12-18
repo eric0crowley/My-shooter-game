@@ -9,6 +9,7 @@ function harness({ joined = false, started = true } = {}) {
     lanPeers: new Map([['p', peer]]),
     lanMatchStarted: started,
     remoteDamage: false,
+    remotePlayerStates: new Map([['p',{alive:true,health:100}]]),
     enemyMgr: { enemies: [{ netId: 3, alive: true, takeDamage(n) { damage.push(n); } }] },
   };
   return {
@@ -38,4 +39,16 @@ test('joined peer damage is accepted only during a match and with valid bounds',
   h.ctx.lanMatchStarted = false;
   await h.handle('p', { type: 'damage', enemyId: 3, amount: 20 });
   assert.deepEqual(h.damage, [20]);
+});
+
+test('host requires a living snapshot and numeric fields before admitting damage',async()=>{
+  const h=harness({joined:true});
+  const hit={type:'damage',enemyId:3,amount:20};
+  await h.handle('p',{...hit,amount:'20'});
+  await h.handle('p',{...hit,enemyId:'3'});
+  for(const state of [null,{alive:false,health:10},{alive:true,health:0}]){
+    h.ctx.remotePlayerStates.set('p',state);
+    await h.handle('p',hit);
+  }
+  assert.deepEqual(h.damage,[]);
 });
