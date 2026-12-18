@@ -171,6 +171,18 @@ jobs:
           echo "Verified APK: ${{ steps.verify_apk.outputs.bytes }} bytes" >> "$GITHUB_STEP_SUMMARY"
           echo "SHA256: ${{ steps.verify_apk.outputs.sha256 }}" >> "$GITHUB_STEP_SUMMARY"
 
+      # Preserve the signed development binary even if emulator QA later fails.
+      # This is a test artifact, not a release or a passing runtime verdict.
+      - name: Save development APK for device testing
+        if: github.event_name == 'push' && github.ref == 'refs/heads/arena/40b6e92f-my-shooter-game'
+        uses: actions/upload-artifact@v7
+        with:
+          name: rage-of-fight-debug-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
       - name: Exercise Android WebView, match boot and Back on API 35
         timeout-minutes: 12
         run: |
