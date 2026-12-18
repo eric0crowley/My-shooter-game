@@ -570,7 +570,7 @@ export class SoundEffects {
     let k = 1, pan = 0, blocked = false, elevation = null;
     if (position && listener) {
       // v1.8.13 + AAA-P1-6: one model for distance, stereo pan, vertical elevation cue, and wall occlusion
-      const mix = spatialize(position, listener, camera?.rotation?.y || 0, { range, colliders, muffle });
+      const mix = spatialize(position, listener, camera?.rotation?.y || 0, { range, colliders, muffle, listenerLift: 0 });
       if (mix.silent) return true;
       k = mix.gain; pan = mix.pan; blocked = mix.occluded; elevation = mix.elevation;
     }
@@ -618,7 +618,7 @@ export class SoundEffects {
   // Enemy rifle fire: close shots use the full report, far ones the echoey tail.
   enemyShot(position, listener, camera, { colliders = null, indoor = 0 } = {}) {
     if (!position || !listener) return;
-    const d = Math.hypot(position.x - listener.x, position.z - listener.z);
+    const d = Math.hypot(position.x - listener.x, (position.y ?? 0) - (listener.y ?? 0), position.z - listener.z);
     const place = { position, listener, camera, colliders, muffle: .45 };
     const mix = gunfireMix(d, indoor);
     const distant = Math.random() < .5 ? 'ak47_distant_a' : 'ak47_distant_b';
@@ -645,7 +645,7 @@ export class SoundEffects {
    */
   botStep(position, listener, camera, { colliders = null, sprint = false, zombie = false } = {}) {
     if (!this.context || !position || !listener) return false;
-    if (Math.hypot(position.x - listener.x, position.z - listener.z) > 30) return false;
+    if (Math.hypot(position.x - listener.x, (position.y ?? 0) - (listener.y ?? 0), position.z - listener.z) > 30) return false;
     const place = { position, listener, camera, colliders, muffle: .45, range: zombie ? 18 : 26 };
     const volume = zombie ? .3 : sprint ? .34 : .24;
     const rate = sprint ? 1.16 : zombie ? .82 : .97;
@@ -955,13 +955,13 @@ export class SoundEffects {
   // Distance attenuation shared by world-positioned synthesized sounds.
   static falloff(position, listener, range) {
     if (!position || !listener) return 1;
-    const d = Math.hypot(position.x - listener.x, position.z - listener.z);
+    const d = Math.hypot(position.x - listener.x, (position.y ?? 0) - (listener.y ?? 0), position.z - listener.z);
     return Math.max(0, 1 - d / range);
   }
 
   explosion(position, listener, { colliders = null } = {}) {
     // A blast behind a wall keeps most of its weight but loses its crack (v1.8.13).
-    const k = (0.35 + 0.65 * SoundEffects.falloff(position, listener, 60)) * (occludedBy(position, listener, colliders || []) ? .62 : 1);
+    const k = (0.35 + 0.65 * SoundEffects.falloff(position, listener, 60)) * (occludedBy(position, listener, colliders || [], {ear: .15, listenerLift: 0, lowest: 0}) ? .62 : 1);
     if (k > 0.38) this.duckMix(Math.max(0.32, 0.72 - k * 0.4), 0.32);
     if (Math.random() < .4 && this.tp('explosion', { volume: .7 * k, jitter: .05 })) { this.tone(64, 0.6, 'sine', 0.2 * k, 26); return; }
     if (this.sfx('c4_explode', { volume: .75 * k, jitter: .05 })) { this.tone(64, 0.6, 'sine', 0.2 * k, 26); return; }
@@ -1004,7 +1004,7 @@ export class SoundEffects {
 
   flashbang(position = null, listener = null, { colliders = null } = {}) {
     const k = (position && listener)
-      ? (0.25 + 0.75 * SoundEffects.falloff(position, listener, 32)) * (occludedBy(position, listener, colliders || []) ? .55 : 1)
+      ? (0.25 + 0.75 * SoundEffects.falloff(position, listener, 32)) * (occludedBy(position, listener, colliders || [], {ear: .15, listenerLift: 0, lowest: 0}) ? .55 : 1)
       : 0.85;
     this.duckMix(Math.max(0.28, 0.56 - k * 0.24), 0.35);
     if (this.sfx(hz('gr_flashbang_2'), { volume: Math.max(0.14, 0.52 * k), jitter: 0.02, priority: true })) return true;

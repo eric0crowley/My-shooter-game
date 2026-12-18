@@ -137,3 +137,14 @@ test('processHostLanMessage enforces 12-player ceiling, answers ping/pong, and a
   processClientLanMessage({ type: 'pong', t: 5060 }, { netMetrics, nowMs: () => 5100, clearReconnectTimer() {} });
   assert.equal(netMetrics.rttMs, 40);
 });
+
+test('rejoining a running match sends fresh state without resetting the guest game',async()=>{
+  const sent=[];
+  const ctx={lanPeers:new Map(),lanMatchStarted:true,renderLanPlayers(){},
+    currentMapId:'yard',activeMode:'training',localPlayerName:'host',
+    lanTransport:{async sendTo(id,packet){ sent.push([id,packet.type]); }},
+    enemyMgr:{getNetworkState:()=>({})},getLanPlayersSnapshot:()=>[],stateSeq:43};
+  await processHostLanMessage('newPeer',{type:'join',playerId:'guest-a',resuming:true},ctx);
+  assert.deepEqual(sent,[['newPeer','welcome'],['newPeer','state']]);
+  assert.equal(ctx.lanPeers.get('newPeer').playerId,'guest-a');
+});

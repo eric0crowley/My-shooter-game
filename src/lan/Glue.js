@@ -174,7 +174,7 @@ export async function processHostLanMessage(peerId, message, ctx) {
         maxGuests,
       });
       if (ctx.lanMatchStarted) {
-        await ctx.lanTransport.sendTo(peerId, { type: 'start', mode: ctx.activeMode, map: ctx.currentMapId });
+        if (!message.resuming) await ctx.lanTransport.sendTo(peerId, { type: 'start', mode: ctx.activeMode, map: ctx.currentMapId });
         await ctx.lanTransport.sendTo(peerId, {
           type: 'state',
           seq: ctx.stateSeq || 0,
@@ -774,6 +774,33 @@ export function createLanGlue(deps) {
     renderNetStats();
   }
 
+  function rejoinRelay(event) {
+    if (!state.lanRole || !lanTransport.isRelay) return;
+    clearReconnectTimer();
+    lanPeers.clear();
+    // The old snapshots use player IDs, not socket IDs. Rebuild the host
+    // roster from fresh joins so future damage reaches the correct peer.
+    remotePlayerStates.clear();
+    networkPlayers.clear();
+    rateValidator.clear();
+    lagHistory.clear();
+    enemyMgr.networkClient = !event.isHost;
+    if (event.isHost) {
+      state.lanRole = 'host';
+      state.localLanId = 'host';
+      renderLanPlayers();
+      setLanStatus('مسئولیت اتاق به شما منتقل شد.');
+      combatFeed?.showBanner?.('میزبان جدید شدید', 'مسابقه با میزبانی شما ادامه دارد', 'streak');
+    } else {
+      if (state.lanRole === 'host') state.localLanId = `guest-${event.peerId}`;
+      state.lanRole = 'client';
+      void lanTransport.send({type:'join', playerId:state.localLanId, name:state.localPlayerName,
+        resuming:state.lanMatchStarted}).catch(()=>handleLanDisconnected());
+      setLanStatus('در حال اتصال به میزبان اتاق…');
+    }
+    renderNetStats();
+  }
+
   const lanListenersReady = Promise.all([
     lanTransport.listen('peerConnected', (event) => {
       if (state.lanRole !== 'host' || lanPeers.size >= maxGuests) return;
@@ -784,28 +811,8 @@ export function createLanGlue(deps) {
     lanTransport.listen('peerDisconnected', (event) => {
       if (state.lanRole === 'host') removeLanPeer(event.peerId);
     }),
-    lanTransport.listen('hostChanged', (event) => {
-      if (!state.lanRole) return;
-      clearReconnectTimer();
-      if (event?.isHost) {
-        state.lanRole = 'host';
-        state.localLanId = 'host';
-        enemyMgr.networkClient = false;
-        lanPeers.clear();
-        let slot = 1;
-        for (const [peerId, st] of remotePlayerStates) {
-          lanPeers.set(peerId, { id: peerId, joined: true, name: st.name || 'مهمان', playerId: peerId, spawnSlot: slot++ });
-        }
-        renderLanPlayers();
-        renderNetStats();
-        setLanStatus('میزبان قبلی خارج شد؛ مسئولیت اتاق به شما منتقل شد.');
-        combatFeed?.showBanner?.('میزبان جدید شدید', 'مسابقه با میزبانی شما ادامه دارد', 'streak');
-      } else {
-        renderNetStats();
-        setLanStatus('میزبان اتاق تغییر کرد؛ بازی ادامه دارد.');
-        combatFeed?.showBanner?.('تغییر میزبان', 'اتصال به میزبان جدید برقرار شد', 'wave');
-      }
-    }),
+    lanTransport.listen('hostChanged', rejoinRelay),
+    lanTransport.listen('reconnected', rejoinRelay),
     lanTransport.listen('message', (event) => {
       void handleLanMessage(event).catch((error) => setLanStatus(error?.message || 'دریافت پیام ناموفق بود.', true));
     }),

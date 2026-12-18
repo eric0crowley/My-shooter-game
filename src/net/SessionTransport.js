@@ -71,6 +71,7 @@ export class SessionTransport {
     }
     if (this.isRelay) {
       if (!this.relay || this.relay.url !== this.relayUrl) {
+        void this.relay?.close();
         this.relay = new RelayTransport({ url: this.relayUrl, WebSocketImpl: this.WebSocketImpl });
       }
       this.bindRelayListeners(this.relay);
@@ -81,22 +82,26 @@ export class SessionTransport {
   bindRelayListeners(relay) {
     if (!relay || this.relayBound.has(relay)) return;
     this.relayBound.add(relay);
-    for (const { eventName, callback } of this.registeredListeners) {
-      void relay.listen(eventName, callback);
-    }
+    for (const entry of this.registeredListeners) this.bindEntry(entry, relay);
+  }
+
+  bindEntry(entry, relay) {
+    void entry.handle?.then(handle => handle.remove());
+    entry.handle = relay.listen(entry.eventName, payload => {
+      if (this.active === relay) entry.callback(payload);
+    });
   }
 
   async listen(eventName, callback) {
-    this.registeredListeners.push({ eventName, callback });
+    const entry = { eventName, callback };
+    this.registeredListeners.push(entry);
+    if (this.relay) this.bindEntry(entry, this.relay);
     const lanHandle = await this.lan.listen(eventName, callback);
-    const relayHandle = this.relay ? await this.relay.listen(eventName, callback) : null;
     return {
       remove: async () => {
-        this.registeredListeners = this.registeredListeners.filter(
-          (item) => item.eventName !== eventName || item.callback !== callback,
-        );
+        this.registeredListeners = this.registeredListeners.filter(item => item !== entry);
+        await (await entry.handle)?.remove();
         await lanHandle?.remove?.();
-        await relayHandle?.remove?.();
       },
     };
   }

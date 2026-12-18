@@ -21,7 +21,7 @@ export function panFor(position, listener, yaw = 0, { maxPan = 1, spread = 1 } =
   if (!(distance > 1e-4)) return 0;
   // camera looks down -Z when yaw = 0: right = (cos yaw, -sin yaw)
   const right = Math.cos(yaw) * dx - Math.sin(yaw) * dz;
-  const lateral = right / (distance + (1 - spread) * spread);
+  const lateral = right / (Math.max(distance, spread));
   return Math.max(-maxPan, Math.min(maxPan, lateral));
 }
 
@@ -31,7 +31,7 @@ export function panFor(position, listener, yaw = 0, { maxPan = 1, spread = 1 } =
  */
 export function attenuate(position, listener, { near = 6, range = 45, floor = 0 } = {}) {
   if (!position || !listener) return 1;
-  const d = Math.hypot(position.x - listener.x, position.z - listener.z);
+  const d = Math.hypot(position.x - listener.x, (position.y ?? 0) - (listener.y ?? 0), position.z - listener.z);
   if (d <= near) return 1;
   if (d >= range) return floor;
   const t = (d - near) / (range - near);
@@ -42,15 +42,17 @@ export function attenuate(position, listener, { near = 6, range = 45, floor = 0 
  * Is the straight line between two ears blocked by world geometry? Boxes below `lowest` are ignored
  * (you can hear over a sandbag), which is why the default is knee height rather than zero.
  */
-export function occludedBy(position, listener, colliders = [], { ear = EAR, lowest = 0.9 } = {}) {
+export function occludedBy(position, listener, colliders = [], { ear = EAR, listenerLift = ear, lowest = 0.9 } = {}) {
   if (!position || !listener || !Array.isArray(colliders) || !colliders.length) return false;
-  const from = { x: listener.x, y: (listener.y ?? 0) + ear, z: listener.z };
+  const from = { x: listener.x, y: (listener.y ?? 0) + listenerLift, z: listener.z };
   const to = { x: position.x, y: (position.y ?? 0) + ear, z: position.z };
+  const lower = Math.min(from.y, to.y), upper = Math.max(from.y, to.y);
   for (const box of colliders) {
     if (!box) continue;
     const top = Number.isFinite(box.maxY) ? box.maxY : Infinity;
-    if (top < lowest) continue;                       // a kerb is not a wall
-    if (Number.isFinite(box.minY) && box.minY > ear + 0.4) continue; // a roof beam above the ears
+    // Reject only outside this ear-to-source segment, not above a world-space
+    // ceiling. Upper floors can contain both walls and intervening slabs.
+    if (top < lower || top < Math.min(listener.y ?? 0, position.y ?? 0) + lowest || box.minY > upper) continue;
     if (segmentBoxEntry(from, to, box)) return true;
   }
   return false;
@@ -87,9 +89,9 @@ export function elevationCue(position, listener, { threshold = 1.6 } = {}) {
 }
 
 /** One call that gives a caller everything: where to pan, how loud, elevation cue, and whether to muffle. */
-export function spatialize(position, listener, yaw = 0, { range = 45, near = 6, colliders = null, muffle = 0.5 } = {}) {
+export function spatialize(position, listener, yaw = 0, { range = 45, near = 6, colliders = null, muffle = 0.5, listenerLift = EAR } = {}) {
   const base = attenuate(position, listener, { range, near });
-  const blocked = occludedBy(position, listener, colliders || []);
+  const blocked = occludedBy(position, listener, colliders || [], {listenerLift});
   const elevation = elevationCue(position, listener);
   return {
     pan: panFor(position, listener, yaw),

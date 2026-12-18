@@ -26,6 +26,7 @@ export class RelayTransport {
     this.roomCode = null;
     this.peerId = null;
     this.isHost = false;
+    this.joined = false;
     this.socket = null;
     this.handlers = new Map();
     this.peers = new Map();
@@ -82,6 +83,7 @@ export class RelayTransport {
         socket.close();
       };
       const socket = new this.WebSocketImpl(this.url);
+      this.joined = false;
       this.socket = socket;
       const timer = setTimeout(() => fail(new Error('relay: no answer within 10 s')), 10_000);
 
@@ -89,6 +91,7 @@ export class RelayTransport {
         socket.send(JSON.stringify({ t: 'hello', room, create, name: this.name }));
       });
       socket.addEventListener('message', (event) => {
+        if (this.socket !== socket) return;
         let msg = null;
         try { msg = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data)); } catch { return; }
         if (!done && msg?.t === 'error') {
@@ -97,13 +100,16 @@ export class RelayTransport {
           return;
         }
         if (msg?.t === 'welcome' && !done) {
-          joined = true; done = true; clearTimeout(timer);
+          this.joined = true; joined = true; done = true; clearTimeout(timer);
           this.roomCode = msg.code;
           this.peerId = msg.peerId;
           this.isHost = !!msg.isHost;
           this.role = this.isHost ? 'host' : 'client';
           this.peers = new Map((msg.peers || []).map(p => [p.peerId, p]));
-          for (const frame of this.queue.splice(0)) this.sendRaw(frame);
+          // A reconnect gets a new peer ID. Never replay events or authority
+          // snapshots from a previous connection into the new session.
+          const pending = this.queue.splice(0);
+          if (!this.attempt) for (const frame of pending) this.sendRaw(frame);
           resolve(msg);
           return;
         }
@@ -117,6 +123,7 @@ export class RelayTransport {
         clearTimeout(timer);
         if (!done) { done = true; reject(new Error('relay: closed before joining')); return; }
         if (!joined || this.socket !== socket) return;
+        this.joined = false;
         this.emit('disconnected', {});
         if (this.reconnect && !this.closedByUser && this.attempt < RECONNECT_DELAYS.length) this.scheduleReconnect();
       });
@@ -170,14 +177,23 @@ export class RelayTransport {
   }
 
   async send(message) {
-    if (!this.socket || this.socket.readyState !== 1) { this.queue.push({ data: message }); return; }
     this.sendRaw({ data: message });
   }
 
   async sendTo(peerId, message) { this.sendRaw({ to: peerId, data: message }); }
 
   sendRaw({ to = null, data }) {
-    if (!this.socket || this.socket.readyState !== 1) return;
+    if (!this.joined || this.socket?.readyState !== 1) {
+      if (this.closedByUser || this.roomCode) return;
+      // Before the first welcome, coalesce transient snapshots and preserve
+      // ordering of one-shot messages without an unbounded offline backlog.
+      if (data?.type === 'state' || data?.type === 'player') {
+        this.queue = this.queue.filter(f => f.to !== to || f.data?.type !== data.type);
+      }
+      if (this.queue.length >= 32) this.queue.shift();
+      this.queue.push({to,data});
+      return;
+    }
     try { this.socket.send(JSON.stringify({ t: 'msg', to, data })); } catch { /* reconnect will resend state */ }
   }
 
@@ -188,9 +204,12 @@ export class RelayTransport {
     this.closedByUser = true;
     this.role = null;
     const socket = this.socket;
+    this.joined = false;
     this.socket = null;
     this.roomCode = null;
     this.peerId = null;
+    this.isHost = false;
+    this.peers.clear();
     if (!socket) return;
     try { socket.send(JSON.stringify({ t: 'bye' })); } catch { /* already closing */ }
     try { socket.close(); } catch { /* already closed */ }

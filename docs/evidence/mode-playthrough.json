@@ -1,0 +1,132 @@
+[
+  {
+    "map": "bazaar",
+    "mode": "snd",
+    "errors": [],
+    "accelerated": true,
+    "state": {
+      "mode": "snd",
+      "map": "bazaar",
+      "gameOver": true,
+      "running": false,
+      "kills": 0,
+      "deaths": 2,
+      "round": 5
+    },
+    "result": "شکست ۱ : ۴",
+    "menu": true
+  },
+  {
+    "map": "harbor",
+    "mode": "tdm",
+    "errors": [],
+    "accelerated": true,
+    "state": {
+      "mode": "tdm",
+      "map": "harbor",
+      "gameOver": true,
+      "running": false,
+      "kills": 4,
+      "deaths": 0,
+      "scores": {
+        "ally": 24,
+        "enemy": 25
+      }
+    },
+    "result": "شکست ۲۴ : ۲۵",
+    "menu": true
+  },
+  {
+    "map": "lenj",
+    "mode": "ffa",
+    "errors": [],
+    "accelerated": true,
+    "state": {
+      "mode": "ffa",
+      "map": "lenj",
+      "gameOver": true,
+      "running": false,
+      "kills": 0,
+      "deaths": 8,
+      "round": 1,
+      "leader": 15
+    },
+    "result": "باختی — ۱. پلنگ ۱۵ · ۲. سایه ۱۳ · ۳. رعد ۱۲",
+    "menu": true
+  },
+  {
+    "map": "metro",
+    "mode": "hp",
+    "errors": [],
+    "accelerated": true,
+    "state": {
+      "mode": "hp",
+      "map": "metro",
+      "gameOver": true,
+      "running": false,
+      "kills": 0,
+      "deaths": 0,
+      "scores": {
+        "ally": 7,
+        "enemy": 54
+      },
+      "round": 1
+    },
+    "result": "شکست ۷ : ۵۴",
+    "menu": true
+  },
+  {
+    "map": "outpost",
+    "mode": "snd",
+    "errors": [],
+    "accelerated": true,
+    "state": {
+      "mode": "snd",
+      "map": "outpost",
+      "gameOver": true,
+      "running": false,
+      "kills": 0,
+      "deaths": 0,
+      "round": 5
+    },
+    "result": "شکست ۱ : ۴",
+    "menu": true
+  },
+  {
+    "map": "persepolis",
+    "mode": "dom",
+    "errors": [],
+    "accelerated": true,
+    "state": {
+      "mode": "dom",
+      "map": "persepolis",
+      "gameOver": true,
+      "running": false,
+      "kills": 0,
+      "deaths": 0,
+      "scores": {
+        "ally": 6,
+        "enemy": 150
+      },
+      "round": 1
+    },
+    "result": "شکست ۶ : ۱۵۰",
+    "menu": true
+  },
+  {
+    "map": "shahrak",
+    "mode": "gungame",
+    "errors": [],
+    "accelerated": true,
+    "state": {
+      "mode": "gungame",
+      "map": "shahrak",
+      "gameOver": true,
+      "running": false,
+      "kills": 0,
+      "deaths": 0
+    },
+    "result": "پلنگ برنده شد",
+    "menu": true
+  }
+]

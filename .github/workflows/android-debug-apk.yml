@@ -68,6 +68,8 @@ jobs:
 
       - name: Build web assets
         run: npm run build
+      - name: Check packaged mobile results and vote buttons
+        run: node tools/results-layout.mjs
 
       - name: Run production bundle boot smoke (E2E)
         run: npm run smoke:boot

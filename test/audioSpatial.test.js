@@ -56,3 +56,27 @@ test('spatialize muffles a blocked sound without silencing it', () => {
   assert.equal(far.silent, true, 'past the range nothing plays at all');
   assert.equal(EAR, 1.6);
 });
+
+test('nearby sounds stay on the correct side for wide spreads',()=>{
+  for(const x of [.1,1,2,3]){
+    const pan=panFor({x,z:0},listener,0,{spread:2});
+    assert.ok(pan>0 && pan<=1);
+    assert.equal(pan,-panFor({x:-x,z:0},listener,0,{spread:2}));
+  }
+});
+
+test('occlusion follows the current floor and checks intervening slabs',()=>{
+  const wall={minX:-1,maxX:1,minZ:4,maxZ:5,minY:8,maxY:11};
+  const slab={minX:-5,maxX:5,minZ:-5,maxZ:5,minY:6,maxY:6.3};
+  const top={x:0,y:8,z:0};
+  assert.ok(occludedBy({x:0,y:8,z:10},top,[wall]));
+  assert.ok(occludedBy(top,listener,[slab]));
+  assert.equal(occludedBy({x:0,y:8,z:10},top,[slab]),false);
+  assert.equal(attenuate({x:0,y:46,z:0},listener),0);
+});
+
+test('a camera supplied at ear height is not lifted into the ceiling',()=>{
+  const ceiling={minX:-5,maxX:5,minZ:-5,maxZ:5,minY:2.5,maxY:3.5};
+  const mix=spatialize({x:3,y:0,z:0},{x:0,y:1.7,z:0},0,{colliders:[ceiling],listenerLift:0});
+  assert.equal(mix.occluded,false);
+});

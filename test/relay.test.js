@@ -182,3 +182,51 @@ test('idle host rejoins the same room under the promoted guest', async () => {
     } finally { await host.close(); await guest.close(); }
   });
 });
+
+test('delayed handshake coalesces snapshots and preserves targeted delivery to one of three peers', async()=>{
+  await withRelay(async url=>{
+    const host=new RelayTransport({url});
+    const guest=new RelayTransport({url});
+    const observer=new RelayTransport({url});
+    try {
+      await host.startHost();
+      await observer.connect(host.roomCode);
+      const observed=[];
+      await observer.listen('message',e=>observed.push(e.message));
+      const received=waitFor(host,'message');
+      const connecting=guest.connect(host.roomCode);
+      for(let i=0;i<500;i++) await guest.sendTo(host.peerId,{type:'player',seq:i});
+      assert.equal(guest.queue.length,1);
+      await connecting;
+      assert.equal((await received).message.seq,499);
+      const migrated=waitFor(observer,'hostChanged');
+      const stillGuest=waitFor(guest,'hostChanged');
+      await host.close();
+      assert.equal((await migrated).isHost,true);
+      assert.equal((await stillGuest).isHost,false);
+      assert.deepEqual(observed,[]);
+      const pong=waitFor(guest,'message');
+      await observer.listen('message',({peerId,message})=>{
+        setTimeout(()=>observer.sendTo(peerId,{type:'pong',seq:message.seq}),80);
+      });
+      await guest.sendTo(observer.peerId,{type:'ping',seq:52});
+      assert.deepEqual((await pong).message,{type:'pong',seq:52});
+    }finally{await Promise.all([guest.close(),observer.close(),host.close()]);}
+  });
+});
+
+test('session listener follows endpoint changes and detaches after late relay creation', async()=>{
+  const {SessionTransport}=await import('../src/net/SessionTransport.js');
+  const session=new SessionTransport();
+  const seen=[];
+  const handle=await session.listen('message',msg=>seen.push(msg));
+  session.setMode('relay','wss://one.example');
+  const first=session.relay;
+  first.emit('message',1);
+  session.setMode('relay','wss://two.example');
+  first.emit('message',2);
+  session.relay.emit('message',3);
+  await handle.remove();
+  session.relay.emit('message',4);
+  assert.deepEqual(seen,[1,3]);
+});
