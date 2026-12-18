@@ -11,12 +11,14 @@ report_failure() {
   if (( status != 0 )); then
     echo "::error::Android QA failed during $stage; free disk: $(df -h . | tail -1 | awk '{print $4}')"
     if [[ -s /tmp/game-gradle.log ]]; then
-      grep -E 'error:|FAILED|Exception|AssertionError|^> ' /tmp/game-gradle.log | head -8 | while read -r line; do echo "::error::${line:0:350}"; done || true
+      grep -E 'error:|FAILED|Exception|AssertionError|^> [^TC]|FAILURES|INSTRUMENTATION_FAILED' /tmp/game-gradle.log | head -8 | while read -r line; do echo "::error::${line:0:350}"; done || true
     fi
   fi
   if [[ -n ${pid:-} ]]; then kill "$pid" 2>/dev/null || true; fi
 }
 trap report_failure EXIT
+stage=test-build
+(cd android && ./gradlew --max-workers=2 :app:assembleDebugAndroidTest --console=plain) 2>&1 | tee /tmp/game-gradle.log
 stage=install
 sudo apt-get update -qq
 sudo apt-get install -y libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3
@@ -57,10 +59,17 @@ window_command() {
 window_command size 720x1280
 window_command density 240
 window_command dismiss-keyguard
+stage=install-app
+cd android/app/build/outputs/apk
+timeout 90s adb install -r -t debug/app-debug.apk
+stage=install-test
+timeout 45s adb install -r -t androidTest/debug/app-debug-androidTest.apk
 stage=instrumentation
 echo "::notice::Starting packaged WebView test"
-cd android
-timeout -k 10s 300s ./gradlew --no-daemon --max-workers=2 connectedDebugAndroidTest --console=plain 2>&1 | tee /tmp/game-gradle.log || {
-  timeout 8s adb logcat -d -t 150 -s TestRunner AndroidRuntime chromium Capacitor/Console
+# am instrument can exit zero for a failed test. Require the JUnit success footer.
+timeout 320s adb shell am instrument -w -e class com.rageoffight.game.GameBootTest \
+  com.rageoffight.game.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/game-gradle.log
+grep -Eq '^OK \(1 test\)' /tmp/game-gradle.log || {
+  tail -6 /tmp/game-gradle.log | sed 's/^/::error::/'
   exit 1
 }
