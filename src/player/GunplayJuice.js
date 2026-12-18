@@ -115,15 +115,20 @@ export class DamageFlinchController {
     const zeta = 0.78;
     const k = omega * omega;
     const c = 2 * zeta * omega;
-    const stepAxis = (x, v) => {
-      const a = -k * x - c * v;
-      const nv = v + a * stepDt;
-      const nx = x + nv * stepDt;
-      return [clamp(nx, -0.09, 0.09), clamp(nv, -4, 4)];
-    };
-    [this.pitch, this.pitchV] = stepAxis(this.pitch, this.pitchV);
-    [this.yaw, this.yawV] = stepAxis(this.yaw, this.yawV);
-    [this.roll, this.rollV] = stepAxis(this.roll, this.rollV);
+    // Split slow ticks to keep semi-implicit springs stable at 20 Hz.
+    const steps = Math.ceil(stepDt * 60);
+    const h = stepDt / steps;
+    for (let i = 0; i < steps; i++) {
+      const stepAxis = (x, v) => {
+        const a = -k * x - c * v;
+        const nv = v + a * h;
+        const nx = x + nv * h;
+        return [clamp(nx, -0.09, 0.09), clamp(nv, -4, 4)];
+      };
+      [this.pitch, this.pitchV] = stepAxis(this.pitch, this.pitchV);
+      [this.yaw, this.yawV] = stepAxis(this.yaw, this.yawV);
+      [this.roll, this.rollV] = stepAxis(this.roll, this.rollV);
+    }
     this.out.pitch = this.pitch;
     this.out.yaw = this.yaw;
     this.out.roll = this.roll;

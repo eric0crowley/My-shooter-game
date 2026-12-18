@@ -158,6 +158,7 @@ test('BrDrop transitions player aboard -> freefall -> parachute -> landed cleanl
   }
 
   assert.equal(drop.playerPhase, 'landed');
+  assert.equal(drop.snapshot(camera, colliders).altitude, 0);
   assert.equal(drop.isPlayerAirborne(), false);
   assert.equal(landedCalls, 1);
   assert.equal(player.onGround, true);
@@ -273,6 +274,7 @@ test('BrRuntime integrates air-drop into hudStats, radarState, bigMap, and groun
   assert.equal(br.drop.isPlayerAirborne(), true);
   assert.equal(br.hudStats().drop.phase, 'aboard');
   assert.equal(br.radarState().flight.active, true);
+  assert.equal(br.storm.timeLeft, br.storm.phases[0].wait + Math.ceil(br.drop.path.length / br.drop.path.speed));
 
   // Draw tactical map with active flight state
   const fakeCtx = makeFakeCanvasCtx();

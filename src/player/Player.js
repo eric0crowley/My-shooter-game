@@ -293,7 +293,7 @@ export class Player {
     // Vertical motion: gravity and a grounded jump.
     // v1.9.6: latch the press, spend it on landing (see jumpBufferTime in the constructor).
     const jumpHeld = !this.downed && !!input.jump;
-    if (jumpHeld && !this.prevJumpHeld) this.jumpBuffer = this.jumpBufferTime;
+    if ((!this.downed && input.jumpPressed) || (jumpHeld && !this.prevJumpHeld)) this.jumpBuffer = this.jumpBufferTime;
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     this.prevJumpHeld = jumpHeld;
     this.vel.y -= this.gravity * dt;

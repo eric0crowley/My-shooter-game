@@ -15,7 +15,7 @@ export function addSky(scene) {
       varying vec3 vDirection;
       void main() {
         vDirection = position;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0);
       }
     `,
     fragmentShader: `

@@ -142,25 +142,31 @@ export class WeaponMotionLayer {
     const targetX = clamp(-rawDYaw * invDt * 0.0042 * moveDamp + clamp(strafe, -1, 1) * 0.0055 * moveDamp, -0.022, 0.022);
     const targetY = clamp(-rawDPitch * invDt * 0.0036 * moveDamp, -0.018, 0.018);
 
-    // Critically damped spring (omega = 22, zeta = 0.82)
+    // Underdamped spring (omega = 22, zeta = 0.82)
     const omega = 22;
     const zeta = 0.82;
     const k = omega * omega;
     const c = 2 * zeta * omega;
 
-    const ax = k * (targetX - this.swayX) - c * this.swayVX;
-    this.swayVX += ax * stepDt;
-    this.swayX += this.swayVX * stepDt;
+    // Split slow ticks to keep semi-implicit springs stable at 20 Hz.
+    const steps = Math.ceil(stepDt * 60);
+    const h = stepDt / steps;
+    for (let i = 0; i < steps; i++) {
+      const ax = k * (targetX - this.swayX) - c * this.swayVX;
+      this.swayVX += ax * h;
+      this.swayX += this.swayVX * h;
 
-    const ay = k * (targetY - this.swayY) - c * this.swayVY;
-    this.swayVY += ay * stepDt;
-    this.swayY += this.swayVY * stepDt;
+      const ay = k * (targetY - this.swayY) - c * this.swayVY;
+      this.swayVY += ay * h;
+      this.swayY += this.swayVY * h;
 
-    // Landing compression spring
-    const dw = 20;
-    const dc = 2 * 0.72 * dw;
-    this.dipV += (-dw * dw * this.dip - dc * this.dipV) * stepDt;
-    this.dip = clamp(this.dip + this.dipV * stepDt, -0.04, 0.025);
+      // Landing compression spring
+      const dw = 20;
+      const dc = 2 * 0.72 * dw;
+      this.dipV += (-dw * dw * this.dip - dc * this.dipV) * h;
+      this.dip = clamp(this.dip + this.dipV * h, -0.04, 0.025);
+    }
+
   }
 
   applyToView(view, { aimBlend = 0, reduceMotion = false, weaponId = 'rifle' } = {}) {

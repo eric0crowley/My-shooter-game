@@ -1089,7 +1089,6 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
     } else {
       for (const child of [...g.children]) {
         child.userData.module = false;
-        g.updateMatrixWorld(true);
         structuresBatch.attach(child);
       }
     }

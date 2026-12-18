@@ -1,3 +1,4 @@
+import { cycleWeapon } from './player/CycleWeapon.js';
 import { updateCharacterLod } from './characters/CharacterOptimizer.js';
 import { ViewModeController, PlayerBody, resolveViewPresentation, TPP } from './player/ThirdPerson.js';
 import { constrainCamera } from './player/CameraSafety.js';
@@ -1268,7 +1269,7 @@ syncMenuPlayCompat(menuV2?.selected);
 }
 const sndActionEl = document.getElementById('snd-action'), sndActionLabel = sndActionEl?.querySelector('b');
 if (sndActionEl) {
-  const down = (e) => { e.preventDefault(); e.stopPropagation(); sndHold = true; };
+  const down = (e) => { e.preventDefault(); e.stopPropagation(); if (activeMode === 'br' && running) brRuntime.drop.queueAirAction(); sndHold = true; };
   const up = (e) => { e?.stopPropagation?.(); sndHold = false; };
   sndActionEl.addEventListener('pointerdown', down);
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) sndActionEl.addEventListener(ev, up);
@@ -1491,7 +1492,7 @@ function animateFrame(now) {
       onLook: (dy, dp) => player.alive !== false && rotateView(dy, dp),
       onFire: (on) => weapon.setTrigger(on), onAim: (on) => weapon.setAim(on),
       onCrouch: () => { crouchToggle = !crouchToggle; input.crouch = crouchToggle; },
-      onReload: () => weapon.startReload(), onSwitchNext: () => weapon.switchNext(),
+      onReload: () => weapon.startReload(), onSwitchNext: () => cycleWeapon(weapon),
       onSwitchSlot: (i) => weapon.switchTo(i), onSprint: (on) => { sprintHeld = on; },
       onGrenade: () => throwGrenade(),
       onPauseToggle: () => { if (running) pauseGame(); else if (pauseScreen.style.display !== 'none') resumeFromPause(); },

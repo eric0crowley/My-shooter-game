@@ -16,7 +16,7 @@ export const EXTRA_WEAPON_PROFILES = freeze({
   ak47: {
     family: 'rifle',
     elbows: { r: 86, l: 116 },
-    poles: { r: [0.9, -0.45, 0.05], l: [-0.40, -1.0, 0.28] },
+    poles: { r: [0.42, -1.0, 0.38], l: [-0.40, -1.0, 0.28] },
     rWristOverride: [-0.002, -0.078, 0.004],
     lWristOverride: [-0.032, -0.072, -0.220],
     rFingerOverride: [-0.15, -0.82, -0.55],
@@ -30,7 +30,7 @@ export const EXTRA_WEAPON_PROFILES = freeze({
   m4a1: {
     family: 'rifle',
     elbows: { r: 85, l: 116 },
-    poles: { r: [0.91, -0.42, 0.06], l: [-0.40, -1.0, 0.28] },
+    poles: { r: [0.42, -1.0, 0.38], l: [-0.40, -1.0, 0.28] },
     rWristOverride: [-0.002, -0.072, 0.004],
     lWristOverride: [-0.032, -0.068, -0.215],
     rFingerOverride: [-0.15, -0.82, -0.55],
@@ -57,7 +57,7 @@ export const EXTRA_WEAPON_PROFILES = freeze({
   pump: {
     family: 'shotgun',
     elbows: { r: 84, l: 118 },
-    poles: { r: [0.9, -0.45, 0.06], l: [-0.42, -1.0, 0.28] },
+    poles: { r: [0.42, -1.0, 0.38], l: [-0.42, -1.0, 0.28] },
     rWristOverride: [-0.002, -0.066, 0.012],
     lWristOverride: [-0.028, -0.068, -0.255],
     rFingerOverride: [-0.15, -0.82, -0.55],
@@ -71,7 +71,7 @@ export const EXTRA_WEAPON_PROFILES = freeze({
   classic: {
     family: 'shotgun',
     elbows: { r: 84, l: 118 },
-    poles: { r: [0.9, -0.45, 0.06], l: [-0.42, -1.0, 0.28] },
+    poles: { r: [0.42, -1.0, 0.38], l: [-0.42, -1.0, 0.28] },
     rWristOverride: [-0.002, -0.072, 0.010],
     lWristOverride: [-0.030, -0.068, -0.245],
     rFingerOverride: [-0.15, -0.82, -0.55],
@@ -100,7 +100,7 @@ export const EXTRA_WEAPON_PROFILES = freeze({
   carbine: {
     family: 'rifle',
     elbows: { r: 85, l: 112 },
-    poles: { r: [0.91, -0.42, 0.06], l: [-0.35, -1.0, 0.30] },
+    poles: { r: [0.42, -1.0, 0.38], l: [-0.35, -1.0, 0.30] },
     rWristOverride: [-0.001, -0.065, 0.005],
     lWristOverride: [-0.034, -0.070, -0.205],
     rFingerOverride: [-0.15, -0.82, -0.55],

@@ -1,3 +1,4 @@
+import { cycleWeapon } from '../player/CycleWeapon.js';
 /**
  * Desktop keyboard/mouse, touch joystick/look, mobile aim-assist/auto-fire/gyro,
  * pause/resume, back-button handler, and end-of-match map-vote bindings.
@@ -155,6 +156,7 @@ export function createInputAndMobileBinding({
     input.left = false;
     input.right = false;
     input.jump = false;
+    input.jumpPressed = false;
     input.moveX = 0;
     input.moveY = 0;
     state.movePointerId = null;
@@ -260,6 +262,7 @@ export function createInputAndMobileBinding({
     if (event.code === 'Escape' && isTouchDevice && state.running) { pauseGame(); return; }
     const action = keyMap[event.code];
     if (action && state.running) {
+      if (action === 'jump' && !event.repeat) input.jumpPressed = true;
       input[action] = true;
       if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault();
     }
@@ -269,7 +272,7 @@ export function createInputAndMobileBinding({
     if (event.code === 'KeyF' && !event.repeat) weapon.setAim(!weapon.aimHeld);
     if (event.code === 'KeyR') weapon.startReload();
     if (event.code >= 'Digit1' && event.code <= 'Digit4') weapon.switchTo(Number(event.code[5]) - 1);
-    if (event.code === 'KeyQ') weapon.switchNext();
+    if (event.code === 'KeyQ') cycleWeapon(weapon);
     if (event.code === 'KeyG' && !event.repeat) throwGrenade();
     if (event.code === 'KeyH' && !event.repeat) toggleFireMode();
     if (event.code === 'KeyL' && !event.repeat && flashlight) { flashlight.toggle(); soundEffects.ui?.('click'); }
@@ -301,8 +304,8 @@ export function createInputAndMobileBinding({
   document.addEventListener('wheel', (event) => {
     if (!state.running) return;
     event.preventDefault();
-    if (event.deltaY > 0) weapon.switchNext();
-    else if (event.deltaY < 0) weapon.switchPrev();
+    if (event.deltaY > 0) cycleWeapon(weapon);
+    else if (event.deltaY < 0) cycleWeapon(weapon, -1);
   }, { passive: false });
 
   // Touch stick & right-side look
@@ -380,7 +383,7 @@ export function createInputAndMobileBinding({
     true,
     applyTouchLook,
   );
-  bindHoldButton(document.getElementById('touch-jump'), () => { input.jump = true; }, () => { input.jump = false; });
+  bindHoldButton(document.getElementById('touch-jump'), () => { input.jumpPressed = true; input.jump = true; }, () => { input.jump = false; });
 
   function syncTouchAimButton() {
     document.getElementById('touch-aim')?.setAttribute('aria-pressed', String(!!weapon.aimHeld));
@@ -394,7 +397,7 @@ export function createInputAndMobileBinding({
     syncTouchAimButton();
   });
   onTap(document.getElementById('touch-reload'), () => { if (state.running) weapon.startReload(); });
-  onTap(document.getElementById('touch-switch'), () => { if (state.running) weapon.switchNext(); });
+  onTap(document.getElementById('touch-switch'), () => { if (state.running) cycleWeapon(weapon); });
   onTap(document.getElementById('touch-altfire'), () => toggleFireMode());
   onTap(document.getElementById('touch-grenade'), () => throwGrenade());
   onTap(document.getElementById('touch-crouch'), (event) => {

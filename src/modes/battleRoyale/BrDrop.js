@@ -406,6 +406,7 @@ export class BrDrop {
     this.bankRoll = 0;
     this.prevJumpInput = false;
     this.prevActionInput = false;
+    this.pendingActionPhase = null;
     this.squad = false;
     this.botDrops = new Map();
     this.planeMesh = null;
@@ -458,6 +459,7 @@ export class BrDrop {
     this.bankRoll = 0;
     this.prevJumpInput = false;
     this.prevActionInput = false;
+    this.pendingActionPhase = null;
     for (const bot of this.botDrops.keys()) {
       if (bot) {
         bot.brAirborne = false;
@@ -579,7 +581,7 @@ export class BrDrop {
     if (!cam) return;
 
     const jumpHeld = !!input?.jump;
-    const jumpPressed = jumpHeld && !this.prevJumpInput;
+    const jumpPressed = !!input?.jumpPressed || (jumpHeld && !this.prevJumpInput);
     this.prevJumpInput = jumpHeld;
 
     if (this.playerPhase === 'aboard') {
@@ -870,13 +872,20 @@ export class BrDrop {
     }
   }
 
+  queueAirAction() {
+    if (this.active && (this.playerPhase === 'aboard' || this.playerPhase === 'freefall')) {
+      this.pendingActionPhase = this.playerPhase;
+    }
+  }
+
   update(dt, opts = {}) {
     if (!this.active || !this.path || !Number.isFinite(dt) || dt <= 0) return;
     this.clock += dt;
     this.progress = clamp(this.progress + (this.path.speed * dt) / this.path.length, 0, 1);
 
     const actionHeld = !!opts.actionHeld;
-    const actionPressed = actionHeld && !this.prevActionInput;
+    const actionPressed = (actionHeld && !this.prevActionInput) || this.pendingActionPhase === this.playerPhase;
+    this.pendingActionPhase = null;
     this.prevActionInput = actionHeld;
     if (actionPressed) {
       if (this.playerPhase === 'aboard') {
@@ -921,7 +930,7 @@ export class BrDrop {
       heading: this.path.heading,
       phase: this.playerPhase,
       playerPhase: this.playerPhase,
-      altitude: this.playerPhase === 'landed' ? Math.round(this.path.altitude) : altitudeLeft,
+      altitude: altitudeLeft,
       planeAltitude: Math.round(this.path.altitude),
       altitudeLeft,
       jetpackFuel: Math.round(this.jetpackFuel * 100),

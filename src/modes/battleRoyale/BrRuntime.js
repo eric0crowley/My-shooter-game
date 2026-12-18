@@ -264,6 +264,10 @@ export class BrRuntime {
         player,
         random: opts.random,
       });
+      // A fixed transport allowance cannot be extended by staying airborne.
+      const flightSeconds = Math.ceil(this.drop.path.length / this.drop.path.speed);
+      this.storm.timeLeft += flightSeconds;
+      this.storm.phaseDur += flightSeconds;
       player.airborneUpdate = (dt, input, bounds) => {
         this._playerAirStepped = true;
         this.drop.stepPlayer(dt, input, {

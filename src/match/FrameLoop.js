@@ -79,6 +79,7 @@ export function createFrameRunner({ state, deps }) {
     if (sndFrozen) { weapon.setTrigger(false); sndFrozenInput.crouch = input.crouch; }
     if (player.alive !== false) player.update(dt, sndFrozen ? sndFrozenInput : input, world.bounds);
     else weapon.setTrigger(false);
+    input.jumpPressed = false; // discard even when frozen or dead
     updateMobileAim(dt, sndFrozen);
     const dxVisual = camera.position.x - oldX, dzVisual = camera.position.z - oldZ;
     visualVelocity.x += dxVisual; visualVelocity.z += dzVisual;
