@@ -56,8 +56,10 @@ const shotThrough = (box, thickness, weaponId) => resolvePenetration({
   range: 100,
 });
 
-test('G1: all 870 fixed map colliders now have a tag and a valid impact profile', () => {
-  assert.equal(Object.values(maps).reduce((n, b) => n + b.length, 0), 870);
+test('G1: all 882 fixed map colliders now have a tag and a valid impact profile', () => {
+  assert.equal(Object.values(maps).reduce((n, b) => n + b.length, 0), 870 + 6 + 6);
+  assert.equal(count(maps.qayen, "car"), 6);
+  assert.equal(maps.qayen.filter(b => b.minY > 0 && b.tag === "tile").length, 6);
   for (const [mapId, boxes] of Object.entries(maps)) {
     for (const [i, box] of boxes.entries()) {
       assert.equal(typeof box.tag, 'string', `${mapId}[${i}] has no tag`);

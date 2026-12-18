@@ -51,6 +51,9 @@ jobs:
       - name: Run real WebGL compile/link smoke (F4)
         run: npm run smoke:shaders:webgl
 
+      - name: Exercise real Qayen assets and plaza rendering budgets
+        run: node tools/qayen-view.mjs
+
       - name: Run the test suite
         run: npm test
 

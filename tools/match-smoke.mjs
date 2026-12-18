@@ -17,6 +17,7 @@ try {
     const page = await browser.newPage({hasTouch:true,viewport:{width,height}});
     const row = {id,mode,errors:[]};
     results.push(row);
+    page.on('console',msg=>{if (msg.text().includes('World visuals unavailable')) row.errors.push(msg.text());});
     page.on('pageerror',e=>row.errors.push(e.message));
     page.on('response',r=>{if(r.status()>=400) row.errors.push(`${r.status()} ${new URL(r.url()).pathname}`);});
     const capture = suffix=>page.screenshot({path:`${folder}/${id}-${suffix}.jpg`,quality:88});

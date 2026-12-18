@@ -43,13 +43,16 @@ export function normaliseMatrix(box, fit) {
 }
 
 /**
- * Instance a loaded glTF scene at placements [{ x, y, z, rotY, scale? }].
+ * Instance a loaded glTF scene at placements [{ x, y, z, rotY, scale?, dimensions?: [width,height,depth] }].
  * Returns the created meshes (one per source mesh).
  */
 export function instanceModel(parent, model, placements, { fit = 1, castShadow = true, receiveShadow = true, tint = null, name = 'model' } = {}) {
   if (!placements.length) return [];
   model.updateMatrixWorld(true);
-  const norm = normaliseMatrix(new THREE.Box3().setFromObject(model), fit);
+  const bounds = new THREE.Box3().setFromObject(model);
+  const norm = normaliseMatrix(bounds, fit);
+  const size = bounds.getSize(new THREE.Vector3());
+  const pivot = normaliseMatrix(bounds, 1);
   const o = new THREE.Object3D(), m = new THREE.Matrix4(), out = [], cache = new Map();
   model.traverse((mesh) => {
     if (!mesh.isMesh) return;
@@ -57,8 +60,13 @@ export function instanceModel(parent, model, placements, { fit = 1, castShadow =
     if (!cache.has(src)) { const sm = simplifyMaterial(src); if (tint) sm.color.multiply(new THREE.Color(tint)); cache.set(src, sm); }
     const inst = new THREE.InstancedMesh(mesh.geometry, cache.get(src), placements.length);
     placements.forEach((p, i) => {
-      o.position.set(p.x, p.y || 0, p.z); o.rotation.set(0, p.rotY || 0, 0); o.scale.setScalar(p.scale || 1); o.updateMatrix();
-      m.multiplyMatrices(o.matrix, norm).multiply(mesh.matrixWorld); inst.setMatrixAt(i, m);
+      o.position.set(p.x, p.y || 0, p.z); o.rotation.set(0, p.rotY || 0, 0);
+      if (p.dimensions) {
+        const [w,h,d] = p.dimensions;
+        o.scale.set(w / Math.max(.01,size.x), h / Math.max(.01,size.y), d / Math.max(.01,size.z));
+      } else o.scale.setScalar(p.scale || 1);
+      o.updateMatrix();
+      m.multiplyMatrices(o.matrix, p.dimensions ? pivot : norm).multiply(mesh.matrixWorld); inst.setMatrixAt(i, m);
     });
     if (castShadow) {
       mesh.geometry.computeBoundingBox?.();

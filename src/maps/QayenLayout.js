@@ -149,6 +149,10 @@ export const QAYEN_TREES = [
 // - Well-heads (1.5 m square, 0.92 m tall) along the south Qanat
 // - Supply crates (1.2 m square, 0.95 m tall) in open plazas — climbable in <4 s!
 export const QAYEN_COVERS = [
+  // Axis-aligned parking bays keep bot, bullet and player cover identical.
+  ...[[24,-44,0],[-28,44,2],[48,20,1],[-48,-22,-1],[82,-16,0],[-71,34,2]].map(([x,z,turn]) => ({
+    kind:'car', tag:'car', x, z, w:turn%2 ? 4.3 : 2, d:turn%2 ? 2 : 4.3, h:1.5, rotY:turn*Math.PI/2,
+  })),
   // Jersey barriers along boulevards & plaza approaches
   { kind: 'jersey', x: -3.5, z: 16, w: 2.6, d: 0.55, h: 0.95, tag: 'jersey' },
   { kind: 'jersey', x: 3.5, z: 16, w: 2.6, d: 0.55, h: 0.95, tag: 'jersey' },
@@ -299,6 +303,19 @@ export function qayenColliders(layout = qayenLayout()) {
   ];
   for (const b of layout.buildings) {
     out.push(box(b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2, b.h, 0, b.tag));
+    if (b.landmark === 'mosque-west' || b.landmark === 'mosque-east') {
+      const side = b.landmark === 'mosque-west' ? 1 : -1;
+      const cx = b.x + side * (b.w / 2 - .65);
+      out.push(box(cx - .65, cx + .65, b.z - 4.2, b.z + 4.2, b.h + 2.3, b.h, b.tag));
+      if (side === 1) {
+        // Nested roof slabs approximate the drum and taper without blocking street-level movement.
+        let base = b.h;
+        for (const [radius, rise] of [[2.45,2.3],[2.1,3.25],[1.5,3.9],[.8,4.5]]) {
+          out.push(box(b.x-radius, b.x+radius, b.z-radius, b.z+radius, b.h+rise, base, b.tag));
+          base = b.h+rise;
+        }
+      }
+    }
   }
   for (const c of layout.covers) {
     out.push(box(c.x - c.w / 2, c.x + c.w / 2, c.z - c.d / 2, c.z + c.d / 2, c.h, 0, c.tag));

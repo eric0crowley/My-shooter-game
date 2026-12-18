@@ -158,3 +158,23 @@ test('buildMap("qayen"): registered, LOD chunks toggle, within mobile draw/trian
   assert.equal(prev.boxes.length, world.colliders.length);
   console.log('# qayen', JSON.stringify({ visibleDraws, hiddenLod, visibleTris, stats: world.stats }));
 });
+
+test('Qayen: drop lands above the mosque dome and portal, never inside them', async () => {
+  const {landingSurfaceAt} = await import('../src/core/collision.js');
+  const walls = qayenColliders();
+  assert.equal(landingSurfaceAt(-17,0,50,walls),11.3);
+  assert.equal(landingSurfaceAt(-14.5,0,50,walls),9.1);
+  assert.equal(landingSurfaceAt(14.5,0,50,walls),8.5);
+  assert.equal(landingSurfaceAt(-17,6,50,walls),6.8);
+  assert.equal(landingSurfaceAt(0,0,50,walls),0);
+});
+
+test('parked vehicles are solid cover outside building footprints', () => {
+  const walls = qayenColliders();
+  const cars = walls.filter(w => w.tag === 'car');
+  assert.equal(cars.length, 6);
+  for (const car of cars) {
+    assert.equal(materialForBox(car, 'qayen'), 'metal');
+    assert.ok(!walls.some(w => w !== car && w.minX < car.maxX && w.maxX > car.minX && w.minZ < car.maxZ && w.maxZ > car.minZ));
+  }
+});

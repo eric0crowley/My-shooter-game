@@ -1,3 +1,4 @@
+import { distanceBatch } from './PropDistance.js';
 import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
@@ -22,25 +23,6 @@ function loadMapTex(loader, url, repeatX = 1, repeatY = 1, isSrgb = true) {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
   return tex;
-}
-
-function makePropInstance(src, x, y, z, targetW, targetH, targetD, rotY = 0) {
-  const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
-  const box = new THREE.Box3().setFromObject(src);
-  box.getSize(size);
-  box.getCenter(center);
-  const sx = targetW / Math.max(0.01, size.x);
-  const sy = targetH / Math.max(0.01, size.y);
-  const sz = targetD / Math.max(0.01, size.z);
-  const g = new THREE.Group();
-  const clone = instanceModel(src);
-  clone.scale.set(sx, sy, sz);
-  clone.position.set(-center.x * sx, -box.min.y * sy, -center.z * sz);
-  g.add(clone);
-  g.position.set(x, y, z);
-  g.rotation.y = rotY;
-  return g;
 }
 
 // Roadmap 1.4a: "Qaen City" (شهر قاین) 240×240 m BR map.
@@ -105,7 +87,7 @@ function addBuildingToBuilder(builder, b, index, lowLod) {
   for (const [p0, p1, p2, p3, n, span] of sides) {
     builder.quad(p0, p1, p2, p3, n, [0, 0, 0], [span, 0, 0], [span, top, 0], [0, top, 0], info);
     if (!lowLod && top > h + 0.05) {
-      builder.quad(p1, p0, [p0[0], h, p0[2]], [p1[0], h, p1[2]], [-n[0], 0, -n[2]], [0, h, 2], [span, h, 2], [span, top, 2], [0, top, 2], info);
+      builder.quad([p1[0], h, p1[2]], [p0[0], h, p0[2]], p3, p2, [-n[0], 0, -n[2]], [0, h, 2], [span, h, 2], [span, top, 2], [0, top, 2], info);
     }
   }
   // Roof
@@ -204,7 +186,7 @@ float qbox(vec2 p, vec2 c, vec2 s){ vec2 d = abs(p - c) - s; return max(d.x, d.y
       col = mix(col, base*.86, .7);
       if (uv.y > H + ${PARAPET_H.toFixed(2)} - .1) col = vec3(.70, .69, .66);
     }
-    if (kind < .5 && H > 3.2) {
+    if (kind < .5 && H > 3.2 && !(fam > 3.5 && (H > 12. || seed < 2.))) {
       float floors = max(1., floor(H/3.0 + .2)), fl = floor(uv.y/3.0), bay = floor(uv.x/3.4), bx = fract(uv.x/3.4)*3.4;
       float hb = qh1(seed + bay*13.7 + fl*3.1);
       float doorBay = floor(qh1(seed*3.1)*4.);
@@ -339,24 +321,59 @@ function buildRoadMeshes(root, roads, texLoader = null, assetUrl = null) {
   root.add(paintMesh);
 }
 
+// A closed timber gate (solid collision), recessed pointed arch and eight-point
+// tile rosettes. Paint once at map load; the pair shares one material and draw.
 function tilePanelMaterial() {
   const canvas = document.createElement('canvas');
-  canvas.width = 256; canvas.height = 256;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.fillStyle = '#145a7d';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 32) {
-    for (let x = 0; x < 256; x += 32) {
-      ctx.fillStyle = '#28a9bf';
-      ctx.fillRect(x + 6, y + 6, 20, 20);
-      ctx.fillStyle = '#f2e4c2';
-      ctx.fillRect(x + 13, y + 13, 6, 6);
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(1, 512 / 384);
+  const rect = (x,y,w,h,color) => { ctx.fillStyle = color; ctx.fillRect(x,y,w,h); };
+  const glaze = '#126575', lapis = '#123754', ivory = '#ecdcae', brass = '#c39a51';
+  rect(0,0,512,384,lapis);
+  function star(x,y,r,color) {
+    ctx.fillStyle=color;
+    ctx.beginPath();
+    for (let i=0; i<16; i++) {
+      const a = Math.PI*i/8, d = i%2 ? r*.57 : r;
+      ctx.lineTo(x+Math.cos(a)*d,y+Math.sin(a)*d);
     }
+    ctx.closePath(); ctx.fill();
+  }
+  for (let y=0;y<=384;y+=32) for (let x=0;x<=512;x+=32) {
+    star(x,y,17,'#368c93'); star(x,y,14,glaze); star(x,y,6,ivory);
+    star(x+16,y+16,8,brass); star(x+16,y+16,6,lapis);
+  }
+  for (const [offset,width,color] of [[0,9,glaze],[9,3,ivory],[13,8,lapis],[22,2,brass],[52,3,ivory]]) {
+    rect(offset,offset,512-2*offset,width,color);
+    for (const x of [offset,512-offset-width]) rect(x,offset,width,384-offset,color);
+  }
+  function arch(r,top,color) {
+    ctx.beginPath(); ctx.moveTo(256-r,384); ctx.lineTo(256-r,223);
+    ctx.bezierCurveTo(256-r,157,256-r*.55,top+35,256,top);
+    ctx.bezierCurveTo(256+r*.55,top+35,256+r,157,256+r,223);
+    ctx.lineTo(256+r,384); ctx.closePath(); ctx.fillStyle=color; ctx.fill();
+  }
+  arch(170,56,ivory); arch(164,63,lapis); arch(151,76,glaze); arch(146,82,brass);
+  arch(142,87,'#443831'); arch(131,98,'#282729'); arch(118,112,'#181d20');
+  star(256,177,38,brass); star(256,177,34,glaze); star(256,177,15,ivory);
+  rect(149,223,214,161,'#100e0c');
+  for(let i=0;i<14;i++) {
+    const x=152+i*15;
+    rect(x,228,14,156,i%3 ? '#69432d' : '#603921');
+    rect(x,228,1,156,'#975f3c');
+    for(const y of [243,281,356]) {
+      rect(x,y,15,7,'#241e19'); rect(x+6,y+2,3,3,brass);
+    }
+  }
+  rect(254,228,4,156,'#201716');
+  for(const x of [238,274]) {
+    ctx.beginPath(); ctx.arc(x,305,6,0,Math.PI*2); ctx.strokeStyle=brass; ctx.lineWidth=3; ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
+  tex.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: .52 });
 }
 
 function buildMountains(root) {
@@ -602,17 +619,29 @@ export function buildQayen(scene, options = {}) {
 
   // ---------- Landmarks: Mosque Dome, Tiled Portals, Fuel Canopy ----------
   const tileMat = tilePanelMaterial();
-  batch.add(tileMat, -13.95, 3.2, 0, 0.14, 5.6, 8);
-  batch.add(tileMat, 13.95, 3.2, 0, 0.14, 5.6, 8);
+  batch.add(tileMat, -13.95, 3, 0, 0.14, 6, 8);
+  batch.add(tileMat, 13.95, 3, 0, 0.14, 6, 8);
   batch.add(M.gold, -15, 14.3, -10.5, 1.4, 1.6, 1.4);
   batch.add(M.gold, -15, 14.3, 10.5, 1.4, 1.6, 1.4);
+  for (const side of [-1,1]) {
+    for (const z of [-4.2,4.2]) {
+      batch.add(M.mudWall, side*13.91, 3.06, z, .32, 6.12, .38);
+    }
+    batch.add(M.mudWall, side*13.91, 6.1, 0, .36, .2, 8.8);
+    for (const h of [3.2,7.96,11.18,13.2]) {
+      batch.add(M.turq, -15, h, side*10.5, 2.47, .29, 2.47);
+    }
+  }
   // Mosque turquoise dome + minaret finial tips (1 draw for dome, gold spires in batch)
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(3.4, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), M.turq);
-  dome.position.set(-17, 6.7, 0);
+  // Taper above the crown instead of protruding through the front wall.
+  const profile = [[2.5,0],[2.5,1.9],[2.68,2],[2.68,2.18],[2.58,2.26],
+    [2.5,2.6],[2.24,3.05],[1.85,3.5],[1.35,3.87],[.7,4.2],[0,4.5]];
+  const dome = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)), 24), M.turq);
+  dome.position.set(-17, 6.8, 0);
   dome.castShadow = true;
   dome.receiveShadow = true;
   root.add(dome);
-  batch.add(M.gold, -17, 10.35, 0, 0.35, 0.9, 0.35);
+  batch.add(M.gold, -17, 11.55, 0, 0.18, 0.9, 0.18);
   // Fuel station overhead canopy + under-canopy bay light strips at 22 Bahman
   batch.add(M.plaza, 88, 5.1, -28, 14.5, 0.65, 10.5);
   batch.add(M.fuelSign, 88, 5.1, -22.65, 14.2, 0.55, 0.18);
@@ -636,10 +665,16 @@ export function buildQayen(scene, options = {}) {
   // ---------- Tactical Covers (exact match to QayenLayout colliders) ----------
   const jerseyFallbackBatch = new BoxBatch();
   const crateFallbackBatch = new BoxBatch();
+  const carCovers = [];
+  const carFallbackBatch = new BoxBatch();
+  const carPaint = new THREE.MeshStandardMaterial({color:0x747168,roughness:.94});
   const jerseyCovers = [];
   const crateCovers = [];
   for (const c of layout.covers) {
-    if (c.kind === 'jersey') {
+    if (c.kind === 'car') {
+      carCovers.push(c);
+      carFallbackBatch.add(carPaint, c.x, c.h/2, c.z, c.w, c.h, c.d);
+    } else if (c.kind === 'jersey') {
       jerseyFallbackBatch.add(M.jersey, c.x, c.h / 2, c.z, c.w, c.h, c.d);
       jerseyCovers.push(c);
     } else if (c.kind === 'crate') {
@@ -655,6 +690,7 @@ export function buildQayen(scene, options = {}) {
   }
   groundBatch.build(root, { castShadow: false, receiveShadow: true });
   batch.build(root, { castShadow: true, receiveShadow: true });
+  const carProxies = carFallbackBatch.build(root);
   const jerseyFallbackGroup = new THREE.Group();
   jerseyFallbackBatch.build(jerseyFallbackGroup, { castShadow: true, receiveShadow: true });
   root.add(jerseyFallbackGroup);
@@ -713,14 +749,22 @@ export function buildQayen(scene, options = {}) {
   propsGroup.userData.noBatch = true;
   root.add(propsGroup);
 
+  const propUpdates = [];
+  let propRadius = tier === 'low' ? 26 : tier === 'high' ? 65 : 42;
   const assetStats = { glbsLoaded: 0 };
   const realAssetsPromise = (async () => {
     if (!assetUrl) return;
     const loader = createGltfLoader();
     const loadGlb = (rel) => loader.loadAsync(assetUrl(rel)).then((g) => {
-      assetStats.glbsLoaded += 1;
+
       const s = g.scene || g.scenes?.[0];
       if (!s) return null;
+      // Poly Haven packages pristine and rusted variants side by side.
+      // Keep one full-sized object rather than squeezing both into one slot.
+      if (/exterior_aircon_unit|metal_trash_can/.test(rel)) {
+        for (const child of [...s.children]) if (child.name.includes('_rust')) s.remove(child);
+      }
+      assetStats.glbsLoaded += 1;
       s.traverse((o) => {
         if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
       });
@@ -742,19 +786,23 @@ export function buildQayen(scene, options = {}) {
       loadGlb('third-party/polyhaven/metal_trash_can.glb'),
     ]);
 
+    // Cache dimensions once per model, then batch all its placements.
+    const batches = new Map();
+    function place(model, x, y, z, w, h, d, rotY) {
+      if (!batches.has(model)) batches.set(model, []);
+      batches.get(model).push({x, y, z, rotY, dimensions: [w, h, d]});
+    }
     if (barrierGlb && jerseyCovers.length) {
-      jerseyFallbackGroup.visible = false;
       for (const c of jerseyCovers) {
         const rot = c.w >= c.d ? 0 : Math.PI / 2;
         const w = Math.max(c.w, c.d), d = Math.min(c.w, c.d);
-        propsGroup.add(makePropInstance(barrierGlb, c.x, 0, c.z, w, c.h, d, rot));
+        place(barrierGlb, c.x, 0, c.z, w, c.h, d, rot);
       }
     }
     if (crateGlb && crateCovers.length) {
-      crateFallbackGroup.visible = false;
       for (const c of crateCovers) {
-        const rot = hash01(Math.round(c.x * 5 + c.z), 3) * Math.PI * 0.5;
-        propsGroup.add(makePropInstance(crateGlb, c.x, 0, c.z, c.w, c.h, c.d, rot));
+        const rot = c.x < 0 ? Math.PI : 0; // preserve collider footprint
+        place(crateGlb, c.x, 0, c.z, c.w, c.h, c.d, rot);
       }
     }
     if (airconGlb) {
@@ -764,47 +812,52 @@ export function buildQayen(scene, options = {}) {
         if (hash01(i, 19) > 0.55) continue;
         const rx = b.x + (hash01(i, 13) - 0.5) * Math.min(3.0, b.w * 0.3);
         const rz = b.z + (hash01(i, 17) - 0.5) * Math.min(3.0, b.d * 0.3);
-        propsGroup.add(makePropInstance(airconGlb, rx, b.h, rz, 1.0, 0.85, 0.65, hash01(i, 23) * Math.PI * 2));
+        place(airconGlb, rx, b.h, rz, 1.0, 0.85, 0.65, hash01(i, 23) * Math.PI * 2);
       }
     }
     if (carGlb) {
-      const parked = [
-        [24, -44, 0], [-28, 44, Math.PI], [46, 20, Math.PI * 0.5],
-        [-48, -22, -Math.PI * 0.5], [76, -16, 0.25], [-74, 34, Math.PI - 0.2],
-      ];
-      for (const [cx, cz, ry] of parked) {
-        propsGroup.add(makePropInstance(carGlb, cx, 0, cz, 2.0, 1.5, 4.3, ry));
-      }
+      for (const c of carCovers) place(carGlb, c.x, 0, c.z, 2, c.h, 4.3, c.rotY);
     }
     if (waterTowerGlb) {
-      propsGroup.add(makePropInstance(waterTowerGlb, 102, 0, -48, 5.2, 11.5, 5.2, 0.4));
+      place(waterTowerGlb, 102, 0, -48, 5.2, 11.5, 5.2, 0.4);
     }
     if (tankGlb) {
-      propsGroup.add(makePropInstance(tankGlb, 94, 0, -40, 2.2, 2.4, 2.2, 0));
-      propsGroup.add(makePropInstance(tankGlb, 97, 0, -40, 2.2, 2.4, 2.2, 0.8));
+      place(tankGlb, 101, 0, -40, 2.2, 2.4, 2.2, 0);
+      place(tankGlb, 97, 0, -40, 2.2, 2.4, 2.2, 0.8);
     }
     if (propaneGlb) {
       const spots = [[81, 0, -23, 0.2], [81, 0, -33, 1.1], [34, 0, 58, 0.6], [-34, 0, -58, 2.2]];
       for (const [px, py, pz, ry] of spots) {
-        propsGroup.add(makePropInstance(propaneGlb, px, py, pz, 0.65, 1.25, 0.65, ry));
+        place(propaneGlb, px, py, pz, 0.65, 1.25, 0.65, ry);
       }
     }
     if (utilGlb) {
       const boxes = [[19, 0, -18, 0], [-21, 0, 21, Math.PI], [64, 0, -20, Math.PI * 0.5], [-64, 0, 18, -Math.PI * 0.5]];
       for (const [ux, uy, uz, ry] of boxes) {
-        propsGroup.add(makePropInstance(utilGlb, ux, uy, uz, 0.9, 1.35, 0.55, ry));
+        place(utilGlb, ux, uy, uz, 0.9, 1.35, 0.55, ry);
       }
     }
     if (trashGlb) {
       const cans = [[12, 0, 22, 0], [-12, 0, -22, 0.9], [48, 0, -6, 1.7], [-48, 0, 6, 2.4]];
       for (const [tx, ty, tz, ry] of cans) {
-        propsGroup.add(makePropInstance(trashGlb, tx, ty, tz, 0.55, 0.85, 0.55, ry));
+        place(trashGlb, tx, ty, tz, 0.55, 0.85, 0.55, ry);
       }
+    }
+    for (const [model, placements] of batches) {
+      const meshes = instanceModel(propsGroup, model, placements, {name: 'qayen-prop'});
+      if (!meshes.length) continue;
+      if (model === waterTowerGlb || model === tankGlb) continue;
+      const proxies = model === barrierGlb ? jerseyFallbackGroup.children
+        : model === crateGlb ? crateFallbackGroup.children : model === carGlb ? carProxies : [];
+      const updateProps = distanceBatch(placements, meshes, proxies);
+      updateProps(0, 0, propRadius);
+      propUpdates.push(updateProps);
     }
   })();
 
   const setTier = (nextTier) => {
     const high = nextTier === 'high';
+    propRadius = nextTier === 'low' ? 26 : high ? 65 : 42;
     sun.castShadow = high;
     landmarkShadows.visible = !high;
     if (!high) {
@@ -817,6 +870,7 @@ export function buildQayen(scene, options = {}) {
   const update = (dt, pos = null) => {
     canopyWind?.update(dt);
     const px = pos?.x || 0, pz = pos?.z || 0;
+    for (const refresh of propUpdates) refresh(px, pz, propRadius);
     if (sun.castShadow) {
       const texel = (SHADOW_HALF * 2) / (sun.shadow.mapSize.x || 2048);
       const sx = Math.round(px / texel) * texel;
