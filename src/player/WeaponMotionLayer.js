@@ -47,6 +47,7 @@ export class WeaponMotionLayer {
     this.tacSprint = 0;
     this.sprintPhase = 0;
     this.walkPhase = 0;
+    this.walkWeight = 0;
     this.crouchBlend = 0;
     this.airLagY = 0;
     this.lastYaw = null;
@@ -64,6 +65,7 @@ export class WeaponMotionLayer {
     this.tacSprint = 0;
     this.sprintPhase = 0;
     this.walkPhase = 0;
+    this.walkWeight = 0;
     this.crouchBlend = 0;
     this.airLagY = 0;
     this.lastYaw = null;
@@ -115,13 +117,19 @@ export class WeaponMotionLayer {
     if (reduceMotion) {
       this.swayX = this.swayY = this.swayVX = this.swayVY = 0;
       this.dip = this.dipV = 0;
+      this.walkWeight = 0;
       this.airLagY = 0;
       this.lastYaw = yaw;
       this.lastPitch = pitch;
       return;
     }
 
-    if (onGround && moveSpeed > 0.4 && wantTac < 0.3) {
+    // Fade out the stride when feet stop rather than freezing a lateral offset
+    // and roll at an arbitrary point in the last step.
+    const walking = onGround && moveSpeed > 0.4 && !wantTac;
+    const weight = walking ? clamp(moveSpeed / 4, 0, 1) : 0;
+    this.walkWeight += (weight - this.walkWeight) * -Math.expm1(-16 * stepDt);
+    if (walking) {
       this.walkPhase += stepDt * (ads > 0.35 ? 6.2 : 8.4) * clamp(moveSpeed / 5.5, 0.4, 1.25);
     }
     const targetAirY = onGround ? 0 : clamp(-velY * 0.0022, -0.016, 0.012);
@@ -142,30 +150,27 @@ export class WeaponMotionLayer {
     const targetX = clamp(-rawDYaw * invDt * 0.0042 * moveDamp + clamp(strafe, -1, 1) * 0.0055 * moveDamp, -0.022, 0.022);
     const targetY = clamp(-rawDPitch * invDt * 0.0036 * moveDamp, -0.018, 0.018);
 
-    // Underdamped spring (omega = 22, zeta = 0.82)
-    const omega = 22;
-    const zeta = 0.82;
-    const k = omega * omega;
-    const c = 2 * zeta * omega;
+    // Closed-form damped motion for a constant target over the frame.
+    // Share coefficients across axes; no per-frame arrays or substeps.
+    const drag = 22 * .82;
+    const freq = Math.sqrt(22 ** 2 - drag ** 2);
+    const decay = Math.exp(-drag * stepDt);
+    const c = decay * Math.cos(freq * stepDt);
+    const h = decay * Math.sin(freq * stepDt) / freq;
+    const x = this.swayX - targetX, y = this.swayY - targetY;
+    this.swayX = targetX + (c + drag * h) * x + h * this.swayVX;
+    this.swayY = targetY + (c + drag * h) * y + h * this.swayVY;
+    this.swayVX = (c - drag * h) * this.swayVX - 484 * h * x;
+    this.swayVY = (c - drag * h) * this.swayVY - 484 * h * y;
 
-    // Split slow ticks to keep semi-implicit springs stable at 20 Hz.
-    const steps = Math.ceil(stepDt * 60);
-    const h = stepDt / steps;
-    for (let i = 0; i < steps; i++) {
-      const ax = k * (targetX - this.swayX) - c * this.swayVX;
-      this.swayVX += ax * h;
-      this.swayX += this.swayVX * h;
-
-      const ay = k * (targetY - this.swayY) - c * this.swayVY;
-      this.swayVY += ay * h;
-      this.swayY += this.swayVY * h;
-
-      // Landing compression spring
-      const dw = 20;
-      const dc = 2 * 0.72 * dw;
-      this.dipV += (-dw * dw * this.dip - dc * this.dipV) * h;
-      this.dip = clamp(this.dip + this.dipV * h, -0.04, 0.025);
-    }
+    const damping = 20 * .72;
+    const wd = Math.sqrt(400 - damping ** 2);
+    const fade = Math.exp(-damping * stepDt);
+    const cosine = fade * Math.cos(wd * stepDt);
+    const sine = fade * Math.sin(wd * stepDt) / wd;
+    const dip = this.dip;
+    this.dip = clamp((cosine + damping * sine) * dip + sine * this.dipV, -.04, .025);
+    this.dipV = (cosine - damping * sine) * this.dipV - 400 * sine * dip;
 
   }
 
@@ -182,8 +187,8 @@ export class WeaponMotionLayer {
     const hipWeight = hipT * hipT * (1 - tac);
     const stride = reduceMotion ? 0 : Math.sin(this.sprintPhase);
     const strideAbs = reduceMotion ? 0 : Math.abs(Math.cos(this.sprintPhase));
-    const walkS = reduceMotion ? 0 : Math.sin(this.walkPhase) * (1 - tac) * (1 - ads * 0.78);
-    const walkC = reduceMotion ? 0 : Math.abs(Math.cos(this.walkPhase)) * (1 - tac) * (1 - ads * 0.82);
+    const walkS = reduceMotion ? 0 : Math.sin(this.walkPhase) * this.walkWeight * (1 - tac) * (1 - ads * 0.78);
+    const walkC = reduceMotion ? 0 : Math.abs(Math.cos(this.walkPhase)) * this.walkWeight * (1 - tac) * (1 - ads * 0.82);
 
     if (hipWeight > 1e-4) {
       const rest = FP_REST_POSE_BY_WEAPON[weaponId] || FP_REST_POSE_BY_WEAPON.rifle;

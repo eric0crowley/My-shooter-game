@@ -92,6 +92,7 @@ export function createFrameRunner({ state, deps }) {
       reduceMotion: preferences.reduceMotion,
     });
     const moveSpeed = dt > 0 ? Math.hypot(dxVisual, dzVisual) / dt : 0;
+    const sprintPose = !!(input.sprint && !player.sliding && moveSpeed > .4);
     skyline.update(dt);
     updateSky?.(dt);
     _activeMovers.length = 0;
@@ -123,7 +124,7 @@ export function createFrameRunner({ state, deps }) {
       speed: Math.min(13, moveSpeed),
       grounded: player.onGround || player.mantling,
       reduceMotion: preferences.reduceMotion,
-      sprinting: (input.sprint && !player.sliding) || player.mantling,
+      sprinting: sprintPose || player.mantling,
       crouching: player.crouchBlend > .5,
       holdBreath: state.sprintHeld || getTouchHoldBreath(),
     });
@@ -146,7 +147,7 @@ export function createFrameRunner({ state, deps }) {
         weapon,
         yaw,
         pitch: camera.rotation.x,
-        sprinting: !!(input.sprint && !player.sliding),
+        sprinting: sprintPose,
         onGround: !!(player.onGround || player.mantling),
         strafe: side / 9,
         moveSpeed,
