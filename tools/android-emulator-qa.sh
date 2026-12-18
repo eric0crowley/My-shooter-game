@@ -18,18 +18,19 @@ report_failure() {
 }
 trap report_failure EXIT
 stage=install
+sudo apt-get update -qq
+sudo apt-get install -y libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3
 sdkmanager --install emulator "$image"
-export ANDROID_AVD_HOME="$(mktemp -d)"
 export ANDROID_SERIAL=emulator-5554
 adb start-server
 if adb devices | grep -q '^emulator-5554'; then exit 1; fi
 stage=create
 echo no | avdmanager create avd -n gameQA -k "$image" --device pixel_5
-"$ANDROID_HOME/emulator/emulator" -avd gameQA -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 3072 > /tmp/game-emulator.log 2>&1 &
+"$ANDROID_HOME/emulator/emulator" -avd gameQA -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -cores 2 -memory 3072 > /tmp/game-emulator.log 2>&1 &
 pid=$!
 stage=boot
 for _ in {1..120}; do
-  if ! kill -0 "$pid"; then tail -50 /tmp/game-emulator.log; exit 1; fi
+  if ! kill -0 "$pid"; then tail -12 /tmp/game-emulator.log | sed "s/^/::error::/"; exit 1; fi
   if [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
   sleep 2
 done
