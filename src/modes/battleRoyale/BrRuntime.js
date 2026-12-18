@@ -436,6 +436,7 @@ export class BrRuntime {
       for (const entry of this.loot) {
         if (!entry.active) continue;
         if (Math.hypot(entry.x - px, entry.z - pz) > 1.85 || Math.abs((entry.y || 0) - py) > 1.8) continue;
+        if (!canReviveLineOfSight({ x: px, y: py, z: pz }, entry, colliders)) continue;
         const wasUnarmed = !!weapon.unarmed;
         const res = applyBrLoot(this.inventory, entry.item);
         if (!res.applied) continue;
@@ -563,7 +564,9 @@ export class BrRuntime {
         } else {
           const wasAlive = player.alive !== false && player.health > 0;
           if (wasAlive) this.lastDeathByStorm = true;
-          player.damage(dmg, null, { bypassArmor: true, bypassShield: true });
+          player.damage(dmg, null, { storm: true, bypassArmor: true, bypassShield: true });
+          // The synchronous death callback already settled the eliminated player.
+          if (player.alive === false && meActor?.alive === false) return;
           if (player.alive !== false && player.health > 0) this.lastDeathByStorm = false;
         }
         if (this.state.elapsed - this.stormBannerAt > 4.5 && player.alive) {

@@ -1,0 +1,67 @@
+import {BrDirector} from '../src/ai/BrBots.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PerspectiveCamera, Vector3} from 'three';
+import {Player} from '../src/player/Player.js';
+import {BrRuntime} from '../src/modes/battleRoyale/BrRuntime.js';
+import {BR} from '../src/modes/battleRoyale/BrMatch.js';
+import {brLootById} from '../src/modes/battleRoyale/BrLoot.js';
+
+function solo() {
+  const br=new BrRuntime();
+  br.squad=false;
+  br.state.reset([{id:'player'},{id:'bot'}]);
+  br.state.update(BR.prep+.1);
+  const camera=new PerspectiveCamera();
+  const player=new Player(camera,[],new Vector3(0,1.7,0));
+  const results=[];
+  const deps={camera,player,enemyMgr:{kills:0,enemies:[],colliders:[],lastAttacker:{brId:'bot'}},
+    weapon:{setTrigger(){}},combatFeed:{showBanner(){}},soundEffects:{pickup(){},death(){}},
+    scoreKeeper:{died(){}},matchStats:{playerDied(){}},statsActor:a=>a,
+    clearInput(){},updateHud(){},endGame:r=>results.push(r.br)};
+  player.onDeath=()=>br.onPlayerDeath(deps);
+  return {br,deps,results};
+}
+
+test('ground loot cannot pass through a solid wall; clearing it allows a single pickup',()=>{
+  const {br,deps}=solo();
+  const item=brLootById('ammo-rifle');
+  const entry=br.spawnLootEntry({x:1.5,z:0,item},[]);
+  deps.enemyMgr.colliders.push({minX:.7,maxX:.8,minY:0,maxY:3,minZ:-2,maxZ:2});
+  br.update(.05,deps);
+  assert.equal(entry.active,true);
+  deps.enemyMgr.colliders.length=0;
+  br.update(.05,deps);
+  br.update(.05,deps);
+  assert.equal(entry.active,false);
+  assert.equal(br.inventory.ammo.rifle,item.quantity);
+});
+
+for(const hz of [20,60,120]) test(`closed storm at ${hz} Hz: environmental DPS, one solo result, no stale attacker credit`,()=>{
+  const {br,deps,results}=solo();
+  br.storm.update(120);
+  assert.equal(br.storm.state,'closed');
+  deps.player.mutators={oneShot:true};
+  deps.player.armorFilter=()=>0;
+  for(let i=0;i<hz;i++)br.update(1/hz,deps);
+  assert.ok(Math.abs(deps.player.health-78)<1e-6);
+  for(let i=0;i<4*hz && deps.player.alive;i++)br.update(1/hz,deps);
+  assert.equal(results.length,1);
+  assert.equal(results[0].place,2);
+  assert.equal(br.state.actors.get('bot').kills,0);
+});
+
+test('bot pickups respect the same wall as player pickups',()=>{
+  const {br,deps}=solo();
+  const bot={group:{position:new Vector3()},brInventory:br.inventory};
+  const entry=br.spawnLootEntry({x:1.5,z:0,item:brLootById('ammo-rifle')},[]);
+  const director=new BrDirector(deps.enemyMgr,br.state,{
+    loot:br.loot,onLootPicked:e=>{e.active=false;},
+  });
+  deps.enemyMgr.colliders.push({minX:.7,maxX:.8,minY:0,maxY:3,minZ:-2,maxZ:2});
+  director.pickupNearbyLoot(bot);
+  assert.equal(entry.active,true);
+  deps.enemyMgr.colliders.length=0;
+  director.pickupNearbyLoot(bot);
+  assert.equal(entry.active,false);
+});
