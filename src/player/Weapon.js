@@ -936,6 +936,7 @@ export class Weapon {
         d.addScaledVector(realUp, Math.sin(ang) * rad);
         d.normalize();
       }
+      if (p === 0) this.onFireIntent?.(w.id, w.pellets > 1 ? dir : d);
       const targetHit = firstVisibleEnemyHit(this.raycaster, enemies, origin, d, w.range);
       const impact = traceAimRay(origin, d, w.range, { colliders: this.colliders, targetHit, penetration: penetrationFor(w) });
       const hit = impact.hit;

@@ -668,16 +668,15 @@ function updateHud() {
 
 // ---------- Explosions (grenades + barrels) ----------
 // Original implementation; the sample APK only contributed the system list.
-function sendEnemyDamage(enemy, amount) {
-  if (lanRole !== 'client' || !Number.isInteger(enemy.netId)) return;
-  // The host rejects single messages above 75 damage, so large blasts are split.
-  let remaining = amount;
-  while (remaining > 0.01) {
-    const part = Math.min(75, remaining);
-    remaining -= part;
-    void lanTransport.send({ type: 'damage', enemyId: enemy.netId, amount: part, ts: Date.now() }).catch(() => {});
-  }
+let guestActionSeq = 0;
+function sendGuestAction(type, direction, slot) {
+  if (lanRole !== 'client' || !lanMatchStarted || !running || !player.alive) return;
+  // Refresh the host-validated pose before the intent on the ordered transport.
+  // A rapid turn or weapon swap can otherwise precede the next 10 Hz snapshot.
+  void lanTransport.send({type:'player',state:getLocalPlayerState()}).catch(() => {});
+  void lanTransport.send({type, seq: ++guestActionSeq, aim: direction.toArray(), slot}).catch(() => {});
 }
+weapon.onFireIntent = (slot, dir) => sendGuestAction('fire', dir, slot);
 
 function triggerExplosion(position, { radius = 6, maxDamage = 120, source = 'grenade', barrel = null, owner = null, selfDamage = true } = {}) {
   enemyMgr.hearAt(position, 'explosion');   // v1.8: an explosion is heard from much farther away
@@ -700,8 +699,10 @@ function triggerExplosion(position, { radius = 6, maxDamage = 120, source = 'gre
   let hitEnemy = false, killed = false;
   for (const { candidate, amount } of hits) {
     if (candidate.kind === 'enemy') {
-      candidate.enemy.takeDamage(amount, { explosion: true, by: owner, from: position });
-      sendEnemyDamage(candidate.enemy, amount);
+      const previous = remoteDamage;
+      if (owner?.remote) remoteDamage = true;
+      try { candidate.enemy.takeDamage(amount, { explosion: true, by: owner, from: position }); }
+      finally { remoteDamage = previous; }
       hitEnemy = true;
       killed ||= candidate.enemy.alive === false;
     } else if (candidate.kind === 'barrel') {
@@ -724,6 +725,7 @@ function throwGrenade() {
     if (grenades.count <= 0) soundEffects.emptyGrenade();
     return;
   }
+  if (lanRole === 'client') sendGuestAction('throw', camera.getWorldDirection(_muzzleDir));
   soundEffects.grenadeThrow();
   if (typeof playerBodyCtl !== 'undefined') playerBodyCtl?.throwGrenade?.();
   if (typeof callouts !== 'undefined') callouts.trigger('grenade');
@@ -1061,7 +1063,7 @@ enemyMgr.onSndEvent = (event, bot) => {
 const { flushPendingKills, runFeedDemo } = bindCombatEvents({
   camera, world, player, weapon, enemyMgr, hud, shotEffects, killFx, damageFlinch, weaponMotion, killcamRing, killcamReplay, cameraFeel, haptics,
   soundEffects, combatFeed, scoreKeeper, matchStats, statsActor, callouts, preferences, numberFa,
-  isTeamMode, relativeBearing, groundSurface, sendEnemyDamage, creditKill,
+  isTeamMode, relativeBearing, groundSurface, creditKill,
   getPhase2: () => phase2, getPlayerBodyCtl: () => playerBodyCtl, getZombiePerks: () => zombiePerks, getZombieSession: () => zombieSession,
   offerPerks: () => offerPerks(), gunGameDeath, teamPlayerDied, ffaPlayerDied, sndPlayerDied,
   brRuntime, clearInput, endGame: (o) => endGame(o),
@@ -1103,6 +1105,7 @@ function showMainMenu() {
 installProgressTransfer({ document, storage: window.localStorage, clipboard: navigator.clipboard,
   confirmImport: s => window.confirm(`پیشرفت فعلی با ${s.matches} مسابقه و ${s.coins} سکهٔ این کد جایگزین می‌شود. ادامه؟`), onApplied: () => location.reload() });
 const lanGlue = createLanGlue({
+  grenades, barrels, ballistics,
   THREE, document, location, window, sessionStore, preferenceStorage, MAPS, DEFAULT_PORT,
   world, worldMaxY, player, weapon, input, enemyMgr, networkPlayers, lanTransport, soundEffects,
   canRender: () => contextRecovery.canRender, recoverDailyProgress, resolveCircleBoxes,

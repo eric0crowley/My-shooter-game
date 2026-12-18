@@ -254,3 +254,30 @@ test('only the current host can deliver state to guests, including after migrati
     }finally{await Promise.all([host.close(),a.close(),b.close()]);}
   });
 });
+
+test('ordered relay pose and fire hit host geometry, never client-specified damage',async()=>{
+  const THREE=await import('three');
+  const {processHostLanMessage,makePlayerState}=await import('../src/lan/Glue.js');
+  await withRelay(async url=>{
+    const host=new RelayTransport({url}), guest=new RelayTransport({url});
+    try {
+      await host.startHost(); await guest.connect(host.roomCode);
+      const mesh=new THREE.Mesh(new THREE.BoxGeometry(2,2,1));
+      mesh.position.set(0,1.7,-6);
+      const hits=[];
+      mesh.userData.enemy={alive:true,takeDamage:n=>hits.push(n)};
+      const ctx={lanMatchStarted:true,lanPeers:new Map([[guest.peerId,{joined:true,playerId:'guest'}]]),
+        remotePlayerStates:new Map(),player:{maxHealth:100},enemyMgr:{getMeshes:()=>[mesh]},colliders:[],
+        makePlayerState:(id,name,s)=>makePlayerState(id,name,s,{worldBounds:50,maxHealth:100,clamp:THREE.MathUtils.clamp}),
+        lanTransport:host};
+      await host.listen('message',({peerId,message})=>processHostLanMessage(peerId,message,ctx));
+      const ack=waitFor(guest,'message');
+      await guest.send({type:'player',state:{x:0,y:1.7,z:0,yaw:0,pitch:0,weapon:'rifle'}});
+      await guest.send({type:'damage',enemyId:1,amount:75});
+      await guest.send({type:'fire',slot:'rifle',seq:1,aim:[0,0,-1],amount:1000});
+      await guest.send({type:'ping',t:1});
+      await ack;
+      assert.deepEqual(hits,[22]);
+    }finally{await Promise.all([host.close(),guest.close()]);}
+  });
+});

@@ -28,7 +28,6 @@ export function bindCombatEvents({
   isTeamMode,
   relativeBearing,
   groundSurface,
-  sendEnemyDamage,
   creditKill,
   getPhase2,
   getPlayerBodyCtl,
@@ -108,7 +107,6 @@ export function bindCombatEvents({
         shotEffects.bloodHit(point, dir, { gore: preferences.gore, headshot: part === 'head', kill: enemy.alive === false, floorY: enemy.group?.position?.y || 0, colliders: world?.colliders });
       }
     }
-    sendEnemyDamage(enemy, amount);
   };
 
   player.onDamage = (amount, source) => {

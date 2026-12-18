@@ -40,7 +40,7 @@ test('actual match rule blocks death, pause, game over and S&D prep or bomb acti
 
 test('actual grenade action follows the same combat gate',()=>{
   let throws=0,sounds=0,allowed=false;
-  const ctx={canPlayerAttack:()=>allowed,grenades:{count:2,throwFrom(){throws++;return true;}},camera:{},player:{vel:{}},soundEffects:{grenadeThrow(){sounds++;}},updateHud(){}};
+  const ctx={lanRole:null,canPlayerAttack:()=>allowed,grenades:{count:2,throwFrom(){throws++;return true;}},camera:{},player:{vel:{}},soundEffects:{grenadeThrow(){sounds++;}},updateHud(){}};
   const go=extract('function throwGrenade() {','\nweapon.onHit = (info) => {',ctx);
   go();assert.equal(throws,0);allowed=true;go();assert.equal(throws,1);assert.equal(sounds,1);
 });

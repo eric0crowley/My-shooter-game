@@ -28,17 +28,17 @@ test('host rejects damage from unknown, unjoined, or removed peers', async () =>
   assert.deepEqual(h.damage, []);
 });
 
-test('joined peer damage is accepted only during a match and with valid bounds', async () => {
+test('legacy damage is rejected even for a joined living guest', async () => {
   const h = harness({ joined: true });
   for (const amount of [NaN, Infinity, 0, -1, 76, 'bad']) await h.handle('p', { type: 'damage', enemyId: 3, amount });
   await h.handle('p', { type: 'damage', enemyId: 99, amount: 20 });
   assert.deepEqual(h.damage, []);
   await h.handle('p', { type: 'damage', enemyId: 3, amount: 20 });
-  assert.deepEqual(h.damage, [20]);
+  assert.deepEqual(h.damage, []);
   assert.equal(h.ctx.remoteDamage, false, 'temporary attribution must be restored');
   h.ctx.lanMatchStarted = false;
   await h.handle('p', { type: 'damage', enemyId: 3, amount: 20 });
-  assert.deepEqual(h.damage, [20]);
+  assert.deepEqual(h.damage, []);
 });
 
 test('host requires a living snapshot and numeric fields before admitting damage',async()=>{

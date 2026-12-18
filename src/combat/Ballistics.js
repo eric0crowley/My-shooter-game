@@ -268,7 +268,8 @@ export class BallisticSystem {
           });
           const enemy = findEnemyFromObject(impact.hit.object);
           if (enemy) {
-            enemy.takeDamage(dmg, { part, from: p.origin });
+            if (weapon?.resolveRemoteHit) weapon.resolveRemoteHit(enemy, dmg, { part, from: p.origin });
+            else enemy.takeDamage(dmg, { part, from: p.origin });
             weapon?.onEnemyHit?.(enemy, dmg, impact.hit.point, _segDir, part);
             weapon?.onHit?.({ headshot: part === 'head', killed: enemy.alive === false });
           }
@@ -380,6 +381,7 @@ export class BallisticSystem {
         _zeroUp.crossVectors(_zeroUp, _pelletDir).normalize();
         _pelletDir.addScaledVector(_zeroUp, Math.tan(zeroPitch)).normalize();
       }
+      if (p === 0) weapon.onFireIntent?.(w.id, _pelletDir);
       this.spawn({
         origin: _origin,
         dir: _pelletDir,

@@ -124,11 +124,11 @@ test('processHostLanMessage enforces 12-player ceiling, answers ping/pong, and a
   await processHostLanMessage('p1', { type: 'damage', enemyId: 3, amount: 40, ts: 5000 }, ctx);
   assert.deepEqual(enemy.hits, []);
 
-  // Current timestamp hit passes, rapid second burst rejected by rateValidator
+  // Even a current timestamp cannot authorize legacy damage
   hist.record(5100, [enemy]);
   await processHostLanMessage('p1', { type: 'damage', enemyId: 3, amount: 60, ts: 5100 }, ctx);
   await processHostLanMessage('p1', { type: 'damage', enemyId: 3, amount: 60, ts: 5110 }, ctx);
-  assert.deepEqual(enemy.hits, [60]);
+  assert.deepEqual(enemy.hits, []);
 
   const snap = buildLanPlayersSnapshot({ id: 'host' }, new Map(Array.from({ length: 11 }, (_, i) => [`p${i}`, { id: `p${i}` }])));
   assert.equal(snap.length, 12);

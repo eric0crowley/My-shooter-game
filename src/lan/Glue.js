@@ -1,3 +1,4 @@
+import { resolveGuestAction } from './HostCombat.js';
 // LAN & Relay lobby/session glue extracted from src/main.js (step 4 of docs/MAIN-SPLIT-FA.md).
 import { resolveReloadPhase } from '../player/ReloadHands.js';
 import { LagCompensationHistory, PeerRateValidator, NetMetricsTracker } from '../net/Netcode.js';
@@ -222,33 +223,14 @@ export async function processHostLanMessage(peerId, message, ctx) {
       state.alive = previous?.alive ?? true;
       if (ctx.rateValidator) state = ctx.rateValidator.validateMovement(peerId, state, nowMs);
       ctx.remotePlayerStates.set(peerId, state);
+      peer.lastPoseAt = nowMs;
     }
     return;
   }
 
-  // Ignore damage until this transport peer has actually joined the room.
-  // Also enforce host DPS/rate validation and optional lag-compensated position check.
-  if (message.type === 'damage' && ctx.lanMatchStarted && peer?.joined) {
-    const shooter = ctx.remotePlayerStates.get(peerId);
-    if (!shooter?.alive || !(shooter.health > 0)) return;
-    const id = message.enemyId;
-    const amount = message.amount;
-    if (!Number.isInteger(id) || !Number.isFinite(amount) || amount <= 0 || amount > 75) return;
-    const enemy = ctx.enemyMgr.enemies.find((candidate) => candidate.netId === id);
-    if (!enemy?.alive) return;
-    if (ctx.lagHistory && Number.isFinite(Number(message.ts))) {
-      const rewound = ctx.lagHistory.rewind(`e:${id}`, Number(message.ts), { nowMs });
-      if (rewound && enemy.group?.position) {
-        const drift = Math.hypot(
-          rewound.x - enemy.group.position.x,
-          rewound.z - enemy.group.position.z,
-        );
-        if (drift > 6.5) return;
-      }
-    }
-    if (ctx.rateValidator && !ctx.rateValidator.validateDamage(peerId, amount, nowMs)) return;
-    ctx.remoteDamage = true;
-    try { enemy.takeDamage(amount); } finally { ctx.remoteDamage = false; }
+  if ((message.type === 'fire' || message.type === 'throw') && ctx.lanMatchStarted && peer?.joined) {
+    if (ctx.running === false || nowMs - peer.lastPoseAt > 500) return;
+    resolveGuestAction(ctx, peer, ctx.remotePlayerStates.get(peerId), message, nowMs);
     return;
   }
 
@@ -602,6 +584,7 @@ export function createLanGlue(deps) {
     state.activeMode = mode === 'zombie' ? 'zombie' : 'training';
     state.lanMatchStarted = true;
     state.localShotCount = 0;
+    for (const peer of lanPeers.values()) peer.combat = null;
     pauseScreen.style.display = 'none';
     getPostMatch()?.close();
     if (overScreen) overScreen.style.display = 'none';
@@ -655,6 +638,9 @@ export function createLanGlue(deps) {
   }
 
   const hostCtx = {
+    colliders: world.colliders, grenades: deps.grenades, barrels: deps.barrels, ballistics: deps.ballistics,
+    get gameOver() { return state.gameOver; },
+    get running() { return state.running; },
     lanPeers,
     remotePlayerStates,
     enemyMgr,

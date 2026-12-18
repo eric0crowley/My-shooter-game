@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 import * as THREE from 'three';
 import { NetworkPlayers } from '../src/net/NetworkPlayers.js';
 import { chooseBodyClip } from '../src/player/ThirdPerson.js';
@@ -13,14 +12,6 @@ import {
   buildLocalPlayerState,
   createEnemyTargetsResolver,
 } from '../src/lan/Glue.js';
-
-const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-function extractSlice(startMarker, endMarker) {
-  const a = mainSrc.indexOf(startMarker);
-  const b = mainSrc.indexOf(endMarker, a);
-  assert.ok(a >= 0 && b > a, `Missing slice: ${startMarker} -> ${endMarker}`);
-  return mainSrc.slice(a, b);
-}
 
 test('LAN host assigns unique free spawn slots across disconnects, rejoins, and churn', async () => {
   const welcomeByPeer = new Map();
@@ -349,29 +340,10 @@ test('LAN client EnemyManager plays death anim/audio, footsteps, and zombie wave
   assert.deepEqual(started, [2]);
 });
 
-test('LAN client weapon.onEnemyHit splits >75 sniper/headshot damage through sendEnemyDamage', () => {
-  const sendSlice = extractSlice('function sendEnemyDamage(', 'function triggerExplosion(');
-  const combatSrc = readFileSync(new URL('../src/match/CombatFeedbackBinder.js', import.meta.url), 'utf8');
-  const hitStart = combatSrc.indexOf('weapon.onEnemyHit =');
-  const hitEnd = combatSrc.indexOf('player.onDamage =', hitStart);
-  assert.ok(hitStart > 0 && hitEnd > hitStart);
-  const hitSlice = combatSrc.slice(hitStart, hitEnd);
-
-  const sent = [];
-  const ctx = {
-    lanRole: 'client',
-    lanTransport: { send: async (msg) => sent.push({ type: msg.type, enemyId: msg.enemyId, amount: msg.amount }) },
-    weapon: { skinFx: null },
-    shotEffects: { bloodHit() {} },
-    preferences: { gore: false },
-    killFx: { play() {} },
-  };
-  vm.runInNewContext(sendSlice + '\n' + hitSlice, ctx);
-  ctx.weapon.onEnemyHit({ netId: 7, alive: true }, 105, null, null, 'head');
-  assert.deepEqual(sent, [
-    { type: 'damage', enemyId: 7, amount: 75 },
-    { type: 'damage', enemyId: 7, amount: 30 },
-  ]);
+test('client sends fire intent instead of damage reports for bullets or explosions', () => {
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(main,/weapon.onFireIntent/);
+  assert.doesNotMatch(main,/sendEnemyDamage/);
 });
 
 test('NetworkPlayers fires onDeath only once per live->dead transition', () => {

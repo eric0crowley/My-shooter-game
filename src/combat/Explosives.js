@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeColoured } from '../render/StaticBatcher.js';
 import { segmentIntersectsBox3D, spawnFloorAt } from '../core/collision.js';
-import { invalidateColliderBvh } from '../core/ColliderBvh.js';
+import { firstColliderSegmentHit, invalidateColliderBvh } from '../core/ColliderBvh.js';
 
 // Grenades, explosive barrels and the shared explosion model.
 // Design reference only: the sample APK's script names (GrenadeObject,
@@ -176,6 +176,18 @@ export function grenadeLaunch(origin, direction, playerVelocity = { x: 0, z: 0 }
   };
 }
 
+// The forward spawn offset must not skip a thin wall before physics starts.
+export function safeGrenadeLaunch(origin, direction, velocity, colliders) {
+  const launch = grenadeLaunch(origin, direction, velocity);
+  const hit = firstColliderSegmentHit(origin, launch.pos, colliders, 1);
+  if (hit) {
+    const length = Math.hypot(launch.pos.x-origin.x, launch.pos.y-origin.y, launch.pos.z-origin.z);
+    const t = Math.max(0, hit.t - (GRENADE.size + .005) / length);
+    for (const axis of ['x','y','z']) launch.pos[axis] = origin[axis] + (launch.pos[axis]-origin[axis])*t;
+  }
+  return launch;
+}
+
 export class GrenadeSystem {
   constructor(scene, colliders, bounds, onExplode) {
     this.scene = scene;
@@ -217,7 +229,7 @@ export class GrenadeSystem {
     const direction = new THREE.Vector3();
     camera.getWorldPosition(origin);
     camera.getWorldDirection(direction);
-    const state = grenadeLaunch(origin, direction, playerVelocity);
+    const state = safeGrenadeLaunch(origin, direction, playerVelocity, this.colliders);
     state.mesh = this.makeMesh();
     state.mesh.position.set(state.pos.x, state.pos.y, state.pos.z);
     state.spin = (Math.random() - 0.5) * 18;
