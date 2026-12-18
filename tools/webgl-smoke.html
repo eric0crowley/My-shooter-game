@@ -181,6 +181,16 @@ try {
     const sky = addSky(scene);
     setSkyColors(sky, { horizon: 0xbfd4dc, zenith: 0x3b6c8c, sun: [10, 20, 10] });
     renderPass(record, renderer, scene, camera, 'sky');
+    const gl = renderer.getContext();
+    const pixels = () => {
+      const data = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+      gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      return data;
+    };
+    const before = pixels();
+    camera.position.set(160, 190, -150);
+    renderer.render(scene, camera);
+    if (pixels().some((x, i) => Math.abs(x - before[i]) > 1)) throw Error('Sky shifts with camera translation');
   });
 
   runCase('ExplosionEffects', ({ scene, camera, renderer, record }) => {
