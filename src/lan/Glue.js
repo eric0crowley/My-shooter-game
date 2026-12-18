@@ -98,20 +98,32 @@ export function createEnemyTargetsResolver({ player, isHostStarted, remotePlayer
   const lanTargets = [player];
   const pool = new Map();
   return function getEnemyTargets() {
-    if (!isHostStarted()) return solo;
+    const active = isHostStarted();
+    // Retire cached actors when a peer leaves or dies. AI can still hold
+    // references between target scans, including across a rematch.
+    for (const [id, actor] of pool) {
+      if (!active || !remotePlayerStates.get(id)?.alive || actor.peer !== lanPeers.get(id) || !actor.peer.joined) {
+        actor.alive = false;
+        pool.delete(id);
+      }
+    }
+    if (!active) return solo;
     lanTargets.length = 1;
     for (const [peerId, state] of remotePlayerStates) {
-      if (!state.alive) continue;
+      const peer = lanPeers.get(peerId);
+      if (!state.alive || !peer?.joined) continue;
       let entry = pool.get(peerId);
       if (!entry) {
         entry = {
-          alive: true,
+          peer, alive: true,
           camera: { position: new Vec3(state.x, state.y, state.z) },
           damage(amount, source) {
             const current = remotePlayerStates.get(peerId);
-            if (!current?.alive || !lanPeers.get(peerId)?.joined) return;
+            if (!entry.alive || !current?.alive || !peer.joined || lanPeers.get(peerId) !== peer) return;
+            if (!Number.isFinite(amount) || amount <= 0) return;
             current.health = Math.max(0, current.health - amount);
             current.alive = current.health > 0;
+            entry.alive = current.alive;
             const src = source && Number.isFinite(source.x) && Number.isFinite(source.z)
               ? {
                 x: Math.round(source.x * 100) / 100,
@@ -275,8 +287,8 @@ export function processClientLanMessage(message, ctx) {
     ctx.netMetrics?.recordPong?.(Number(message.t), ctx.nowMs?.() ?? Date.now());
     ctx.clearReconnectTimer?.();
   } else if (message.type === 'playerDamage' && ctx.lanMatchStarted) {
-    const amount = Number(message.amount);
-    if (Number.isFinite(amount) && amount > 0 && amount <= 32) {
+    const amount = message.amount;
+    if (Number.isFinite(amount) && amount > 0 && amount <= (ctx.player.maxHealth || 100)) {
       ctx.player.damage(
         amount,
         message.source && Number.isFinite(message.source.x) && Number.isFinite(message.source.z)

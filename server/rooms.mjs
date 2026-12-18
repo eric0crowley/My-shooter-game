@@ -106,6 +106,8 @@ export class RoomRegistry {
   recipients(code, fromId, to = null) {
     const room = this.room(normalizeRoomCode(code));
     if (!room?.peers.has(fromId)) return [];
+    // Star topology: only the elected host may deliver gameplay frames to guests.
+    if (fromId !== room.hostId) return !to || to === room.hostId ? [room.hostId] : [];
     if (to) return room.peers.has(to) && to !== fromId ? [to] : [];
     return [...room.peers.keys()].filter(id => id !== fromId);
   }

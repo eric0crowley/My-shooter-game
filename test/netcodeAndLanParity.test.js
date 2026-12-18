@@ -170,3 +170,11 @@ test('transport peer cannot claim host, duplicate or swap a live identity',async
   assert.equal(ctx.lanPeers.size,1);
   assert.equal(ctx.lanPeers.get('a').playerId,'guest');
 });
+
+test('DPS budget rolls across the previous fixed reset boundary',()=>{
+  const validator=new PeerRateValidator({maxDamagePerSec:100});
+  assert.ok(validator.validateDamage('p',1,2000));
+  assert.ok(validator.validateDamage('p',75,2950));
+  assert.equal(validator.validateDamage('p',75,3001),false);
+  assert.ok(validator.validateDamage('p',75,3950));
+});

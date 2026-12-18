@@ -93,7 +93,7 @@ export class PeerRateValidator {
         lastPos: null,
         lastAlive: null,
         lastDamageAt: -Infinity,
-        damageWindowStart: 0,
+        damageEvents: [],
         damageInWindow: 0,
         violations: 0,
       };
@@ -163,15 +163,17 @@ export class PeerRateValidator {
       e.violations++;
       return false;
     }
-    if (nowMs - e.damageWindowStart > 1000) {
-      e.damageWindowStart = nowMs;
-      e.damageInWindow = 0;
+    // Rolling host-time window: adjacent bursts must not straddle a reset.
+    while (e.damageEvents.length && nowMs - e.damageEvents[0].at >= 1000) {
+      e.damageInWindow -= e.damageEvents.shift().amount;
     }
+    if (!e.damageEvents.length) e.damageInWindow = 0;
     if (e.damageInWindow + amount > this.maxDamagePerSec) {
       e.violations++;
       return false;
     }
     e.lastDamageAt = nowMs;
+    e.damageEvents.push({at:nowMs,amount});
     e.damageInWindow += amount;
     return true;
   }

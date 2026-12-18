@@ -230,3 +230,27 @@ test('session listener follows endpoint changes and detaches after late relay cr
   session.relay.emit('message',4);
   assert.deepEqual(seen,[1,3]);
 });
+
+test('only the current host can deliver state to guests, including after migration',async()=>{
+  await withRelay(async url=>{
+    const [host,a,b]=Array.from({length:3},()=>new RelayTransport({url}));
+    try {
+      await host.startHost(); await a.connect(host.roomCode); await b.connect(host.roomCode);
+      const seen=[];
+      await b.listen('message',event=>seen.push(event.message.type));
+      const ack=waitFor(host,'message');
+      await a.sendTo(b.peerId,{type:'playerDamage',amount:10});
+      await a.send({type:'state'});
+      await ack;
+      const delivered=waitFor(b,'message');
+      await host.send({type:'welcome'}); await delivered;
+      assert.deepEqual(seen,['welcome']);
+      const changed=waitFor(b,'hostChanged');
+      await host.close(); await changed;
+      assert.equal(b.hostId,a.peerId);
+      const fresh=waitFor(b,'message');
+      await a.send({type:'state'}); await fresh;
+      assert.deepEqual(seen,['welcome','state']);
+    }finally{await Promise.all([host.close(),a.close(),b.close()]);}
+  });
+});

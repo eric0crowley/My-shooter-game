@@ -81,6 +81,7 @@ export function createRelayServer({ port = PORT, host = HOST, idleMs = IDLE_MS, 
           code: join.code,
           peerId: join.peer.id,
           isHost: join.isHost,
+          hostId: join.hostId,
           peers: join.peers.map(p => ({ peerId: p.id, name: p.name })),
         });
         toRoom(join.code, { t: 'peer-joined', peerId: join.peer.id, name: join.peer.name }, join.peer.id);

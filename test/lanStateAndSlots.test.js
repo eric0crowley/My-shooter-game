@@ -470,3 +470,25 @@ test('LAN client ignores already-dead initial enemies and replays live bot shots
   assert.equal(client.enemies[1].shotSeq, 35, 'shotSeq jump is clamped to +32 instead of adopting 1e12');
 });
 
+
+test('LAN heavy hits reach the guest, and stale bot targets cannot damage a replacement peer',()=>{
+  const peers=new Map([['p',{joined:true}]]);
+  const states=new Map([['p',{x:0,y:1.7,z:0,alive:true,health:40}]]);
+  const received=[];
+  const resolve=createEnemyTargetsResolver({player:{},isHostStarted:()=>true,remotePlayerStates:states,
+    lanPeers:peers,Vec3:THREE.Vector3,lanTransport:{async sendTo(_,msg){
+      processClientLanMessage(msg,{lanMatchStarted:true,player:{damage:n=>received.push(n)},updateHud(){}});
+    }}});
+  const first=resolve()[1];
+  first.damage(-2); first.damage(NaN); first.damage(45);
+  assert.equal(first.alive,false);
+  assert.deepEqual(received,[45]);
+  assert.equal(resolve().length,1);
+  states.set('p',{x:0,y:1.7,z:0,alive:true,health:100});
+  const second=resolve()[1];
+  peers.set('p',{joined:true});
+  second.damage(20);
+  assert.notEqual(resolve()[1],second);
+  assert.equal(second.alive,false);
+  assert.equal(states.get('p').health,100);
+});

@@ -25,6 +25,7 @@ export class RelayTransport {
     this.role = null;
     this.roomCode = null;
     this.peerId = null;
+    this.hostId = null;
     this.isHost = false;
     this.joined = false;
     this.socket = null;
@@ -103,6 +104,8 @@ export class RelayTransport {
           this.joined = true; joined = true; done = true; clearTimeout(timer);
           this.roomCode = msg.code;
           this.peerId = msg.peerId;
+          // Older relays send a server-sorted roster (RoomRegistry.peers puts host first).
+          this.hostId = msg.hostId || msg.peers?.[0]?.peerId || null;
           this.isHost = !!msg.isHost;
           this.role = this.isHost ? 'host' : 'client';
           this.peers = new Map((msg.peers || []).map(p => [p.peerId, p]));
@@ -143,12 +146,17 @@ export class RelayTransport {
       return;
     }
     if (msg.t === 'host') {
+      this.hostId = msg.peerId;
       this.isHost = msg.peerId === this.peerId;
       this.role = this.isHost ? 'host' : 'client';
       this.emit('hostChanged', { peerId: msg.peerId, isHost: this.isHost });
       return;
     }
-    if (msg.t === 'msg') { this.emit('message', { peerId: msg.from, message: msg.data }); return; }
+    if (msg.t === 'msg') {
+      if (!this.isHost && (!this.hostId || msg.from !== this.hostId)) return;
+      this.emit('message', { peerId: msg.from, message: msg.data });
+      return;
+    }
     if (msg.t === 'error') { this.emit('error', { code: msg.code, message: this.errorText(msg.code) }); }
   }
 
@@ -208,6 +216,7 @@ export class RelayTransport {
     this.socket = null;
     this.roomCode = null;
     this.peerId = null;
+    this.hostId = null;
     this.isHost = false;
     this.peers.clear();
     if (!socket) return;
