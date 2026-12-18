@@ -1,4 +1,4 @@
-import { guestSpawn } from './Spawn.js';
+import { guestSpawn, seedGuestMovement } from './Spawn.js';
 import { resolveGuestAction } from './HostCombat.js';
 // LAN & Relay lobby/session glue extracted from src/main.js (step 4 of docs/MAIN-SPLIT-FA.md).
 import { resolveReloadPhase } from '../player/ReloadHands.js';
@@ -216,6 +216,7 @@ export async function processHostLanMessage(peerId, message, ctx) {
   }
 
   if (message.type === 'player' && peer?.joined && message.state) {
+    if (ctx.lanMatchStarted === false) return;
     peer.lastPoseAt = -Infinity;
     const playerId = peer.playerId || peerId;
     let state = ctx.makePlayerState(playerId, peer.name, message.state);
@@ -594,10 +595,7 @@ export function createLanGlue(deps) {
     pauseScreen.style.display = 'none';
     getPostMatch()?.close();
     if (overScreen) overScreen.style.display = 'none';
-    for (const st of remotePlayerStates.values()) {
-      st.health = player.maxHealth;
-      st.alive = true;
-    }
+    remotePlayerStates.clear();
     clearReconnectTimer();
     netMetrics.reset();
     lagHistory.clear();
@@ -605,6 +603,7 @@ export function createLanGlue(deps) {
     stateSeq = 0;
     pingTimer = 0;
     resetGame(state.activeMode);
+    if (role === 'host') seedGuestMovement(world, lanPeers, rateValidator, Date.now());
     state.loadingMatchPrepared = true;
     enemyMgr.networkClient = role === 'client';
     if (role === 'client') {

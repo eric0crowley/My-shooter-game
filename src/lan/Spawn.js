@@ -28,3 +28,11 @@ export function guestSpawn(world, slot) {
   }
   return spawn;
 }
+
+// Fresh rounds only: migration retains live positions, not lobby slots.
+export function seedGuestMovement(world, peers, validator, nowMs) {
+  for (const [id, peer] of peers) {
+    if (!peer.joined || !Number.isInteger(peer.spawnSlot)) continue;
+    validator.validateMovement(id, guestSpawn(world, peer.spawnSlot), nowMs);
+  }
+}

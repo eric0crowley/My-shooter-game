@@ -214,3 +214,24 @@ test('eleven guest slots stay distinct on a constrained elevated spawn deck',asy
     for(const q of slots.slice(0,i))assert.ok(Math.hypot(p.x-q.x,p.z-q.z)>=1.1);
   }
 });
+
+test('host bounds first guest pose from assigned slot across LAN arenas',async()=>{
+  const {Scene}=await import('three');
+  const {buildMap}=await import('../src/maps/index.js');
+  const {withCanvasMock}=await import('../tools/perf-baseline.mjs');
+  const {guestSpawn,seedGuestMovement}=await import('../src/lan/Spawn.js');
+  for(const id of ['yard','range','harbor','shahrak','bazaar','persepolis','metro','lenj','outpost']){
+    const world=withCanvasMock(()=>buildMap(id,new Scene(),{tier:'low'}));
+    const peers=new Map(Array.from({length:11},(_,i)=>[String(i),{joined:true,spawnSlot:i+1}]));
+    const rate=new PeerRateValidator();
+    seedGuestMovement(world,peers,rate,100);
+    const used=[world.playerSpawn];
+    for(const [key,peer] of peers){
+      const p=guestSpawn(world,peer.spawnSlot);
+      assert.ok(used.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>=1.1),id);
+      used.push(p);
+      const accepted=rate.validateMovement(key,{x:p.x+100,y:p.y,z:p.z},100,world.colliders);
+      assert.ok(!accepted || accepted.x-p.x<=1.50001,id);
+    }
+  }
+});

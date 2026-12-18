@@ -238,8 +238,12 @@ test('L1-4: LAN host rejects guest-authorized healing and rematch resets dead pe
     },
   });
   glue.startLanMatch('zombie');
-  assert.equal(remoteState.alive, true, 'rematch revives dead remote player');
-  assert.equal(remoteState.health, 100, 'rematch restores full remote health');
+  assert.equal(hCtx.remotePlayerStates.size, 0, 'stale actors cannot be targeted before a new pose');
+  hCtx.makePlayerState = () => ({ ...remoteState });
+  await processHostLanMessage('p1', {type:'player', state:remoteState}, hCtx);
+  const revived = hCtx.remotePlayerStates.get('p1');
+  assert.equal(revived.alive, true, 'rematch revives dead remote player');
+  assert.equal(revived.health, 100, 'rematch restores full remote health');
   assert.equal(state.localShotCount, 0);
   assert.equal(pauseScreen.style.display, 'none');
 });
