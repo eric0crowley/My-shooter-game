@@ -159,6 +159,9 @@ export function bindCombatEvents({
   };
   player.onLand = (speed) => {
     soundEffects.land(speed, groundSurface());
+    if (speed >= 5 && player.alive !== false) {
+      enemyMgr.hearAt?.({ x: camera.position.x, y: player.floorY ?? 0, z: camera.position.z }, 'land', { playerNoise: true });
+    }
     weapon.land(speed);
     weaponMotion?.onLand?.(speed);
     cameraFeel.land(speed);

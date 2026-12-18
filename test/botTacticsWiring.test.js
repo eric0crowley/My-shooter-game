@@ -147,3 +147,37 @@ test('a visible incumbent survives small distance changes but switching targets 
   assert.equal(bot.targetSpeed,0);
   assert.equal(bot.contactTime,0);
 });
+
+test('footstep awareness respects floors, allies, sprint range and recent shots',()=>{
+  const near=fakeBot({x:5}), far=fakeBot({x:9}), ally=fakeBot(), upstairs=fakeBot();
+  upstairs.group.position.y=12;
+  ally.team='ally';
+  const {director,manager}=fixture({bots:[near,far,ally,upstairs],elapsed:2});
+  const noise=type=>director.hear({x:0,y:0,z:0},type,{playerNoise:true});
+  assert.equal(noise('step'),1);
+  assert.equal(near.heard.type,'step');
+  assert.equal(noise('sprint'),2);
+  assert.equal(far.heard.type,'sprint');
+  assert.equal(ally.heard,undefined);
+  assert.equal(upstairs.heard,undefined);
+  director.hear({x:3,z:0},'shot');
+  assert.equal(noise('land'),0);
+  assert.equal(near.heard.type,'shot');
+  manager.elapsed+=1;
+  assert.equal(noise('land'),1);
+});
+
+test('crouch walking allows a rear approach, not frontal invisibility or sliding stealth',()=>{
+  const bot=fakeBot();
+  bot.hasLineOfSight=()=>true;
+  const {director}=fixture({bots:[bot],elapsed:12});
+  const opp={isPlayer:true,player:{crouchBlend:1},pos:{x:0,z:-5}};
+  assert.equal(director.canSense(bot,opp,[]),false);
+  opp.player.sliding=true;
+  assert.equal(director.canSense(bot,opp,[]),true);
+  opp.player.sliding=false;
+  opp.pos.z=5;
+  assert.equal(director.canSense(bot,opp,[]),true);
+  bot.hasLineOfSight=()=>false;
+  assert.equal(director.canSense(bot,opp,[]),false);
+});

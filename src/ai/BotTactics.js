@@ -54,7 +54,8 @@ export function hears(listener, event) {
   if (!listener || !event) return false;
   if (![listener.x, listener.z, event.x, event.z].every(Number.isFinite)) return false;
   const r = hearingRadius(event.type, event);
-  return Math.hypot(event.x - listener.x, event.z - listener.z) <= r;
+  const dy = Number.isFinite(event.y) && Number.isFinite(listener.y) ? event.y - listener.y : 0;
+  return Math.hypot(event.x - listener.x, dy, event.z - listener.z) <= r;
 }
 
 // ---------------------------------------------------------------- personalities

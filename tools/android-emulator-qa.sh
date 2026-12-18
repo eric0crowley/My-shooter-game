@@ -10,6 +10,11 @@ report_failure() {
   local status=$?
   if (( status != 0 )); then
     echo "::error::Android QA failed during $stage; free disk: $(df -h . | tail -1 | awk '{print $4}')"
+    if [[ $stage == instrumentation ]]; then
+      timeout 10s adb logcat -d -s GameQA:I AndroidRuntime:E TestRunner:E chromium:E | tail -6 | while read -r line; do
+        echo "::error::${line:0:350}"
+      done || true
+    fi
     if [[ -s /tmp/game-gradle.log ]]; then
       grep -E 'error:|FAILED|Exception|AssertionError|^> [^TC]|FAILURES|INSTRUMENTATION_FAILED' /tmp/game-gradle.log | head -8 | while read -r line; do echo "::error::${line:0:350}"; done || true
     fi
@@ -56,8 +61,8 @@ window_command() {
   done
   return 1
 }
-window_command size 720x1280
-window_command density 240
+window_command size 540x960
+window_command density 180
 window_command dismiss-keyguard
 stage=install-app
 cd android/app/build/outputs/apk

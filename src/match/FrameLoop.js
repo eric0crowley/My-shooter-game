@@ -82,16 +82,18 @@ export function createFrameRunner({ state, deps }) {
     input.jumpPressed = false; // discard even when frozen or dead
     updateMobileAim(dt, sndFrozen);
     const dxVisual = camera.position.x - oldX, dzVisual = camera.position.z - oldZ;
-    visualVelocity.x += dxVisual; visualVelocity.z += dzVisual;
+    const distance = Math.hypot(dxVisual, dzVisual);
+    const teleported = distance > 1.5;
+    if (!teleported) { visualVelocity.x += dxVisual; visualVelocity.z += dzVisual; }
     stepSmoothing?.update(dt, {
       floorY: player.floorY ?? 0,
       onGround: !!player.onGround,
       mantling: !!player.mantling,
       alive: player.alive !== false,
-      teleported: Math.hypot(dxVisual, dzVisual) > 1.5,
+      teleported,
       reduceMotion: preferences.reduceMotion,
     });
-    const moveSpeed = dt > 0 ? Math.hypot(dxVisual, dzVisual) / dt : 0;
+    const moveSpeed = dt > 0 && !teleported ? distance / dt : 0;
     const sprintPose = !!(input.sprint && !player.sliding && moveSpeed > .4);
     skyline.update(dt);
     updateSky?.(dt);
@@ -178,10 +180,19 @@ export function createFrameRunner({ state, deps }) {
       playerDead: player.alive === false,
     });
     // Footsteps (design cue: Footsteps.cs) follow real displacement, not input.
-    if (player.onGround && moveSpeed > 1.5) {
+    if (teleported || player.alive === false || player.sliding || player.mantling) {
+      state.stepDistance = 0;
+    } else if (player.onGround && moveSpeed > 1.5) {
       state.stepDistance += moveSpeed * dt;
       const stride = input.sprint ? 2.75 : 2.15;
-      if (state.stepDistance >= stride) { state.stepDistance -= stride; soundEffects.footstep(input.sprint, groundSurface()); }
+      if (state.stepDistance >= stride) {
+        state.stepDistance %= stride;
+        soundEffects.footstep(input.sprint, groundSurface());
+        if (player.crouchBlend < .5) {
+          enemyMgr.hearAt?.({ x: camera.position.x, y: player.floorY ?? 0, z: camera.position.z },
+            input.sprint ? 'sprint' : 'step', { playerNoise: true });
+        }
+      }
     } else state.stepDistance = Math.min(state.stepDistance, 1.2);
     shotEffects.update(dt);
     state.fxClock += dt; killFx.update(dt, state.fxClock);

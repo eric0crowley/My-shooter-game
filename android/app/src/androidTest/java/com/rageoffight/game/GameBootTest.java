@@ -22,6 +22,7 @@ public class GameBootTest {
     }
 
     private void await(ActivityScenario<MainActivity> app, String condition) throws Exception {
+        android.util.Log.i("GameQA", "Waiting for " + condition);
         long deadline = SystemClock.elapsedRealtime() + 120000;
         while (SystemClock.elapsedRealtime() < deadline) {
             String result = evaluate(app, "(()=>{const e=document.getElementById('error');" +
@@ -36,6 +37,7 @@ public class GameBootTest {
 
     @Test public void packagedWebGLMatchAndBack() throws Exception {
         assertEquals("com.rageoffight.game", InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
+        android.util.Log.i("GameQA", "Launching MainActivity");
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             await(app, "document.body?.dataset.graphicsTier && document.querySelector('#start-training-btn:enabled') && !document.querySelector('#loading-screen:not(.done)')");
             evaluate(app, "location.search='?map=yard&autostart=training&touch&fastload&nohdri'");

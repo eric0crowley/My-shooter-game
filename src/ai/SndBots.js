@@ -160,19 +160,21 @@ export class SndDirector {
    * Somebody fired (or something blew up) at `pos`. Every bot close enough remembers where.
    * Suppressed shots carry much less (see BotTactics.hearingRadius).
    */
-  hear(pos, type = 'shot', { suppressed = false, by = null } = {}) {
+  hear(pos, type = 'shot', { suppressed = false, by = null, playerNoise = false } = {}) {
     if (!pos || !Array.isArray(this.m?.enemies)) return 0;   // manager not wired yet (fixtures)
     let heard = 0;
     const now = Number.isFinite(this.m.elapsed) ? this.m.elapsed : 0;
     for (const b of this.bots) {
-      if (!b.alive || b === by) continue;
+      if (!b.alive || b === by || (playerNoise && b.team === 'ally')) continue;
       const persona = b.persona || (b.persona = personaFor(b.slot ?? 0));
-      const event = { x: pos.x, z: pos.z, type, suppressed };
+      const event = { x: pos.x, y: pos.y, z: pos.z, type, suppressed };
       if (!hears(b.group.position, event)) continue;
       // a personality scales how far it cares, not how far the sound travels
       const reach = Math.hypot(event.x - b.group.position.x, event.z - b.group.position.z);
       const limit = (type === 'explosion' ? 52 : type === 'shot' ? 38 : 11) * persona.hearScale;
       if (reach > limit) continue;
+      // A nearby step must not erase a fresh explosion or gunshot clue.
+      if (playerNoise && b.heard && now - b.heard.at < .8 && ['shot', 'explosion'].includes(b.heard.type)) continue;
       b.heard = { x: pos.x, z: pos.z, at: now, type };
       heard++;
     }
@@ -416,7 +418,10 @@ export class SndDirector {
   canSense(bot, opp, colliders) {
     const from = bot.group.position, dx = opp.pos.x - from.x, dz = opp.pos.z - from.z, d = Math.hypot(dx, dz);
     if (d > Math.min(bot.detectRange, bot.shootRange * 1.05)) return false; // farther: keep playing the objective
-    if (d > NEAR_SENSE && this.m.elapsed - (bot.lastDamagedAt ?? -9) > 2) {
+    // Quiet crouch-walking removes the rear proximity cue, not line of sight.
+    const sneaking = opp.isPlayer && opp.player?.crouchBlend >= .5 && !opp.player.sliding;
+    const awareness = sneaking ? 1.5 : NEAR_SENSE;
+    if (d > awareness && this.m.elapsed - (bot.lastDamagedAt ?? -9) > 2) {
       const fx = Math.sin(bot.group.rotation.y), fz = Math.cos(bot.group.rotation.y);
       if ((fx * dx + fz * dz) / Math.max(d, 1e-6) < VIEW_COS) return false;
     }

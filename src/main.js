@@ -807,7 +807,7 @@ enemyMgr.onBotSlide = (bot) => {
 enemyMgr.onBotShot = (from, target, hit, targetPlayer) => {
   soundEffects.enemyShot(from, camera.position, camera, { colliders: world.colliders, indoor: currentIndoor });
   muzzleLights.flash(from, { intensity: 4.5, distance: 10, duration: 0.05 });
-  enemyMgr.hearAt(from, 'shot');
+  // The firing director already emitted one hearing event with shooter and suppressor metadata.
   if (!hit && targetPlayer === player) soundEffects.whiz(from, camera.position, camera, { colliders: world.colliders });
 };
 // v1.8.15: a bot pulls the pin on you. The sound is positional and the banner only fires when the

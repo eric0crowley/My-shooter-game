@@ -311,7 +311,16 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
         : new THREE.PlaneGeometry(w,d).rotateX(Math.PI/2);
       geo = mergeGeometries([front,cross]);
       m = grille;
-    } else geo = new THREE.BoxGeometry(w, h, d);
+    } else {
+      geo = new THREE.BoxGeometry(w, h, d);
+      // Vertical metal window bars terminate inside the frame. Keep their
+      // four lit sides on high, but skip buried top and bottom triangles.
+      if (m === M.metal && w <= .08 && d <= .08 && h > 1.2) {
+        const index = geo.index.array;
+        geo.setIndex([...index.slice(0, 12), ...index.slice(24)]);
+        geo.clearGroups();
+      }
+    }
     const p = geo.attributes.position;
     const n = geo.attributes.normal;
     const uv = geo.attributes.uv;
@@ -334,7 +343,8 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
   }
 
   function cyl(g, x, y, z, a, b, h, m, n = 10) {
-    const o = new THREE.Mesh(new THREE.CylinderGeometry(a, b, h, n), m);
+    const segments = tier === 'low' && Math.max(a, b) < .5 ? Math.min(n, 6) : n;
+    const o = new THREE.Mesh(new THREE.CylinderGeometry(a, b, h, segments), m);
     o.position.set(x, y, z);
     g.add(o);
     return o;
@@ -570,7 +580,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
         for (const h of [1.45, 2.35, 3.05]) box(g, x, y + h, z, 2 * r, 0.055, 0.08, M.metal);
         box(g, x, y + sill, z, 2 * r + 0.25, 0.16, 0.75, M.trim);
       }
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(r, 0.08, 4, 10, Math.PI), M.trim);
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(r, 0.08, tier === 'high' ? 4 : 3, 10, Math.PI), M.trim);
       arch.position.set(x, y + spring, z + 0.03);
       g.add(arch);
       const low = 6.55;

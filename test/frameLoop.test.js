@@ -206,7 +206,7 @@ function makeHarness(overrides = {}) {
       ...overrides.deps,
     },
   });
-  return { runner, state, camera, calls };
+  return { runner, state, camera, calls, player };
 }
 
 test('FrameLoop stepFrameSimulation returns false when paused/gameOver and updates simulation otherwise', () => {
@@ -247,4 +247,21 @@ test('dynamic resolution resizes once before drawing, never clearing a completed
     const order=h.calls.map(([name])=>name).filter(name=>['applyPixelRatio','renderWorldPasses'].includes(name));
     assert.deepEqual(order,['applyPixelRatio','renderWorldPasses']);
   }
+});
+
+test('real footsteps alert nearby bots, crouching stays stealthy and teleports do not create step debt',()=>{
+  const sounds=[];
+  const h=makeHarness({deps:{enemyMgr:{enemies:[],elapsed:0,update(){},hearAt(p,type){sounds.push(type);}}}});
+  const tick=()=>h.runner.stepFrameSimulation(.05);
+  h.state.stepDistance=2.1;
+  tick();
+  assert.deepEqual(sounds,['step']);
+  h.player.crouchBlend=1;
+  h.state.stepDistance=2.1;
+  tick();
+  h.player.crouchBlend=0;
+  h.player.update=()=>{h.camera.position.x+=40;};
+  tick();
+  assert.equal(h.state.stepDistance,0);
+  assert.deepEqual(sounds,['step']);
 });
