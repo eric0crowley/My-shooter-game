@@ -165,6 +165,7 @@ test('buildMap("alcatraz"): registered, fast build (<1.5s), raycast matches coll
     visibleTris += n * (o.isInstancedMesh ? o.count : 1);
   });
   assert.ok(visibleDraws <= 45, `alcatraz visible draws ${visibleDraws}`);
+  assert.ok(visibleTris < 150000, `Alcatraz static triangle budget: ${visibleTris}`);
 
   const prev = mapPreview('alcatraz');
   assert.equal(prev.half, 200);

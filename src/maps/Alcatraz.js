@@ -1,3 +1,4 @@
+import { distanceBatch } from './PropDistance.js';
 import * as THREE from 'three';
 import { mergeGeometries, deinterleaveGeometry } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createPickups } from '../world/World.js';
@@ -297,9 +298,20 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
   sea.position.y = ALCATRAZ_WATER_Y;
   water.add(sea);
 
+  // Thin grilles use two intersecting strips so the silhouette survives side views.
+  const grille = M.metal.clone();
+  grille.side = THREE.DoubleSide;
+  patina.apply(grille, { mode:'metal', strength:0.65 });
   // Geometry helpers
   function box(g, x, y, z, w, h, d, m, rot = 0) {
-    const geo = new THREE.BoxGeometry(w, h, d);
+    let geo;
+    if (m === M.metal && tier !== 'high' && d <= .08 && (w <= .08 || h <= .08)) {
+      const front = new THREE.PlaneGeometry(w,h);
+      const cross = w <= .08 ? new THREE.PlaneGeometry(d,h).rotateY(Math.PI/2)
+        : new THREE.PlaneGeometry(w,d).rotateX(Math.PI/2);
+      geo = mergeGeometries([front,cross]);
+      m = grille;
+    } else geo = new THREE.BoxGeometry(w, h, d);
     const p = geo.attributes.position;
     const n = geo.attributes.normal;
     const uv = geo.attributes.uv;
@@ -398,6 +410,19 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     g.setIndex(idx);
     g.computeVertexNormals();
+    // Preserve shoreline normals from the full grid, then omit triangles entirely
+    // beneath the opaque sea. Physics still samples the original height field.
+    const underwater = (ALCATRAZ_WATER_Y - ALCATRAZ_Y_OFFSET) * 100;
+    let write = 0;
+    for (let i = 0; i < idx.length; i += 3) {
+      const a = idx[i], b = idx[i+1], c = idx[i+2];
+      if (Math.max(H[a], H[b], H[c]) < underwater) continue;
+      idx[write++] = a;
+      idx[write++] = b;
+      idx[write++] = c;
+    }
+    idx.length = write;
+    g.setIndex(idx);
     land.add(new THREE.Mesh(g, M.land));
   }
 
@@ -537,7 +562,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
       sh.lineTo(r, 5.85);
       sh.lineTo(-r, 5.85);
       sh.closePath();
-      const spandrel = new THREE.Mesh(new THREE.ShapeGeometry(sh, 10), M.wall);
+      const spandrel = new THREE.Mesh(new THREE.ShapeGeometry(sh, 5), M.wall);
       spandrel.position.set(x, y, z);
       g.add(spandrel);
       if (!door) {
@@ -545,7 +570,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
         for (const h of [1.45, 2.35, 3.05]) box(g, x, y + h, z, 2 * r, 0.055, 0.08, M.metal);
         box(g, x, y + sill, z, 2 * r + 0.25, 0.16, 0.75, M.trim);
       }
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(r, 0.08, 6, 12, Math.PI), M.trim);
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(r, 0.08, 4, 10, Math.PI), M.trim);
       arch.position.set(x, y + spring, z + 0.03);
       g.add(arch);
       const low = 6.55;
@@ -1103,10 +1128,19 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
 
   // Load 6 Meshopt GLB props + moored bay boats asynchronously when assetUrl is provided (browser / WebGL runtime)
   const bobbingBoats = [];
+  const detailUpdates = [];
+  let detailTier = tier;
+  function refreshDetails(pos) {
+    const radius = detailTier === 'low' ? 16 : detailTier === 'high' ? 60 : 22;
+    const height = Math.max(0,(pos.y || 0)-32);
+    const range = Math.sqrt(Math.max(0,radius*radius-height*height));
+    for (const refresh of detailUpdates) refresh(pos.x,pos.z,range);
+  }
+  const assets = {glbsLoaded:0};
   let glbReady = Promise.resolve();
   if (assetUrl) {
     const loader = createGltfLoader();
-    const loadGlb = (rel) => loader.loadAsync(assetUrl(rel)).then((g) => g.scene).catch(() => null);
+    const loadGlb = (rel) => loader.loadAsync(assetUrl(rel)).then((g) => { assets.glbsLoaded++; return g.scene; }).catch(() => null);
     glbReady = Promise.all([
       loadGlb('assets/alcatraz/old_military_crate_lod.glb'),
       loadGlb('assets/alcatraz/modular_wooden_pier_lod.glb'),
@@ -1117,16 +1151,29 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
       loadGlb('third-party/sketchfab/fishing-boat.glb'),
       loadGlb('third-party/sketchfab/rowboat.glb'),
     ]).then(([crate, pier, fence, barrel, generator, rack, fishingBoat, rowboat]) => {
+      // All six static prop sections share landRoot coordinates. Keep authored
+      // pivots and instance each repeated mesh without baking duplicate vertices.
+      const parts = new Map();
+      function collect(obj) {
+        obj.updateMatrixWorld(true);
+        obj.traverse(m => {
+          if (!m.isMesh) return;
+          const key = m.geometry.uuid + ':' + m.material.uuid;
+          if (!parts.has(key)) parts.set(key, {source:m, placements:[]});
+          parts.get(key).placements.push({x:obj.position.x,z:obj.position.z,matrix:m.matrixWorld});
+        });
+      }
       if (crate) {
-        for (const [g, x, y, z, s] of [
-          [dock, 26, 1, -77, 1.5], [dock, 29, 1, -77, 1.1], [dock, 32, 1, -77, 1.2],
-          [model, -143, 3, 18, 1], [newind, -91, 3.2, 26, 1], [parade, 75, 2.4, 12, 1],
-          [prison, -52, 10, 0, 1.25], [prison, -30, 10, 1.8, 1.5], [prison, -6, 10, 1.2, 1.25],
+        for (const child of [...crate.children]) if (child.name.endsWith('_b')) crate.remove(child);
+        for (const [x, y, z, s] of [
+          [26, 1, -77, 1.5], [29, 1, -77, 1.1], [32, 1, -77, 1.2],
+          [-143, 3, 18, 1], [-91, 3.2, 26, 1], [75, 2.4, 12, 1],
+          [-52, 10, 0, 1.25], [-30, 10, 1.8, 1.5], [-6, 10, 1.2, 1.25],
         ]) {
           const c = crate.clone(true);
           c.position.set(x, y, z);
           c.scale.setScalar(s);
-          g.add(c);
+          collect(c);
         }
       }
       if (pier) {
@@ -1134,7 +1181,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
           for (let k = 0; k < 3; k++) {
             const o = pier.clone(true);
             o.position.set(x, -2.05, -84 - k * 3.2);
-            dock.add(o);
+            collect(o);
           }
         }
       }
@@ -1144,45 +1191,53 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
             if (z < 0 && x >= -84 && x <= -80) continue;
             const o = fence.clone(true);
             o.position.set(x + 1, 8.5, z);
-            yard.add(o);
+            collect(o);
           }
         }
       }
       if (barrel) {
-        for (const [g, x, y, z] of [
-          [dock, 10, 0.85, -76], [dock, 12, 0.85, -76], [dock, 44, 0.85, -75],
-          [model, -140, 3, 4], [power, -108, 4.5, -30], [parade, 72, 2.4, 13], [prison, -44, 10, -1.7],
+        for (const [x, y, z] of [
+          [10, 0.85, -76], [12, 0.85, -76], [44, 0.85, -75],
+          [-140, 3, 4], [-108, 4.5, -30], [72, 2.4, 13], [-44, 10, -1.7],
         ]) {
           const o = barrel.clone(true);
           o.position.set(x, y, z);
-          g.add(o);
+          collect(o);
         }
       }
       if (generator) {
-        for (const [parent, x, y, z, s, a] of [
-          [power, -108, 4.5, -32, 1.3, 0.7],
-          [model, -143, -0.9, 4, 1.3, -0.4],
-          [cellBasement, -21, 6.1, 1.5, 1.2, 0.5],
+        for (const [x, y, z, s, a] of [
+          [-108, 4.5, -32, 1.3, 0.7],
+          [-143, -0.9, 4, 1.3, -0.4],
+          [-21, 6.1, 1.5, 1.2, 0.5],
         ]) {
           const o = generator.clone(true);
           o.position.set(x, y, z);
           o.scale.setScalar(s);
           o.rotation.y = a;
-          parent.add(o);
+          collect(o);
         }
       }
       if (rack) {
-        for (const [parent, x, y, z, a] of [
-          [model, -148, -0.9, 12, Math.PI / 2],
-          [dock, 37.5, 1, -65, 0],
-          [power, -100, 4.5, -35, 0],
+        for (const [x, y, z, a] of [
+          [-148, -0.9, 12, Math.PI / 2],
+          [37.5, 1, -65, 0],
+          [-100, 4.5, -35, 0],
         ]) {
           const o = rack.clone(true);
           o.position.set(x, y, z);
           o.rotation.y = a;
-          parent.add(o);
+          collect(o);
         }
       }
+      for (const {source,placements} of parts.values()) {
+        const mesh = new THREE.InstancedMesh(source.geometry,source.material,placements.length);
+        mesh.name = 'alcatraz-detail';
+        placements.forEach((p,i)=>mesh.setMatrixAt(i,p.matrix));
+        landRoot.add(mesh);
+        detailUpdates.push(distanceBatch(placements,[mesh]));
+      }
+      refreshDetails(layout.playerSpawn);
       if (fishingBoat) {
         const boat = fishingBoat.clone(true);
         boat.scale.setScalar(1.1);
@@ -1243,6 +1298,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
   const pickups = createPickups(scene, layout.pickups);
 
   const setTier = (nextTier) => {
+    detailTier = nextTier;
     const high = nextTier === 'high';
     sun.castShadow = high;
     for (let i = 0; i < dockLights.length; i++) dockLights[i].visible = nextTier !== 'low';
@@ -1256,6 +1312,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
   let clock = 0;
   const update = (dt, pos = null) => {
     clock += dt || 0;
+    if (pos) refreshDetails(pos);
     patina.update(dt);
     beaconPivot.rotation.y = clock * 0.85;
     seaMat.roughness = 0.28 + Math.sin(clock * 1.1) * 0.04;
@@ -1265,6 +1322,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
     }
     for (let i = 0; i < bobbingBoats.length; i++) {
       const b = bobbingBoats[i];
+      if (pos) b.obj.visible = Math.hypot(pos.x-b.obj.position.x,pos.z-b.obj.position.z,pos.y || 0) < 105;
       b.obj.position.y = b.baseY + Math.sin(clock * 1.4 + b.phase) * 0.08;
       b.obj.rotation.z = Math.sin(clock * 1.0 + b.phase) * 0.03;
     }
@@ -1282,6 +1340,7 @@ export function buildAlcatraz(scene, { assetUrl, tier = 'medium' } = {}) {
 
   return {
     id: 'alcatraz',
+    stats: {assets},
     bounds: ALCATRAZ_HALF,
     cameraFar: 720,
     colliders,
