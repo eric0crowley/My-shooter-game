@@ -61,11 +61,12 @@ jobs:
         run: npm run smoke:boot
 
       - name: Upload web build
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
           name: rage-of-fight-web-dist
           path: dist/
-          retention-days: 14
+          retention-days: 3
 
   build-debug-apk:
     name: Debug APK
@@ -142,13 +143,19 @@ jobs:
           echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
           echo "APK SHA-256: $SHA ($BYTES bytes)"
 
+      - name: Record verified APK metadata
+        run: |
+          echo "Verified APK: ${{ steps.verify_apk.outputs.bytes }} bytes" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA256: ${{ steps.verify_apk.outputs.sha256 }}" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload APK for testing
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
           name: rage-of-fight-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
       - name: Publish the APK as a release asset
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

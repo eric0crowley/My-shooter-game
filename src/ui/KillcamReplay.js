@@ -28,10 +28,12 @@ export class KillcamReplayController {
     el.id = 'killcam-replay';
     el.className = 'kc-replay';
     el.style.display = 'none';
+    const skip = lang === 'en' ? 'Skip' : 'رد کردن';
+    const binding = doc.body?.classList?.contains?.('touch-device') ? '' : ' [SPACE]';
     el.innerHTML =
       `<div class="kc-badge"><span class="kc-rec">●</span><strong class="kc-title"></strong><small class="kc-sub"></small></div>`
       + `<div class="kc-progress"><i></i></div>`
-      + `<button type="button" class="kc-skip">${lang === 'en' ? 'Skip [SPACE]' : 'رد کردن [SPACE]'}</button>`;
+      + `<button type="button" class="kc-skip">${skip}${binding}</button>`;
     el.querySelector('.kc-skip')?.addEventListener('click', () => this.stop());
     doc.body?.appendChild?.(el);
     this.el = el;
