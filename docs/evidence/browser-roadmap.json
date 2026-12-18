@@ -1,0 +1,252 @@
+{
+  "head": "a3f143e69c5d1a401c0c09286471d9da8840a38c",
+  "dirty": "",
+  "started": "2026-12-18T13:27:18.773Z",
+  "checks": [
+    {
+      "name": "ancestry",
+      "phases": [
+        0
+      ],
+      "argv": [
+        "node",
+        "tools/verify-project.mjs"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/ancestry.log",
+      "status": "passed"
+    },
+    {
+      "name": "archives",
+      "phases": [
+        0
+      ],
+      "argv": [
+        "bash",
+        "tools/archive-audit.sh"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/archives.log",
+      "status": "passed"
+    },
+    {
+      "name": "audit",
+      "phases": [
+        1
+      ],
+      "argv": [
+        "npm",
+        "audit"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/audit.log",
+      "status": "passed"
+    },
+    {
+      "name": "lint",
+      "phases": [
+        1
+      ],
+      "argv": [
+        "npm",
+        "run",
+        "lint"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/lint.log",
+      "status": "passed"
+    },
+    {
+      "name": "suite",
+      "phases": [
+        1,
+        2,
+        3,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14
+      ],
+      "argv": [
+        "npm",
+        "test"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/suite.log",
+      "status": "passed"
+    },
+    {
+      "name": "combat",
+      "phases": [
+        5,
+        6,
+        10,
+        13
+      ],
+      "argv": [
+        "node",
+        "tools/audit-probes.mjs"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/combat.log",
+      "status": "passed"
+    },
+    {
+      "name": "performance",
+      "phases": [
+        2,
+        8,
+        9
+      ],
+      "argv": [
+        "node",
+        "tools/perf-baseline.mjs",
+        "--json"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/performance.log",
+      "status": "passed"
+    },
+    {
+      "name": "shaders",
+      "phases": [
+        9
+      ],
+      "argv": [
+        "npm",
+        "run",
+        "smoke:shaders"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/shaders.log",
+      "status": "passed"
+    },
+    {
+      "name": "web",
+      "phases": [
+        15
+      ],
+      "argv": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/web.log",
+      "status": "passed"
+    },
+    {
+      "name": "results",
+      "phases": [
+        12
+      ],
+      "argv": [
+        "node",
+        "tools/results-layout.mjs"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/results.log",
+      "status": "passed"
+    },
+    {
+      "name": "webgl",
+      "phases": [
+        9
+      ],
+      "argv": [
+        "npm",
+        "run",
+        "smoke:shaders:webgl"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/webgl.log",
+      "status": "passed"
+    },
+    {
+      "name": "boot",
+      "phases": [
+        3,
+        15
+      ],
+      "argv": [
+        "npm",
+        "run",
+        "smoke:boot"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/boot.log",
+      "status": "passed"
+    },
+    {
+      "name": "qayen",
+      "phases": [
+        4,
+        8,
+        9
+      ],
+      "argv": [
+        "node",
+        "tools/qayen-view.mjs"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/qayen.log",
+      "status": "passed"
+    },
+    {
+      "name": "island",
+      "phases": [
+        4,
+        8,
+        9
+      ],
+      "argv": [
+        "node",
+        "tools/island-view.mjs"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/island.log",
+      "status": "passed"
+    },
+    {
+      "name": "alcatraz",
+      "phases": [
+        4,
+        8,
+        9
+      ],
+      "argv": [
+        "node",
+        "tools/alcatraz-view.mjs"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/alcatraz.log",
+      "status": "passed"
+    },
+    {
+      "name": "sessions",
+      "phases": [
+        3,
+        6,
+        12
+      ],
+      "argv": [
+        "node",
+        "tools/session-qa.mjs"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/sessions.log",
+      "status": "passed"
+    },
+    {
+      "name": "matches",
+      "phases": [
+        3,
+        8,
+        12
+      ],
+      "argv": [
+        "node",
+        "tools/match-smoke.mjs"
+      ],
+      "log": ".cache/roadmap/a3f143e69c-1797600438767/matches.log",
+      "status": "passed"
+    }
+  ],
+  "manual": [
+    "license rights and unique archives",
+    "art and playability",
+    "physical Android and multi-device network",
+    "balance from real matches"
+  ],
+  "finished": "2026-12-18T13:44:37.536Z"
+}

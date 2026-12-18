@@ -31,3 +31,6 @@ Fri Dec 18 13:11:26 UTC 2026 All phases follow-up. Added fixed-step idle playthr
 - Packaged results fixture: clipped actions at 568×320, 740×360 and 1024×600 before CSS fix; five landscape sizes passed after. Added CI check.
 - Corrected spatial panning/height and relay handshake, rejoin, migration and listener cleanup. Loopback checks do not establish physical LAN reliability or health continuity on host migration.
 - Local suite 1599 passed, zero skipped. Physical Android QA remains open.
+
+## a3f143e browser audit
+Clean checkout: npm run qa:roadmap -- --browser passed, including 1600 tests and packaged results. See docs/evidence/browser-roadmap.json; log paths are runner-local. Not physical performance, licensing or balance signoff. Android 50307874885 discovered the AVD but failed before instrumentation.

@@ -31,11 +31,12 @@ ini=$(find "$HOME" "${RUNNER_TEMP:-/tmp}" -name gameQA.ini -print -quit 2>/dev/n
 [[ -f "$ini" ]] || { echo "::error::No gameQA.ini after avdmanager create"; exit 1; }
 export ANDROID_AVD_HOME="${ini%/*}"
 "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx gameQA
-"$ANDROID_HOME/emulator/emulator" -avd gameQA -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -cores 2 -memory 3072 > /tmp/game-emulator.log 2>&1 &
+"$ANDROID_HOME/emulator/emulator" -avd gameQA -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -cores 4 -memory 2048 -partition-size 2048 -feature -Vulkan > /tmp/game-emulator.log 2>&1 &
 pid=$!
 stage=boot
+echo "::notice::Detected emulator metadata and started process"
 for _ in {1..120}; do
-  if ! kill -0 "$pid"; then tail -12 /tmp/game-emulator.log | sed "s/^/::error::/"; exit 1; fi
+  if ! kill -0 "$pid"; then tail -6 /tmp/game-emulator.log | sed "s/^/::error::/"; exit 1; fi
   if [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
   sleep 2
 done
