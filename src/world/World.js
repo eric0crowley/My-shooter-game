@@ -241,15 +241,15 @@ export function buildWorld(scene, options = {}) {
     ['SECTOR 01', 'NORTH FIRING BAY  ·  60×60 M', -13, -29.43, 0],
     ['RAGE OF FIGHT', 'TACTICAL PRACTICE  ·  WEST LANE', -29.43, -4, Math.PI / 2],
   ];
-  const { canvas: atlasCanvas, ctx: atlasCtx } = canvas2d(256, 160);
+  const { canvas: atlasCanvas, ctx: atlasCtx } = canvas2d(256, 352);
   const signGeos = [];
   signDefs.forEach(([title, sub, x, z, angle], idx) => {
     const face = signTexture(title, sub);
     atlasCtx.drawImage?.(face, 0, idx * 80);
     const g = new THREE.PlaneGeometry(4.6, 1.44);
     const uv = g.attributes.uv;
-    const vMin = idx === 0 ? 0.5 : 0;
-    const vMax = idx === 0 ? 1 : 0.5;
+    const vMin = 1 - (idx + 1) * 80 / 352;
+    const vMax = 1 - idx * 80 / 352;
     for (let i = 0; i < uv.count; i++) uv.setY(i, vMin + uv.getY(i) * (vMax - vMin));
     g.rotateY(angle);
     g.translate(x, 4.35, z);
@@ -258,6 +258,34 @@ export function buildWorld(scene, options = {}) {
     const frameZ = z - Math.cos(angle) * 0.035;
     trimBatch.add(tint(crateMat, 0x383e3a), frameX, 4.35, frameZ, 4.78, 1.60, 0.06, angle);
   });
+  // Three freight corridors. Pair paint with a number so the route remains
+  // identifiable without colour vision. Share the perimeter sign draw.
+  const laneFor = x => x < -4 ? 0 : x > 4 ? 2 : 1;
+  const paints = [0x528c90, 0xb77950, 0x858d60].map(c => new THREE.Color(c));
+  for (let lane = 0; lane < 3; lane++) {
+    const top = 160 + lane * 64;
+    atlasCtx.fillStyle = '#182323';
+    atlasCtx.fillRect(0, top, 256, 64);
+    atlasCtx.fillStyle = '#efc35a';
+    for (let bar = 0; bar <= lane; bar++) atlasCtx.fillRect(10 + bar * 12, top + 9, 7, 46);
+    atlasCtx.fillStyle = '#fff2da';
+    atlasCtx.textAlign = 'center';
+    atlasCtx.font = 'bold 44px sans-serif';
+    atlasCtx.fillText('0' + (lane + 1), 86, top + 48);
+    atlasCtx.font = 'bold 26px sans-serif';
+    atlasCtx.fillText(['غرب', 'مرکز', 'شرق'][lane], 187, top + 41);
+  }
+  for (const [x,z,w,d,h] of YARD_COVER) {
+    const top = 160 + laneFor(x) * 64;
+    for (const side of [-1,1]) {
+      const plate = new THREE.PlaneGeometry(1.76,.44);
+      const uv = plate.attributes.uv;
+      for (let i=0;i<uv.count;i++) uv.setY(i, 1 - (top + 62 - uv.getY(i)*60) / 352);
+      if (side < 0) plate.rotateY(Math.PI);
+      plate.translate(x - Math.max(0, w/2 - 2), h-.62, z + side*(d/2+.05));
+      signGeos.push(plate);
+    }
+  }
   const signAtlasTex = new THREE.CanvasTexture(atlasCanvas);
   signAtlasTex.colorSpace = THREE.SRGBColorSpace;
   signAtlasTex.anisotropy = anisotropy;
@@ -278,7 +306,6 @@ export function buildWorld(scene, options = {}) {
   const covers = makeInstances(crateMat), tops = makeInstances(crateMat);
   const caps = makeInstances(crateMat), markers = makeInstances(markerMat);
   covers.castShadow = true; covers.receiveShadow = true;
-  const coverColor = new THREE.Color(0x9ea296);
   const topColor = new THREE.Color(0x677975);
   const trimColor = new THREE.Color(0x383e3a);
   const transform = new THREE.Object3D();
@@ -288,7 +315,7 @@ export function buildWorld(scene, options = {}) {
     if (color) mesh.setColorAt(i, color);
   }
   obstacleDefs.forEach(([x, z, w, d, h], i) => {
-    place(covers, i, x, h / 2, z, w, h, d, coverColor);
+    place(covers, i, x, h / 2, z, w, h, d, paints[laneFor(x)]);
     place(tops, i, x, h + 0.035, z, Math.max(0.4, w * 0.58), 0.06, Math.max(0.3, d * 0.16), topColor);
     place(caps, i, x, h - 0.12, z, w + 0.04, 0.12, d + 0.04, trimColor);
     place(markers, i, x - w * 0.25, Math.min(1.4, h * 0.52), z + d / 2 + 0.018, Math.min(0.65, w * 0.25), 0.10, 0.025);

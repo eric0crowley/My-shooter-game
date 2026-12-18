@@ -39,3 +39,16 @@ test('selected map is respected in training and other modes', () => {
   assert.doesNotMatch(html, /عملیات صحرا/);
   assert.match(html, /<small class="coins-label">سکه<\/small>/);
 });
+
+test('Yard opening blocks direct bot sight but allows a deliberate west peek', async () => {
+  const { Scene } = await import('three');
+  const { buildMap } = await import('../src/maps/index.js');
+  const { withCanvasMock } = await import('../tools/perf-baseline.mjs');
+  const { botLineOfSight } = await import('../src/ai/BotCombat.js');
+  const world = withCanvasMock(() => buildMap('yard', new Scene(), {tier:'low'}));
+  const visible = point => world.enemySpawns.slice(0,6).filter(p => botLineOfSight(p,point,world.colliders));
+  assert.equal(visible(world.playerSpawn).length,0);
+  const peek = world.playerSpawn.clone();
+  peek.x -= 3;
+  assert.equal(visible(peek).length,1);
+});
