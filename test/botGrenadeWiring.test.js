@@ -156,7 +156,7 @@ test('the bot brain is called every frame, and main.js turns it into a real gren
 
   const main = readFileSync(join(root, 'src/main.js'), 'utf8');
   assert.match(main, /enemyMgr\.onBotGrenadeWindup = \(bot\) => \{/);
-  assert.match(main, /enemyMgr\.onBotGrenade = \(bot, plan\) => \{[\s\S]{0,200}grenades\.throwAt\(plan\.from, plan\.vel, \{ fuse: plan\.fuse \}\);/);
+  assert.match(main, /enemyMgr\.onBotGrenade = \(bot, plan\) => \{[\s\S]{0,200}grenades\.throwAt\(plan\.from, plan\.vel, \{ fuse: plan\.fuse, owner: bot \}\);/);
   assert.match(main, /soundEffects\.botGrenade\(bot\.group\.position, camera\.position, camera/);
   assert.match(main, /نارنجک دشمن!/, 'the player gets an on-screen warning');
 

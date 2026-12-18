@@ -109,7 +109,7 @@ import { addSky, setSkyColors, setSkyTier, updateSky } from './render/Sky.js';
 import { PerformanceMeter } from './core/PerformanceMeter.js';
 import { PerfReport } from './core/PerfReport.js';
 import { EnemyVisualCuller } from './render/EnemyCulling.js';
-import { GrenadeSystem, BarrelSystem, ExplosionEffects, collectExplosionHits } from './combat/Explosives.js';
+import { GrenadeSystem, BarrelSystem, ExplosionEffects, blastCanHit, collectExplosionHits } from './combat/Explosives.js';
 import { createStamina, updateStamina, resetStamina } from './player/Stamina.js';
 import { Radar, relativeBearing } from './ui/Radar.js';
 import { ShellCasings } from './player/ShellCasings.js';
@@ -679,7 +679,7 @@ function sendEnemyDamage(enemy, amount) {
   }
 }
 
-function triggerExplosion(position, { radius = 6, maxDamage = 120, source = 'grenade', barrel = null, selfDamage = true } = {}) {
+function triggerExplosion(position, { radius = 6, maxDamage = 120, source = 'grenade', barrel = null, owner = null, selfDamage = true } = {}) {
   enemyMgr.hearAt(position, 'explosion');   // v1.8: an explosion is heard from much farther away
   explosionFx.spawn(position, radius);
   soundEffects.explosion(position, camera.position, { colliders: world.colliders });
@@ -687,31 +687,32 @@ function triggerExplosion(position, { radius = 6, maxDamage = 120, source = 'gre
   cameraShake = Math.max(cameraShake, Math.max(0, 1 - playerDistance / (radius * 3.2)));
   const candidates = [];
   for (const enemy of enemyMgr.enemies) {
-    if (!enemy.alive || enemy.team === 'ally') continue; // v1.3: no friendly fire in S&D
+    if (!enemy.alive || !blastCanHit(owner, enemy)) continue;
     const p = enemy.group.position;
-    candidates.push({ kind: 'enemy', enemy, alive: true, position: { x: p.x, y: 1, z: p.z } });
+    candidates.push({ kind: 'enemy', enemy, alive: true, position: { x: p.x, y: p.y + 1, z: p.z } });
   }
   for (const other of barrels.barrels) {
     if (other === barrel || !other.alive || other.fuse >= 0) continue;
     candidates.push({ kind: 'barrel', barrel: other, alive: true, position: other.position });
   }
-  if (player.alive && selfDamage) candidates.push({ kind: 'player', alive: true, position: { x: camera.position.x, y: 1.2, z: camera.position.z } });
+  if (player.alive && selfDamage && (!owner || blastCanHit(owner, null))) candidates.push({ kind: 'player', alive: true, position: { x: camera.position.x, y: camera.position.y - player.eyeNow() + 1.2, z: camera.position.z } });
   const hits = collectExplosionHits(position, radius, maxDamage, candidates, world.colliders);
   let hitEnemy = false, killed = false;
   for (const { candidate, amount } of hits) {
     if (candidate.kind === 'enemy') {
-      candidate.enemy.takeDamage(amount);
+      candidate.enemy.takeDamage(amount, { explosion: true, by: owner, from: position });
       sendEnemyDamage(candidate.enemy, amount);
       hitEnemy = true;
       killed ||= candidate.enemy.alive === false;
     } else if (candidate.kind === 'barrel') {
-      barrels.blastDamage(candidate.barrel, amount);
+      barrels.blastDamage(candidate.barrel, amount, owner);
     } else if (candidate.kind === 'player') {
       // Self-damage is reduced so a close grenade hurts without being an instant loss.
+      enemyMgr.lastAttacker = owner;
       player.damage(Math.min(45, amount * 0.5), position);
     }
   }
-  if (hitEnemy) { hud.showHit({ killed }); soundEffects.hit(); }
+  if (hitEnemy && !owner) { hud.showHit({ killed }); soundEffects.hit(); }
   haptics.explosion(playerDistance, radius);
   updateHud();
   return hits;
@@ -822,7 +823,7 @@ enemyMgr.onBotGrenadeWindup = (bot) => {
 enemyMgr.onBotGrenade = (bot, plan) => {
   if (!plan) return;
   bot?.animatedZombie?.throwGrenade?.();
-  grenades.throwAt(plan.from, plan.vel, { fuse: plan.fuse });
+  grenades.throwAt(plan.from, plan.vel, { fuse: plan.fuse, owner: bot });
 };
 enemyMgr.onBotDropWeapon = (bot, pose) => {
   if (!pose) return;

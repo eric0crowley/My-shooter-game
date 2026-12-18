@@ -952,7 +952,7 @@ export class EnemyManager {
     }
     if (this.br) {
       const killer = this.br.onBotDied(enemy);
-      if (enemy.lastHit && !enemy.lastHit.by && !enemy.lastHit.storm) { this.score++; this.kills++; }
+      if (killer === 'player') { this.score++; this.kills++; }
       if (this.onKillEvent) this.onKillEvent(enemy, killer);
       return;
     }

@@ -142,6 +142,9 @@ export class BrDirector extends SndDirector {
     if (!this.squad || !bot || bot.brDowned || bot.brAirborne) return false;
     const actor = this.br?.actors?.get(bot.brId);
     if (!actor || !actor.alive) return false;
+    // The final standing member must go through onBotDied once. Calling down()
+    // here would already eliminate them and lose the killer before scoring.
+    if (this.br.teamStandingCount(actor.team) <= 1) return false;
     const hit = bot.lastHit;
     const killerId = hit?.storm ? null : (hit?.by ? (hit.by.brId || (hit.by === 'player' ? 'player' : null)) : (hit ? 'player' : null));
     const ev = this.br.down(bot.brId, killerId);
@@ -517,8 +520,11 @@ export class BrDirector extends SndDirector {
         }
       }
     }
-    this.onBotEliminated?.(bot, killerId, ev);
-    return killerId;
+    // Squad cleanup can call die() after the state already removed this actor.
+    // Never reuse its last nonlethal hit as a second elimination.
+    const credited = ev?.killer?.id ?? null;
+    this.onBotEliminated?.(bot, credited, ev);
+    return credited;
   }
 
   update(dt, player) {

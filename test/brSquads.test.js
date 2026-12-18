@@ -150,6 +150,14 @@ test('1.5 BrDirector creates 3 allies + 4 enemies, follows player, and revives d
   assert.equal(allies[0].brDowned, false);
   assert.equal(allies[0].alive, false);
   assert.equal(state.actors.get(allies[0].brId).alive, false);
+
+  // A wipe is one credited elimination, not four stale hits or zero kills.
+  const before = mgr.kills;
+  for (const foe of foes) foe.takeDamage(999, {part:'body'});
+  assert.equal(state.winner, 'alpha');
+  assert.equal(state.actors.get('player').kills, 1);
+  assert.equal(mgr.kills, before + 1);
+  assert.ok(foes.every(foe=>!foe.alive));
 });
 
 test('1.5 BrRuntime handles player downed/revive, hold-E ally revive, HUD squad pips, and tactical map allies', () => {

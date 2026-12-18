@@ -49,10 +49,13 @@ export function bindCombatEvents({
     state.pendingKills = [];
   }
 
-  enemyMgr.onKillEvent = (enemy) => {
+  enemyMgr.onKillEvent = (enemy, killerId) => {
     const activeMode = state.activeMode;
-    if ((activeMode === 'snd' || isTeamMode(activeMode)) && (enemy.team === 'ally' || enemy.lastHit?.by)) {
-      const by = enemy.lastHit?.by;
+    const nonPlayerKill = activeMode === 'br' ? killerId !== 'player'
+      : activeMode === 'ffa' ? !!enemy.lastHit?.by
+        : (activeMode === 'snd' || isTeamMode(activeMode)) && (enemy.team === 'ally' || enemy.lastHit?.by);
+    if (nonPlayerKill) {
+      const by = activeMode === 'br' && !killerId ? null : enemy.lastHit?.by;
       combatFeed.botKill(by?.sndName || '—', enemy.sndName || 'ربات', { killerAlly: by?.team === 'ally' });
       matchStats.botKill(statsActor(by), statsActor(enemy), by?.team || null);
       if (enemy.group) soundEffects.bodyfall(enemy.group.position, camera.position, camera);
@@ -125,6 +128,10 @@ export function bindCombatEvents({
   player.onDeath = () => {
     const activeMode = state.activeMode;
     if (state.gameOver) return;
+    // Other mode controllers account for deaths themselves (including BR revives).
+    if (['training','zombie','gungame'].includes(activeMode)) {
+      matchStats.playerDied(statsActor(enemyMgr.lastAttacker));
+    }
     if (activeMode === 'gungame') { gunGameDeath(); return; }
     if (activeMode === 'snd') { sndPlayerDied(); return; }
     if (isTeamMode(activeMode)) { teamPlayerDied(); return; }

@@ -9,6 +9,12 @@ import { invalidateColliderBvh } from '../core/ColliderBvh.js';
 // game had; the IL2CPP stubs contained no method bodies, so every line here
 // is original code written for this Three.js project.
 
+// A null owner denotes the local player. Solo bots have distinct team IDs.
+export function blastCanHit(owner, target) {
+  if (owner && owner === target) return false;
+  return (owner?.team ?? 'ally') !== (target?.team ?? (target ? 'enemy' : 'ally'));
+}
+
 export const GRENADE = Object.freeze({
   fuse: 2.1,
   radius: 6.5,
@@ -226,11 +232,12 @@ export class GrenadeSystem {
    * was solved elsewhere (see src/ai/BotGrenade.js), so this only spawns and pools the body.
    * Bots do not spend the player's ammo count.
    */
-  throwAt(from, velocity, { fuse = GRENADE.fuse } = {}) {
+  throwAt(from, velocity, { fuse = GRENADE.fuse, owner = null } = {}) {
     if (!from || !velocity) return null;
     const state = {
       pos: { x: from.x, y: from.y, z: from.z },
       vel: { x: velocity.x, y: velocity.y, z: velocity.z },
+      owner,
       fuse: Number.isFinite(fuse) ? fuse : GRENADE.fuse,
       resting: false,
     };
@@ -265,7 +272,7 @@ export class GrenadeSystem {
       if (g.fuse <= 0) {
         this.live.splice(i, 1);
         this.release(g.mesh);
-        this.onExplode?.(new THREE.Vector3(g.pos.x, g.pos.y, g.pos.z), { radius: GRENADE.radius, maxDamage: GRENADE.maxDamage, source: 'grenade' });
+        this.onExplode?.(new THREE.Vector3(g.pos.x, g.pos.y, g.pos.z), { radius: GRENADE.radius, maxDamage: GRENADE.maxDamage, source: 'grenade', owner: g.owner ?? null });
       }
     }
   }
@@ -317,7 +324,7 @@ export class BarrelSystem {
       const barrel = {
         kind: 'barrel', group, collider, alive: true, health: BARREL.health,
         fuse: -1, respawnRemaining: 0,
-        position: new THREE.Vector3(def.x, 0.6, def.z),
+        position: new THREE.Vector3(def.x, by + 0.6, def.z),
         takeDamage: (amount) => this.damage(barrel, amount),
       };
       group.userData.enemy = barrel;
@@ -329,14 +336,14 @@ export class BarrelSystem {
 
   getMeshes() { return this.barrels.filter(b => b.alive && b.fuse < 0).map(b => b.group); }
 
-  damage(barrel, amount, delay = 0) {
+  damage(barrel, amount, delay = 0, owner = null) {
     if (!barrel.alive || barrel.fuse >= 0 || !(amount > 0)) return;
     barrel.health -= amount;
-    if (barrel.health <= 0) barrel.fuse = delay;
+    if (barrel.health <= 0) { barrel.fuse = delay; barrel.owner = owner; }
   }
 
   // Explosions from other sources use this so barrels chain with a short delay.
-  blastDamage(barrel, amount) { this.damage(barrel, amount, BARREL.chainDelay); }
+  blastDamage(barrel, amount, owner = null) { this.damage(barrel, amount, BARREL.chainDelay, owner); }
 
   explode(barrel) {
     barrel.alive = false;
@@ -348,7 +355,7 @@ export class BarrelSystem {
       this.colliders.splice(index, 1);
       invalidateColliderBvh(this.colliders);
     }
-    this.onExplode?.(new THREE.Vector3(barrel.position.x, 0.7, barrel.position.z), { radius: BARREL.radius, maxDamage: BARREL.maxDamage, source: 'barrel', barrel });
+    this.onExplode?.(new THREE.Vector3(barrel.position.x, barrel.group.position.y + 0.7, barrel.position.z), { radius: BARREL.radius, maxDamage: BARREL.maxDamage, source: 'barrel', barrel, owner: barrel.owner });
   }
 
   update(dt, isBlocked = () => false) {
@@ -366,6 +373,7 @@ export class BarrelSystem {
   }
 
   restore(barrel) {
+    barrel.owner = null;
     barrel.alive = true;
     barrel.health = BARREL.health;
     barrel.fuse = -1;
