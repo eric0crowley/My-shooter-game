@@ -1,0 +1,38 @@
+[
+  {
+    "id": "qayen",
+    "mode": "br",
+    "errors": [],
+    "groundHint": "حلقه ۱ · ۰:۱۷",
+    "controls": {
+      "count": 11,
+      "conflicts": []
+    },
+    "endWaitSeconds": 124,
+    "result": "رتبه تیم ۲ از ۲"
+  },
+  {
+    "id": "island",
+    "mode": "br",
+    "errors": [],
+    "groundHint": "حلقه ۱ · ۰:۱۵",
+    "controls": {
+      "count": 11,
+      "conflicts": []
+    },
+    "endWaitSeconds": 97,
+    "result": "رتبه تیم ۲ از ۲"
+  },
+  {
+    "id": "alcatraz",
+    "mode": "br",
+    "errors": [],
+    "groundHint": "حلقه ۱ · ۰:۱۸",
+    "controls": {
+      "count": 11,
+      "conflicts": []
+    },
+    "endWaitSeconds": 111,
+    "result": "رتبه تیم ۲ از ۲"
+  }
+]

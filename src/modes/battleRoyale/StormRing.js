@@ -82,16 +82,19 @@ export class StormRing {
     let remaining = dt;
     let phaseChanged = false;
 
-    while (remaining > 1e-7 && this.state !== 'closed') {
+    // Subtracting a frame many times can leave a sub-nanosecond residue.
+    // Resolve the boundary on this tick rather than extending a whole phase by one frame.
+    const epsilon = 1e-9;
+    while (remaining > 0 && this.state !== 'closed') {
       const cfg = this.phases[this.phase];
       if (!cfg) { this.state = 'closed'; break; }
 
       if (this.state === 'wait') {
-        if (remaining < this.timeLeft) {
+        if (remaining + epsilon < this.timeLeft) {
           this.timeLeft -= remaining;
           remaining = 0;
         } else {
-          remaining -= this.timeLeft;
+          remaining = Math.max(0, remaining - this.timeLeft);
           this.state = 'shrink';
           this.phaseDur = Math.max(0.001, cfg.shrink);
           this.timeLeft = this.phaseDur;
@@ -104,7 +107,7 @@ export class StormRing {
       }
 
       if (this.state === 'shrink') {
-        if (remaining < this.timeLeft) {
+        if (remaining + epsilon < this.timeLeft) {
           this.timeLeft -= remaining;
           remaining = 0;
           const t = Math.min(1, Math.max(0, 1 - this.timeLeft / this.phaseDur));
@@ -112,7 +115,7 @@ export class StormRing {
           this.centerZ = this.startCenterZ + (this.nextCenterZ - this.startCenterZ) * t;
           this.radius = this.startRadius + (this.nextRadius - this.startRadius) * t;
         } else {
-          remaining -= this.timeLeft;
+          remaining = Math.max(0, remaining - this.timeLeft);
           this.centerX = this.nextCenterX;
           this.centerZ = this.nextCenterZ;
           this.radius = this.nextRadius;

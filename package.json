@@ -14,7 +14,8 @@
     "smoke:shaders:webgl": "node tools/webgl-smoke.mjs",
     "smoke:boot": "node tools/boot-smoke.mjs",
     "android:sync": "bash tools/sync-android-assets.sh",
-    "backup": "bash tools/backup-bundle.sh"
+    "backup": "bash tools/backup-bundle.sh",
+    "qa:roadmap": "node tools/roadmap-qa.mjs"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.2",

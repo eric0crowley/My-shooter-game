@@ -65,3 +65,15 @@ test('bot pickups respect the same wall as player pickups',()=>{
   director.pickupNearbyLoot(bot);
   assert.equal(entry.active,false);
 });
+
+for(const hz of [20,24,30,60,120]) test(`storm phases stay on schedule at ${hz} Hz`,()=>{
+  const {br}=solo();
+  const events=[];
+  for(let frame=1;frame<=98*hz;frame++) {
+    const event=br.storm.update(1/hz);
+    if(event.phaseChanged) events.push([frame/hz,event.state]);
+  }
+  assert.deepEqual(events,[[14,'shrink'],[32,'wait'],[42,'shrink'],[58,'wait'],
+    [66,'shrink'],[80,'wait'],[86,'shrink'],[98,'closed']]);
+  assert.equal(br.storm.radius,0);
+});

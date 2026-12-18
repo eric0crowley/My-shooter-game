@@ -66,7 +66,14 @@ try {
         await page.waitForSelector('#bottom-right.reloading');
         // A GPU readback here stalls the software renderer during live combat.
         await page.waitForFunction(value=>document.querySelector('#ammo').textContent===value,full);
-        await page.waitForSelector('#game-over-menu-btn',{timeout:180000});
+      }
+      if(id==='yard' || process.env.MATCH_END==='1') {
+        // No terminal fixture or clock override: let the running match resolve.
+        const start=Date.now();
+        await page.waitForSelector('#game-over-menu-btn',{timeout:mode==='br'?600000:1200000});
+        row.endWaitSeconds=Math.round((Date.now()-start)/1000);
+        row.result=await page.locator('#over-title').innerText();
+        assert.ok(row.result.trim());
         await capture('end');
         await page.tap('#game-over-menu-btn');
         await page.waitForSelector('#start-screen');
