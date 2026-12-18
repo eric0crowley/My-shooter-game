@@ -3,25 +3,44 @@
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true ]] || { echo "CI runner only"; exit 1; }
 : "${ANDROID_HOME:?Android SDK required}"
-image='system-images;android-35;google_apis;x86_64'
+image='system-images;android-35;default;x86_64'
+# Avoid installing a second Google services stack for a WebView-only test.
+# Surface failures in check annotations even when runner logs are unavailable.
+report_failure() {
+  local status=$?
+  if (( status != 0 )); then
+    echo "::error::Android QA failed during $stage; free disk: $(df -h . | tail -1 | awk '{print $4}')"
+    if [[ -s /tmp/game-gradle.log ]]; then
+      grep -E 'error:|FAILED|Exception|AssertionError|^> ' /tmp/game-gradle.log | head -8 | while read -r line; do echo "::error::${line:0:350}"; done || true
+    fi
+  fi
+  if [[ -n ${pid:-} ]]; then kill "$pid" 2>/dev/null || true; fi
+}
+trap report_failure EXIT
+stage=install
 sdkmanager --install emulator "$image"
 export ANDROID_AVD_HOME="$(mktemp -d)"
 export ANDROID_SERIAL=emulator-5554
 adb start-server
 if adb devices | grep -q '^emulator-5554'; then exit 1; fi
+stage=create
 echo no | avdmanager create avd -n gameQA -k "$image" --device pixel_5
 "$ANDROID_HOME/emulator/emulator" -avd gameQA -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 2 -memory 3072 > /tmp/game-emulator.log 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
+stage=boot
 for _ in {1..120}; do
   if ! kill -0 "$pid"; then tail -50 /tmp/game-emulator.log; exit 1; fi
   if [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
   sleep 2
 done
 [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]
+stage=unlock
 adb shell input keyevent 82
+adb shell wm size 720x1280
+adb shell wm density 240
+stage=instrumentation
 cd android
-./gradlew --no-daemon connectedDebugAndroidTest --console=plain || {
+./gradlew --no-daemon connectedDebugAndroidTest --console=plain 2>&1 | tee /tmp/game-gradle.log || {
   adb logcat -d -t 150 -s TestRunner AndroidRuntime chromium Capacitor/Console
   exit 1
 }
