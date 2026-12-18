@@ -529,3 +529,31 @@ test('BR-001 & BR-002: aboard chase camera has zero aircraft submesh occlusion a
 });
 
 
+
+test('tap between two frames exits plane without opening parachute a second time', () => {
+  const drop = new BrDrop();
+  const camera = new THREE.PerspectiveCamera();
+  const player = new Player(camera, [], new THREE.Vector3());
+  drop.start({bounds:140,pois:[],spawns:[],bots:[],player,random:()=>.5});
+  drop.queueAirAction();
+  drop.update(.05,{camera,player,actionHeld:false});
+  assert.equal(drop.playerPhase,'freefall');
+  drop.stepPlayer(.4,{}, {player,camera,bounds:140});
+  drop.update(.05,{camera,player,actionHeld:false});
+  assert.equal(drop.playerPhase,'freefall');
+  drop.queueAirAction();
+  drop.update(.05,{camera,player,actionHeld:false});
+  assert.equal(drop.playerPhase,'parachute');
+});
+
+test('storm wall fades towards the open sky but remains readable near ground', () => {
+  const br = new BrRuntime();
+  br.ensureVisuals(new THREE.Scene());
+  const {color,position} = br.stormMesh.geometry.attributes;
+  assert.equal(color.itemSize,4);
+  assert.equal(br.stormMesh.material.vertexColors,true);
+  for(let i=0;i<color.count;i++) {
+    if(position.getY(i)===28) assert.equal(color.getW(i),0);
+    if(position.getY(i)===-28) assert.equal(color.getW(i),1);
+  }
+});

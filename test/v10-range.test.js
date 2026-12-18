@@ -54,3 +54,13 @@ test('range: three cover heights, head-glitch low cover, central tower landmark'
   assert.ok(colliders.some(b => b.maxY >= TOWER.top && Math.abs(b.minX + b.maxX) < .01 && Math.abs(b.minZ + b.maxZ) < .01));
   assert.ok(layout.containers.some(c => c.kind === 'tank') && layout.containers.some(c => c.kind === 'platform'));
 });
+
+test('range: opening sightline clears the shield for at least twelve metres', async () => {
+  const { openYaw } = await import('../src/modes/GunGame.js');
+  const layout = rangeLayout(), walls = rangeColliders(layout), spawn = layout.playerSpawn;
+  const yaw = openYaw(spawn, walls);
+  for (let d=.1; d<=12; d+=.1) {
+    const p = {x:spawn.x-Math.sin(yaw)*d,z:spawn.z-Math.cos(yaw)*d};
+    assert.ok(!walls.some(w => inside(p,w) && w.maxY>PLAYER_EYE && (w.minY||0)<PLAYER_EYE));
+  }
+});

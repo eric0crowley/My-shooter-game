@@ -99,3 +99,14 @@ test('reset clears the latch so a held button does not carry into a respawn', ()
   run(p, jumpOn, .5);
   assert.equal(jumps, 1, 'the still-held button counts as a new press after the respawn');
 });
+
+test('jump tap released before the simulation tick still jumps once', () => {
+  const p = makePlayer();
+  let jumps = 0;
+  p.onJump = () => jumps++;
+  run(p, idle, .2);
+  p.update(.05, { ...idle, jumpPressed: true }, 60);
+  assert.equal(jumps, 1);
+  run(p, idle, 2);
+  assert.equal(jumps, 1);
+});
