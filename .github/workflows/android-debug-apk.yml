@@ -52,7 +52,7 @@ jobs:
         run: npm run smoke:shaders:webgl
 
       - name: Exercise real Qayen assets and plaza rendering budgets
-        run: node tools/qayen-view.mjs
+        run: node tools/qayen-view.mjs && node tools/island-view.mjs
 
       - name: Run the test suite
         run: npm test

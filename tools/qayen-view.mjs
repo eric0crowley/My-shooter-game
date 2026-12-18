@@ -26,9 +26,11 @@ try {
     const world = buildQayen(scene,{tier:'medium',assetUrl:p=>'/'+p});
     setSkyColors(addSky(scene),world.sky);
     await world.ready;
+    let invalid = 0;
+    scene.traverse(o=>{ if (o.isMesh && ![o.material].flat().every(m=>m?.isMaterial)) invalid++; });
+    if (invalid) throw Error(`Invalid materials on ${invalid} meshes`);
     const props = scene.getObjectByName("qayen-real-props");
     if(world.stats.assets.glbsLoaded !== 9 || !props.children.length) throw Error("Missing Qayen props");
-    console.log(JSON.stringify(props.children.map(m=>[m.material.name,m.count,m.geometry.index.count/3])));
     window.drawView = ([x,y,z])=>{
       camera.position.set(x,y,z);
       camera.lookAt(-15, y>10 ? 6 : 4,0);

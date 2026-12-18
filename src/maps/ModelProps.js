@@ -249,7 +249,9 @@ export function instanceAtlasModel(parent, model, placements, opts = {}) {
   const { fit = 1, castShadow = true, receiveShadow = true, tint = null, name = 'model' } = opts;
   if (!placements.length) return [];
   model.updateMatrixWorld(true);
-  const norm = normaliseMatrix(new THREE.Box3().setFromObject(model), fit);
+  const bounds = new THREE.Box3().setFromObject(model);
+  const norm = normaliseMatrix(bounds, fit);
+  const size = bounds.applyMatrix4(norm).getSize(new THREE.Vector3());
   const items = [];
   model.traverse((mesh) => {
     if (!mesh.isMesh) return;
@@ -267,7 +269,10 @@ export function instanceAtlasModel(parent, model, placements, opts = {}) {
     placements.forEach((p, i) => {
       o.position.set(p.x, p.y || 0, p.z);
       o.rotation.set(0, p.rotY || 0, 0);
-      o.scale.setScalar(p.scale || 1);
+      if (p.dimensions) {
+        const [w,h,d] = p.dimensions;
+        o.scale.set(w / Math.max(.01,size.x), h / Math.max(.01,size.y), d / Math.max(.01,size.z));
+      } else o.scale.setScalar(p.scale || 1);
       o.updateMatrix();
       inst.setMatrixAt(i, o.matrix);
     });

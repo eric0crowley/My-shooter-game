@@ -5,6 +5,7 @@ import { applyCanopyWind } from '../render/CanopyWind.js';
 import { createPatinaBank } from '../render/PatinaShader.js';
 import { buildLandmarkShadows } from '../render/LandmarkShadows.js';
 import { createGltfLoader } from '../core/GltfLoader.js';
+import { distanceBatch } from './PropDistance.js';
 import { instanceAtlasModel } from './ModelProps.js';
 import { BoxBatch, finishPlate, tint } from './BoxBatch.js';
 import {
@@ -408,11 +409,11 @@ export function buildIsland(scene, options = {}) {
   const makeRealMat = (fallback, colorHex, map, normalMap = null, opts = {}) => {
     if (!map) return tint(fallback, colorHex);
     return {
-      color: colorHex,
+      color: colorHex, isTint: true,
       roughness: opts.roughness ?? 0.88,
       metalness: opts.metalness ?? 0.04,
       material: new THREE.MeshStandardMaterial({
-        color: colorHex,
+        color: 0xffffff,
         map,
         ...(normalMap ? { normalMap, normalScale: new THREE.Vector2(0.7, 0.7) } : {}),
         roughness: opts.roughness ?? 0.88,
@@ -588,20 +589,22 @@ export function buildIsland(scene, options = {}) {
   const coverFallbackGroup = new THREE.Group();
   coverFallbackGroup.name = 'island-cover-fallback';
   root.add(coverFallbackGroup);
-  const coverFallbackBatch = new BoxBatch();
+  const proxies = {jersey:new BoxBatch(),crate:new BoxBatch(),barrel:new BoxBatch()};
+  const propUpdates = [];
+  let propRadius = tier === 'low' ? 26 : tier === 'high' ? 65 : 42;
   const jerseyCovers = [];
   const crateCovers = [];
   const barrelCovers = [];
   for (const c of layout.covers) {
     if (c.kind === 'jersey') {
       jerseyCovers.push(c);
-      coverFallbackBatch.add(M.jersey, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+      proxies[c.kind].add(M.jersey, c.x, c.h / 2, c.z, c.w, c.h, c.d);
     } else if (c.kind === 'crate') {
       crateCovers.push(c);
-      coverFallbackBatch.add(M.crate, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+      proxies[c.kind].add(M.crate, c.x, c.h / 2, c.z, c.w, c.h, c.d);
     } else if (c.kind === 'barrel') {
       barrelCovers.push(c);
-      coverFallbackBatch.add(M.barrel, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+      proxies[c.kind].add(M.barrel, c.x, c.h / 2, c.z, c.w, c.h, c.d);
     } else {
       const mat = c.kind === 'sandbag' ? M.sandbag : M.rock;
       batch.add(mat, c.x, c.h / 2, c.z, c.w, c.h, c.d);
@@ -609,7 +612,9 @@ export function buildIsland(scene, options = {}) {
   }
   groundBatch.build(root, { castShadow: false, receiveShadow: true });
   batch.build(root, { castShadow: true, receiveShadow: true });
-  coverFallbackBatch.build(coverFallbackGroup, { castShadow: true, receiveShadow: true });
+  for (const kind of Object.keys(proxies)) {
+    proxies[kind] = proxies[kind].build(coverFallbackGroup);
+  }
 
   // ---------- Instanced Palm & Pine Forest (split so palm.glb cleanly replaces palm cylinders) ----------
   const pines = layout.trees.filter((t) => t[3] === 0);
@@ -707,74 +712,40 @@ export function buildIsland(scene, options = {}) {
       if (containerA && containerB && containerBuildings.length) {
         const halfA = [];
         const halfB = [];
-        containerBuildings.forEach((b, idx) => {
-          const y0 = b.baseY || 0;
-          const h = b.h - y0;
-          const tier1 = y0;
-          const tier2 = y0 + h * 0.5;
-          const off = b.d * 0.25;
-          halfA.push({ x: b.x, y: tier1, z: b.z - off, rotY: Math.PI * 0.5, scale: 1 });
-          halfB.push({ x: b.x, y: tier1, z: b.z + off, rotY: Math.PI * 0.5, scale: 1 });
-          if (h >= 3.8) {
-            halfB.push({ x: b.x, y: tier2, z: b.z - off, rotY: Math.PI * 0.5, scale: 1 });
-            halfA.push({ x: b.x, y: tier2, z: b.z + off, rotY: Math.PI * 0.5, scale: 1 });
+        for (const b of containerBuildings) {
+          const base = b.baseY || 0;
+          const levels = b.h-base >= 3.8 ? 2 : 1;
+          const height = (b.h-base)/levels;
+          // Authored long axis is Z. Two rows and alternating colours per tier.
+          for (let level=0; level<levels; level++) {
+            for (let row=0; row<2; row++) {
+              const bucket = (level+row)%2 === 0 ? halfA : halfB;
+              bucket.push({x:b.x, y:base+level*height, z:b.z+(row-.5)*b.d/2,
+                rotY:Math.PI/2, dimensions:[b.d/2,height,b.w]});
+            }
           }
-          void idx;
-        });
-        makePropInstance(propsGroup, containerA, halfA, ['x', 9.6], { castShadow: true, name: 'island-container-a' });
-        makePropInstance(propsGroup, containerB, halfB, ['x', 9.6], { castShadow: true, name: 'island-container-b' });
-        containerFallbackGroup.visible = false;
+        }
+        const a = instanceAtlasModel(propsGroup, containerA, halfA, {name:'island-container-a'});
+        const b = instanceAtlasModel(propsGroup, containerB, halfB, {name:'island-container-b'});
+        containerFallbackGroup.visible = !(a.length && b.length);
       }
 
-      if (barrierModel && jerseyCovers.length) {
-        makePropInstance(
-          propsGroup,
-          barrierModel,
-          jerseyCovers.map((c) => ({
-            x: c.x,
-            y: 0,
-            z: c.z,
-            rotY: c.d > c.w ? Math.PI * 0.5 : 0,
-            scale: 1,
-          })),
-          ['x', 2.8],
-          { castShadow: false, name: 'island-barrier' },
-        );
+      // Each cover type retains its own proxy when its asset is unavailable.
+      if (crateModel) {
+        for (const child of [...crateModel.children]) if (child.name.endsWith('_b')) crateModel.remove(child);
       }
-
-      if (crateModel && crateCovers.length) {
-        makePropInstance(
-          propsGroup,
-          crateModel,
-          crateCovers.map((c, idx) => ({
-            x: c.x,
-            y: 0,
-            z: c.z,
-            rotY: hash01(idx, 13) * Math.PI * 2,
-            scale: 1,
-          })),
-          ['y', 1.0],
-          { castShadow: true, name: 'island-crate' },
-        );
-      }
-
-      if (barrelModel && barrelCovers.length) {
-        makePropInstance(
-          propsGroup,
-          barrelModel,
-          barrelCovers.map((c, idx) => ({
-            x: c.x,
-            y: 0,
-            z: c.z,
-            rotY: hash01(idx, 19) * Math.PI * 2,
-            scale: 1,
-          })),
-          ['y', 1.0],
-          { castShadow: false, name: 'island-barrel' },
-        );
-      }
-      if (barrierModel && crateModel && barrelModel) {
-        coverFallbackGroup.visible = false;
+      for (const [model, covers, name] of [
+        [barrierModel, jerseyCovers, 'island-barrier'],
+        [crateModel, crateCovers, 'island-crate'],
+        [barrelModel, barrelCovers, 'island-barrel'],
+      ]) {
+        if (!model || !covers.length) continue;
+        const placements = covers.map(c => ({x:c.x, y:0, z:c.z, dimensions:[c.w,c.h,c.d]}));
+        const meshes = instanceAtlasModel(propsGroup, model, placements, {name,castShadow:model===crateModel});
+        if (!meshes.length) continue;
+        const refresh = distanceBatch(placements, meshes, proxies[covers[0].kind]);
+        refresh(0,0,propRadius);
+        propUpdates.push(refresh);
       }
 
       if (waterTowerModel) {
@@ -869,6 +840,7 @@ export function buildIsland(scene, options = {}) {
 
   const setTier = (nextTier) => {
     const high = nextTier === 'high';
+    propRadius = nextTier === 'low' ? 26 : high ? 65 : 42;
     sun.castShadow = high;
     landmarkShadows.visible = !high;
     lowTierOptionalGroup.visible = nextTier !== 'low';
@@ -896,6 +868,7 @@ export function buildIsland(scene, options = {}) {
       b.obj.rotation.z = Math.sin(clock * 1.1 + b.phase) * 0.035;
     }
     const px = pos?.x || 0, pz = pos?.z || 0;
+    for (const refresh of propUpdates) refresh(px,pz,propRadius);
     if (sun.castShadow) {
       const texel = (SHADOW_HALF * 2) / (sun.shadow.mapSize.x || 2048);
       const sx = Math.round(px / texel) * texel;

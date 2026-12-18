@@ -1,4 +1,4 @@
-// Keep the full bounding sphere (conservative for every subset). Only upload
+// Update bounds and upload
 // matrices on threshold crossings. The proxy batch shares placement order.
 export function distanceBatch(placements, meshes, proxies = []) {
   const batches = [...meshes, ...proxies].map(mesh => {
@@ -28,6 +28,7 @@ export function distanceBatch(placements, meshes, proxies = []) {
       }
       mesh.count = n;
       mesh.visible = n>0;
+      if (n) mesh.computeBoundingSphere();
       mesh.instanceMatrix.needsUpdate = true;
     }
   };

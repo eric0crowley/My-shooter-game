@@ -6,7 +6,7 @@ import { applyCanopyWind } from '../render/CanopyWind.js';
 import { createPatinaBank } from '../render/PatinaShader.js';
 import { buildLandmarkShadows } from '../render/LandmarkShadows.js';
 import { createGltfLoader } from '../core/GltfLoader.js';
-import { instanceModel } from './ModelProps.js';
+import { instanceModel, instanceAtlasModel } from './ModelProps.js';
 import { BoxBatch, finishPlate, tint } from './BoxBatch.js';
 import {
   QAYEN_HALF,
@@ -436,9 +436,9 @@ export function buildQayen(scene, options = {}) {
       const map = loadMapTex(texLoader, assetUrl(texPair.diff), rx, ry, true);
       const normalMap = texPair.norm ? loadMapTex(texLoader, assetUrl(texPair.norm), rx, ry, false) : null;
       return {
-        color: colorHex,
+        color: colorHex, isTint: true,
         material: new THREE.MeshStandardMaterial({
-          color: colorHex,
+          color: 0xffffff,
           map,
           ...(normalMap ? { normalMap, normalScale: new THREE.Vector2(0.7, 0.7) } : {}),
           roughness: opts.roughness ?? 0.9,
@@ -844,7 +844,8 @@ export function buildQayen(scene, options = {}) {
       }
     }
     for (const [model, placements] of batches) {
-      const meshes = instanceModel(propsGroup, model, placements, {name: 'qayen-prop'});
+      const instantiate = model === carGlb || model === trashGlb ? instanceAtlasModel : instanceModel;
+      const meshes = instantiate(propsGroup, model, placements, {name: 'qayen-prop'});
       if (!meshes.length) continue;
       if (model === waterTowerGlb || model === tankGlb) continue;
       const proxies = model === barrierGlb ? jerseyFallbackGroup.children
