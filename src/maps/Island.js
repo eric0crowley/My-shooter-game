@@ -1,3 +1,4 @@
+import { applyIslandGround } from '../render/IslandGround.js';
 import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
@@ -240,7 +241,7 @@ float ivn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return 
   return mat;
 }
 
-function buildTerrainMesh(root) {
+function buildTerrainMesh(root, assetUrl, gravel, sand) {
   const H = ISLAND_HALF;
   const segs = 60;
   const size = H * 2 + 20; // exact 5 m vertex grid: vertices inside [-140, 140] stay flat at y = 0
@@ -281,8 +282,8 @@ function buildTerrainMesh(root) {
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
-  const grassMap = loadMapTex(arguments[1], 'assets/alcatraz/leafy_grass-cool.jpg', { repeat: 38, srgb: true });
-  const grassNormal = loadMapTex(arguments[1], 'assets/alcatraz/leafy_grass-normal-512.jpg', { repeat: 38, srgb: false });
+  const grassMap = loadMapTex(assetUrl, 'assets/alcatraz/leafy_grass-cool.jpg', { repeat: 38, srgb: true });
+  const grassNormal = loadMapTex(assetUrl, 'assets/alcatraz/leafy_grass-normal-512.jpg', { repeat: 38, srgb: false });
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     ...(grassMap ? { map: grassMap } : {}),
@@ -290,6 +291,7 @@ function buildTerrainMesh(root) {
     roughness: 0.92,
     metalness: 0.02,
   });
+  applyIslandGround(mat, gravel, sand);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
@@ -447,7 +449,7 @@ export function buildIsland(scene, options = {}) {
   patina.apply(M.metal.material, { mode: 'metal', strength: 0.62 });
   patina.apply(M.barrel.material, { mode: 'metal', strength: 0.58 });
 
-  buildTerrainMesh(root, assetUrl);
+  buildTerrainMesh(root, assetUrl, texGravel, texSand);
   const { oceanMat, waterMap } = buildOceanAndArchipelago(root, assetUrl);
 
   const groundBatch = new BoxBatch();
@@ -598,16 +600,16 @@ export function buildIsland(scene, options = {}) {
   for (const c of layout.covers) {
     if (c.kind === 'jersey') {
       jerseyCovers.push(c);
-      proxies[c.kind].add(M.jersey, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+      proxies[c.kind].add(M.jersey, c.x, c.baseY + c.h / 2, c.z, c.w, c.h, c.d);
     } else if (c.kind === 'crate') {
       crateCovers.push(c);
-      proxies[c.kind].add(M.crate, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+      proxies[c.kind].add(M.crate, c.x, c.baseY + c.h / 2, c.z, c.w, c.h, c.d);
     } else if (c.kind === 'barrel') {
       barrelCovers.push(c);
-      proxies[c.kind].add(M.barrel, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+      proxies[c.kind].add(M.barrel, c.x, c.baseY + c.h / 2, c.z, c.w, c.h, c.d);
     } else {
       const mat = c.kind === 'sandbag' ? M.sandbag : M.rock;
-      batch.add(mat, c.x, c.h / 2, c.z, c.w, c.h, c.d);
+      batch.add(mat, c.x, c.baseY + c.h / 2, c.z, c.w, c.h, c.d);
     }
   }
   groundBatch.build(root, { castShadow: false, receiveShadow: true });
@@ -740,7 +742,7 @@ export function buildIsland(scene, options = {}) {
         [barrelModel, barrelCovers, 'island-barrel'],
       ]) {
         if (!model || !covers.length) continue;
-        const placements = covers.map(c => ({x:c.x, y:0, z:c.z, dimensions:[c.w,c.h,c.d]}));
+        const placements = covers.map(c => ({x:c.x, y:c.baseY, z:c.z, dimensions:[c.w,c.h,c.d]}));
         const meshes = instanceAtlasModel(propsGroup, model, placements, {name,castShadow:model===crateModel});
         if (!meshes.length) continue;
         const refresh = distanceBatch(placements, meshes, proxies[covers[0].kind]);
@@ -823,6 +825,7 @@ export function buildIsland(scene, options = {}) {
 
   // Selective 1-draw directional ground shadows for key BR landmarks & trees on low/medium tiers.
   const shadowEntries = [
+    ...layout.covers.map(c => ({ ...c, pad: .75, reach: .55 })),
     ...layout.buildings.map((b) => ({
       x: b.x, z: b.z, w: b.w, d: b.d, h: Math.max(2.6, b.h - (b.baseY || 0)), baseY: b.baseY || 0,
       directional: b.landmark === 'radio-tower' || b.landmark === 'radar-mast' || b.landmark === 'ruin-obelisk',

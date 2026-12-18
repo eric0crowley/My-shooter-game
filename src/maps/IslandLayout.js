@@ -208,7 +208,9 @@ export function islandSurfaceAt(x, z) {
   if (Math.abs(x) <= 28 && Math.abs(z) <= 22) return 'stone';
   if (x >= 74 && x <= 98 && z >= -12 && z <= 16) return 'stone';
   if (Math.abs(x) <= 26 && z <= -76 && z >= -104) return 'concrete';
-  if (Math.abs(x) <= 6 || Math.abs(z) <= 6) return 'gravel';
+  if (Math.abs(x - 20) <= 10 && Math.abs(z - 96) <= 10) return 'gravel';
+  if (Math.abs(x) <= 46 && Math.abs(Math.abs(z) - 84) <= 3.5) return 'gravel';
+  if (Math.abs(x) <= 3.5 || Math.abs(z) <= 3.5) return 'gravel';
   if (Math.abs(x) > 102 || Math.abs(z) > 102) return 'sand';
   return 'grass';
 }
@@ -233,7 +235,10 @@ export function islandLayout() {
     platforms: ISLAND_PLATFORMS,
     buildings: ISLAND_BUILDINGS,
     trails: ISLAND_TRAILS,
-    covers: ISLAND_COVERS,
+    covers: ISLAND_COVERS.map(c => {
+      const deck = ISLAND_PLATFORMS.find(p => c.x >= p.minX && c.x <= p.maxX && c.z >= p.minZ && c.z <= p.maxZ);
+      return { ...c, baseY: deck?.maxY ?? 0 };
+    }),
     trees: ISLAND_TREES,
     pois: ISLAND_POIS,
     pickups,
@@ -287,7 +292,7 @@ export function islandColliders(layout = islandLayout()) {
     out.push(box(b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2, b.h, b.baseY || 0, b.tag));
   }
   for (const c of layout.covers) {
-    out.push(box(c.x - c.w / 2, c.x + c.w / 2, c.z - c.d / 2, c.z + c.d / 2, c.h, 0, c.tag, c.noClimb ? { noClimb: true } : null));
+    out.push(box(c.x - c.w / 2, c.x + c.w / 2, c.z - c.d / 2, c.z + c.d / 2, c.h + (c.baseY || 0), c.baseY || 0, c.tag, c.noClimb ? { noClimb: true } : null));
   }
   for (const [tx, tz] of layout.trees) {
     out.push(box(tx - 0.34, tx + 0.34, tz - 0.34, tz + 0.34, 3.8, 0, 'tree'));

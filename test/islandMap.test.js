@@ -180,3 +180,20 @@ test('buildMap("island"): registered, fast build (<1.5s), LOD chunks toggle, wit
   }
   console.log('# island', JSON.stringify({ buildMs: +buildMs.toFixed(1), visibleDraws, hiddenLod, visibleTris, stats: world.stats }));
 });
+
+test('island cover rests on decks with full height for collision and rendering',()=>{
+  const layout=islandLayout(), boxes=islandColliders(layout);
+  const raised=layout.covers.filter(c=>c.baseY>0);
+  assert.equal(raised.length,4);
+  for(const c of raised){
+    const base=c.kind==='crate'?.55:.8;
+    assert.equal(c.baseY,base);
+    assert.ok(boxes.some(b=>Math.abs(b.minX-c.x+c.w/2)<1e-6 && Math.abs(b.minZ-c.z+c.d/2)<1e-6 && b.minY===base && Math.abs(b.maxY-base-c.h)<1e-6));
+  }
+});
+
+test('island service lanes and freight apron sound distinct from grass and timber',()=>{
+  for(const [x,z] of [[14,101],[34,84],[-38,-84]]) assert.equal(islandSurfaceAt(x,z),'gravel');
+  assert.equal(islandSurfaceAt(35,94),'grass');
+  assert.equal(islandSurfaceAt(3,101),'wood');
+});
