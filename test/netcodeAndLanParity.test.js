@@ -235,3 +235,19 @@ test('host bounds first guest pose from assigned slot across LAN arenas',async()
     }
   }
 });
+
+test('wall rejection corrects only the sender, once per batch, without reviving or healing',async()=>{
+  const sent=[];
+  const host={lanMatchStarted:true,lanPeers:new Map([['p',{joined:true}]]),remotePlayerStates:new Map(),
+    player:{maxHealth:100},makePlayerState:(_id,_name,s)=>({...s}),nowMs:()=>100,
+    rateValidator:new PeerRateValidator(),colliders:[{minX:.5,maxX:.55,minZ:-1,maxZ:1,minY:0,maxY:3}],
+    lanTransport:{async sendTo(id,msg){assert.equal(id,'p');sent.push(msg);}}};
+  for(const poseSeq of [1,2,3]) await processHostLanMessage('p',{type:'player',state:{poseSeq,x:poseSeq===1?0:1,y:1.7,z:0}},host);
+  assert.deepEqual(sent,[{type:'poseCorrection',seq:2,x:0,y:1.7,z:0}]);
+  const snaps=[];
+  const client={lanMatchStarted:true,world:{bounds:30},worldMaxY:24,poseStream:{sent:3,ignoreThrough:0},
+    player:{alive:true,health:12,vel:{set(){}},camera:{position:{set(...xyz){snaps.push(xyz);}}}}};
+  for(const patch of [{x:Infinity},{seq:4},{},{seq:3},{seq:2}]) processClientLanMessage({...sent[0],...patch},client);
+  assert.deepEqual(snaps,[[0,1.7,0]]);
+  assert.equal(client.player.health,12);
+});

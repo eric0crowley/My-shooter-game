@@ -224,7 +224,18 @@ export async function processHostLanMessage(peerId, message, ctx) {
       const previous = ctx.remotePlayerStates.get(peerId);
       state.health = previous?.health ?? ctx.player.maxHealth;
       state.alive = previous?.alive ?? true;
-      if (ctx.rateValidator) state = ctx.rateValidator.validateMovement(peerId, state, nowMs, ctx.colliders);
+      if (ctx.rateValidator) {
+        const requested = state;
+        state = ctx.rateValidator.validateMovement(peerId, requested, nowMs, ctx.colliders);
+        const target = state || ctx.rateValidator.entry(peerId).lastPos;
+        const seq = message.state.poseSeq;
+        if (target && Number.isSafeInteger(seq) && seq > 0 && nowMs >= (peer.correctAfter ?? 0) &&
+            (!state || Math.hypot(target.x-requested.x,target.y-requested.y,target.z-requested.z) > .35)) {
+          peer.correctAfter = nowMs + 250;
+          const {x,y,z} = target;
+          try { void ctx.lanTransport.sendTo(peerId,{type:'poseCorrection',seq,x,y,z}).catch(()=>{}); } catch { /* retry on next divergent pose */ }
+        }
+      }
       if (!state) return;
       ctx.remotePlayerStates.set(peerId, state);
       peer.lastPoseAt = nowMs;
@@ -274,6 +285,19 @@ export function processClientLanMessage(message, ctx) {
   } else if (message.type === 'pong') {
     ctx.netMetrics?.recordPong?.(Number(message.t), ctx.nowMs?.() ?? Date.now());
     ctx.clearReconnectTimer?.();
+  } else if (message.type === 'poseCorrection' && ctx.lanMatchStarted && !ctx.gameOver && ctx.player.alive) {
+    const {seq,x,y,z} = message;
+    const stream = ctx.poseStream;
+    if (!stream || !Number.isSafeInteger(seq) || seq <= stream.ignoreThrough || seq > stream.sent ||
+        ![x,y,z].every(Number.isFinite) || Math.max(Math.abs(x),Math.abs(z)) > ctx.world.bounds || y < .5 || y > ctx.worldMaxY) return;
+    // All poses already in flight predate the snap. Never replay their corrections.
+    stream.ignoreThrough = stream.sent;
+    const p = ctx.player;
+    p.camera.position.set(x,y,z);
+    p.vel.set(0,0,0);
+    p.mantle = null;
+    p.slideTime = p.jumpBuffer = p.coyote = 0;
+    p.onGround = false; // normal physics resolves support next tick without resetting health
   } else if (message.type === 'playerDamage' && ctx.lanMatchStarted) {
     const amount = message.amount;
     if (Number.isFinite(amount) && amount > 0 && amount <= (ctx.player.maxHealth || 100)) {
@@ -388,6 +412,7 @@ export function createLanGlue(deps) {
   const netMetrics = new NetMetricsTracker();
   const netStatsEl = document?.getElementById?.('net-stats') || null;
   let stateSeq = 0;
+  const poseStream = {sent:0, ignoreThrough:0};
   let pingTimer = 0;
   let reconnectTimer = null;
 
@@ -537,7 +562,7 @@ export function createLanGlue(deps) {
     clamp,
   });
 
-  const getLocalPlayerState = () => buildLocalPlayerState({
+  const getLocalPlayerState = () => ({poseSeq: ++poseStream.sent, ...buildLocalPlayerState({
     localLanId: state.localLanId,
     localPlayerName: state.localPlayerName,
     localShotCount: state.localShotCount,
@@ -545,7 +570,7 @@ export function createLanGlue(deps) {
     weapon,
     input,
     operatorSkin: deps.getOperatorSkinId?.() || '',
-  });
+  })});
 
   const getLanPlayersSnapshot = () => buildLanPlayersSnapshot(getLocalPlayerState(), remotePlayerStates);
 
@@ -560,6 +585,7 @@ export function createLanGlue(deps) {
 
   async function closeLanSession(notifyPeers = true) {
     clearReconnectTimer();
+    poseStream.ignoreThrough = poseStream.sent;
     netMetrics.reset();
     lagHistory.clear();
     rateValidator.clear();
@@ -597,6 +623,7 @@ export function createLanGlue(deps) {
     if (overScreen) overScreen.style.display = 'none';
     remotePlayerStates.clear();
     clearReconnectTimer();
+    poseStream.ignoreThrough = poseStream.sent;
     netMetrics.reset();
     lagHistory.clear();
     rateValidator.clear();
@@ -686,6 +713,7 @@ export function createLanGlue(deps) {
 
   async function handleLanDisconnected(message = 'ارتباط شبکهٔ محلی قطع شد.') {
     clearReconnectTimer();
+    poseStream.ignoreThrough = poseStream.sent;
     netMetrics.reset();
     lagHistory.clear();
     rateValidator.clear();
@@ -711,6 +739,7 @@ export function createLanGlue(deps) {
   }
 
   const clientCtx = {
+    poseStream, world, worldMaxY: deps.worldMaxY ?? 24,
     clamp,
     enemyMgr,
     player,
@@ -774,6 +803,7 @@ export function createLanGlue(deps) {
     if (!state.lanRole || !lanTransport.isRelay) return;
     clearReconnectTimer();
     lanPeers.clear();
+    poseStream.ignoreThrough = poseStream.sent;
     netMetrics.reset(); // promoted hosts start a new sequence space
     // The old snapshots use player IDs, not socket IDs. Rebuild the host
     // roster from fresh joins so future damage reaches the correct peer.
