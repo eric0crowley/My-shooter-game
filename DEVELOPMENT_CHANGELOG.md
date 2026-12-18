@@ -6,3 +6,4 @@ Host combat: removed guest damage packets including the broken 75+30 split. Host
 Android instrumentation: bounded UI dispatch and WebView callback separately; recorded readiness flags to identify stalls. Source whitespace check only, Android verification pending CI.
 Host now derives slot magazine, cadence and damage from canonical model/build IDs, and requires reload intent rather than silently refilling on idle. Simulation clock respects pause. 1625 tests passed. Preserve adb instrumentation stderr in CI failure reporting.
 Corrected stale weapon stats after model/attachment changes and blocked delayed burst shots after attack gate closes. Host supports slug and burst cadence. Two red regressions fixed. Lint/build, 1629 tests, eight isolated touch browser weapon scenarios passed. Not real-device evidence.
+Android: free Gradle daemon memory before emulator and preserve streamed diagnostics after adb disconnect. Shell syntax checked, device behavior pending.

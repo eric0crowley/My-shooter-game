@@ -11,6 +11,11 @@ report_failure() {
   if (( status != 0 )); then
     echo "::error::Android QA failed during $stage; free disk: $(df -h . | tail -1 | awk '{print $4}')"
     if [[ $stage == instrumentation ]]; then
+      if ! kill -0 "$pid" 2>/dev/null; then
+        echo '::error::Emulator exited during instrumentation'
+        tail -4 /tmp/game-emulator.log | sed 's/^/::error::/' || true
+      fi
+      grep -E 'GameQA|FATAL EXCEPTION|Fatal signal|OutOfMemory|ANR in|TestRunner' /tmp/game-runtime.log | tail -6 | sed 's/^/::error::/' || true
       tail -6 /tmp/game-gradle.log | sed "s/^/::error::/" || true
       timeout 10s adb logcat -d -s GameQA:I AndroidRuntime:E TestRunner:E chromium:E | tail -6 | while read -r line; do
         echo "::error::${line:0:350}"
@@ -20,11 +25,13 @@ report_failure() {
       grep -E 'error:|FAILED|Exception|AssertionError|^> [^TC]|FAILURES|INSTRUMENTATION_FAILED' /tmp/game-gradle.log | head -8 | while read -r line; do echo "::error::${line:0:350}"; done || true
     fi
   fi
+  if [[ -n ${logpid:-} ]]; then kill "$logpid" 2>/dev/null || true; fi
   if [[ -n ${pid:-} ]]; then kill "$pid" 2>/dev/null || true; fi
 }
 trap report_failure EXIT
 stage=test-build
 (cd android && ./gradlew --max-workers=2 :app:assembleDebugAndroidTest --console=plain) 2>&1 | tee /tmp/game-gradle.log
+(cd android && ./gradlew --stop)
 stage=install
 sudo apt-get update -qq
 sudo apt-get install -y libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libnss3
@@ -71,6 +78,9 @@ timeout 90s adb install -r -t debug/app-debug.apk
 stage=install-test
 timeout 45s adb install -r -t androidTest/debug/app-debug-androidTest.apk
 stage=instrumentation
+# Stream off-device: an emulator crash destroys its in-memory log buffer.
+adb logcat -v threadtime GameQA:I AndroidRuntime:E TestRunner:I ActivityManager:W libc:F chromium:E '*:S' >/tmp/game-runtime.log 2>&1 &
+logpid=$!
 echo "::notice::Starting packaged WebView test"
 # am instrument can exit zero for a failed test. Require the JUnit success footer.
 timeout 320s adb shell am instrument -w -e class com.rageoffight.game.GameBootTest \
