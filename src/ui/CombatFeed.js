@@ -63,6 +63,9 @@ export class CombatFeedView {
   clear() {
     for (const t of this.timers) clearTimeout(t);
     this.timers.clear();
+    clearTimeout(this.bannerTimer);
+    clearTimeout(this.burstTimer);
+    this.burstCount = this.burstPoints = 0;
     this.feed?.replaceChildren();
     if (this.popup) this.popup.replaceChildren();
     if (this.banner) this.banner.className = '';
@@ -84,15 +87,33 @@ export class CombatFeedView {
       this.later(() => row.remove(), 4400);
     }
     if (this.popup) {
+      // Keep simultaneous eliminations readable without stacking popups over the aim point.
+      // The scorekeeper breaks the chain on death, even within this display window.
+      if (!result.chainName || !this.burstCount) {
+        this.burstCount = this.burstPoints = 0;
+      }
+      this.burstCount++;
+      this.burstPoints += result.points;
+      clearTimeout(this.burstTimer);
       const box = document.createElement('div');
       box.className = 'pop';
-      const main = document.createElement('strong'); main.textContent = `+${fa.format(result.points)}`;
+      const main = document.createElement('strong'); main.textContent = `+${fa.format(this.burstPoints)}`;
       box.append(main);
+      if (this.burstCount > 1) {
+        box.classList.add('burst');
+        const count = document.createElement('small');
+        count.textContent = `${fa.format(this.burstCount)} حذف پیاپی`;
+        box.append(count);
+      }
       for (const b of result.bonuses) {
+        if (this.burstCount > 1 && b.label === result.chainName) continue;
         const s = document.createElement('small'); s.textContent = `${b.label} +${fa.format(b.points)}`; box.append(s);
       }
       this.popup.replaceChildren(box);
-      this.later(() => box.classList.add('fade'), 1100);
+      this.burstTimer = setTimeout(() => {
+        this.burstCount = this.burstPoints = 0;
+        box.classList.add('fade');
+      }, 1100);
     }
     if (result.streakName) this.showBanner(result.streakName, 'زنجیرهٔ حذف', 'streak');
     else if (result.chainName && result.chainName !== 'دوبل کیل') this.showBanner(result.chainName, '', 'chain');

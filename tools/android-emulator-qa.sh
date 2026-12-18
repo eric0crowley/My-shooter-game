@@ -35,19 +35,22 @@ export ANDROID_AVD_HOME="${ini%/*}"
 pid=$!
 stage=boot
 echo "::notice::Detected emulator metadata and started process"
-for _ in {1..120}; do
+deadline=$((SECONDS + 210))
+while (( SECONDS < deadline )); do
   if ! kill -0 "$pid"; then tail -6 /tmp/game-emulator.log | sed "s/^/::error::/"; exit 1; fi
-  if [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
+  if [[ $(timeout 8s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
   sleep 2
 done
-[[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]
+[[ $(timeout 8s adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]
 stage=unlock
-adb shell input keyevent 82
-adb shell wm size 720x1280
-adb shell wm density 240
+echo "::notice::Android boot complete"
+timeout 8s adb shell input keyevent 82
+timeout 8s adb shell wm size 720x1280
+timeout 8s adb shell wm density 240
 stage=instrumentation
+echo "::notice::Starting packaged WebView test"
 cd android
-./gradlew --no-daemon connectedDebugAndroidTest --console=plain 2>&1 | tee /tmp/game-gradle.log || {
-  adb logcat -d -t 150 -s TestRunner AndroidRuntime chromium Capacitor/Console
+timeout -k 10s 300s ./gradlew --no-daemon --max-workers=2 connectedDebugAndroidTest --console=plain 2>&1 | tee /tmp/game-gradle.log || {
+  timeout 8s adb logcat -d -t 150 -s TestRunner AndroidRuntime chromium Capacitor/Console
   exit 1
 }

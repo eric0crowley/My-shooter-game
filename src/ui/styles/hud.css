@@ -817,3 +817,15 @@ body.aim-blocked #crosshair i.blocked::after { transform: rotate(90deg); }
 .operator-info.rarity-rare { --rar: #3B82F6; } .operator-info.rarity-epic { --rar: #9B5DE5; }
 .operator-info.rarity-legendary { --rar: #E8B54A; } .operator-info.rarity-mythic { --rar: #E0263A; }
 
+#score-popup .burst small:first-of-type {
+  justify-self: center;
+  padding: 1px 9px;
+  color: #ffe08a;
+  background: linear-gradient(90deg, transparent, #11171ee6 16% 84%, transparent);
+  white-space: nowrap;
+  font-weight: 800;
+}
+@media (prefers-reduced-motion: reduce) {
+  #score-popup .pop { animation: none; transition: opacity .15s; }
+  #score-popup .pop.fade { transform: none; }
+}
