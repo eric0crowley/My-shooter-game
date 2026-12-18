@@ -55,6 +55,8 @@ jobs:
 
       - name: Exercise real BR assets and rendering budgets
         run: node tools/qayen-view.mjs && node tools/island-view.mjs && node tools/alcatraz-view.mjs
+      - name: Verify solo results do not require team scores
+        run: node tools/session-qa.mjs lenj
 
       - name: Run the test suite
         run: npm test

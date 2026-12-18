@@ -9,7 +9,7 @@ const guns=Object.fromEntries(Object.entries(WEAPON_MODELS).flatMap(([slot,model
 const dir='.cache/session-qa';
 await mkdir(dir,{recursive:true});
 const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false},plugins:[{name:'session-fixture',transform(code,id){
-  if(id.endsWith('/src/main.js')) return code+`\nwindow.fixture={weapon,player,get mode(){return activeMode},get map(){return currentMapId},endGame};`;
+  if(id.endsWith('/src/main.js')) return code+`\nwindow.fixture={weapon,player,get mode(){return activeMode},get map(){return currentMapId},get ranking(){return ffaRanking(ffaState.leaderboard())},endGame};`;
 }}]});
 await server.listen();
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']});
@@ -50,8 +50,13 @@ try {
         await page.waitForFunction(()=>{const w=window.fixture.weapon;return !w.current.reloading && w.ammo===w.maxAmmo;});
       } else {
         // Inject only the terminal result, testing settlement and menu, not mode balance.
-        await page.evaluate(mode=>window.fixture.endGame(({br:{br:{place:2,total:12,won:false,kills:0}},training:{},zombie:{zombie:'lose'},snd:{snd:'lose'},gungame:{gg:'lose'}})[mode]||{team:'lose'}),mode);
+        await page.evaluate(mode=>{
+          const terminal = {br:{br:{place:2,total:8,won:false,kills:0}},training:{},zombie:{zombie:'lose'},snd:{snd:'lose'},gungame:{gg:'lose'}};
+          if(mode==='ffa') terminal.ffa={team:'lose',ffa:window.fixture.ranking};
+          window.fixture.endGame(terminal[mode]||{team:'lose'});
+        },mode);
         await page.waitForSelector('#game-over-menu-btn');
+        if(mode==='ffa') assert.match(await page.locator('#over-title').textContent(),/باختی.*۱\./);
         await shot('results');
         await page.tap('#game-over-menu-btn');
         await page.waitForSelector('#start-screen');

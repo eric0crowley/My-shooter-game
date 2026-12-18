@@ -267,7 +267,7 @@ export function createMatchLifecycle({ state, deps }) {
       : gg === 'lose' || sndResult === 'lose' || teamResult === 'lose' || zResult === 'lose' || (brResult && !brResult.won) ? 'lose' : teamResult === 'draw' ? 'draw' : null;
     const summary = Object.freeze({ mode, kills: enemyMgr.kills, deaths: matchStats?.you?.deaths || 0, points: scoreKeeper.score,
       wave: mode === 'zombie' ? enemyMgr.wave : 0, bestStreak: scoreKeeper.bestStreak, headshots: scoreKeeper.headshots,
-      result, sndResult, teamResult, teamBonus: teamResult ? teamMatchBonus(teamResult) : 0,
+      result, sndResult, teamResult, teamBonus: isTeamMode(mode) && teamResult ? teamMatchBonus(teamResult) : 0,
       lanRole, endedAt: Date.now(), first: gg === 'win' || ((mode === 'snd' || isTeamMode(mode)) && matchStats.mvpRow(null) === matchStats.you) });
     const matchId = state.currentMatchId; // retry closes over this match, never the next one
     let settlement = settleMatch(preferenceStorage, matchId, summary, dailyJournal);
@@ -309,7 +309,7 @@ export function createMatchLifecycle({ state, deps }) {
       overTitle.dataset.default ??= overTitle.textContent;
       overTitle.textContent = gg === 'win' ? 'برندهٔ گان‌گیم!' : gg === 'lose' ? `${gunGame.winner?.name || 'ربات'} برنده شد`
         : sndResult ? `${sndResult === 'win' ? 'پیروزی' : 'شکست'} ${numberFa.format(snd.us)} : ${numberFa.format(snd.them)}`
-          : teamResult ? `${teamResult === 'win' ? 'پیروزی' : teamResult === 'draw' ? 'مساوی' : 'شکست'} ${numberFa.format(state.teamState.score.ally)} : ${numberFa.format(state.teamState.score.enemy)}`
+          : teamResult && isTeamMode(mode) && state.teamState ? `${teamResult === 'win' ? 'پیروزی' : teamResult === 'draw' ? 'مساوی' : 'شکست'} ${numberFa.format(state.teamState.score.ally)} : ${numberFa.format(state.teamState.score.enemy)}`
             : ffaResult?.length ? `${teamResult === 'win' ? 'برندهٔ میدان!' : 'باختی'} — ${ffaResult.map(r => `${numberFa.format(r.place)}. ${r.name} ${numberFa.format(r.kills)}`).join(' · ')}`
               : brResult ? (brResult.won ? `برندهٔ ${brResult.squad ? 'جوخهٔ بتل رویال' : 'بتل رویال'}! رتبه ۱ از ${numberFa.format(brResult.total)}` : `رتبه ${brResult.squad ? 'تیم ' : ''}${numberFa.format(brResult.place)} از ${numberFa.format(brResult.total)}`)
                 : zResult ? (zResult === 'win' ? 'پاک‌سازی کامل! موج ۵ دفع شد' : `سقوط در موج ${numberFa.format(enemyMgr.wave)}`)
@@ -354,7 +354,7 @@ export function createMatchLifecycle({ state, deps }) {
       postMatch.lobbyMembers = lobbyMembers();
       postMatch.show({ rows: matchStats.table('ally'), result, mvpId: matchStats.mvpRow(result)?.id, youSkin: operatorMenu.skinId,
         playerLevel: levelFromXp(playerCard.profile.stats.xp).level, youLabel: preferences.lang === 'en' ? 'You' : (playerCard.profile.name || 'تو'),
-        score: mode === 'snd' ? [snd.us, snd.them] : state.teamState ? [state.teamState.score.ally, state.teamState.score.enemy] : null,
+        score: mode === 'snd' ? [snd.us, snd.them] : isTeamMode(mode) && state.teamState ? [state.teamState.score.ally, state.teamState.score.enemy] : null,
         breakdownHtml }, showResults);
     } else showResults();
   }

@@ -6,6 +6,8 @@ import { insideObjective } from './ObjectiveSpace.js';
 // Pure state (unit-tested, no three.js). EnemyManager drives the bots through
 // TeamDirector (TeamBots.js); main.js drives the player, HUD and flags.
 
+// Avoid losing a score tick at exact second boundaries across display rates.
+const EPS = 1e-9;
 export const TEAM_MODES = ['tdm', 'dom', 'hp'];
 export const isTeamMode = (mode) => TEAM_MODES.includes(mode);
 
@@ -104,11 +106,12 @@ export class TeamMatchState {
     }
     if (this.phase === 'prep') {
       this.timer -= dt;
-      if (this.timer > 0) return events;
+      if (this.timer > EPS) return events;
       this.phase = 'live'; events.push({ type: 'live' });
       return events;
     }
     this.clock = Math.max(0, this.clock - dt);
+    if (this.clock < EPS) this.clock = 0;
     if (this.mode === 'dom') {
       for (const f of this.flags) {
         const p = presence[f.name] || {}, a = p.ally || 0, e = p.enemy || 0;
@@ -126,12 +129,13 @@ export class TeamMatchState {
         f.capturing = team;
         const before = f.progress;
         f.progress = Math.max(-1, Math.min(1, f.progress + dir * speed * dt));
+        if (Math.abs(f.progress) < EPS) f.progress = 0;
         if (f.owner && Math.sign(before) === -dir && Math.sign(f.progress) !== -dir) { f.owner = null; events.push({ type: 'neutral', flag: f.name, team }); }
-        if (Math.abs(f.progress) >= 1 && f.owner !== team) { f.owner = team; f.progress = dir; events.push({ type: 'captured', flag: f.name, team }); }
+        if (f.progress * dir >= 1 - EPS && f.owner !== team) { f.owner = team; f.progress = dir; events.push({ type: 'captured', flag: f.name, team }); }
       }
       this.tickT += dt;
-      while (this.tickT >= DOM.tickEvery) {
-        this.tickT -= DOM.tickEvery;
+      while (this.tickT >= DOM.tickEvery - EPS) {
+        this.tickT = Math.max(0,this.tickT-DOM.tickEvery);
         for (const f of this.flags) if (f.owner) this.score[f.owner]++;
       }
       this.checkLimit();
@@ -167,10 +171,10 @@ export class TeamMatchState {
       else if (f.contested) events.push({ type: 'hill-contested', flag: f.name });
       this.hillHolder = holder; this.scoreT = 0; // only continuously held time scores
     }
-    if (holder) { this.scoreT += dt; while (this.scoreT >= 1) { this.scoreT -= 1; this.score[holder]++; } }
+    if (holder) { this.scoreT += dt; while (this.scoreT >= 1 - EPS) { this.scoreT = Math.max(0,this.scoreT-1); this.score[holder]++; } }
     this.hillClock -= dt;
-    if (!this.hillWarned && this.hillClock <= HP.warn && this.hills.length > 1) { this.hillWarned = true; events.push({ type: 'hill-warn', next: this.nextHill.name, in: HP.warn }); }
-    if (this.hillClock <= 0 && this.hills.length) {
+    if (!this.hillWarned && this.hillClock <= HP.warn + EPS && this.hills.length > 1) { this.hillWarned = true; events.push({ type: 'hill-warn', next: this.nextHill.name, in: HP.warn }); }
+    if (this.hillClock <= EPS && this.hills.length) {
       this.setHill(this.hillIndex + 1); this.scoreT = 0;
       events.push({ type: 'hill-moved', flag: this.flags[0].name });
     }
