@@ -134,6 +134,10 @@ export class Enemy {
     // v1.8.15: a new life means a fresh grenade and no memory of where the player was killed from
     this.grenade = null; this.grenadeTarget = null; this.lastKnownPlayer = null; this.blindFor = 0;
     this.flashedUntil = 0; this.tacticalUsed = false;
+    this.contactActor = this.sndTarget = this.heard = this.squadAssist = null;
+    this.cover = this.coverPhase = null;
+    this.coverUntil = this.coverPhaseUntil = this.suppressCooldown = 0;
+    this.strafeT = this.strafeDir = 0;
     // v1.8.16: and no slide cooldown carried over from the last life
     this.slide = { t: 0, dur: BOT_SLIDE.duration, cooldown: 0, active: false };
     this.animAccum = 0;

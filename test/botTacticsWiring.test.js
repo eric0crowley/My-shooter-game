@@ -111,3 +111,39 @@ test('team roam goals are split across lanes, so the squad does not single-file'
   assert.equal(new Set(goals.map(g => g.lane)).size, 4, 'four bots, four lanes');
   assert.deepEqual(goals.map(g => g.z), goals.map(() => goals[0].z), 'the lane only moves them sideways');
 });
+
+test('a peek owns the movement tick, then retracts to the anchor even after losing sight', () => {
+  const bot = fakeBot({health:20});
+  const {director,manager} = fixture({bots:[bot],elapsed:1});
+  const threat = {x:0,z:-18,at:1};
+  Object.assign(bot,{cover:{x:0,z:0},coverUntil:4,coverPhase:'hide',coverPhaseUntil:.9,
+    lastDamagedAt:0, lastKnownPlayer:threat, sndRetarget:10, moveToward(p){this.group.position.x=p.x;}});
+  assert.equal(director.tryCover(bot,threat,[],50,.05,18),true);
+  assert.equal(bot.coverPhase,'peek');
+  assert.ok(Math.abs(bot.group.position.x)>.75);
+  manager.elapsed=2;
+  director.stepBot(bot,.05,null,[],50);
+  assert.equal(bot.coverPhase,'hide');
+  assert.deepEqual(bot.calls,[{x:0,z:0}]);
+  bot.group.position.x=0;
+  director.stepBot(bot,.05,null,[],50);
+  assert.equal(bot.botCrouch,true);
+});
+
+test('a visible incumbent survives small distance changes but switching targets costs reaction time',()=>{
+  const bot=fakeBot();
+  const a=fakeBot({z:5}), b=fakeBot({z:4.9});
+  a.team=b.team='def';
+  const {director}=fixture({bots:[bot,a,b],elapsed:1});
+  Object.assign(director.state,{cancelPlant(){},cancelDefuse(){}});
+  Object.assign(bot,{contactActor:a,inContact:true,contactTime:3,attackCooldown:10,strafeT:2,strafeDir:0,hasLineOfSight:()=>true});
+  director.stepBot(bot,.02,null,[],50);
+  assert.equal(bot.contactActor,a);
+  b.group.position.z=3;
+  bot.sndRetarget=0;
+  director.stepBot(bot,.02,null,[],50);
+  assert.equal(bot.contactActor,b);
+  assert.ok(bot.reactionLeft>0);
+  assert.equal(bot.targetSpeed,0);
+  assert.equal(bot.contactTime,0);
+});

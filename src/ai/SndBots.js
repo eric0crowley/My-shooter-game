@@ -301,7 +301,7 @@ export class SndDirector {
     }
     if (!bot.cover) return false;
     const d = Math.hypot(bot.cover.x - bot.group.position.x, bot.cover.z - bot.group.position.z);
-    if (d < 0.75) {
+    if (d < 0.75 || (bot.coverPhase === 'peek' && d < 1.25)) {
       if (now >= (bot.coverPhaseUntil || 0)) {
         if (bot.coverPhase === 'hide') {
           bot.coverPhase = 'peek';
@@ -323,7 +323,13 @@ export class SndDirector {
             bot.speed = speed;
           }
         }
-        return false; // allow firing while peeking
+        return true; // own movement; the fire gate below still runs
+      }
+      // Retract to the actual anchor before crouching; the arrival radius
+      // alone can leave most of a peeking bot exposed.
+      if (d > .18) {
+        bot.navigateToward(bot.cover, dt, colliders, bounds, d, false);
+        return true;
       }
       bot.botCrouch = true;
       bot.botMoving = false;
@@ -458,7 +464,11 @@ export class SndDirector {
       for (const opp of this.opponentsOf(bot, player)) {
         if (!this.canSense(bot, opp, colliders)) continue;
         const d = Math.hypot(opp.pos.x - from.x, opp.pos.z - from.z);
-        if (d < bestD) { bestD = d; best = opp; }
+        // Prefer a still-visible opponent over a marginally closer challenger.
+        // Compare actors, not the temporary descriptors rebuilt by opponentsOf.
+        const incumbent = (opp.player || opp.bot) === bot.contactActor && bot.inContact;
+        const priority = incumbent ? d * .85 : d;
+        if (priority < bestD) { bestD = priority; best = opp; }
       }
       bot.sndTarget = best;
       if (best) shareSquadContact(this.teamBots(bot.team), bot, best.pos, this.m.elapsed);
@@ -473,6 +483,16 @@ export class SndDirector {
     if (t && targetAlive) {
       // Bot aim points were snapshots from acquisition. Refresh them even
       // between retarget ticks; player camera points are live references.
+      const actor = t.isPlayer ? t.player : t.bot;
+      if (bot.contactActor && bot.contactActor !== actor) {
+        // A different opponent needs fresh reaction time, not the previous
+        // target's accumulated accuracy or a spurious velocity spike.
+        bot.inContact = false;
+        bot.lastTargetPos = null;
+        bot.targetSpeed = 0;
+        bot.cover = bot.coverPhase = null;
+      }
+      bot.contactActor = actor;
       const p = t.isPlayer ? t.player.camera.position : t.bot.group.position;
       const tp = t.isPlayer ? p : { x: p.x, y: p.y + 1.35, z: p.z };
       t.pos = tp;
@@ -515,7 +535,8 @@ export class SndDirector {
         bot.speed = speed;
         bot.group.rotation.y = Math.atan2(dx, dz);
       } else if (this.tryCover(bot, tp, colliders, bounds, dt, distance)) {
-        // backing off to real cover instead of strafing in the open
+        // A crouched bot must not shoot through the wall from a standing eye point.
+        if (bot.botCrouch) return;
       } else {
         const coord = distance > 5
           ? coordinateEngagement({ bot, squadBots: this.teamBots(bot.team), targetPos: tp, colliders, bounds })
@@ -559,6 +580,13 @@ export class SndDirector {
       return;
     }
     loseBotContact(bot, dt);
+    // Losing sight is the intended result of retreating. Finish the maneuver
+    // against the last observed point without tracking a hidden opponent.
+    if (bot.cover && bot.lastKnownPlayer && now < bot.coverUntil) {
+      const memory = bot.lastKnownPlayer;
+      const range = Math.hypot(memory.x - from.x, memory.z - from.z);
+      if (this.tryCover(bot, memory, colliders, bounds, dt, range)) return;
+    }
     // Pillar 4: Smoke flank & suppression fire toward recent memory when LOS breaks briefly
     if (bot.lastKnownPlayer && (now - bot.lastKnownPlayer.at) < 2.6) {
       const mem = bot.lastKnownPlayer;

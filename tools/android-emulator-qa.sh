@@ -44,9 +44,19 @@ done
 [[ $(timeout 8s adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]
 stage=unlock
 echo "::notice::Android boot complete"
-timeout 8s adb shell input keyevent 82
-timeout 8s adb shell wm size 720x1280
-timeout 8s adb shell wm density 240
+# sys.boot_completed can precede readiness of window/input services on CI.
+# Retry idempotent requests, not a menu key that can toggle twice.
+window_command() {
+  stage="window-$1"
+  for _ in {1..3}; do
+    if timeout 20s adb shell wm "$@"; then return 0; fi
+    sleep 2
+  done
+  return 1
+}
+window_command size 720x1280
+window_command density 240
+window_command dismiss-keyguard
 stage=instrumentation
 echo "::notice::Starting packaged WebView test"
 cd android
