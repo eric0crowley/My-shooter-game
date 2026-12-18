@@ -178,3 +178,39 @@ test('DPS budget rolls across the previous fixed reset boundary',()=>{
   assert.equal(validator.validateDamage('p',75,3001),false);
   assert.ok(validator.validateDamage('p',75,3950));
 });
+
+test('late or duplicate snapshots cannot rewind enemies or erase the current roster',()=>{
+  const frames=[];
+  const ctx={lanMatchStarted:true,netMetrics:new NetMetricsTracker(),remotePlayerStates:new Map(),
+    enemyMgr:{applyNetworkState:g=>frames.push(g.tick)},makePlayerState:id=>({id}),updateHud(){}};
+  const send=seq=>processClientLanMessage({type:'state',seq,game:{tick:seq,enemies:[]},players:[null,{id:String(seq)}]},ctx);
+  send(4);send(3);send(4);send(-1);send(undefined);send(6);
+  assert.deepEqual(frames,[4,6]);
+  assert.deepEqual([...ctx.remotePlayerStates.keys()],['6']);
+  assert.equal(ctx.netMetrics.lossPct,33);
+  ctx.netMetrics.reset();send(0);
+  assert.deepEqual(frames,[4,6,0]);
+});
+
+test('host movement rejects crossing a solid wall without poisoning the next legal movement',()=>{
+  const rate=new PeerRateValidator();
+  const boxes=[{minX:.5,maxX:.55,minZ:-1,maxZ:1,minY:0,maxY:3}];
+  const move=(x,z)=>rate.validateMovement('p',{x,y:1.7,z},100,boxes);
+  move(0,0);
+  assert.equal(move(1,0),null);
+  assert.equal(move(1,0),null);
+  assert.equal(move(0,1.5).z,1.5);
+});
+
+test('eleven guest slots stay distinct on a constrained elevated spawn deck',async()=>{
+  const {guestSpawn}=await import('../src/lan/Spawn.js');
+  const world={bounds:30,playerSpawn:{clone:()=>({x:0,y:2.7,z:0})},colliders:[
+    {floor:true,minX:-10,maxX:10,minZ:-10,maxZ:10,minY:0,maxY:1},
+    {minX:1,maxX:2,minZ:-8,maxZ:8,minY:1,maxY:5}]};
+  const slots=Array.from({length:11},(_,i)=>guestSpawn(world,i+1));
+  for(const [i,p] of slots.entries()){
+    assert.equal(p.y,2.7);assert.ok(p.x<.56);
+    assert.ok(Math.hypot(p.x,p.z)>2);
+    for(const q of slots.slice(0,i))assert.ok(Math.hypot(p.x-q.x,p.z-q.z)>=1.1);
+  }
+});

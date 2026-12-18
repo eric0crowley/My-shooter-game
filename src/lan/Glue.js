@@ -1,3 +1,4 @@
+import { guestSpawn } from './Spawn.js';
 import { resolveGuestAction } from './HostCombat.js';
 // LAN & Relay lobby/session glue extracted from src/main.js (step 4 of docs/MAIN-SPLIT-FA.md).
 import { resolveReloadPhase } from '../player/ReloadHands.js';
@@ -215,13 +216,15 @@ export async function processHostLanMessage(peerId, message, ctx) {
   }
 
   if (message.type === 'player' && peer?.joined && message.state) {
+    peer.lastPoseAt = -Infinity;
     const playerId = peer.playerId || peerId;
     let state = ctx.makePlayerState(playerId, peer.name, message.state);
     if (state) {
       const previous = ctx.remotePlayerStates.get(peerId);
       state.health = previous?.health ?? ctx.player.maxHealth;
       state.alive = previous?.alive ?? true;
-      if (ctx.rateValidator) state = ctx.rateValidator.validateMovement(peerId, state, nowMs);
+      if (ctx.rateValidator) state = ctx.rateValidator.validateMovement(peerId, state, nowMs, ctx.colliders);
+      if (!state) return;
       ctx.remotePlayerStates.set(peerId, state);
       peer.lastPoseAt = nowMs;
     }
@@ -229,7 +232,7 @@ export async function processHostLanMessage(peerId, message, ctx) {
   }
 
   if ((message.type === 'fire' || message.type === 'reload' || message.type === 'throw') && ctx.lanMatchStarted && peer?.joined) {
-    if (ctx.running === false || nowMs - peer.lastPoseAt > 500) return;
+    if (ctx.running === false || !Number.isFinite(peer.lastPoseAt) || nowMs - peer.lastPoseAt > 500) return;
     // Use the host simulation clock so pauses cannot complete a reload.
     const simMs = Number.isFinite(ctx.enemyMgr?.elapsed) ? ctx.enemyMgr.elapsed * 1000 : nowMs;
     resolveGuestAction(ctx, peer, ctx.remotePlayerStates.get(peerId), message, simMs);
@@ -285,12 +288,14 @@ export function processClientLanMessage(message, ctx) {
     if (ctx.lanMapMismatch(message.map)) return;
     ctx.startLanMatch(message.mode);
   } else if (message.type === 'state' && ctx.lanMatchStarted) {
-    if (Number.isInteger(message.seq)) ctx.netMetrics?.recordSequence?.(message.seq);
+    if (ctx.gameOver || !Array.isArray(message.game?.enemies) || !Array.isArray(message.players)) return;
+    if (ctx.netMetrics && ctx.netMetrics.recordSequence(message.seq) === false) return;
     ctx.clearReconnectTimer?.();
     if (message.game) ctx.enemyMgr.applyNetworkState(message.game);
     ctx.remotePlayerStates.clear();
     if (Array.isArray(message.players)) {
       for (const remote of message.players.slice(0, maxGuests + 1)) {
+        if (!remote || typeof remote.id !== 'string') continue;
         const state = ctx.makePlayerState(remote.id, remote.name, remote);
         if (state) ctx.remotePlayerStates.set(state.id, state);
       }
@@ -330,7 +335,6 @@ export function createLanGlue(deps) {
     soundEffects,
     canRender,
     recoverDailyProgress,
-    resolveCircleBoxes,
     resetGame,
     enterGame,
     requestGamePointerLock,
@@ -586,7 +590,7 @@ export function createLanGlue(deps) {
     state.activeMode = mode === 'zombie' ? 'zombie' : 'training';
     state.lanMatchStarted = true;
     state.localShotCount = 0;
-    for (const peer of lanPeers.values()) peer.combat = null;
+    for (const peer of lanPeers.values()) { peer.combat = null; peer.lastPoseAt = -Infinity; }
     pauseScreen.style.display = 'none';
     getPostMatch()?.close();
     if (overScreen) overScreen.style.display = 'none';
@@ -604,11 +608,7 @@ export function createLanGlue(deps) {
     state.loadingMatchPrepared = true;
     enemyMgr.networkClient = role === 'client';
     if (role === 'client') {
-      const angle = state.localSpawnSlot * (Math.PI * 2 / 5);
-      const spawn = world.playerSpawn.clone();
-      spawn.x += Math.sin(angle) * 3;
-      spawn.z -= Math.cos(angle) * 3;
-      [spawn.x, spawn.z] = resolveCircleBoxes(spawn.x, spawn.z, 0.45, world.colliders);
+      const spawn = guestSpawn(world, state.localSpawnSlot);
       player.reset(spawn, world.playerSpawnYaw || 0);
     }
     lanScreen.style.display = 'none';
@@ -640,7 +640,7 @@ export function createLanGlue(deps) {
   }
 
   const hostCtx = {
-    colliders: world.colliders, grenades: deps.grenades, barrels: deps.barrels, ballistics: deps.ballistics,
+    get colliders() { return world.colliders; }, grenades: deps.grenades, barrels: deps.barrels, ballistics: deps.ballistics,
     get gameOver() { return state.gameOver; },
     get running() { return state.running; },
     lanPeers,
@@ -775,6 +775,7 @@ export function createLanGlue(deps) {
     if (!state.lanRole || !lanTransport.isRelay) return;
     clearReconnectTimer();
     lanPeers.clear();
+    netMetrics.reset(); // promoted hosts start a new sequence space
     // The old snapshots use player IDs, not socket IDs. Rebuild the host
     // roster from fresh joins so future damage reaches the correct peer.
     remotePlayerStates.clear();

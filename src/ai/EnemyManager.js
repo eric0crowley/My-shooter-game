@@ -1088,10 +1088,10 @@ export class EnemyManager {
           enemy.deathRemaining = Math.max(0, enemy.deathRemaining - dt);
           if (enemy.deathRemaining === 0) enemy.group.visible = false;
         } else {
-          if (enemy.alive && (enemy.kind === 'bot' || enemy.kind === 'zombie')) {
-            const step = advanceStep(enemy.stepDistance || 0, enemy.actualMoveSpeed || 0, dt, { zombie: enemy.kind === 'zombie' });
-            enemy.stepDistance = step.distance;
-            if (step.step) this.onBotStep?.(enemy, step.sprint);
+          if (this.elapsed - enemy.netMotionAt > .25) {
+            enemy.actualMoveSpeed = 0;
+            enemy.actualMoveVec = null;
+            enemy.botMoving = false;
           }
           enemy.animate(dt);
         }

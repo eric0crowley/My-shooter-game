@@ -1,3 +1,4 @@
+import { anyColliderSegmentHit } from '../core/ColliderBvh.js';
 // AAA-P1-7: Host lag compensation history buffer, per-peer rate/movement anti-cheat,
 // and client/host RTT + packet-loss telemetry. Pure JS so everything is unit-tested.
 
@@ -106,7 +107,7 @@ export class PeerRateValidator {
    * Validate incoming client movement update; clamps speed spikes instead of letting
    * teleport/fly hacks land across the arena (respawn dead->alive bypasses clamping).
    */
-  validateMovement(peerId, state, nowMs) {
+  validateMovement(peerId, state, nowMs, colliders) {
     if (!state) return state;
     const e = this.entry(peerId);
     const alive = state.alive !== false;
@@ -143,6 +144,12 @@ export class PeerRateValidator {
       };
     }
 
+    // Reject the entire update before committing timing, position or jitter
+    // credit. Repeated small packets must not tunnel the eye through a wall.
+    if (anyColliderSegmentHit(e.lastPos, out, colliders)) {
+      e.violations++;
+      return null;
+    }
     e.horizontalSlack = Math.min(1.5, Math.max(0, maxHorizDist - horizDist));
     e.verticalSlack = Math.min(1.4, Math.max(0, maxVertDist - Math.abs(dy)));
     if (Number.isFinite(state.feetY)) {
@@ -204,14 +211,14 @@ export class NetMetricsTracker {
   }
 
   recordSequence(seq) {
-    if (!Number.isInteger(seq) || seq < 0) return;
+    if (!Number.isSafeInteger(seq) || seq < 0) return false;
     if (this.lastSeq === null) {
       this.lastSeq = seq;
       this.window.push(1);
       this.lossPct = 0;
-      return;
+      return true;
     }
-    if (seq <= this.lastSeq) return;
+    if (seq <= this.lastSeq) return false;
     const gap = Math.min(24, seq - this.lastSeq - 1);
     for (let i = 0; i < gap; i++) this.window.push(0);
     this.window.push(1);
@@ -219,6 +226,7 @@ export class NetMetricsTracker {
     while (this.window.length > 32) this.window.shift();
     const ok = this.window.reduce((s, v) => s + v, 0);
     this.lossPct = Math.round(((this.window.length - ok) / this.window.length) * 100);
+    return true;
   }
 
   quality() {

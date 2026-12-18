@@ -1,3 +1,5 @@
+import { ZOMBIE_ROLES } from '../characters/RiggedCharacters.js';
+import { advanceStep } from '../audio/BotSteps.js';
 import * as THREE from 'three';
 
 export function serializeEnemyNetworkState(manager) {
@@ -56,7 +58,7 @@ export function applyEnemyNetworkState(manager, state, EnemyClass) {
     if (typeof id !== 'number' || !Number.isInteger(id) || id < 1 || ![x, y, z].every(Number.isFinite)) continue;
     const kind = remote.kind === 'zombie' ? 'zombie' : 'bot';
     const maxHealth = Math.max(1, Number(remote.maxHealth) || 100);
-    const role = kind === 'zombie' && ['walker', 'stalker', 'breaker', 'caller'].includes(remote.role) ? remote.role : (kind === 'zombie' ? 'walker' : 'soldier');
+    const role = kind === 'zombie' && typeof remote.role === 'string' && Object.hasOwn(ZOMBIE_ROLES, remote.role) ? remote.role : (kind === 'zombie' ? 'walker' : 'soldier');
     let enemy = manager.enemies.find((candidate) => candidate.netId === id);
     const isNew = !enemy;
     const rawShots = remote?.shots;
@@ -75,7 +77,8 @@ export function applyEnemyNetworkState(manager, state, EnemyClass) {
     const suppressTransitions = isNew || firstSync;
     const alive = remote.alive === true;
     const wasAlive = !suppressTransitions && enemy.alive;
-    if (!suppressTransitions && alive && !wasAlive) {
+    const freshLife = alive && (!wasAlive || enemy.role !== role);
+    if (!isNew && freshLife) {
       enemy.spawnAt(new THREE.Vector3(x, y, z), {
         health: maxHealth,
         speed: Math.max(0, Number(remote.speed) || enemy.speed),
@@ -102,13 +105,23 @@ export function applyEnemyNetworkState(manager, state, EnemyClass) {
     } else {
       enemy.group.visible = alive || (enemy.deathRemaining || 0) > 0;
     }
-    const distance = Math.hypot(enemy.group.position.x - x, enemy.group.position.z - z);
+    const dx = x - enemy.group.position.x, dz = z - enemy.group.position.z;
+    const distance = Math.hypot(dx, dz);
     const interval = manager.elapsed - (enemy.netMotionAt ?? manager.elapsed);
-    const speed = interval > 0 ? distance / interval : 0;
+    const speed = alive && !freshLife && interval > 0 && interval <= .5 ? distance / interval : 0;
     enemy.actualMoveSpeed = Number.isFinite(speed) && speed <= 20 ? speed : 0;
     enemy.botMoving = enemy.actualMoveSpeed > .05 && distance > .025;
+    enemy.actualMoveVec = enemy.botMoving ? { x: dx, z: dz } : null;
     enemy.netMotionAt = manager.elapsed;
     enemy.group.position.set(x, y, z);
+    // Only confirmed displacement pays for footsteps. Integrating the last
+    // reported speed on every render tick invents movement during packet loss.
+    if (freshLife || !alive || interval > .5) enemy.stepDistance = 0;
+    else if (interval > 0) {
+      const step = advanceStep(enemy.stepDistance || 0, speed, interval, { zombie: kind === 'zombie' });
+      enemy.stepDistance = step.distance;
+      if (step.step) manager.onBotStep?.(enemy, step.sprint);
+    }
     enemy.group.rotation.y = Number.isFinite(Number(remote.yaw)) ? Number(remote.yaw) : 0;
     if (!suppressTransitions && remoteShots > (enemy.shotSeq || 0)) {
       enemy.shotSeq = Math.min(remoteShots, (enemy.shotSeq || 0) + 32);

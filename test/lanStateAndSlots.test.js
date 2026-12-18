@@ -315,7 +315,14 @@ test('LAN client EnemyManager plays death anim/audio, footsteps, and zombie wave
   host.enemies[0].group.position.z += 0.6;
   client.applyNetworkState(host.getNetworkState());
   for (let i = 0; i < 6; i++) client.update(0.1, { alive: true, camera: { position: new THREE.Vector3() } });
-  assert.ok(steps.length >= 1, 'remote moving zombie emits spatial footsteps on LAN client');
+  assert.equal(steps.length,0,'packet loss must not replay the last displacement');
+  assert.equal(e.botMoving,false);
+  for(let i=0;i<4;i++) {
+    client.update(.1,{alive:true,camera:{position:new THREE.Vector3()}});
+    host.enemies[0].group.position.z+=.6;
+    client.applyNetworkState(host.getNetworkState());
+  }
+  assert.equal(steps.length,1,'confirmed remote stride emits exactly one spatial step');
 
   // Remote zombie dies on host -> client triggers death animation + onKillEvent, stays visible until deathRemaining finishes
   host.enemies[0].alive = false;
@@ -463,4 +470,15 @@ test('LAN heavy hits reach the guest, and stale bot targets cannot damage a repl
   assert.notEqual(resolve()[1],second);
   assert.equal(second.alive,false);
   assert.equal(states.get('p').health,100);
+});
+
+test('LAN snapshots preserve special zombie roles when a pooled net ID changes role',()=>{
+  const client=new EnemyManager(new THREE.Scene(),[],[],30);
+  client.loadRigged=()=>{};
+  client.start('zombie');
+  client.networkClient=true;
+  for(const role of ['tank','spitter','screamer','mutant','walker']){
+    client.applyNetworkState({mode:'zombie',wave:4,enemies:[{id:1,kind:'zombie',role,x:1,y:0,z:2,alive:true,health:80,maxHealth:100}]});
+    assert.equal(client.enemies.find(e=>e.netId===1).role,role);
+  }
 });

@@ -16,6 +16,7 @@ function fixture(weapon='rifle') {
     grenades:{throwAt:(...args)=>throws.push(args)}};
   const fire=(seq,now,extra={})=>{
     ctx.nowMs=()=>now;
+    if (!ctx.manualPose) peer.lastPoseAt=now;
     return processHostLanMessage('p',{type:'fire',slot:weapon,seq,aim:[0,0,-1],amount:999,enemyId:123,...extra},ctx);
   };
   return {ctx,peer,shooter,fire,hits,throws,mesh};
@@ -64,6 +65,8 @@ test('grenade starts on the shooter side of thin cover',async()=>{
 
 test('no damage during pause, after death, or with stale pose',async()=>{
   const {ctx,fire,peer,shooter,hits}=fixture();
+  ctx.manualPose=true;
+  await fire(0,0);
   peer.lastPoseAt=0;
   await fire(1,501);
   peer.lastPoseAt=600;
