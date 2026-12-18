@@ -25,7 +25,12 @@ export ANDROID_SERIAL=emulator-5554
 adb start-server
 if adb devices | grep -q '^emulator-5554'; then exit 1; fi
 stage=create
-echo no | avdmanager create avd -n gameQA -k "$image" --device pixel_5
+avdmanager create avd -n gameQA -k "$image" --device pixel_5 --force <<< no
+# Resolve the actual metadata location across SDK tools using different HOME defaults.
+ini=$(find "$HOME" "${RUNNER_TEMP:-/tmp}" -name gameQA.ini -print -quit 2>/dev/null || true)
+[[ -f "$ini" ]] || { echo "::error::No gameQA.ini after avdmanager create"; exit 1; }
+export ANDROID_AVD_HOME="${ini%/*}"
+"$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx gameQA
 "$ANDROID_HOME/emulator/emulator" -avd gameQA -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -cores 2 -memory 3072 > /tmp/game-emulator.log 2>&1 &
 pid=$!
 stage=boot
