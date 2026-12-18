@@ -1,0 +1,13 @@
+[
+  {
+    "id": "range",
+    "mode": "zombie",
+    "errors": [],
+    "controls": {
+      "count": 11,
+      "conflicts": []
+    },
+    "endWaitSeconds": 24,
+    "result": "سقوط در موج ۱"
+  }
+]

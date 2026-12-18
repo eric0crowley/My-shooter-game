@@ -1,3 +1,4 @@
+import { countdown } from './MatchTime.js';
 // v1.8 Free-for-all: eight fighters, no teams, first to the kill limit wins.
 //
 // Pure state so the whole match can be tested without a scene: who scored, who leads, when the match
@@ -69,11 +70,11 @@ export class FfaState {
     const events = [];
     if (this.over || !(dt > 0)) return events;
     if (this.phase === 'prep') {
-      this.timer = Math.max(0, this.timer - dt);
+      this.timer = countdown(this.timer, dt);
       if (this.timer === 0) { this.phase = 'live'; events.push({ type: 'live' }); }
       return events;
     }
-    this.clock = Math.max(0, this.clock - dt);
+    this.clock = countdown(this.clock, dt);
     if (this.clock === 0) {
       this.over = 'time';
       this.phase = 'over';

@@ -1,3 +1,4 @@
+import { countdown, TIME_EPSILON } from './MatchTime.js';
 import { insideObjective } from './ObjectiveSpace.js';
 
 // v1.3 Search & Destroy (roadmap §9): two teams, one life per round, the
@@ -99,7 +100,7 @@ export class SearchDestroyState {
     if (!this.canPlant(actor, pos)) { this.cancelPlant(actor); return null; }
     if (this.plant.actor !== actor) this.plant = { actor, t: 0 };
     this.plant.t += dt;
-    if (this.plant.t < this.cfg.plantTime) return { progress: this.plant.t / this.cfg.plantTime, done: false };
+    if (this.plant.t + TIME_EPSILON < this.cfg.plantTime) return { progress: this.plant.t / this.cfg.plantTime, done: false };
     this.bomb = { state: 'planted', carrier: null, pos: { x: pos.x, y: pos.y ?? 0, z: pos.z }, site: this.siteAt(pos.x, pos.z, pos.y ?? 0), fuse: this.cfg.fuse };
     this.plant = { actor: null, t: 0 };
     this.phase = 'planted';
@@ -115,7 +116,7 @@ export class SearchDestroyState {
     if (this.defuse.actor !== null && this.defuse.actor !== actor) return { progress: this.defuse.t / this.cfg.defuseTime, done: false, busy: true };
     if (this.defuse.actor !== actor) this.defuse = { actor, t: 0 };
     this.defuse.t += dt;
-    if (this.defuse.t < this.cfg.defuseTime) return { progress: this.defuse.t / this.cfg.defuseTime, done: false };
+    if (this.defuse.t + TIME_EPSILON < this.cfg.defuseTime) return { progress: this.defuse.t / this.cfg.defuseTime, done: false };
     this.bomb.state = 'defused';
     this.defuse = { actor: null, t: 0 };
     this.endRound('def', 'defuse');
@@ -135,12 +136,12 @@ export class SearchDestroyState {
     const ev = [];
     if (this.phase === 'over') return ev;
     if (this.phase === 'prep') {
-      this.timer -= dt;
+      this.timer = countdown(this.timer, dt);
       if (this.timer <= 0) { this.phase = 'live'; this.timer = this.cfg.roundTime; ev.push('live'); }
       return ev;
     }
     if (this.phase === 'live') {
-      this.timer -= dt;
+      this.timer = countdown(this.timer, dt);
       if (alive.att <= 0) this.endRound('def', 'elim');
       else if (alive.def <= 0) this.endRound('att', 'elim');
       else if (this.timer <= 0) { this.timer = 0; this.endRound('def', 'time'); }
@@ -149,8 +150,8 @@ export class SearchDestroyState {
     }
     if (this.phase === 'planted') {
       const before = this.bomb.fuse;
-      this.bomb.fuse -= dt;
-      if (before > 10 && this.bomb.fuse <= 10) ev.push('tick10');
+      this.bomb.fuse = countdown(this.bomb.fuse, dt);
+      if (before > 10 + TIME_EPSILON && this.bomb.fuse <= 10 + TIME_EPSILON) ev.push('tick10');
       if (alive.def <= 0) this.endRound('att', 'elim');
       else if (this.bomb.fuse <= 0) { this.bomb.fuse = 0; this.bomb.state = 'exploded'; this.endRound('att', 'bomb'); }
       if (this.phase === 'end') ev.push('end');
@@ -158,7 +159,7 @@ export class SearchDestroyState {
     }
     if (this.phase === 'end') {
       if (this.pendingDefuseEnd) { ev.push('end'); this.pendingDefuseEnd = false; }
-      this.timer -= dt;
+      this.timer = countdown(this.timer, dt);
       if (this.timer > 0) return ev;
       if (this.over) { this.phase = 'over'; ev.push('match'); return ev; }
       this.startRound(); ev.push('round');

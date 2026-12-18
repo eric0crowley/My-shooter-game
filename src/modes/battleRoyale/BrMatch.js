@@ -1,3 +1,4 @@
+import { countdown, TIME_EPSILON } from '../MatchTime.js';
 // Battle Royale Core (1.3–1.5): solo & 4-player squad match state, alive
 // counter, downed/bleedout & revive timers, squad wipes, and placement.
 // Pure state — no Three.js or DOM.
@@ -154,7 +155,7 @@ export class BrMatchState {
     }
     target.revivedBy = reviverId;
     target.reviveProgress = Math.min(1, target.reviveProgress + dt / BR_SQUAD.reviveTime);
-    if (target.reviveProgress >= 1) {
+    if (target.reviveProgress >= 1 - TIME_EPSILON / BR_SQUAD.reviveTime) {
       target.downed = false;
       target.bleedLeft = 0;
       target.reviveProgress = 0;
@@ -186,7 +187,7 @@ export class BrMatchState {
     if (this.over || !Number.isFinite(dt) || dt <= 0) return [];
     const events = [];
     if (this.phase === 'prep') {
-      this.timer -= dt;
+      this.timer = countdown(this.timer, dt);
       if (this.timer <= 0) {
         this.phase = 'live';
         this.timer = 0;
@@ -199,7 +200,7 @@ export class BrMatchState {
       const expired = [];
       for (const a of this.actors.values()) {
         if (!a.alive || !a.downed || a.revivedBy) continue;
-        a.bleedLeft = Math.max(0, a.bleedLeft - dt);
+        a.bleedLeft = countdown(a.bleedLeft, dt);
         if (a.bleedLeft <= 0) expired.push(a.id);
       }
       for (const id of expired) {
