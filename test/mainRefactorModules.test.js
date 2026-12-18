@@ -250,6 +250,7 @@ test('F1 MapVoteController builds vote cards, resolves winner, and cleans up on 
 
   const started = mv.startVote();
   assert.equal(started.cards.length, 2);
+  assert.equal(restartBtn.textContent, "Play vote winner");
   assert.equal(mapVoteEl.hidden, false);
   started.cards[1].dispatch('click');
   tick();

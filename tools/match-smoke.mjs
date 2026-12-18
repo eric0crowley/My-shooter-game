@@ -75,7 +75,17 @@ try {
         row.result=await page.locator('#over-title').innerText();
         assert.ok(row.result.trim());
         await capture('end');
-        await page.tap('#game-over-menu-btn');
+        if(id==='yard' && process.env.MATCH_RESTART==='1') {
+          await page.tap('#replay-current');
+          await page.waitForSelector('body.playing');
+          const fresh=await page.locator('#ammo').textContent();
+          await page.tap('#touch-fire');
+          await page.waitForFunction(v=>document.querySelector('#ammo').textContent!==v,fresh,{timeout:8000});
+          row.restartShot=await page.locator('#ammo').textContent();
+          await page.tap('#pause-btn');
+          await page.tap('#pause-menu-btn');
+        }
+        else await page.tap('#game-over-menu-btn');
         await page.waitForSelector('#start-screen');
         assert.equal(await page.locator('body.playing').count(),0);
       }

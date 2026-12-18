@@ -473,6 +473,11 @@ export function createInputAndMobileBinding({
   const stopVote = () => { vote = mapVoteCtl.stopVote(); };
   const startVote = () => { vote = mapVoteCtl.startVote(); };
   const resolveVote = () => mapVoteCtl.resolveVote();
+  document.getElementById('replay-current')?.addEventListener('click', () => {
+    if (!vote || state.retryMatchReward || state.lanRole || !state.gameOver) return;
+    stopVote();
+    getMatchLifecycle().startGame(state.activeMode);
+  });
   function playVoteWinner() {
     if (state.retryMatchReward) return false;
     const r = resolveVote();

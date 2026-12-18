@@ -56,6 +56,7 @@ export const EN = [
   ['#pause-screen .panel-kicker', 'Paused'], ['#pause-screen h2', 'Game paused'], ['#pause-copy', 'Press resume to continue.'],
   ['#resume-btn', 'Resume'], ['#pause-restart-btn', 'Restart match'], ['#pause-menu-btn', 'Back to menu'],
   ['#game-over .panel-kicker', 'Round over'], ['#over-title', 'Game over'], ['#restart-btn', 'Play again'], ['#game-over-menu-btn', 'Back to menu'],
+  ['#replay-current', 'Replay same match'],
   ['.vote-title', 'Vote for the next match '],
   ['#fire-mode-badge', 'Auto'],
   ['#touch-altfire small', 'Mode'],

@@ -1067,3 +1067,12 @@ body.touch-device .tutorial-card .tut-head button {
   #game-over.has-board .vote-card { grid-template-columns: minmax(0,1fr); min-height: 40px; text-align: center; }
   #game-over.has-board .vote-card canvas { display: none; }
 }
+.vote-heading { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:4px; }
+.vote-heading .vote-title { margin:0; }
+#replay-current { width:auto; min-height:32px; margin:0; padding:3px 10px; border:1px solid #ffcf5580; border-radius:7px; background:#201e18; color:#ffcf55; font:inherit; font-size:12px; font-weight:700; }
+#replay-current:active { background:#514225; }
+@media (orientation:landscape) and (max-height:340px) {
+  #game-over.has-board .final-stats { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  #game-over.has-board .final-stats small { font-size:9px; }
+  #game-over.has-board .vote-heading { margin-bottom:0; }
+}

@@ -92,6 +92,7 @@ export function createMapVoteController({
     });
     voteTimerEl.textContent = voteNum(vote.left);
     mapVoteEl.hidden = false;
+    if (restartBtn) restartBtn.textContent = voteEn() ? 'Play vote winner' : 'اجرای برندهٔ رأی‌گیری';
     vote.timer = setIntervalFn(() => {
       if (!vote) return;
       vote.left--;
