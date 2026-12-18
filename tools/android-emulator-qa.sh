@@ -8,11 +8,17 @@ image='system-images;android-35;default;x86_64'
 # Surface failures in check annotations even when runner logs are unavailable.
 report_failure() {
   local status=$?
+  set +e # retain the original exit status even when collecting a failed child
   if (( status != 0 )); then
     echo "::error::Android QA failed during $stage; free disk: $(df -h . | tail -1 | awk '{print $4}')"
     if [[ $stage == instrumentation ]]; then
       if ! kill -0 "$pid" 2>/dev/null; then
-        echo '::error::Emulator exited during instrumentation'
+        wait "$pid"; exit_status=$?
+        echo "::error::Emulator exited during instrumentation (status $exit_status)"
+        if [[ -r /sys/fs/cgroup/memory.events ]]; then
+          echo "::error::Runner memory events: $(tr '\n' ' ' </sys/fs/cgroup/memory.events)"
+        fi
+        sudo -n dmesg 2>/dev/null | grep -Ei 'out of memory|killed process|segfault' | tail -3 | sed 's/^/::error::/' || true
         tail -4 /tmp/game-emulator.log | sed 's/^/::error::/' || true
       fi
       grep -E 'GameQA|FATAL EXCEPTION|Fatal signal|OutOfMemory|ANR in|TestRunner' /tmp/game-runtime.log | tail -6 | sed 's/^/::error::/' || true

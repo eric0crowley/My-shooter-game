@@ -134,9 +134,12 @@ jobs:
           if [ $code -ne 0 ]; then
             echo "---- gradle failure tail ----"
             tail -n 80 /tmp/gradle.log
-            # A single error annotation is the only failure channel that survives CI log retention,
-            # so collapse the tail onto one line (newlines become ' | ').
-            msg=$(tail -c 50000 /tmp/gradle.log | tr -d '\r' | tr '\n' '|' | sed 's/|/ | /g' | tail -c 60000)
+            # Preserve the diagnosis before Gradle's long stack trace crowds it out.
+            msg=$(awk '/^\* What went wrong:/{show=1} /^\* Try:/{show=0} show && n++<14 {print substr($0,1,240)}' /tmp/gradle.log)
+            if [ -z "$msg" ]; then msg=$(tail -c 2400 /tmp/gradle.log); fi
+            msg=${msg//'%'/'%25'}
+            msg=${msg//$'\r'/'%0D'}
+            msg=${msg//$'\n'/'%0A'}
             echo "::error title=assembleDebug failed::${msg}"
             exit $code
           fi
