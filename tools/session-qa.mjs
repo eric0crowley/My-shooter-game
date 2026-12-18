@@ -1,0 +1,65 @@
+// Local test-only module instrumentation. No hooks are shipped to the game.
+import {createServer} from 'vite';
+import {chromium} from 'playwright';
+import {mkdir} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import {WEAPON_MODELS} from '../src/progression/Loadout.js';
+const modes={yard:'training',range:'zombie',harbor:'tdm',shahrak:'gungame',bazaar:'snd',persepolis:'dom',metro:'hp',lenj:'ffa',outpost:'snd',qayen:'br',island:'br',alcatraz:'br'};
+const guns=Object.fromEntries(Object.entries(WEAPON_MODELS).flatMap(([slot,models])=>models.map(m=>[m.id,slot])));
+const dir='.cache/session-qa';
+await mkdir(dir,{recursive:true});
+const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false},plugins:[{name:'session-fixture',transform(code,id){
+  if(id.endsWith('/src/main.js')) return code+`\nwindow.fixture={weapon,player,get mode(){return activeMode},get map(){return currentMapId},endGame};`;
+}}]});
+await server.listen();
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']});
+try {
+  const chosen=process.argv.slice(2);
+  for(const key of chosen.length?chosen:[...Object.keys(guns),...Object.keys(modes)]) {
+    const slot=guns[key],map=slot?'yard':key,mode=modes[map];
+    assert.ok(mode);
+    const page=await browser.newPage({hasTouch:true,viewport:{width:844,height:390}});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('response',r=>{if(r.status()>=400)errors.push(r.url());});
+    const shot=phase=>page.screenshot({path:`${dir}/${key}-${phase}.jpg`,quality:88});
+    try {
+      await page.goto(`${server.resolvedUrls.local[0]}?map=${map}&autostart=${mode}&touch&fastload&nohdri`);
+      await page.waitForSelector('body.playing');
+      assert.deepEqual(await page.evaluate(()=>[window.fixture.map,window.fixture.mode]),[map,mode]);
+      if(slot){
+        // Keep bot damage out of isolated weapon checks; inputs still go through touch UI.
+        await page.evaluate(async({slot,key})=>{
+          const {weapon:w,player}=window.fixture;
+          player.damage=()=>{};
+          w.setLoadout({...w.loadout,[slot]:{...w.loadout[slot],model:key}});
+          await Promise.all(w.cc0Loading.values());
+          w.switchTo(w.weapons.findIndex(g=>g.id===slot));
+        },{slot,key});
+        await page.waitForFunction(key=>{const w=window.fixture.weapon;return !w.busy && w.loadout[w.current.id].model===key && w.view?.visible;},key);
+        await shot('hip');
+        await page.tap('#touch-aim');
+        await page.waitForFunction(()=>window.fixture.weapon.aimBlend>.9);
+        await shot('aim');
+        await page.tap('#touch-fire');
+        await page.waitForFunction(()=>{const w=window.fixture.weapon;return w.ammo<w.maxAmmo;});
+        await page.tap('#touch-aim');
+        await page.waitForFunction(()=>window.fixture.weapon.aimBlend<.05 && !window.fixture.weapon.busy);
+        await page.tap('#touch-reload');
+        await page.waitForFunction(()=>window.fixture.weapon.current.reloading);
+        await page.waitForFunction(()=>{const w=window.fixture.weapon;return !w.current.reloading && w.ammo===w.maxAmmo;});
+      } else {
+        // Inject only the terminal result, testing settlement and menu, not mode balance.
+        await page.evaluate(mode=>window.fixture.endGame(({br:{br:{place:2,total:12,won:false,kills:0}},training:{},zombie:{zombie:'lose'},snd:{snd:'lose'},gungame:{gg:'lose'}})[mode]||{team:'lose'}),mode);
+        await page.waitForSelector('#game-over-menu-btn');
+        await shot('results');
+        await page.tap('#game-over-menu-btn');
+        await page.waitForSelector('#start-screen');
+        assert.equal(await page.locator('body.playing').count(),0);
+      }
+      assert.deepEqual(errors,[]);
+      console.log('PASS',key);
+    } catch(e){console.error('FAIL',key,e.message,errors);await shot('failure');process.exitCode=1;}
+    finally{await page.close();}
+  }
+} finally {await browser.close();await server.close();}

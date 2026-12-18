@@ -44,6 +44,8 @@ jobs:
       # from a test that only failed because an identifier went undefined.
       - name: Lint the source
         run: npm run lint
+      - name: Check combat cadence, cover and objective separation
+        run: node tools/audit-probes.mjs
 
       - name: Run shader smoke harness (F4)
         run: npm run smoke:shaders

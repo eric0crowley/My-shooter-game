@@ -40,5 +40,5 @@
   9. **Sniper (`sniper/model.glb`, 20,000 tris, enemy operator bot)**
      - Rodin UUID: `b08bd47d-a3e7-40d9-b5d8-54a2e360f19c`
      - Source archive: `sniper.zip`
-     - Output GLB SHA-256: `eaa25b2c9413d4971351b32be0b845527d4e34643d1e940ea5f44e29d8517cd`
+     - Output GLB SHA-256: `eaa25b2c9413d4971351b32be0b8455d27d4e34643d1e940ea5f44e29d8517cd`
 - **Rejected / Excluded:** The 93 `animations-public/human_*.fbx` clips bundled inside the archives have unverified third-party provenance and were NOT imported into this repository.

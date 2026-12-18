@@ -14,6 +14,18 @@ import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { applyCameraDitherToRoot } from '../render/CameraDither.js';
 
+// Evaluate in the hips parent's space, independent of world translation, scale
+// or camera tilt. Only visit the short leg chains, not the whole skeleton.
+const footPoint = new THREE.Vector3();
+const groundedStates = new Set(['idle','aim','shoot','reload','walk','move','sprint','runBack','strafe','crouchIdle','crouchMove']);
+function ankleY(foot, parent) {
+  footPoint.set(0,0,0);
+  for (let bone=foot; bone && bone!==parent; bone=bone.parent) {
+    footPoint.multiply(bone.scale).applyQuaternion(bone.quaternion).add(bone.position);
+  }
+  return footPoint.y;
+}
+
 // Actor/PlayerBody state → clip id in the operator's packs (catalogue `body_clips` overrides).
 export const OWN_BODY_CLIPS = {
   idle: 'idle', aim: 'idle', shoot: 'idle', reload: 'idle',
@@ -207,6 +219,8 @@ export class OwnRigPuppet {
         lFoot.getWorldPosition(_lf);
         rFoot.getWorldPosition(_rf);
         const bindFootY = Math.min(_lf.y, _rf.y);
+        const parent = this.hipsBone.parent;
+        this.contact = {lFoot,rFoot,parent, floor:Math.min(ankleY(lFoot,parent),ankleY(rFoot,parent))};
         const savedBones = [];
         this.model.traverse((o) => {
           if (o.isBone) savedBones.push([o, o.position.clone(), o.quaternion.clone()]);
@@ -317,6 +331,12 @@ export class OwnRigPuppet {
     if (this.rawHips) this.rawHips.copy(this.hipsBone.position);
     for (const {bone,raw} of this.layerBones) raw.copy(bone.quaternion);
     this.normalizeHipsGrounding();
+    if (this.contact && !this.locked && groundedStates.has(this.currentKey)) {
+      const {lFoot,rFoot,parent,floor} = this.contact;
+      const low = Math.min(ankleY(lFoot,parent),ankleY(rFoot,parent));
+      // Allow ankle roll; only lift a penetrating stance. Never clamp airtime.
+      this.hipsBone.position.y += THREE.MathUtils.clamp(floor - low - .018, 0, .10);
+    }
     if (this.zombieProfile && this.zombieBones) {
       this.applyZombiePose(dt);
     }

@@ -16,7 +16,7 @@ Summary registry of audited third-party and generated assets (complementing `CRE
   | Kaveh | `kaveh` (playable operator) | `188ecd95-6ed3-43ba-8baa-b8661929a438` | `ScenePocket-188ecd95.zip` | `6ad5b4dfa13b679e4239a28da305d3e82bf29d0cb4832b817a3a785e11ea815f` |
   | Trooper | `trooper` (enemy bot) | `cff4c71e-bbc7-4cc2-9b83-c47c0c2bee3f` | `trooper.zip` (20,000 tris) | `285e2679691fc548e04186f673128b005d9258ef391c44bf13d39f6bb3b9641b` |
   | Heavy | `heavy` (enemy bot) | `0c97aad8-95ae-47e6-9769-596a1af28f11` | `heavy.zip` (19,998 tris) | `b1c7a859496143d173bbd6d8b438c046eb9b3efbe29ec47d1703f5524dcf9174` |
-  | Sniper | `sniper` (enemy bot) | `b08bd47d-a3e7-40d9-b5d8-54a2e360f19c` | `sniper.zip` (20,000 tris) | `eaa25b2c9413d4971351b32be0b845527d4e34643d1e940ea5f44e29d8517cd` |
+  | Sniper | `sniper` (enemy bot) | `b08bd47d-a3e7-40d9-b5d8-54a2e360f19c` | `sniper.zip` (20,000 tris) | `eaa25b2c9413d4971351b32be0b8455d27d4e34643d1e940ea5f44e29d8517cd` |
 - **Rejected Assets:** `animations-public/human_000000.fbx`..`human_000092.fbx` (93 clips of unverified provenance) excluded; animations use existing `public/assets/characters/immortal/clips-core.glb` and CC0 `public/third-party/ual-characters/animations.glb`.
 
 ## 2. Core Third-Party & Licensed Packs

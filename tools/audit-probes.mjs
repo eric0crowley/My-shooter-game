@@ -52,3 +52,10 @@ out.fireCadence={durationSeconds:10,interval:.082,shotsAt30fps:cadence(30,.082),
  out.jumpCeiling={ceilingUnderside:roof.minY,maximumEyeY:max,eyeCrossesSolidCeiling:max>roof.minY};
 }
 console.log(JSON.stringify(out,null,2));
+// Nonzero exit on regressions, in addition to the human-readable measurements.
+const {shotsAt30fps,shotsAt60fps,shotsAt120fps,interval,durationSeconds}=out.fireCadence;
+if (![shotsAt30fps,shotsAt60fps,shotsAt120fps].every(n=>n===Math.ceil(durationSeconds/interval))) throw Error('Fire cadence drift');
+if (out.botShotBehindCover.actualLineOfSight || shotsThroughCover(out.botShotBehindCover)) throw Error('Bot shot through cover');
+if (out.objectiveHeight.result.A.ally || out.defuseHeight.canDefuse) throw Error('Objective interaction through floors');
+if (out.jumpCeiling.eyeCrossesSolidCeiling || out.jumpCeiling.maximumEyeY<=1.7) throw Error('Jump ceiling regression');
+function shotsThroughCover({shots,damage}) {return shots!==0 || damage!==0;}

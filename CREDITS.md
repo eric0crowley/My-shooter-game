@@ -154,7 +154,7 @@ The menu is "tactical-shooter style" but uses no Valve/Activision names, logos o
   - `kaveh/model.glb` (`188ecd95-6ed3-43ba-8baa-b8661929a438`, decimated to `19,998` tris, playable `OperatorMenu` operator, source `ScenePocket-188ecd95.zip`, GLB SHA-256 `6ad5b4dfa13b679e4239a28da305d3e82bf29d0cb4832b817a3a785e11ea815f`)
   - `trooper/model.glb` (`cff4c71e-bbc7-4cc2-9b83-c47c0c2bee3f`, `20,000` tris, enemy bot, source `trooper.zip`, GLB SHA-256 `285e2679691fc548e04186f673128b005d9258ef391c44bf13d39f6bb3b9641b`)
   - `heavy/model.glb` (`0c97aad8-95ae-47e6-9769-596a1af28f11`, `19,998` tris, enemy bot, source `heavy.zip`, GLB SHA-256 `b1c7a859496143d173bbd6d8b438c046eb9b3efbe29ec47d1703f5524dcf9174`)
-  - `sniper/model.glb` (`b08bd47d-a3e7-40d9-b5d8-54a2e360f19c`, `20,000` tris, enemy bot, source `sniper.zip`, GLB SHA-256 `eaa25b2c9413d4971351b32be0b845527d4e34643d1e940ea5f44e29d8517cd`)
+  - `sniper/model.glb` (`b08bd47d-a3e7-40d9-b5d8-54a2e360f19c`, `20,000` tris, enemy bot, source `sniper.zip`, GLB SHA-256 `eaa25b2c9413d4971351b32be0b8455d27d4e34643d1e940ea5f44e29d8517cd`)
 - **Excluded:** All bundled `animations-public/human_*.fbx` clips in the source archives were rejected due to unverified origin; existing 52-bone OwnRig (`immortal/clips-core.glb`, `soldier/clips-core.glb`, `soldier/clips-lobby.glb`) and CC0 UAL (`ual-characters/animations.glb`) animations are used instead. See `public/assets/characters/NOTICE.md` and `docs/ASSET_LICENSES.md`.
 
 ## Alcatraz Island (`public/assets/alcatraz/*`) — Poly Haven (CC0) & procedural textures / props
