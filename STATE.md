@@ -14,3 +14,4 @@
 10:57 UTC | کل ۱۵۳۴/۱۵۳۴ و تست واقعی سه قاب موفق؛ خیابان ۲۶/۷۷۳۴۶، بام ۳۱/۸۳۰۴۰، میدان ۲۶/۷۴۸۴۶. شاهد docs/evidence/qayen-plaza.jpg بالا پس از تعمیر اولیه بارگذاری و پایین بعد از تغییر هنر و LOD، بدون رابط و ربات. آزمون ثابت tools/qayen-view.mjs به CI افزوده شد.
 10:58 UTC | جزیره: دوربین ثابت واقعی ۱۳ GLB. جعبهٔ کانتینر ۲۱٫۱۹×۸٫۹۷×۹٫۶ متر به جای ۱۰×۲×۳٫۵، هم‌پوشانی شدید؛ قاب اسکله ۲۲۷۱۰۱ مثلث. هدف تطبیق ابعادی و بودجهٔ جزئیات.
 Fri Dec 18 11:01:58 UTC 2026 Island/Qayen: fixed invalid textured materials (11/10), dimensioned atlas, distance proxies and bounds. Fixed views 28–35 calls <=112614 triangles; lint and 1534 tests passed. Continue missing asset and device checks; roadmap incomplete.
+Fri Dec 18 11:03:07 UTC 2026 Island: moved four boats offshore beyond flat collision terrain, checked fallback with 13 malformed GLBs and three real views (28–34 calls). Restored SndDirector audit prototype. Targeted lint and audit pass. Device validation outstanding.

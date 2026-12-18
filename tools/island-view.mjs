@@ -60,4 +60,17 @@ try {
     if (!stats.calls || stats.calls > 36 || stats.triangles >= 150000) throw Error(`${name}: medium render budget`);
     await page.screenshot({path:`${dir}/${name}.jpg`,quality:94});
   }
+  await page.evaluate(async()=>{
+    const {Scene} = await import('/node_modules/three/build/three.module.js');
+    const {buildIsland} = await import('/src/maps/Island.js');
+    const scene = new Scene();
+    const world = buildIsland(scene,{tier:'medium',assetUrl:p=>p.endsWith('.glb') ? 'data:application/octet-stream;base64,AA==' : '/'+p});
+    await world.ready;
+    world.update(0,{x:5,z:104});
+    const covers = scene.getObjectByName('island-cover-fallback');
+    if (world.stats.assets.glbsLoaded || !covers.visible || covers.children.length !== 3 ||
+        covers.children.some(m=>!m.visible || !m.count || !m.material.isMaterial)) {
+      throw Error('Missing models must preserve all cover batches');
+    }
+  });
 } finally {await browser.close();await server.close();}

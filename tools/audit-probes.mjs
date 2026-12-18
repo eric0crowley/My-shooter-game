@@ -31,6 +31,7 @@ out.fireCadence={durationSeconds:10,interval:.082,shotsAt30fps:cadence(30,.082),
  const player={alive:true,camera:{position:target},damage:a=>damage+=a};
  const bot={group:{position:from,rotation:{y:0}},sndRetarget:1,sndTarget:{pos:target,isPlayer:true,player},inContact:true,contactTime:3,lastTargetPos:{x:0,z:5},reactionLeft:0,attackCooldown:0,strafeT:1,strafeDir:0,shootRange:22,damage:10};
  const director={m:{elapsed:10,botDifficulty:'normal',spawnTracer:()=>shots++},state:{phase:'live',cancelPlant(){},cancelDefuse(){}}};
+ Object.setPrototypeOf(director,SndDirector.prototype);
  const original=Math.random; Math.random=()=>0;
  try{SndDirector.prototype.stepBot.call(director,bot,.05,player,[wall],30)}finally{Math.random=original}
  out.botShotBehindCover={actualLineOfSight:botLineOfSight(from,target,[wall]),shots,damage,scenario:'Previously acquired target behind a wall, before next retarget. TeamDirector inherits this shooting method.'};

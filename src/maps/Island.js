@@ -784,14 +784,14 @@ export function buildIsland(scene, options = {}) {
 
       if (fishingBoatModel) {
         const boatGroupA = fishingBoatModel.clone();
-        boatGroupA.position.set(-21, -0.25, 127);
+        boatGroupA.position.set(-7, -0.25, H + 22);
         boatGroupA.rotation.y = 0.35;
         boatGroupA.scale.setScalar(1.35);
         propsGroup.add(boatGroupA);
         bobbingBoats.push({ obj: boatGroupA, baseY: -0.25, phase: 0.4 });
 
         const boatGroupB = fishingBoatModel.clone();
-        boatGroupB.position.set(22, -0.25, 123);
+        boatGroupB.position.set(10, -0.25, H + 32);
         boatGroupB.rotation.y = -0.52;
         boatGroupB.scale.setScalar(1.25);
         lowTierOptionalGroup.add(boatGroupB);
@@ -800,8 +800,8 @@ export function buildIsland(scene, options = {}) {
 
       if (rowboatModel) {
         makePropInstance(lowTierOptionalGroup, rowboatModel, [
-          { x: -15, y: 0.02, z: 109, rotY: 0.85, scale: 1 },
-          { x: 14, y: 0.02, z: 107, rotY: -0.65, scale: 1 },
+          { x: -3, y: -0.42, z: H + 13, rotY: 0.85, scale: 1 },
+          { x: 4, y: -0.42, z: H + 15, rotY: -0.65, scale: 1 },
         ], ['z', 3.4], { castShadow: false, name: 'island-rowboat' });
       }
     });
