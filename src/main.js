@@ -386,6 +386,7 @@ const enemyMgr = new EnemyManager(
   world.bounds
 );
 enemyMgr.graphicsTier = graphicsTier;
+enemyMgr.practiceSpawn = world.playerSpawn;
 const hud = new HUD();
 const lanTransport = new SessionTransport({ relayUrl: loadSavedRelayUrl(preferenceStorage) });
 bindRelayUrlInput(document, preferenceStorage, lanTransport);

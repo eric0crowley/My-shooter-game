@@ -1,3 +1,4 @@
+import { hearPractice, practiceGoal } from './PracticeSearch.js';
 import { getBotDifficulty, botHitChance, botDamage, reactionTime, DEFAULT_BOT_DIFFICULTY } from './BotDifficulty.js';
 import * as THREE from 'three';
 import { clamp, spawnFloorAt, BOT_STEP_UP, STEP_UP } from '../core/collision.js';
@@ -134,6 +135,7 @@ export class Enemy {
     // v1.8.15: a new life means a fresh grenade and no memory of where the player was killed from
     this.grenade = null; this.grenadeTarget = null; this.lastKnownPlayer = null; this.blindFor = 0;
     this.flashedUntil = 0; this.tacticalUsed = false;
+    this.searchOrigin = this.searchIndex = this.patrol = null;
     this.contactActor = this.sndTarget = this.heard = this.squadAssist = null;
     this.cover = this.coverPhase = null;
     this.coverUntil = this.coverPhaseUntil = this.suppressCooldown = 0;
@@ -590,11 +592,13 @@ export class Enemy {
         this.lostContact = 0;
       } else loseBotContact(this, dt);
       if (this.reactionLeft > 0) this.reactionLeft = Math.max(0, this.reactionLeft - dt);
+      const clue = this.manager.mode === 'training' ? practiceGoal(this, target, targetPlayer, canSeeTarget) : null;
       if (distance > this.shootRange || !canSeeTarget) {
         const beforeX = from.x, beforeZ = from.z;
-        const feet = target.y - (targetPlayer.eyeNow?.() ?? 1.7);
-        const climbedHigh = this.manager.climbable && !canSeeTarget && feet - (this.floorY || 0) > STEP_UP - 0.1 && this.climbToward(target, feet, dt, colliders, bounds);
-        if (!climbedHigh) this.navigateToward(target, dt, colliders, bounds, distance, canSeeTarget, feet);
+        const goal = clue || target;
+        const feet = clue?.feet ?? target.y - (targetPlayer.eyeNow?.() ?? 1.7);
+        const climbedHigh = this.manager.climbable && !canSeeTarget && feet - (this.floorY || 0) > STEP_UP - 0.1 && this.climbToward(goal, feet, dt, colliders, bounds);
+        if (!climbedHigh) this.navigateToward(goal, dt, colliders, bounds, Math.hypot(goal.x-from.x, goal.z-from.z), canSeeTarget, feet);
         // AAA-P2-2: bots mantle over climbable low cover when blocked while moving
         if (!this.climb && this.manager.climbable && (this.motion?.blocked || 0) >= 0.14) {
           const probeX = from.x + Math.sin(this.group.rotation.y) * 1.3;
@@ -1045,6 +1049,7 @@ export class EnemyManager {
   hearAt(pos, type = 'shot', opts = {}) {
     const d = this.snd || this.team || this.ffa || this.br;
     if (d) return d.hear(pos, type, opts);
+    if (this.mode === 'training') return hearPractice(this, pos, type, opts);
     if (this.mode !== 'zombie' || !pos) return 0;
     const range = hearingRangeFor(type, opts);
     if (!(range > 0)) return 0;

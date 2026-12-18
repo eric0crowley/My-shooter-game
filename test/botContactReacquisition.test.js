@@ -71,3 +71,23 @@ test('practice: visible teammate beats nearer hidden player; changing actor cost
   assert.ok(f.bot.reactionLeft>0);
   assert.equal(f.bot.targetSpeed,0);
 });
+
+test('training pursues sight and audible clues, never live silent coordinates behind cover',async()=>{
+  const {hearPractice}=await import('../src/ai/PracticeSearch.js');
+  const {bot,player,shots}=practice();
+  const m=bot.manager;
+  Object.assign(m,{mode:'training',elapsed:0,enemies:[bot],practiceSpawn:{x:-5,z:20},spawns:[{x:8,z:8,y:0}]});
+  const wall=[{minX:-20,maxX:20,minY:0,maxY:4,minZ:2,maxZ:3}];
+  let goal;
+  bot.navigateToward=p=>{goal=[p.x,p.z];};
+  const tick=(boxes=wall)=>bot.update(.05,player,boxes,50);
+  tick();assert.deepEqual(goal,[-5,20]);
+  tick([]);
+  player.camera.position.set(9,1.7,12);m.elapsed=1;tick();
+  assert.deepEqual(goal,[0,10]);
+  assert.equal(hearPractice(m,player.camera.position,'shot',{suppressed:true}),0);
+  assert.equal(hearPractice(m,player.camera.position,'shot',{}),1);
+  player.camera.position.x=13;tick();assert.deepEqual(goal,[9,12]);
+  m.elapsed=6;tick();assert.deepEqual(goal,[-5,20]);
+  assert.equal(shots(),0);
+});
