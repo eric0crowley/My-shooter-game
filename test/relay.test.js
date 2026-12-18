@@ -159,3 +159,26 @@ test('the relay health endpoint answers, so a free host can probe it', async () 
     assert.equal(body.peers, 0);
   });
 });
+
+test('idle host rejoins the same room under the promoted guest', async () => {
+  await withRelay(async (url, relay) => {
+    const host = new RelayTransport({ url });
+    const guest = new RelayTransport({ url });
+    try {
+      const {roomCode, peerId} = await host.startHost();
+      await guest.connect(roomCode);
+      const promoted = waitFor(guest, 'hostChanged');
+      const back = waitFor(host, 'reconnected');
+      relay.registry.room(roomCode).peers.get(peerId).lastSeen = 0;
+      relay.sweepIdle();
+      assert.equal((await promoted).isHost, true);
+      assert.equal((await back).isHost, false);
+      assert.equal(host.roomCode, roomCode);
+      assert.notEqual(host.peerId, peerId);
+      assert.deepEqual(relay.registry.recipients(roomCode,peerId), []);
+      const received = waitFor(host,'message');
+      await guest.send({tick:42});
+      assert.equal((await received).message.tick,42);
+    } finally { await host.close(); await guest.close(); }
+  });
+});

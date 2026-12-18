@@ -73,7 +73,14 @@ export class RelayTransport {
   open({ room = null, create = false }) {
     return new Promise((resolve, reject) => {
       let done = false;
-      const fail = (error) => { if (!done) { done = true; reject(error); } };
+      let joined = false;
+      const fail = (error) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        reject(error);
+        socket.close();
+      };
       const socket = new this.WebSocketImpl(this.url);
       this.socket = socket;
       const timer = setTimeout(() => fail(new Error('relay: no answer within 10 s')), 10_000);
@@ -84,11 +91,17 @@ export class RelayTransport {
       socket.addEventListener('message', (event) => {
         let msg = null;
         try { msg = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data)); } catch { return; }
-        if (msg.t === 'welcome' && !done) {
-          done = true; clearTimeout(timer);
+        if (!done && msg?.t === 'error') {
+          this.handleFrame(msg);
+          fail(new Error(this.errorText(msg.code)));
+          return;
+        }
+        if (msg?.t === 'welcome' && !done) {
+          joined = true; done = true; clearTimeout(timer);
           this.roomCode = msg.code;
           this.peerId = msg.peerId;
           this.isHost = !!msg.isHost;
+          this.role = this.isHost ? 'host' : 'client';
           this.peers = new Map((msg.peers || []).map(p => [p.peerId, p]));
           for (const frame of this.queue.splice(0)) this.sendRaw(frame);
           resolve(msg);
@@ -103,6 +116,7 @@ export class RelayTransport {
       socket.addEventListener('close', () => {
         clearTimeout(timer);
         if (!done) { done = true; reject(new Error('relay: closed before joining')); return; }
+        if (!joined || this.socket !== socket) return;
         this.emit('disconnected', {});
         if (this.reconnect && !this.closedByUser && this.attempt < RECONNECT_DELAYS.length) this.scheduleReconnect();
       });
@@ -123,6 +137,7 @@ export class RelayTransport {
     }
     if (msg.t === 'host') {
       this.isHost = msg.peerId === this.peerId;
+      this.role = this.isHost ? 'host' : 'client';
       this.emit('hostChanged', { peerId: msg.peerId, isHost: this.isHost });
       return;
     }
@@ -141,12 +156,16 @@ export class RelayTransport {
   }
 
   scheduleReconnect() {
+    if (this.attempt >= RECONNECT_DELAYS.length) return;
     const delay = RECONNECT_DELAYS[this.attempt++];
-    setTimeout(() => {
+    this.retryTimer = setTimeout(() => {
       if (this.closedByUser || !this.roomCode) return;
-      this.open({ room: this.isHost ? null : this.roomCode, create: this.isHost })
-        .then(() => this.attempt = 0)
-        .catch(() => { /* the next close event schedules another attempt */ });
+      this.open({ room: this.roomCode, create: this.isHost })
+        .then(() => {
+          this.attempt = 0;
+          this.emit('reconnected', {peerId:this.peerId, isHost:this.isHost});
+        })
+        .catch(() => { if (!this.closedByUser) this.scheduleReconnect(); });
     }, delay);
   }
 
@@ -163,6 +182,9 @@ export class RelayTransport {
   }
 
   async close() {
+    clearTimeout(this.retryTimer);
+    this.attempt = 0;
+    this.queue.length = 0;
     this.closedByUser = true;
     this.role = null;
     const socket = this.socket;

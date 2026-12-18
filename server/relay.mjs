@@ -109,23 +109,38 @@ export function createRelayServer({ port = PORT, host = HOST, idleMs = IDLE_MS, 
       const left = registry.leave(session.code, session.peerId);
       if (!left.ok) return;
       toRoom(left.code, { t: 'peer-left', peerId: session.peerId, hostMigrated: left.hostMigrated, hostId: left.newHostId });
-      if (left.newHostId) toRoom(left.code, { t: 'host', peerId: left.newHostId }, null, left.newHostId);
+      if (left.newHostId) toRoom(left.code, { t: 'host', peerId: left.newHostId });
     });
 
     ws.on('error', () => { try { ws.close(); } catch { /* already gone */ } });
   });
 
-  const sweeper = setInterval(() => {
-    for (const { code, peerId } of registry.sweep({ idleMs })) {
-      toRoom(code, { t: 'peer-left', peerId, reason: 'idle' });
+  function sweepIdle() {
+    const dropped = registry.sweep({ idleMs });
+    const expired = new Set(dropped.map(p => p.peerId));
+    for (const [ws, session] of sessions) {
+      if (!expired.has(session.peerId)) continue;
+      sessions.delete(ws);
+      ws.close(4000, 'idle');
     }
-  }, Math.max(5_000, idleMs / 3));
+    const migrations = new Set();
+    for (const {code, peerId, hostMigrated} of dropped) {
+      toRoom(code, { t: 'peer-left', peerId, reason: 'idle' });
+      if (hostMigrated) migrations.add(code);
+    }
+    for (const code of migrations) {
+      const peerId = registry.room(code)?.hostId;
+      if (peerId) toRoom(code, { t: 'host', peerId });
+    }
+  }
+  const sweeper = setInterval(sweepIdle, Math.max(5_000, idleMs / 3));
   sweeper.unref?.();
 
   return {
     server,
     wss,
     registry,
+    sweepIdle,
     listen: () => new Promise((resolve) => server.listen(port, host, () => resolve(server.address()))),
     close: () => new Promise((resolve) => {
       clearInterval(sweeper);

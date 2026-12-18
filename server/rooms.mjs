@@ -105,7 +105,7 @@ export class RoomRegistry {
   /** Who should receive a relayed message. `to` keeps it private (used by sendTo). */
   recipients(code, fromId, to = null) {
     const room = this.room(normalizeRoomCode(code));
-    if (!room) return [];
+    if (!room?.peers.has(fromId)) return [];
     if (to) return room.peers.has(to) && to !== fromId ? [to] : [];
     return [...room.peers.keys()].filter(id => id !== fromId);
   }
@@ -117,8 +117,8 @@ export class RoomRegistry {
     for (const [code, room] of this.rooms) {
       for (const peer of [...room.peers.values()]) {
         if (now - peer.lastSeen > idleMs) {
-          this.leave(code, peer.id);
-          dropped.push({ code, peerId: peer.id });
+          const {hostMigrated} = this.leave(code, peer.id);
+          dropped.push({ code, peerId: peer.id, hostMigrated });
         }
       }
     }
