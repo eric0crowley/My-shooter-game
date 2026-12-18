@@ -300,7 +300,22 @@ export class OwnRigPuppet {
   duration(key) { const a = this.action(this.map[key] || key); return a ? a.getClip().duration : 0; }
   update(dt) {
     if (this.locked && (this.emoteLeft -= dt) <= 0) this.release(.35);
+    // PropertyMixer skips unchanged tracks. Restore its raw pose before
+    // sampling so additive corrections never become the next frame's input.
+    if (!this.layerBones) {
+      const bones = new Set(Object.values(this.zombieBones || {}).filter(Boolean));
+      for (const hold of Object.values(this.holds)) {
+        for (const {bone} of hold.tracks) bones.add(bone);
+      }
+      this.layerBones = Array.from(bones, bone => ({bone, raw: bone.quaternion.clone()}));
+      this.rawHips = this.hipsBone?.position.clone();
+    } else {
+      if (this.rawHips) this.hipsBone.position.copy(this.rawHips);
+      for (const {bone,raw} of this.layerBones) bone.quaternion.copy(raw);
+    }
     this.mixer.update(dt);
+    if (this.rawHips) this.rawHips.copy(this.hipsBone.position);
+    for (const {bone,raw} of this.layerBones) raw.copy(bone.quaternion);
     this.normalizeHipsGrounding();
     if (this.zombieProfile && this.zombieBones) {
       this.applyZombiePose(dt);

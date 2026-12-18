@@ -923,7 +923,7 @@ function ffaPlacePlayer(spot = null) {
 function sndPlacePlayer() {
   const side = snd.playerSide;
   const p = (side === 'att' ? world.attackerSpawns : world.defenderSpawns)[0];
-  const yaw = side === 'att' ? (world.playerSpawnYaw ?? 0) : Math.PI;
+  const yaw = side === 'att' ? (world.playerSpawnYaw ?? 0) : (world.id === 'outpost' ? openYaw(p, world.colliders) : Math.PI);
   player.reset(new THREE.Vector3(p.x, world.playerSpawn.y, p.z), yaw);
   player.health = player.maxHealth;
   armPlayerShield();

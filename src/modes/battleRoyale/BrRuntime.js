@@ -1,3 +1,4 @@
+import { inputHint } from '../../ui/InputHint.js';
 // Battle Royale Core runtime bridge: owns the 3D storm cylinder, ground loot
 // pickups, player BR inventory/armor/weapon equipping, 4-player squad
 // downed/revive flow, storm damage ticks, and match termination.
@@ -65,9 +66,15 @@ export class BrRuntime {
     this.bigMap.ensureDom();
     if (!scene) return;
     if (!this.stormMesh) {
-      const geo = new THREE.CylinderGeometry(1, 1, 56, 48, 1, true);
+      const geo = new THREE.CylinderGeometry(1, 1, 56, 48, 8, true);
+      const pos = geo.getAttribute('position');
+      const colors = new Float32Array(pos.count * 4);
+      for (let i = 0; i < pos.count; i++) {
+        colors.set([1, 1, 1, 1 - THREE.MathUtils.smoothstep(pos.getY(i), -14, 28)], i * 4);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 4));
       const mat = new THREE.MeshBasicMaterial({
-        color: 0x38d8ff,
+        color: 0x38d8ff, vertexColors: true,
         transparent: true,
         opacity: 0.24,
         side: THREE.DoubleSide,
@@ -286,7 +293,7 @@ export class BrRuntime {
       scheduleMatchEffect(() => {
         combatFeed.showBanner(
           this.squad ? 'هواپیمای جوخه ۴ نفره' : 'پرش از هواپیما',
-          'M انتخاب نقطهٔ فرود · Space یا E برای پرش',
+          inputHint('M انتخاب نقطهٔ فرود · Space یا E برای پرش', 'نقشه را لمس کن و محل فرود را مشخص کن'),
           'wave',
         );
       }, 400);

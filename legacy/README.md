@@ -3,23 +3,7 @@
 این پوشه چیزهایی را نگه می‌دارد که **خط اصلی فعلی بازی نیستند**، ولی برای سابقه و بازگشت‌پذیری حفظ شده‌اند.
 هیچ‌چیز پاک نشده است: هرچه از درخت کاری حذف شده، در تاریخچهٔ git باقی است.
 
-## ۱) `old-prototype-2026-11/` — نمونهٔ مستقل قدیمی
-
-نسخهٔ قبلی همین مخزن: یک پروتوتایپ شوتر اول‌شخص با Three.js + Vite + Capacitor که آرنا، ربات، زامبی، LAN آزمایشی و دارایی‌های بازیابی‌شده از APK را جدا از بازی اصلی پیاده کرده بود.
-
-- `src/main.js`, `src/World.js`, `src/Player.js`, `src/Weapon.js`, `src/EnemyManager.js`, `src/LanTransport.js`, `src/HUD.js`, …
-- `test/gameModes.test.js`, `test/recoveredAssets.test.js`
-- `index.html`, `package.json`, `package-lock.json`, `vite.config.js`, `capacitor.config.json`
-- `README.md` — توضیح اصلی همان نمونه
-
-این نمونه با خط اصلی (`src/`، `test/` ریشه) **یکی نیست** و نباید با آن اشتباه شود.
-اجرا (در صورت نیاز):
-
-```bash
-cd legacy/old-prototype-2026-11
-npm install
-npm run dev
-```
+## نمونهٔ قدیمی فقط در تاریخچهٔ Git است؛ توسعه فقط در ریشه انجام می‌شود.
 
 ## ۲) درخت‌هایی که از مخزن خارج شدند (در تاریخچهٔ git هستند)
 

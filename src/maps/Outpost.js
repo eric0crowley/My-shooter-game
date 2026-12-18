@@ -1,3 +1,4 @@
+import { openYaw } from '../modes/GunGame.js';
 import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
@@ -152,8 +153,8 @@ export function buildOutpost(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     bounds: H,
     pickups,
     barrelSpots: layout.barrelSpots,
+    playerSpawnYaw: openYaw(layout.playerSpawn, colliders),
     playerSpawn: new THREE.Vector3(layout.playerSpawn.x, layout.playerSpawn.y, layout.playerSpawn.z),
-    playerSpawnYaw: 0, // face north, toward the store
     enemySpawns: layout.defenderSpawns.map(s => new THREE.Vector3(s.x, 0, s.z)),
     attackerSpawns: layout.attackerSpawns.map(s => new THREE.Vector3(s.x, 0, s.z)),
     defenderSpawns: layout.defenderSpawns.map(s => new THREE.Vector3(s.x, 0, s.z)),

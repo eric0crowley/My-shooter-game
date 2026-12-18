@@ -1,3 +1,4 @@
+import { inputHint } from './InputHint.js';
 const persianDigits = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0, useGrouping: false });
 const formatNumber = (value) => persianDigits.format(Math.max(0, Math.floor(value || 0)));
 
@@ -178,6 +179,9 @@ export class HUD {
 
   /** Battle Royale: alive/squad count, kills/enemy squad, storm or bleedout clock inside the top pill. */
   updateBr(b) {
+    const phase = b?.drop?.phase;
+    toggleClass(globalThis.document?.body, 'br-aboard', phase === 'aboard');
+    toggleClass(globalThis.document?.body, 'br-air-action', phase === 'aboard' || phase === 'freefall');
     setDisplay(this.domFlags, 'none');
     if (!b) return;
     setDisplay(this.sndPanel, 'flex');
@@ -187,7 +191,7 @@ export class HUD {
     const clock = `${formatNumber(Math.floor(sec / 60))}:${persianDigits.format(sec % 60).padStart(2, '۰')}`;
     const dropHint = b.drop && b.drop.phase !== 'landed'
       ? (b.drop.phase === 'aboard'
-        ? 'در هواپیما · پرش: Space/E'
+        ? inputHint('در هواپیما · پرش: Space/E', 'دکمهٔ پرش را لمس کن')
         : b.drop.phase === 'freefall'
           ? `گلایدر ${formatNumber(b.drop.altitude)}م · جت‌پک ${formatNumber(b.drop.jetpackFuel ?? 100)}٪`
           : `چتر + جت‌پک ${formatNumber(b.drop.jetpackFuel ?? 100)}٪ · ${formatNumber(b.drop.altitude)}م`)

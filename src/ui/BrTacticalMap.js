@@ -1,3 +1,4 @@
+import { inputHint } from './InputHint.js';
 // Roadmap 1.7: Interactive Tactical Big-Map + BR Inventory/Armor Inspector.
 // Pure projection/formatting/drawing helpers plus a self-contained DOM overlay
 // toggled via `M` or tapping the minimap radar.
@@ -54,7 +55,7 @@ export function clientPointToMapWorld(clientX, clientY, rect, metrics = {}, boun
 
 /** Format StormRing snapshot text cleanly across wait / shrink / closed states. */
 export function formatStormHeader(snap) {
-  if (!snap) return 'برای پین‌گذاری روی نقشه ضربه بزن · M بستن';
+  if (!snap) return inputHint('برای پین‌گذاری روی نقشه ضربه بزن · M بستن', 'برای ثبت مقصد نقشه را لمس کن');
   const phase = Math.max(1, Number(snap.phase) || 1);
   if (snap.state === 'closed') return `حلقه ${phase} · منطقه بسته شد · کلیک برای پین`;
   const shrinking = snap.state === 'shrink' || !!snap.shrinking;
@@ -513,7 +514,7 @@ export class BrTacticalMap {
       if (flight?.active && flight.phase !== 'landed') {
         this.headerPhase.textContent = flight.phase === 'aboard'
           ? 'پرش از هواپیما · برای فرود پین بزن'
-          : `ارتفاع ${flight.altitude}م · ${flight.phase === 'freefall' ? 'Space/E برای چتر' : 'چتر باز است'}`;
+          : `ارتفاع ${flight.altitude}م · ${flight.phase === 'freefall' ? inputHint('Space/E برای چتر', 'دکمهٔ چتر را لمس کن') : 'چتر باز است'}`;
       } else {
         this.headerPhase.textContent = formatStormHeader(state.storm);
       }

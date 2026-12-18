@@ -1,3 +1,4 @@
+import { openYaw } from '../modes/GunGame.js';
 import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
 import { FLAT_PBR } from '../render/PBR.js';
@@ -428,6 +429,7 @@ export function buildRange(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     bounds: H,
     pickups,
     barrelSpots: layout.barrelSpots,
+    playerSpawnYaw: openYaw(layout.playerSpawn, colliders),
     playerSpawn: new THREE.Vector3(layout.playerSpawn.x, layout.playerSpawn.y, layout.playerSpawn.z),
     enemySpawns: layout.enemySpawns.map(s => new THREE.Vector3(s.x, 0, s.z)),
     atmosphere: { background: 0xa9cbe8, fog: [0xd8d6cc, 70, 200] },

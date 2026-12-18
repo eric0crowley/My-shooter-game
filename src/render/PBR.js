@@ -18,7 +18,7 @@ import * as THREE from 'three';
 // adds detail ('luma' sets: painted metals take their hue from the tint alone).
 export const PBR_SETS = {
   sand: { metres: 4, roughness: 1, metalness: 0, macro: .22, mean: [.287, .158, .073] },
-  plaster: { metres: 3, roughness: 1, metalness: 0, macro: .14, mean: [.203, .152, .086] },
+  plaster: { metres: 3, detail: .42, normalScale: .55, roughness: 1, metalness: 0, macro: .14, mean: [.203, .152, .086] },
   concrete: { metres: 3, roughness: 1, metalness: 0, macro: .16, mean: [.093, .094, .089] },
   asphalt: { metres: 4, roughness: 1, metalness: 0, macro: .18, mean: [.104, .103, .091] },
   rustmetal: { metres: 2.5, roughness: 1, metalness: .15, macro: .1, mean: [.162, .046, .026], luma: true },
@@ -41,8 +41,8 @@ float pbrNoise(vec2 p){
 }`;
 
 /** Patch a MeshStandardMaterial to use world-projected UVs (+ macro variation). */
-export function applyWorldProjection(material, { metres = 3, macro = .15, mean = [.5, .5, .5], luma = false } = {}) {
-  const uniforms = { uWorldTexScale: { value: 1 / metres }, uMacro: { value: macro }, uTexMean: { value: new THREE.Vector3(...mean) }, uLumaMode: { value: luma ? 1 : 0 } };
+export function applyWorldProjection(material, { metres = 3, macro = .15, detail = 1, mean = [.5, .5, .5], luma = false } = {}) {
+  const uniforms = { uDetail: { value: detail }, uWorldTexScale: { value: 1 / metres }, uMacro: { value: macro }, uTexMean: { value: new THREE.Vector3(...mean) }, uLumaMode: { value: luma ? 1 : 0 } };
   material.userData.pbrUniforms = uniforms;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -78,14 +78,14 @@ export function applyWorldProjection(material, { metres = 3, macro = .15, mean =
         vPbrWorld = wpP.xyz;
       }`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uMacro;\nuniform vec3 uTexMean;\nuniform float uLumaMode;\nvarying vec3 vPbrWorld;\nvarying vec3 vPbrLocal;\n' + NOISE)
+      .replace('#include <common>', '#include <common>\nuniform float uDetail; uniform float uMacro;\nuniform vec3 uTexMean;\nuniform float uLumaMode;\nvarying vec3 vPbrWorld;\nvarying vec3 vPbrLocal;\n' + NOISE)
       .replace('#include <map_fragment>', `#include <map_fragment>
       #ifdef USE_MAP
         if (uLumaMode > 0.5) {
           const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
           diffuseColor.rgb = diffuse * (dot(sampledDiffuseColor.rgb, LW) / max(dot(uTexMean, LW), 1e-3));
         } else {
-          diffuseColor.rgb /= max(uTexMean, vec3(1e-3));
+          diffuseColor.rgb = mix(diffuse, diffuseColor.rgb / max(uTexMean, vec3(1e-3)), uDetail);
         }
       #endif
       {
@@ -157,12 +157,12 @@ export class PBRLibrary {
       roughness: opts.roughness ?? (this.cfg.maps.includes('arm') ? spec.roughness : .9),
       metalness: opts.metalness ?? (this.cfg.maps.includes('arm') ? spec.metalness : spec.metalness * .4),
     });
-    applyWorldProjection(m, { metres: opts.metres ?? spec.metres, macro: opts.macro ?? spec.macro, mean: spec.mean, luma: spec.luma });
+    applyWorldProjection(m, { metres: opts.metres ?? spec.metres, macro: opts.macro ?? spec.macro, detail: spec.detail, mean: spec.mean, luma: spec.luma });
     this.materials.set(key, m);
     const job = Promise.all(this.cfg.maps.map(map => this.texture(set, map))).then(([diff, nor, arm]) => {
       if (this.disposed) return m;
       if (diff) m.map = diff;
-      if (nor) { m.normalMap = nor; m.normalScale.setScalar(opts.normalScale ?? 1); }
+      if (nor) { m.normalMap = nor; m.normalScale.setScalar(opts.normalScale ?? spec.normalScale ?? 1); }
       if (arm) { m.aoMap = arm; m.roughnessMap = arm; m.metalnessMap = arm; m.aoMapIntensity = .85; }
       m.needsUpdate = true;
       return m;

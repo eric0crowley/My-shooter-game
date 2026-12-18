@@ -3,7 +3,7 @@
 شوتر اول‌شخص موبایل با رابط فارسی، ساخته‌شده با **three.js + Vite** و بسته‌بندی اندروید با **Capacitor**.
 هدف اجرا: گوشی‌های میان‌رده (مرجع: Galaxy A52 — حداقل ۳۰ فریم، ≤۹۰ draw call، ≤۱۵۰ هزار مثلث).
 
-این مخزن حالا **خط اصلی و به‌روز پروژه** است: سورس checkpoint ۷۷۱ (نسخهٔ وب/سورس **v1.8.3**) به همراه بستهٔ کامل دارایی‌های اجرایی. پیش از این، مخزن یک نمونهٔ قدیمی و مستقل (Three.js + تحلیل APK) را نگه می‌داشت؛ آن نمونه به `legacy/` منتقل شده است.
+مرجع جاری بازی WebGL همین مخزن است. پیش از کار [راهنمای شروع](START-HERE.md) را ببینید.
 
 ## وضعیت واقعی (تاریخ: ۲۰۲۶-۱۲-۰۱)
 
@@ -117,16 +117,9 @@ GitHub Actions workflow (`.github/workflows/android-debug-apk.yml`) مسیر آ�
 - گزارش کار نسخه‌به‌نسخه: [`docs/WORKLOG-FA.md`](docs/WORKLOG-FA.md)
 - منابع و مجوزها: [`CREDITS.md`](CREDITS.md)
 
-## بازیابی دارایی‌ها از Drive
+## بازیابی دارایی‌ها
 
-اگر `public/` از دست رفت، بستهٔ پشتیبان را از Drive بگیرید و اسکریپت را اجرا کنید (هش SHA256 پیش از استخراج بررسی می‌شود):
-
-```bash
-bash tools/restore-main-assets.sh /path/to/main-game-public-assets-baseline.tar.gz
-npm ci && npm test && npm run build
-```
-
-پوشهٔ Drive پروژه: [بازی شوتر من](https://drive.google.com/drive/folders/1QekVylmPxQIpWdFm_KNeYbBkYG5UtofQ) — چیدمان و فهرست فایل‌ها در `docs/DRIVE-INDEX-FA.md`.
+دارایی‌های اجرایی در `public/` روی GitHub نسخه‌بندی شده‌اند. نسخهٔ مورد نیاز را از تاریخچهٔ همان شاخه بررسی کنید.
 
 ## محدودیت‌های شناخته‌شده
 - ایراد «دیدن داخل دست» بازتولید و رفع نشده است؛ روش تشخیص در `docs/HANDOVER-Rage-of-Fight.txt` بخش ۶ آمده است.

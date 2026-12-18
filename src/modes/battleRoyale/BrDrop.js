@@ -1,3 +1,4 @@
+import { inputHint } from '../../ui/InputHint.js';
 // Roadmap 1.6: Battle Royale Transport Plane, Drop Selection, and Parachute Descent.
 // Pure flight/descent simulation plus lightweight procedural 3D plane & canopy meshes.
 import * as THREE from 'three';
@@ -562,7 +563,7 @@ export class BrDrop {
       }
     }
     soundEffects?.tone?.(220, 0.22, 'sine', 0.04, 140);
-    combatFeed?.showBanner?.('پرش با گلایدر و جت‌پک!', 'Shift بوست جت‌پک · شیرجه به پایین سرعت را زیاد می‌کند · Space چتر', 'wave');
+    combatFeed?.showBanner?.('پرش با گلایدر و جت‌پک!', inputHint('Shift بوست جت‌پک · شیرجه به پایین سرعت را زیاد می‌کند · Space چتر', 'برای باز کردن چتر دکمهٔ چتر را لمس کن'), 'wave');
     return true;
   }
 
@@ -571,7 +572,7 @@ export class BrDrop {
     this.playerPhase = 'parachute';
     if (this.playerChute) this.playerChute.visible = true;
     soundEffects?.tone?.(360, 0.25, 'triangle', 0.05, 520);
-    combatFeed?.showBanner?.('چتر باز شد', 'Shift بوست جت‌پک · S ترمز هوایی برای فرود دقیق', 'clear');
+    combatFeed?.showBanner?.('چتر باز شد', inputHint('Shift بوست جت‌پک · S ترمز هوایی برای فرود دقیق', 'برای ترمز هوایی جوی‌استیک را عقب بکش'), 'clear');
     return true;
   }
 

@@ -998,3 +998,49 @@ body[data-reduce-motion="true"] #wave-banner {
   animation: none !important;
   transition-duration: 0.05s !important;
 }
+
+/* Separate the three previously unpositioned action centers. */
+body.touch-device #touch-tactical { right: 204px; bottom: 93px; }
+body.touch-device #touch-melee { right: 196px; bottom: 30px; }
+body.touch-device #touch-ping { right: 30px; bottom: 231px; }
+body.touch-device.playing.br-mode.br-aboard .touch-actions .touch-action:not(#touch-jump),
+body.touch-device.playing.br-mode.br-aboard #touch-fire,
+body.touch-device.playing.br-mode.br-aboard #bottom-right,
+body.br-mode.br-air-action #snd-action small { display: none; }
+body.touch-device.br-mode #center-banner { top: calc(max(6px, env(safe-area-inset-top)) + 112px); padding: 4px 22px; width: min(52vw, 420px); text-align: center; }
+body.touch-device.br-mode #center-banner strong { font-size: clamp(15px, 2vw, 22px); }
+body.touch-device.br-mode #center-banner small { font-size: 11px; }
+body.touch-device .tutorial-card {
+  inset-inline-start: auto;
+  right: calc(max(8px, env(safe-area-inset-right)) + 64px);
+  top: calc(max(6px, env(safe-area-inset-top)) + 44px);
+  width: min(240px, 36vw); gap: 2px; padding: 5px 10px; pointer-events: none;
+}
+body.touch-device .tutorial-card .tut-head button {
+  pointer-events: auto; min-width: 32px; min-height: 32px; margin-block: -5px;
+}
+@media (orientation: landscape) and (max-width: 840px) {
+  body.touch-device {
+    --status-right: calc(max(6px, env(safe-area-inset-right)) + 226px);
+    --status-width: clamp(92px, calc(50vw - 205px), 164px);
+    --stick-gap: 188px;
+  }
+  body.touch-device #bottom-right {
+    left: auto; right: var(--status-right); width: var(--status-width);
+    max-width: none; padding: 4px 6px; gap: 5px; justify-content: space-between;
+  }
+  body.touch-device #bottom-left {
+    right: calc(var(--status-right) + var(--status-width) + 6px);
+    width: min(18vw, calc(100vw - var(--status-right) - var(--status-width) - var(--stick-gap)));
+  }
+  body.touch-device .weapon-copy { min-width: 0; }
+  body.touch-device #weapon-name { display: block; max-width: 100%; }
+  body.touch-device #ammo { font-size: 14px; white-space: nowrap; }
+}
+@media (orientation: landscape) and (max-width: 680px) {
+  body.touch-device #bottom-right { flex-wrap: wrap; gap: 2px; }
+  body.touch-device .weapon-copy { width: 100%; }
+}
+@media (orientation: landscape) and (max-width: 840px) and (max-height: 380px) {
+  body.touch-device { --status-right: calc(max(6px, env(safe-area-inset-right)) + 204px); --stick-gap: 166px; }
+}
