@@ -10,7 +10,7 @@ import { ZOMBIE_WANDER, hearingRangeFor, stepWanderState } from './ZombieHorde.j
 import { ZombieAas } from './ZombieAas.js';
 import { GAIT_SWING, gaitAmplitude, gaitPhase, zombiePhase } from '../characters/Gait.js';
 
-import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact } from './BotCombat.js';
+import { BOT_EYE_HEIGHT, botLineOfSight, canBotShoot, loseBotContact, selectPracticeTarget } from './BotCombat.js';
 // Preserve the public import used by diagnostics and existing consumers.
 export { BOT_EYE_HEIGHT, botLineOfSight } from './BotCombat.js';
 import { NavigationGrid } from './Navigation.js';
@@ -508,23 +508,8 @@ export class Enemy {
     const director = this.manager.snd || this.manager.team || this.manager.ffa || this.manager.br; // v1.3 S&D / v1.4 team / v1.8 FFA / BR
     if (this.kind === 'bot' && director) { director.stepBot(this, dt, Array.isArray(player) ? player[0] : player, colliders, bounds); return; }
 
-    const candidates = Array.isArray(player) ? player : [player];
-    let targetPlayer = null;
-    let target = null;
-    let distance = Infinity;
     const from = this.group.position;
-    for (const candidate of candidates) {
-      if (!candidate?.camera?.position || candidate.alive === false) continue;
-      const candidateDistance = Math.hypot(
-        candidate.camera.position.x - from.x,
-        candidate.camera.position.z - from.z
-      );
-      if (candidateDistance < distance) {
-        targetPlayer = candidate;
-        target = candidate.camera.position;
-        distance = candidateDistance;
-      }
-    }
+    const {targetPlayer, target, distance, visible} = selectPracticeTarget(this, player, colliders);
     if (!targetPlayer) { if (this.kind === 'bot') loseBotContact(this, dt); return; }
     this.lastTargetDistance = distance;
 
@@ -555,7 +540,7 @@ export class Enemy {
     if (this.kind !== 'bot') this.group.rotation.y = Math.atan2(dx, dz);
     if (distance > this.detectRange) { if (this.kind === 'bot') loseBotContact(this, dt); return; }
 
-    const canSeeTarget = this.hasLineOfSight(target, colliders);
+    const canSeeTarget = visible ?? this.hasLineOfSight(target, colliders);
     if (this.kind === 'bot') {
       const now = Number.isFinite(this.manager.elapsed) ? this.manager.elapsed : 0;
       if ((this.flashedUntil || 0) > now) {
@@ -584,12 +569,20 @@ export class Enemy {
           }
         }
       }
-      if (canSeeTarget) this.group.rotation.y = Math.atan2(dx, dz);
+      if (canSeeTarget) {
+        this.group.rotation.y = Math.atan2(dx, dz);
+        if (this.contactActor && this.contactActor !== targetPlayer) {
+          this.inContact = false;
+          this.lastTargetPos = null;
+          this.targetSpeed = 0;
+        }
+        this.contactActor = targetPlayer;
+      }
       // Track target speed (for accuracy) and contact time (for reaction).
       const prev = this.lastTargetPos;
       const rawSpeed = prev && dt > 0 ? Math.hypot(target.x - prev.x, target.z - prev.z) / dt : 0;
-      this.targetSpeed = (this.targetSpeed || 0) + (Math.min(12, rawSpeed) - (this.targetSpeed || 0)) * Math.min(1, dt * 6);
-      this.lastTargetPos = { x: target.x, z: target.z };
+      this.targetSpeed = !canSeeTarget ? 0 : (this.targetSpeed || 0) + (Math.min(12, rawSpeed) - (this.targetSpeed || 0)) * Math.min(1, dt * 6);
+      this.lastTargetPos = canSeeTarget ? { x: target.x, z: target.z } : null;
       const difficulty = this.manager.botDifficulty || DEFAULT_BOT_DIFFICULTY;
       if (canSeeTarget && distance <= this.shootRange) {
         if (!this.inContact) { this.inContact = true; this.contactTime = 0; this.reactionLeft = reactionTime(difficulty); }
@@ -617,7 +610,9 @@ export class Enemy {
           const mx = from.x - beforeX, mz = from.z - beforeZ;
           if (Math.abs(mx) + Math.abs(mz) > 1e-4) this.group.rotation.y = Math.atan2(mx, mz);
         }
-        if (this.climb) return;
+        // Movement can expose a target or bring it into range. It must still
+        // pass the perception and reaction step before a shot is legal.
+        return;
       }
       const shotDistance = Math.hypot(target.x - from.x, target.z - from.z);
       if (this.attackCooldown > 0 || this.reactionLeft > 0 || !canBotShoot(this, targetPlayer, target, colliders)) return;

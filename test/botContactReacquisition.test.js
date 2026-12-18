@@ -45,3 +45,29 @@ for (const Director of [SndDirector, TeamDirector]) test(`${Director.name} does 
   step(false,14); assert.equal(bot.inContact,true);
   step(false,12); assert.equal(bot.inContact,false);
 });
+
+test('practice: crossing into range during navigation cannot skip acquisition',()=>{
+  const f=practice();
+  f.player.camera.position.z=f.bot.shootRange+.05;
+  f.bot.navigateToward=()=>{f.bot.group.position.z+=.1;};
+  f.step(1);
+  assert.equal(f.shots(),0);
+  f.step(1);
+  assert.ok(f.bot.reactionLeft>0);
+  assert.equal(f.shots(),0);
+});
+
+test('practice: visible teammate beats nearer hidden player; changing actor costs reaction',()=>{
+  const f=practice();
+  const other={alive:true,camera:{position:new THREE.Vector3(5,1.7,12)},damage(){}};
+  const players=[f.player,other];
+  const wall=[{minX:-.5,maxX:.5,minY:0,maxY:3,minZ:4,maxZ:5}];
+  for(let i=0;i<30;i++) f.bot.update(.05,players,wall,50);
+  assert.ok(f.shots()>0);
+  const before=f.shots();
+  other.alive=false;f.bot.attackCooldown=0;
+  f.bot.update(.05,players,[],50);
+  assert.equal(f.shots(),before);
+  assert.ok(f.bot.reactionLeft>0);
+  assert.equal(f.bot.targetSpeed,0);
+});

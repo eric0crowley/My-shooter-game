@@ -44,3 +44,32 @@ export function canBotShoot(bot, actor, target, colliders) {
   if (Math.hypot(target.x - from.x, target.z - from.z) > bot.shootRange) return false;
   return botLineOfSight(from, target, colliders, bot.eyeHeight || BOT_EYE_HEIGHT);
 }
+
+// Direct practice and survival targets, not objective director assignments.
+// Keep solo and zombie LOS lazy until after detection and wander checks.
+export function selectPracticeTarget(enemy, player, colliders) {
+  const candidates = Array.isArray(player) ? player : [player];
+  let targetPlayer = null;
+  let visiblePriority = false;
+  const rankSight = enemy.kind === 'bot' && candidates.length > 1;
+  let target = null;
+  let distance = Infinity;
+  const from = enemy.group.position;
+  for (const candidate of candidates) {
+    if (!candidate?.camera?.position || candidate.alive === false) continue;
+    const candidateDistance = Math.hypot(
+      candidate.camera.position.x - from.x,
+      candidate.camera.position.z - from.z
+    );
+    // A nearer player behind cover must not blind a guard to exposed teammates.
+    if (visiblePriority && candidateDistance >= distance) continue;
+    const visible = rankSight && candidateDistance <= enemy.detectRange && enemy.hasLineOfSight(candidate.camera.position, colliders);
+    if (visible !== visiblePriority ? visible : candidateDistance < distance) {
+      visiblePriority = visible;
+      targetPlayer = candidate;
+      target = candidate.camera.position;
+      distance = candidateDistance;
+    }
+  }
+  return {targetPlayer, target, distance, visible: rankSight ? visiblePriority : undefined};
+}
