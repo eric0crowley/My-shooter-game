@@ -43,7 +43,10 @@ test('shotgun pellets spend one round per volley, not per hit, and wait for relo
   const {hits,fire}=fixture('shotgun');
   for(let i=0;i<7;i++) await fire(i+1,i*800);
   assert.equal(hits.length,54);
-  await fire(8,6000); assert.equal(hits.length,63);
+  await fire(8,6000); assert.equal(hits.length,54, 'waiting alone does not reload');
+  await fire(9,6100,{type:'reload'});
+  await fire(10,6900); assert.equal(hits.length,54);
+  await fire(11,7900); assert.equal(hits.length,63);
 });
 test('host reconstructs grenade launch, limits stock and rejects client blast position',async()=>{
   const {fire,throws}=fixture();
@@ -69,4 +72,30 @@ test('no damage during pause, after death, or with stale pose',async()=>{
   ctx.running=true; shooter.alive=false;
   await fire(3,800);
   assert.deepEqual(hits,[]);
+});
+
+test('host derives model and attachment stats once, ignoring arbitrary multipliers and slot changes',async()=>{
+  const {fire,hits,peer}=fixture();
+  await fire(1,0,{model:'invalid'});
+  assert.equal(hits.length,0);
+  await fire(2,100,{model:'ak47',build:{ammo:'extmag',perk:'fmj',damage:9000},mag:999});
+  const mag=peer.combat.slots.get('rifle');
+  assert.equal(mag.rounds,44);
+  assert.deepEqual(hits,[29]);
+  await fire(3,300,{model:'m4a1',build:{ammo:'fastmag'}});
+  assert.equal(mag.rounds,43);
+  assert.deepEqual(hits,[29,29]);
+});
+
+test('paused wall time cannot refill a partial magazine or accelerate host fire',async()=>{
+  const {ctx,fire,peer,hits}=fixture();
+  ctx.enemyMgr.elapsed=1;
+  await fire(1,1000);
+  await fire(2,1020,{type:'reload'});
+  await fire(3,5000);
+  assert.equal(hits.length,1);
+  ctx.enemyMgr.elapsed=2.4;
+  await fire(4,5100);
+  assert.equal(peer.combat.slots.get('rifle').rounds,29);
+  assert.equal(hits.length,2);
 });

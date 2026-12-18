@@ -228,9 +228,11 @@ export async function processHostLanMessage(peerId, message, ctx) {
     return;
   }
 
-  if ((message.type === 'fire' || message.type === 'throw') && ctx.lanMatchStarted && peer?.joined) {
+  if ((message.type === 'fire' || message.type === 'reload' || message.type === 'throw') && ctx.lanMatchStarted && peer?.joined) {
     if (ctx.running === false || nowMs - peer.lastPoseAt > 500) return;
-    resolveGuestAction(ctx, peer, ctx.remotePlayerStates.get(peerId), message, nowMs);
+    // Use the host simulation clock so pauses cannot complete a reload.
+    const simMs = Number.isFinite(ctx.enemyMgr?.elapsed) ? ctx.enemyMgr.elapsed * 1000 : nowMs;
+    resolveGuestAction(ctx, peer, ctx.remotePlayerStates.get(peerId), message, simMs);
     return;
   }
 

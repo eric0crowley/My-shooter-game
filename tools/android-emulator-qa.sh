@@ -11,6 +11,7 @@ report_failure() {
   if (( status != 0 )); then
     echo "::error::Android QA failed during $stage; free disk: $(df -h . | tail -1 | awk '{print $4}')"
     if [[ $stage == instrumentation ]]; then
+      tail -6 /tmp/game-gradle.log | sed "s/^/::error::/" || true
       timeout 10s adb logcat -d -s GameQA:I AndroidRuntime:E TestRunner:E chromium:E | tail -6 | while read -r line; do
         echo "::error::${line:0:350}"
       done || true
@@ -73,7 +74,7 @@ stage=instrumentation
 echo "::notice::Starting packaged WebView test"
 # am instrument can exit zero for a failed test. Require the JUnit success footer.
 timeout 320s adb shell am instrument -w -e class com.rageoffight.game.GameBootTest \
-  com.rageoffight.game.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/game-gradle.log
+  com.rageoffight.game.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee /tmp/game-gradle.log
 grep -Eq '^OK \(1 test\)' /tmp/game-gradle.log || {
   tail -6 /tmp/game-gradle.log | sed 's/^/::error::/'
   exit 1

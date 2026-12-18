@@ -1,4 +1,6 @@
 import { Vector3, Raycaster } from 'three';
+import { getModelSpec, applyModelStats } from '../progression/Loadout.js';
+import { normalizeBuild, buildStats } from '../progression/Gunsmith.js';
 import { WEAPONS, firstVisibleEnemyHit, findEnemyFromObject } from '../player/Weapon.js';
 import { traceAimRay } from '../player/AimSolution.js';
 import { shotDamage } from '../combat/DamageModel.js';
@@ -7,9 +9,18 @@ import { applyWeaponBalance } from '../combat/WeaponBalance.js';
 import { ballisticProfileFor } from '../combat/Ballistics.js';
 import { GRENADE, safeGrenadeLaunch } from '../combat/Explosives.js';
 
-// LAN uses server-owned base slot profiles. Never copy damage, target, origin,
-// attachment modifiers or magazine sizes from a packet.
-const profiles = applyWeaponBalance({weapons: WEAPONS.map(w=>({...w}))}).weapons;
+// Pin a canonical model/build to each slot for this match. Changing an ID
+// mid-magazine must not create ammunition or bypass the prior cooldown.
+function createMagazine(slot, msg) {
+  const base = WEAPONS.find(w => w.id === slot);
+  if (!base) return null;
+  const spec = getModelSpec(slot, msg.model);
+  if (msg.model != null && spec.id !== msg.model) return null;
+  const build = normalizeBuild(msg.build, slot);
+  const profile = buildStats({...base, ...applyModelStats(base, spec)}, build);
+  applyWeaponBalance({weapons:[profile]});
+  return { profile, rounds:profile.mag, reloadEnd:null };
+}
 const ray = new Raycaster();
 const up = new Vector3(0,1,0);
 
@@ -34,12 +45,21 @@ export function resolveGuestAction(ctx, peer, shooter, msg, now) {
     ctx.grenades.throwAt(launch.pos,launch.vel,{owner:{team:'ally',remote:true}});
     return;
   }
-  const w=profiles.find(p=>p.id===shooter.weapon);
-  if (!w || msg.type!=='fire' || msg.slot!==w.id || shooter.reloading || now+25<combat.next) return;
-  const mag=combat.slots.get(w.id) ?? {rounds:w.mag,last:-Infinity};
-  if (now-mag.last>=1000*w.reload) mag.rounds=w.mag;
-  if (mag.rounds<=0) return;
-  mag.rounds--; mag.last=now;
+  if (msg.slot !== shooter.weapon || !['fire','reload'].includes(msg.type)) return;
+  const mag = combat.slots.get(msg.slot) ?? createMagazine(msg.slot, msg);
+  if (!mag) return;
+  const w = mag.profile;
+  if (mag.reloadEnd !== null) {
+    if (now + 25 < mag.reloadEnd) return;
+    mag.rounds = w.mag;
+    mag.reloadEnd = null;
+  }
+  if (msg.type === 'reload') {
+    if (mag.rounds < w.mag) mag.reloadEnd = now + w.reload * 1000;
+    return;
+  }
+  if (shooter.reloading || now + 25 < combat.next || mag.rounds <= 0) return;
+  mag.rounds--;
   combat.slots.set(w.id,mag);
   combat.next=Math.max(now,combat.next)+1000*w.fireRate;
   const targets=()=>[...ctx.enemyMgr.getMeshes(),...(ctx.barrels?.getMeshes() || [])];

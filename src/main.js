@@ -674,7 +674,9 @@ function sendGuestAction(type, direction, slot) {
   // Refresh the host-validated pose before the intent on the ordered transport.
   // A rapid turn or weapon swap can otherwise precede the next 10 Hz snapshot.
   void lanTransport.send({type:'player',state:getLocalPlayerState()}).catch(() => {});
-  void lanTransport.send({type, seq: ++guestActionSeq, aim: direction.toArray(), slot}).catch(() => {});
+  const model = weapon.loadout?.[slot]?.model;
+  const build = model ? weapon.builds?.[model] : undefined;
+  void lanTransport.send({type, seq: ++guestActionSeq, aim: direction.toArray(), slot, model, build}).catch(() => {});
 }
 weapon.onFireIntent = (slot, dir) => sendGuestAction('fire', dir, slot);
 
@@ -776,7 +778,10 @@ weapon.onImpact = (point, normal, box) => {
   const fx = shotEffects.impact(point, normal, mat);
   soundEffects.impact(point, camera.position, camera, false, fx.sound, { colliders: world.colliders });
 };
-weapon.onReload = null; // AAA-P1-2: reloadAudioSync triggers stage audio from ReloadHands phase transitions
+// Audio remains driven by reloadAudioSync; only notify the authoritative host here.
+weapon.onReload = slot => {
+  if (lanRole === 'client') sendGuestAction('reload', camera.getWorldDirection(_muzzleDir), slot);
+};
 // v1.1.2 template handling sounds: draw/ready on switch, sights up/down on ADS.
 weapon.onSwitch = (id) => { secondaryFire.cancelBurst(); syncTouchAltFireButton(); if (running) soundEffects.ready(id, weapon.loadout?.[id]?.model); };
 let lastAimHeld = false, staminaWasLocked = false;
