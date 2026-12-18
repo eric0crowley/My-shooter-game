@@ -676,7 +676,8 @@ function sendGuestAction(type, direction, slot) {
   void lanTransport.send({type:'player',state:getLocalPlayerState()}).catch(() => {});
   const model = weapon.loadout?.[slot]?.model;
   const build = model ? weapon.builds?.[model] : undefined;
-  void lanTransport.send({type, seq: ++guestActionSeq, aim: direction.toArray(), slot, model, build}).catch(() => {});
+  const secondary = !!slot && secondaryFire.isSecondary(slot);
+  void lanTransport.send({type, seq: ++guestActionSeq, aim: direction.toArray(), slot, model, build, secondary}).catch(() => {});
 }
 weapon.onFireIntent = (slot, dir) => sendGuestAction('fire', dir, slot);
 

@@ -174,7 +174,14 @@ export class Weapon {
       // v1.2 Gunsmith: attachments (per model) modify the model's stats.
       const build = this.gunGameTier ? {} : normalizeBuild(this.builds?.[spec.id], w.id);
       const st = buildStats({ ...base, ...applyModelStats(base, spec) }, build);
+      // This object is reused across rounds. Reset mode-owned fields and
+      // invalidate both balance and secondary snapshots after a rebuild.
       for (const k of GS_FIELDS) w[k] = st[k];
+      w.auto = base.auto;
+      w.pellets = base.pellets;
+      w.muzzleVelMul = st.muzzleVelMul;
+      w._balanceApplied = false;
+      w.profileRevision = (w.profileRevision || 0) + 1;
       w.displayName = spec.name;
       if (w.mag !== magBefore || w.ammo > w.mag) w.ammo = w.mag;
     }

@@ -141,3 +141,38 @@ test('E3 ThirdPerson clamps torso twist and pitch so rapid turns never over-twis
   assert.match(src, /const clampedPitch = Math\.max\(-0\.85, Math\.min\(0\.85, pitch\)\);/);
   assert.equal(typeof PlayerBody, 'function');
 });
+
+test('loadout rebuild invalidates cached base stats without compounding active secondary modifiers',()=>{
+  const gun=makeDummyWeapon();
+  gun.loadCC0Model=()=>{};
+  gun.buildViewModel=()=>{};
+  const secondary=new SecondaryFireController(gun);
+  const sync=()=>{applyWeaponBalance(gun);secondary.syncAll();};
+  sync(); secondary.toggle('shotgun'); secondary.toggle('rifle');
+  for(let i=0;i<3;i++){
+    gun.setLoadout({rifle:{model:'ak47'},shotgun:{model:'classic'}});
+    sync(); sync();
+    assert.equal(gun.current.damage,27);
+    assert.equal(gun.current.auto,false);
+    assert.equal(gun.weapons[2].pellets,1);
+    assert.ok(gun.weapons[2].damage>90);
+  }
+  secondary.resetModes();
+  assert.equal(gun.current.auto,true);
+  assert.equal(gun.weapons[2].pellets,9);
+  assert.equal(gun.weapons[2].damage,14.5833);
+  gun.setLoadout({});sync();
+  assert.equal(gun.current.damage,22);
+  assert.equal(gun.weapons[2].damage,12.5);
+});
+
+test('scheduled burst stops when the attack gate closes between rounds',()=>{
+  const gun=makeDummyWeapon();
+  const secondary=new SecondaryFireController(gun);
+  secondary.toggle('rifle');
+  gun.onShot=id=>secondary.onShot(id);
+  gun.fire(); gun.canFire=()=>false;
+  secondary.update(.2);
+  assert.equal(gun.shotsFired,1);
+  assert.equal(secondary.pendingShots,0);
+});

@@ -65,8 +65,9 @@ export class SecondaryFireController {
   captureBase(w) {
     if (!w) return null;
     let snap = this.baseSnapshots.get(w);
-    if (!snap) {
+    if (!snap || snap.revision !== w.profileRevision) {
       snap = {
+        revision: w.profileRevision,
         auto: !!w.auto,
         damage: w.damage,
         pellets: w.pellets || 1,
@@ -195,7 +196,7 @@ export class SecondaryFireController {
     if (!Number.isFinite(dt) || dt <= 0) return;
     const w = this.burstWeapon;
     if (!w || this.pendingShots <= 0) return;
-    if (!this.weapon || this.weapon.current !== w || w.reloading || w.ammo <= 0 || this.weapon.unarmed || this.weapon.busy) {
+    if (!this.weapon || this.weapon.current !== w || w.reloading || w.ammo <= 0 || this.weapon.unarmed || this.weapon.busy || (this.weapon.canFire && !this.weapon.canFire())) {
       this.cancelBurst();
       return;
     }
@@ -206,7 +207,7 @@ export class SecondaryFireController {
     }
     this.burstTimer -= dt;
     while (this.pendingShots > 0 && this.burstTimer <= 0) {
-      if (this.weapon.current !== w || w.reloading || w.ammo <= 0 || this.weapon.unarmed || this.weapon.busy) {
+      if (this.weapon.current !== w || w.reloading || w.ammo <= 0 || this.weapon.unarmed || this.weapon.busy || (this.weapon.canFire && !this.weapon.canFire())) {
         this.cancelBurst();
         return;
       }
@@ -217,6 +218,8 @@ export class SecondaryFireController {
       } finally {
         this.suppressBurstTrigger = false;
       }
+      // A synchronous kill can replace the tier and cancel this burst in fire().
+      if (this.burstWeapon !== w || this.pendingShots <= 0) return;
       this.pendingShots--;
       if (this.pendingShots > 0 && w.ammo > 0) {
         this.burstTimer += m.burstGap;

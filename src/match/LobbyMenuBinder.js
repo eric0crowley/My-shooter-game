@@ -60,7 +60,7 @@ export function createLobbyMenuBinding({
         return l;
       },
     },
-    gunsmith: { store: gunsmithStore, onChange: () => weapon.setBuilds(gunsmithStore.builds) },
+    gunsmith: { store: gunsmithStore, onChange: () => { weapon.setBuilds(gunsmithStore.builds); weapon.onConfigSync?.(); } },
     onLoadoutChange: (loadout, slot) => {
       weapon.setFxLevels(wallet.levels);
       weapon.setLoadout(loadout);

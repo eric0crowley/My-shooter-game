@@ -33,6 +33,7 @@ try {
           const {weapon:w,player}=window.fixture;
           player.damage=()=>{};
           w.setLoadout({...w.loadout,[slot]:{...w.loadout[slot],model:key}});
+          w.onConfigSync();
           await Promise.all(w.cc0Loading.values());
           w.switchTo(w.weapons.findIndex(g=>g.id===slot));
         },{slot,key});

@@ -3,6 +3,7 @@ import { getModelSpec, applyModelStats } from '../progression/Loadout.js';
 import { normalizeBuild, buildStats } from '../progression/Gunsmith.js';
 import { WEAPONS, firstVisibleEnemyHit, findEnemyFromObject } from '../player/Weapon.js';
 import { traceAimRay } from '../player/AimSolution.js';
+import { SecondaryFireController, SECONDARY_MODES } from '../combat/SecondaryFire.js';
 import { shotDamage } from '../combat/DamageModel.js';
 import { penetrationFor } from '../combat/Penetration.js';
 import { applyWeaponBalance } from '../combat/WeaponBalance.js';
@@ -19,7 +20,10 @@ function createMagazine(slot, msg) {
   const build = normalizeBuild(msg.build, slot);
   const profile = buildStats({...base, ...applyModelStats(base, spec)}, build);
   applyWeaponBalance({weapons:[profile]});
-  return { profile, rounds:profile.mag, reloadEnd:null };
+  const alternate = {...profile};
+  const modes = new SecondaryFireController({weapons:[alternate]});
+  modes.toggle(slot);
+  return { profile, alternate, rounds:profile.mag, reloadEnd:null, burst:0 };
 }
 const ray = new Raycaster();
 const up = new Vector3(0,1,0);
@@ -48,7 +52,8 @@ export function resolveGuestAction(ctx, peer, shooter, msg, now) {
   if (msg.slot !== shooter.weapon || !['fire','reload'].includes(msg.type)) return;
   const mag = combat.slots.get(msg.slot) ?? createMagazine(msg.slot, msg);
   if (!mag) return;
-  const w = mag.profile;
+  const secondary = msg.secondary === true ? SECONDARY_MODES[msg.slot].secondary : null;
+  const w = secondary ? mag.alternate : mag.profile;
   if (mag.reloadEnd !== null) {
     if (now + 25 < mag.reloadEnd) return;
     mag.rounds = w.mag;
@@ -61,7 +66,16 @@ export function resolveGuestAction(ctx, peer, shooter, msg, now) {
   if (shooter.reloading || now + 25 < combat.next || mag.rounds <= 0) return;
   mag.rounds--;
   combat.slots.set(w.id,mag);
-  combat.next=Math.max(now,combat.next)+1000*w.fireRate;
+  // All modes spend the same magazine and share the next-fire deadline.
+  let interval = w.fireRate;
+  if (secondary?.burstCount) {
+    if (now > combat.next + 150) mag.burst = 0;
+    mag.burst++;
+    const last = mag.burst >= secondary.burstCount || !mag.rounds;
+    interval = last ? Math.max(w.fireRate, secondary.burstCooldown) : secondary.burstGap;
+    if (last) mag.burst = 0;
+  } else mag.burst = 0;
+  combat.next=Math.max(now,combat.next)+1000*interval;
   const targets=()=>[...ctx.enemyMgr.getMeshes(),...(ctx.barrels?.getMeshes() || [])];
   function damage(enemy,amount,hit){
     const previous=ctx.remoteDamage;

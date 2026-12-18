@@ -99,3 +99,24 @@ test('paused wall time cannot refill a partial magazine or accelerate host fire'
   assert.equal(peer.combat.slots.get('rifle').rounds,29);
   assert.equal(hits.length,2);
 });
+
+test('host resolves a slug as one projectile and shares rounds with buckshot',async()=>{
+  const {fire,hits,peer}=fixture('shotgun');
+  await fire(1,0,{secondary:true});
+  assert.deepEqual(hits,[78]);
+  await fire(2,500);
+  assert.equal(hits.length,1);
+  await fire(3,800);
+  assert.equal(hits.length,10);
+  assert.equal(peer.combat.slots.get('shotgun').rounds,4);
+});
+
+test('host permits burst followups but holds recovery across mode changes',async()=>{
+  const {fire,hits}=fixture();
+  for(const [seq,t] of [[1,0],[2,65],[3,130]]) await fire(seq,t,{secondary:true});
+  assert.equal(hits.length,3);
+  await fire(4,230);
+  assert.equal(hits.length,3);
+  await fire(5,370);
+  assert.equal(hits.length,4);
+});
