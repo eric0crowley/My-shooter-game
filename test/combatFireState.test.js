@@ -30,12 +30,18 @@ test('held automatic fire stops as soon as state becomes blocked',()=>{
 });
 
 test('actual match rule blocks death, pause, game over and S&D prep or bomb action',()=>{
-  const ctx={running:true,gameOver:false,player:{alive:true},activeMode:'snd',snd:{phase:'live'},sndHold:false,sndActionOn:false};
-  const can=extract('function canPlayerAttack() {','\nweapon.canFire = canPlayerAttack;',ctx);
+  const ctx={running:true,gameOver:false,player:{alive:true},activeMode:'snd',isTeamMode:m=>['tdm','dom','hp'].includes(m),teamState:null,ffaState:null,snd:{phase:'live'},sndHold:false,sndActionOn:false};
+  ctx.isRoundFrozen=extract('function isRoundFrozen() {','\nweapon.canFire = canPlayerAttack;',ctx);
+  const can=extract('function canPlayerAttack() {','\nfunction isRoundFrozen()',ctx);
   assert.equal(can(),true);ctx.player.alive=false;assert.equal(can(),false);ctx.player.alive=true;
   ctx.running=false;assert.equal(can(),false);ctx.running=true;ctx.gameOver=true;assert.equal(can(),false);ctx.gameOver=false;
   ctx.snd.phase='prep';assert.equal(can(),false);ctx.snd.phase='live';ctx.sndHold=true;ctx.sndActionOn=true;assert.equal(can(),false);
   ctx.sndActionOn=false;assert.equal(can(),true);ctx.activeMode='tdm';ctx.snd.phase='prep';assert.equal(can(),true);
+  ctx.ffaState=ctx.teamState={phase:'prep'};
+  for(const mode of ['tdm','dom','hp','ffa']) {
+    ctx.activeMode=mode;ctx.teamState.phase='prep';assert.equal(can(),false);
+    ctx.teamState.phase='live';assert.equal(can(),true);
+  }
 });
 
 test('actual grenade action follows the same combat gate',()=>{

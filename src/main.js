@@ -1087,7 +1087,12 @@ const { flushPendingKills, runFeedDemo } = bindCombatEvents({
 // ---------- State and input ----------
 function canPlayerAttack() {
   if (!running || gameOver || player.alive === false) return false;
-  return !(activeMode === 'snd' && snd && (snd.phase === 'prep' || (sndHold && sndActionOn)));
+  return !isRoundFrozen();
+}
+function isRoundFrozen() {
+  if (activeMode === 'ffa') return ffaState?.phase === 'prep';
+  if (isTeamMode(activeMode)) return teamState?.phase === 'prep';
+  return activeMode === 'snd' && !!snd && (snd.phase === 'prep' || (sndHold && sndActionOn));
 }
 weapon.canFire = canPlayerAttack;
 
@@ -1161,7 +1166,7 @@ const phase2 = createPhase2Runtime({
   document, scene, camera, player, world, enemyMgr, barrels, weapon, soundEffects, combatFeed, cameraFeel, preferences,
   matchStats, scoreKeeper, playerCard, preferenceStorage, isTouchDevice, input,
   getElapsed: () => enemyMgr.elapsed, isRunning: () => running, isGameOver: () => gameOver,
-  isFrozen: () => activeMode === 'snd' && snd && (snd.phase === 'prep' || (sndHold && sndActionOn)),
+  isFrozen: isRoundFrozen,
   onKill: ({ enemy, headshot }) => { if (enemy) creditKill(enemy, { headshot, explosion: false, melee: true }); },
   getPlayerBodyCtl: () => playerBodyCtl,
   onTap,
@@ -1460,7 +1465,7 @@ const { stepFrameSimulation, presentFrame } = createFrameRunner({
     filterViewPunch, stabilizeReduceMotionFov, stepInfiniteAmmo, reactiveStage, stageReact, updateSkinFx,
     sprintCtl, updateSprintControl, updateStamina, standUp, syncTouchAimButton, updateMobileAim, groundSurface,
     paintPlayerShield, updateHud, aimSensitivityScale, preferences, scoreKeeper, combatFeed, numberFa,
-    soundEffects, input, snd, sndFrozenInput, stamina, isTouchDevice, touchSprintBtn,
+    soundEffects, input, isRoundFrozen, sndFrozenInput, stamina, isTouchDevice, touchSprintBtn,
     getTouchHoldBreath: () => touchHoldBreath,
     viewMode, TPP, constrainCamera, devBodyYaw, BASE_GROUND_SPEED, zombiePerks,
     opticReticle, scopeOverlay, scopeBreath, graphicsTier, getMenuStage: () => menuStage,
@@ -1497,7 +1502,7 @@ function animateFrame(now) {
     const activePad = pickActiveGamepad(navigator.getGamepads());
     if (activePad) phase2?.notifyInput('gamepad');
     stepGamepad(gamepadState, activePad, elapsed, {
-      running, gameOver, frozen: activeMode === 'snd' && snd && (snd.phase === 'prep' || (sndHold && sndActionOn)),
+      running, gameOver, frozen: isRoundFrozen(),
       lookScale: preferences.lookSensitivity * aimSensitivityScale(), input,
       onLook: (dy, dp) => player.alive !== false && rotateView(dy, dp),
       onFire: (on) => weapon.setTrigger(on), onAim: (on) => weapon.setAim(on),

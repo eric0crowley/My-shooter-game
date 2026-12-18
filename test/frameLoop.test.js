@@ -265,3 +265,20 @@ test('real footsteps alert nearby bots, crouching stays stealthy and teleports d
   assert.equal(h.state.stepDistance,0);
   assert.deepEqual(sounds,['step']);
 });
+
+test('prep reads live round state and never spends sprint stamina or queues jump',()=>{
+  let frozen=true;
+  const input={forward:true,jumpPressed:true};
+  const requests=[];
+  const h=makeHarness({state:{sprintHeld:true},deps:{input,isRoundFrozen:()=>frozen,
+    updateStamina:(_s,_dt,opts)=>{requests.push(opts.wantsSprint);return opts.wantsSprint;}}});
+  const moves=[];
+  h.player.update=(_dt,m)=>moves.push(!!m.forward);
+  h.runner.stepFrameSimulation(.016);
+  assert.equal(input.jumpPressed,false);
+  assert.equal(input.jetpack,false);
+  frozen=false;
+  h.runner.stepFrameSimulation(.016);
+  assert.deepEqual(requests,[false,true]);
+  assert.deepEqual(moves,[false,true]);
+});

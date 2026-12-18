@@ -56,7 +56,9 @@ export function createFrameRunner({ state, deps }) {
         touchSprintBtn?.setAttribute('aria-pressed', String(want));
       }
     }
-    const wantRun = (state.sprintHeld || state.sprintToggle) && movingForward;
+    const frozen = !!deps.isRoundFrozen?.();
+    const canMove = !frozen && player.alive !== false;
+    const wantRun = canMove && (state.sprintHeld || state.sprintToggle) && movingForward;
     if (wantRun && !state.prevWantRun && !player.sliding) standUp(); // starting to sprint stands you up
     state.prevWantRun = wantRun;
     if (weapon.aimHeld !== state.lastAimHeld) {
@@ -67,20 +69,18 @@ export function createFrameRunner({ state, deps }) {
     if (stamina.locked && !state.staminaWasLocked) soundEffects.catchBreath();
     state.staminaWasLocked = !!stamina.locked;
     input.sprint = updateStamina(stamina, dt, {
-      wantsSprint: state.sprintHeld || state.sprintToggle,
+      wantsSprint: canMove && (state.sprintHeld || state.sprintToggle),
       moving: movingForward && player.onGround,
       blocked: weapon.aimHeld || weapon.triggerDown || weapon.reloading || ((player.crouchBlend || 0) > .5 && !player.sliding && input.crouch),
     });
-    input.jetpack = !!(state.sprintHeld || state.sprintToggle);
+    input.jetpack = canMove && !!(state.sprintHeld || state.sprintToggle);
     if (input.sprint !== document.body.classList.contains('sprinting')) document.body.classList.toggle('sprinting', input.sprint);
     const oldX = camera.position.x, oldZ = camera.position.z;
-    const snd = deps.snd;
-    const sndFrozen = state.activeMode === 'snd' && snd && (snd.phase === 'prep' || (state.sndHold && state.sndActionOn));
-    if (sndFrozen) { weapon.setTrigger(false); sndFrozenInput.crouch = input.crouch; }
-    if (player.alive !== false) player.update(dt, sndFrozen ? sndFrozenInput : input, world.bounds);
+    if (frozen) { weapon.setTrigger(false); sndFrozenInput.crouch = input.crouch; }
+    if (player.alive !== false) player.update(dt, frozen ? sndFrozenInput : input, world.bounds);
     else weapon.setTrigger(false);
     input.jumpPressed = false; // discard even when frozen or dead
-    updateMobileAim(dt, sndFrozen);
+    updateMobileAim(dt, frozen);
     const dxVisual = camera.position.x - oldX, dzVisual = camera.position.z - oldZ;
     const distance = Math.hypot(dxVisual, dzVisual);
     const teleported = distance > 1.5;
