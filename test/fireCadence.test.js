@@ -134,3 +134,24 @@ test('C01 synchronous weapon switch in a shot callback stops the old burst', () 
   gun.update(.05);
   assert.equal(gun.shots, 2); assert.equal(gun.index, 1); assert.equal(gun.ammo, 12);
 });
+
+for (const auto of [false,true]) test(`last round between frames starts exactly one reload (auto=${auto})`,()=>{
+  const gun=makeGun({auto,ammo:1,realFire:true});
+  let cues=0; gun.onReload=()=>cues++;
+  gun.setTrigger(true); gun.setTrigger(false);
+  gun.update(1/60);
+  assert.equal(gun.shots,1);
+  assert.equal(gun.reloading,true);
+  assert.equal(cues,1);
+  gun.update(gun.current.reload);
+  assert.equal(gun.ammo,1);
+  assert.equal(gun.shots,1);
+});
+
+test('last round cannot reload a replacement weapon inside the shot callback',()=>{
+  const gun=makeGun({ammo:1,realFire:true});
+  gun.weapons.push({...gun.current,id:'pistol',ammo:0});
+  gun.onShot=()=>{gun.index=1;};
+  gun.setTrigger(true); gun.setTrigger(false);
+  assert.equal(gun.reloading,false);
+});

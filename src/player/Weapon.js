@@ -142,7 +142,7 @@ export class Weapon {
   get name() { return this.unarmed ? 'بدون سلاح' : (this.current.displayName || this.current.name); }
   setUnarmed(on) {
     this.unarmed = !!on;
-    if (this.unarmed) this.setTrigger(false);
+    if (this.unarmed) { this.pendingReload = null; this.setTrigger(false); }
     if (this.view) this.view.visible = !this.unarmed;
   }
 
@@ -465,7 +465,9 @@ export class Weapon {
     if (pressed && !w.reloading && w.cooldown <= 0 && (this.sprintBlend || 0) < .5 && !this.sprintOut?.locked && !this.busy) {
       if (w.ammo > 0) {
         this.fire(); this.firedThisPress = true;
-        this.autoCadenceWeapon = w.auto && this.current === w ? w : null;
+        // A tap may be released before update sees the empty magazine.
+        if (this.current === w && w.ammo <= 0 && !w.reloading) this.startReload();
+        this.autoCadenceWeapon = w.auto && w.ammo > 0 && this.current === w ? w : null;
       }
       else { this.onDryFire?.(w.id); this.startReload(); }
     }
@@ -557,6 +559,7 @@ export class Weapon {
 
   /** v1.2 Gun Game: hand over one ladder weapon (fresh mag, drawn) and lock switching to it. */
   setGunGameTier(loadout, slot) {
+    this.pendingReload = null;
     this.lockedSlot = null;
     this.gunGameTier = true; // ladder guns are stock (no Gunsmith attachments)
     this.setLoadout(loadout);

@@ -44,3 +44,10 @@ for (const hz of [30,60,90,120]) test(`draw buffers repeated taps without early 
   assert.equal(cues,1);
   assert.ok(Math.abs(gun.current.reloadRemaining-(1.4+.317-frames/hz))<1e-8);
 });
+
+test('disarm and rearm between frames cancels a buffered reload',()=>{
+  const gun=makeWeapon(); gun.drawRemaining=.1;
+  gun.startReload(); gun.setUnarmed(true); gun.setUnarmed(false);
+  gun.update(.2);
+  assert.equal(gun.reloading,false);
+});

@@ -38,6 +38,23 @@ try {
           w.switchTo(w.weapons.findIndex(g=>g.id===slot));
         },{slot,key});
         await page.waitForFunction(key=>{const w=window.fixture.weapon;return !w.busy && w.loadout[w.current.id].model===key && w.view?.visible;},key);
+        if(process.env.LAST_ROUND==='1') {
+          await page.evaluate(()=>{
+            const w=window.fixture.weapon,previous=w.onReload;
+            w.current.ammo=1;
+            window.fixture.cues=0;
+            w.onReload=function(...args){window.fixture.cues++;return previous?.apply(this,args);};
+          });
+          await page.tap('#touch-fire');
+          await page.waitForFunction(()=>{
+            const {weapon:w,cues}=window.fixture;
+            return cues && !w.reloading && w.ammo===w.maxAmmo;
+          });
+          assert.equal(await page.evaluate(()=>window.fixture.cues),1);
+          assert.deepEqual(errors,[]);
+          console.log('PASS last round',key);
+          continue;
+        }
         await shot('hip');
         await page.tap('#touch-aim');
         await page.waitForFunction(()=>window.fixture.weapon.aimBlend>.9);
