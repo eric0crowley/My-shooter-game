@@ -1,0 +1,32 @@
+[
+  {
+    "id": "island",
+    "mode": "br",
+    "errors": [],
+    "groundHint": "حلقه ۱ · ۰:۱۴",
+    "controls": {
+      "count": 11,
+      "conflicts": []
+    }
+  },
+  {
+    "id": "qayen",
+    "mode": "br",
+    "errors": [],
+    "groundHint": "حلقه ۱ · ۰:۱۴",
+    "controls": {
+      "count": 11,
+      "conflicts": []
+    }
+  },
+  {
+    "id": "alcatraz",
+    "mode": "br",
+    "errors": [],
+    "groundHint": "حلقه ۱ · ۰:۱۷",
+    "controls": {
+      "count": 11,
+      "conflicts": []
+    }
+  }
+]

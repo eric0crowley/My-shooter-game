@@ -130,6 +130,7 @@ export function applyRiggedVisual(enemy, library, force = false) {
     if (enemy.animatedZombie) { enemy.animatedZombie.dispose(); enemy.group.remove(enemy.animatedZombie.group); }
     if (enemy.operator) { enemy.group.remove(enemy.operator.group); enemy.operator = null; }
     enemy.animatedZombie = actor;
+    if (enemy.brHasWeapon === false || enemy.brDowned) actor.setGunVisible(false);
     enemy.group.add(actor.group);
     enemy.fallbackVisual.visible = false;
     if (enemy.recoveredVisual) enemy.recoveredVisual.visible = false;
@@ -142,6 +143,7 @@ export function applyOperatorVisual(enemy, template) {
   if (enemy.kind !== 'bot' || enemy.operator || enemy.animatedZombie || !template) return;
   try {
     enemy.operator = new Operator(template, 'ranger', enemy.manager.operatorGunTemplate);
+    if (enemy.brHasWeapon === false || enemy.brDowned) enemy.operator.setGunVisible(false);
     enemy.group.add(enemy.operator.group);
     enemy.fallbackVisual.visible = false;
   } catch (error) {

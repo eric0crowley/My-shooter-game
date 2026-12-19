@@ -15,6 +15,14 @@ const SQUAD_OFFSETS = [
   { x: 0, z: -4.6 },
 ];
 
+// BR bots fight with a single tier-based damage profile. Do not route to
+// discarded sidegrades or consume a less useful gun intended for a squadmate.
+function usefulPickup(bot, item) {
+  if (item.type === 'weapon') return item.tier > (bot.brInventory?.weapon?.tier || 0);
+  if (item.type === 'armor') return item.quantity > (bot.brInventory?.armor?.value || 0);
+  return true;
+}
+
 class NoObjective {
   constructor() {
     this.phase = 'live';
@@ -96,6 +104,7 @@ export class BrDirector extends SndDirector {
 
   syncDownedVisual(bot) {
     if (!bot) return;
+    bot.setGunVisible?.(bot.alive !== false && !!bot.brHasWeapon && !bot.brDowned);
     if (bot.marker && this.allyMarker) {
       bot.marker.material = (bot.brDowned && this.downedMarker) ? this.downedMarker : this.allyMarker;
       bot.marker.position.y = bot.brDowned ? 1.55 : 2.25;
@@ -188,7 +197,7 @@ export class BrDirector extends SndDirector {
     for (const entry of this.loot) {
       if (!entry.active) continue;
       if (weaponOnly && entry.item.type !== 'weapon') continue;
-      if (entry.item.type === 'armor' && (bot.brInventory?.armor?.value || 0) >= entry.item.quantity) continue;
+      if (!usefulPickup(bot, entry.item)) continue;
       if (this.storm && !this.storm.contains(entry.x, entry.z)) continue;
       const d = Math.hypot(entry.x - p.x, entry.z - p.z);
       if (d < bestD) { bestD = d; best = entry; }
@@ -491,12 +500,14 @@ export class BrDirector extends SndDirector {
     const p = bot.group.position;
     for (const entry of this.loot) {
       if (!entry.active) continue;
+      if (!usefulPickup(bot, entry.item)) continue;
       if (Math.hypot(entry.x - p.x, entry.z - p.z) > 1.75 || Math.abs((entry.y || 0) - p.y) > 1.8) continue;
       if (!canReviveLineOfSight(p, entry, this.m?.colliders)) continue;
       const res = applyBrLoot(bot.brInventory, entry.item);
       if (!res.applied) continue;
       if (entry.item.type === 'weapon') {
         bot.brHasWeapon = true;
+        bot.setGunVisible?.(true);
         const tierBoost = entry.item.tier === 3 ? 1.25 : entry.item.tier === 2 ? 1.1 : 0.95;
         bot.damage = Math.round((bot.brBaseDamage || 10) * tierBoost);
       }

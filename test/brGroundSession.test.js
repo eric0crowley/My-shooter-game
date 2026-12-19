@@ -1,7 +1,8 @@
 import {BrDirector} from '../src/ai/BrBots.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PerspectiveCamera, Vector3} from 'three';
+import {Weapon} from '../src/player/Weapon.js';
+import {Scene, PerspectiveCamera, Vector3} from 'three';
 import {Player} from '../src/player/Player.js';
 import {BrRuntime} from '../src/modes/battleRoyale/BrRuntime.js';
 import {BR} from '../src/modes/battleRoyale/BrMatch.js';
@@ -76,4 +77,38 @@ for(const hz of [20,24,30,60,120]) test(`storm phases stay on schedule at ${hz} 
   assert.deepEqual(events,[[14,'shrink'],[32,'wait'],[42,'shrink'],[58,'wait'],
     [66,'shrink'],[80,'wait'],[86,'shrink'],[98,'closed']]);
   assert.equal(br.storm.radius,0);
+});
+
+test('live BR pickup path: duplicate loot preserves trigger slot and in-flight reload; upgrade retires it',()=>{
+  const {br,deps}=solo();
+  const gun=new Weapon(deps.camera,new Scene(),()=>[],[]);
+  gun.buildViewModel=()=>{};
+  gun.loadCC0Model=()=>Promise.resolve();
+  gun.allowedSlots=br.allowedSlots;
+  gun.ammoSupply=br.inventory.ammo;
+  for(const w of gun.weapons) w.ammo=0;
+  gun.setUnarmed(true);
+  deps.weapon=gun;
+  const pickup=id=>{
+    const entry=br.spawnLootEntry({x:1,z:0,item:brLootById(id)},[]);
+    br.update(.05,deps);
+    assert.equal(entry.active,false);
+  };
+  pickup('rifle-ak47');
+  pickup('ammo-rifle');
+  gun.current.ammo=8;
+  gun.startReload();
+  const beat=gun.current.reloadBeat;
+  pickup('rifle-ak47');
+  assert.equal(gun.current.reloadBeat,beat);
+  assert.equal(gun.ammo,8);
+  assert.equal(gun.reserve,60);
+  pickup('rifle-carbine');
+  assert.equal(gun.reloading,false);
+  assert.equal(gun.ammo+gun.reserve,98);
+  pickup('pistol-makarov');
+  pickup('rifle-m4a1');
+  assert.equal(gun.current.id,'pistol');
+  assert.equal(gun.loadout.rifle.model,'carbine');
+  assert.equal(br.inventory.ammo.rifle,98);
 });

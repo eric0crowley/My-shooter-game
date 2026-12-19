@@ -369,6 +369,11 @@ export class BrRuntime {
     const idx = weapon.weapons.findIndex(w => w.id === item.slot);
     if (idx < 0) return;
     const target = weapon.weapons[idx];
+    // The pickup replaces this magazine. Retire its old hand/audio clock,
+    // without touching cooldown or background reloads on other slots.
+    target.reloading = false;
+    target.reloadRemaining = 0;
+    target.reloadBeat = null;
     const overflow = Math.max(0, prevMag - target.mag);
     if (overflow > 0) this.inventory.ammo[item.slot] = (this.inventory.ammo[item.slot] || 0) + overflow;
     target.ammo = Math.min(prevMag, target.mag);
@@ -378,7 +383,13 @@ export class BrRuntime {
     this.inventory.ammo[item.slot] = Math.max(0, (this.inventory.ammo[item.slot] || 0) - take);
     weapon.setUnarmed(false);
     if (weapon.index !== idx) weapon.switchTo(idx);
-    else weapon.buildViewModel();
+    else {
+      weapon.inspectT = 0;
+      weapon.autoCadenceWeapon = null;
+      weapon.buildViewModel();
+      // Same-index swaps bypass switchTo, including its burst cancellation.
+      weapon.onSwitch?.(target.id);
+    }
   }
 
   syncStormMesh() {

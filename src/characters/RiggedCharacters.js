@@ -429,9 +429,11 @@ export class RiggedActor {
   }
   syncWeaponPose(dt = 0) {
     if (!this.botRifleStage) return;
-    this.botRifleStage.foldedArms = this.dead || !!this.downed;
+    this.botRifleStage.foldedArms = this.dead || !!this.downed || !!this.gunHidden;
     this.botRifleStage.mode = this.currentKey === 'sprint' ? 'sprint' : (this.aimHold > 0 ? 'aim' : 'ready');
     updateSoldierLobbyGun(this.botRifleStage, dt);
+    // IK fades over several frames; ownership must take effect immediately.
+    if (this.gunHidden && this.gun) this.gun.visible = false;
   }
   /** The skeleton the player actually sees (the puppet's for own-rig operators). */
   get visualModel() { return this.puppet?.model || this.model; }
@@ -560,6 +562,7 @@ export class RiggedActor {
   }
   setGunVisible(visible) {
     const show = !!visible;
+    this.gunHidden = !show;
     if (this.gun) this.gun.visible = show;
     if (this.flash && !show) { this.flash.visible = false; this.flashRemaining = 0; }
     if (this.botRifleStage) this.botRifleStage.foldedArms = !show;

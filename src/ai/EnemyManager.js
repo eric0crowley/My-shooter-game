@@ -183,6 +183,7 @@ export class Enemy {
     this.visualYaw = this.group.rotation.y;
     const spawnRoot = this.slideRoot();
     if (spawnRoot) { spawnRoot.rotation.x = 0; spawnRoot.rotation.y = 0; spawnRoot.position.y = 0; }
+    this.brHasWeapon = undefined; // BR placement sets false; arena lives start armed.
     this.brDowned = false;
     this.animatedZombie?.reset();
     this.setGunVisible(true);

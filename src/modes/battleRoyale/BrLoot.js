@@ -40,11 +40,15 @@ export function applyBrLoot(inv, item) {
   if (item.type === 'weapon') {
     const ammoAdd = Math.max(1, item.ammoQty || item.quantity || 1);
     inv.ammo[item.slot] = (inv.ammo[item.slot] || 0) + ammoAdd;
-    const upgrade = !inv.weapon || item.tier >= inv.weapon.tier || inv.weapon.slot !== item.slot;
+    // The last auto-equipped slot isn't the whole backpack. Remember each
+    // family independently, including when another weapon is in hand.
+    const slots = inv.weaponsBySlot ??= Object.create(null);
+    const owned = slots[item.slot] ?? (inv.weapon?.slot === item.slot ? inv.weapon : null);
+    const upgrade = !owned || item.tier > owned.tier;
     if (upgrade) {
-      inv.weapon = { id: item.id, slot: item.slot, model: item.model, tier: item.tier, name: item.name };
+      slots[item.slot] = inv.weapon = { id: item.id, slot: item.slot, model: item.model, tier: item.tier, name: item.name };
     }
-    return { applied: true, equipped: upgrade, slot: item.slot, model: item.model, ammoAdded: ammoAdd, label: item.name };
+    return { applied: true, equipped: upgrade, slot: item.slot, model: item.model, ammoAdded: ammoAdd, label: upgrade ? item.name : `مهمات ${item.name} (+${ammoAdd})` };
   }
   if (item.type === 'ammo') {
     inv.ammo[item.slot] = (inv.ammo[item.slot] || 0) + item.quantity;
