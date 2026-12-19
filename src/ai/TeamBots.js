@@ -76,7 +76,9 @@ export class TeamDirector extends SndDirector {
       if (b.alive || b.respawnAt == null || this.m.elapsed < b.respawnAt) continue;
       const threats = this.bots.filter(o => o.alive && o.team !== b.team).map(o => o.group.position);
       if (b.team === 'enemy' && player && player.alive !== false && player.camera) threats.push(player.camera.position);
-      const p = pickTeamSpawn(this.spawns[b.team], threats);
+      const occupied = this.teamBots(b.team).filter(o => o.alive).map(o => o.group.position);
+      if (b.team === 'ally' && player?.alive !== false && player?.camera) occupied.push(player.camera.position);
+      const p = pickTeamSpawn(this.spawns[b.team], threats, Math.random, occupied);
       if (p) this.place(b, p);
     }
   }

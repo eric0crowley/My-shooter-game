@@ -6,17 +6,17 @@
     "resolve": "git ls-remote origin; never infer HEAD from a build"
   },
   "verifiedBuild": {
-    "source": "5cc3dba4d55c6c33ba1aea750753909205ce00aa",
-    "sourceTarSha256": "817f0caf5773417646f0f93a759c6e1321298dc41463e476dbb94d7a76b94c9b",
+    "source": "828c03d02e5f2ab05ffa1eee2f11e248e1926071",
+    "sourceTarSha256": "094ae39ca85e646ffeaf94b5f7275131c4accfc803783b8b69390906a6ee79c7",
     "publicTree": "da91f5910ab39e5645f0a61ed554650ee351e05f",
     "version": "1.9.45",
     "configuredVersionCode": 96,
     "variant": "debug",
-    "run": 50480537923,
-    "number": 210,
-    "artifact": 17307097303,
-    "artifactCreated": "2026-12-19T11:18:16Z",
-    "artifactZipSha256": "0ab4208adc69a86d52a20a8cd1ca0e06ee074755c8011ab1ced237bcc6ca7178",
+    "run": 50483233729,
+    "number": 211,
+    "artifact": 17307074929,
+    "artifactCreated": "2026-12-19T11:48:10Z",
+    "artifactZipSha256": "a2821b7e037d7f5943c9ac7ef8a2746af1a22d8c30ba027ce986698d4fa7369b",
     "apkSha256": null,
     "binaryVersionCode": null,
     "checks": [
@@ -27,8 +27,8 @@
     "physicalDevice": "unverified"
   },
   "previousGood": {
-    "source": "6d4f00499af647491a3d73a6c3825ffb0a03bc41",
-    "run": 50478708465
+    "source": "5cc3dba4d55c6c33ba1aea750753909205ce00aa",
+    "run": 50480537923
   },
   "published": {
     "tag": "apk-1.9.45-r157",

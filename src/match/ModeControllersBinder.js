@@ -1,3 +1,5 @@
+import { pickTeamSpawn } from '../modes/TeamModes.js';
+
 /**
  * Mode-specific runtime controllers (Gun Game, Team/Dom/HP, FFA, S&D, Streaks)
  * extracted from src/main.js.
@@ -184,11 +186,9 @@ export function createModeControllers({
   function teamRespawnPlayer() {
     const threats = enemyMgr.enemies.filter(e => e.alive && e.team === 'enemy').map(e => e.group.position);
     const layout = state.getTeamLayout();
-    let best = layout.ally[0], bd = -1;
-    for (const p of layout.ally) {
-      const d = threats.length ? Math.min(...threats.map(t => Math.hypot(t.x - p.x, t.z - p.z))) : 99;
-      if (d > bd) { bd = d; best = p; }
-    }
+    const occupied = enemyMgr.enemies.filter(e => e.alive && e.team === 'ally').map(e => e.group.position);
+    // The player keeps first choice of the safest available pad.
+    const best = pickTeamSpawn(layout.ally, threats, () => 0, occupied);
     teamPlacePlayer(best);
     weapon.setLoadout(getMainMenu().loadout, { deferViewBuild: true });
     weapon.onConfigSync?.();

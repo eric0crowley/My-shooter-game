@@ -172,3 +172,11 @@ test('Domination dispatches the same local roles after securing a flag on either
     assert.equal(d.goalFor(guard).flag,'A');
   }
 });
+
+test('team respawns avoid occupied safe pads, but never force a spawn into a hostile group',()=>{
+  const pads=[0,4,8].map(x=>({x,z:0}));
+  const occupied=[{x:.4,z:0},pads[1]];
+  assert.equal(pickTeamSpawn(pads,[],()=>0,occupied),pads[2]);
+  assert.equal(pickTeamSpawn(pads,[pads[2]],()=>0,occupied),pads[0]);
+  assert.equal(pickTeamSpawn(pads,[{x:15,z:0}],()=>0,[pads[0]]),pads[1]);
+});

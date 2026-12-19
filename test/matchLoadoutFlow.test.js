@@ -1,3 +1,4 @@
+import { pickTeamSpawn } from '../src/modes/TeamModes.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -29,7 +30,7 @@ function expectSelectedFull(w, saved) {
 
 test('real team respawn reinstates the selected loadout even if runtime state drifted', () => {
   const { saved, w } = prep(); let placed = 0, resets = 0;
-  const ctx = { enemyMgr: { enemies: [] }, state: { getTeamLayout: () => ({ ally: [{ x: 1, z: 1 }] }) }, teamPlacePlayer: () => placed++, weapon: w, grenades: { reset: () => resets++ }, getMainMenu: () => ({ loadout: saved }) };
+  const ctx = { pickTeamSpawn, enemyMgr: { enemies: [{alive:true,team:'ally',group:{position:{x:1,z:1}}}] }, state: { getTeamLayout: () => ({ ally: [{ x: 1, z: 1 },{x:5,z:1}] }) }, teamPlacePlayer: p => { assert.equal(p.x,5); placed++; }, weapon: w, grenades: { reset: () => resets++ }, getMainMenu: () => ({ loadout: saved }) };
   actualFrom(modeSrc, 'function teamRespawnPlayer() {', 'function teamHudStats()', ctx)();
   assert.equal(placed, 1); assert.equal(resets, 1); expectSelectedFull(w, saved); assert.equal(w.rebuilds, 1, 'one rebuild for team respawn');
 });

@@ -20,6 +20,14 @@ function simulate(map,seed,reverse){
   const mgr=new EnemyManager(new Scene(),sp.enemy.map(p=>new Vector3(p.x,0,p.z)),cols,half);
   mgr.loadRigged=()=>{};
   mgr.start(mode,{state,layout:{...sp,flags,hills}});
+  let overlaps=0,respawns=0;
+  const director=mgr.team,place=director.place.bind(director);
+  director.place=(bot,p,...args)=>{
+    respawns++;
+    if(director.teamBots(bot.team).some(other=>other!==bot && other.alive &&
+      Math.hypot(other.group.position.x-p.x,other.group.position.z-p.z)<1.2))overlaps++;
+    return place(bot,p,...args);
+  };
   const player={alive:false,camera:{position:new Vector3(sp.ally[0].x,1.7,sp.ally[0].z)},damage(){}};
   const visits={},blocked=Array(7).fill(0);
   const dt=1/30;
@@ -35,7 +43,7 @@ function simulate(map,seed,reverse){
     state.update(dt,presence);
   }
   assert.ok(state.over,`${map} did not finish`);
-  return {map,mode,seed,reverse,tick,score:state.score,kills:state.kills,visits,blocked};
+  return {map,mode,seed,reverse,tick,score:state.score,kills:state.kills,visits,blocked,respawns,overlaps};
 }
 const original=Math.random;
 try {

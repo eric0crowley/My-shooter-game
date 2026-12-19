@@ -308,11 +308,15 @@ export function teamSpawns(world, nav = null) {
 }
 
 /** Respawn point for `team`: the own-side spawn farthest from any living opponent (top-2 random). */
-export function pickTeamSpawn(spawns, threats, random = Math.random) {
+export function pickTeamSpawn(spawns, threats, random = Math.random, occupied = []) {
   if (!spawns.length) return null;
   const scored = spawns.map(p => ({ p, d: threats.length ? Math.min(...threats.map(t => Math.hypot(t.x - p.x, t.z - p.z))) : 99 }));
   scored.sort((a, b) => b.d - a.d);
-  const pool = scored.slice(0, Math.min(2, scored.length)).filter(s => s.d > 8);
+  // Reserve living teammates' footprints, including earlier respawns this tick.
+  // Never trade the existing threat buffer for separation when camped.
+  const safe = scored.filter(s => s.d > 8);
+  const clear = safe.filter(({p}) => occupied.every(o => Math.hypot(o.x - p.x, o.z - p.z) >= 1.2));
+  const pool = (clear.length ? clear : safe).slice(0, 2);
   return (pool.length ? pool[Math.floor(random() * pool.length)] : scored[0]).p;
 }
 
