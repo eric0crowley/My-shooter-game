@@ -8,7 +8,8 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
 import androidx.test.runner.lifecycle.Stage;
 import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
-import androidx.test.core.app.ActivityScenario;
+import android.content.Context;
+import android.content.Intent;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -23,18 +24,22 @@ public class GameBootTest {
     // continuously invalidates its WebView may never become idle. Post directly
     // and bound both the UI dispatch and the separate renderer callback.
     private void onGameThread(Consumer<MainActivity> action) throws Exception {
-        FutureTask<Void> task = new FutureTask<>(() -> {
+        assertTrue("MainActivity not resumed", dispatchIfResumed(action));
+    }
+
+    private boolean dispatchIfResumed(Consumer<MainActivity> action) throws Exception {
+        FutureTask<Boolean> task = new FutureTask<>(() -> {
             for (android.app.Activity activity : ActivityLifecycleMonitorRegistry.getInstance()
                     .getActivitiesInStage(Stage.RESUMED)) {
                 if (activity instanceof MainActivity) {
                     action.accept((MainActivity) activity);
-                    return null;
+                    return true;
                 }
             }
-            throw new AssertionError("MainActivity not resumed");
+            return false;
         });
         assertTrue(new Handler(Looper.getMainLooper()).post(task));
-        try { task.get(15, TimeUnit.SECONDS); }
+        try { return task.get(15, TimeUnit.SECONDS); }
         finally { task.cancel(false); }
     }
 
@@ -73,7 +78,18 @@ public class GameBootTest {
     @Test public void packagedWebGLMatchAndBack() throws Exception {
         assertEquals("com.rageoffight.game", InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
         android.util.Log.i("GameQA", "Launching MainActivity");
-        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+        // ActivityScenario.launch can wait indefinitely for an idle queue on
+        // a continuously rendering WebView. Observe the actual RESUMED event
+        // without waiting for idle, and keep the same WebGL and Back gates.
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        context.startActivity(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        long deadline = SystemClock.elapsedRealtime() + 45000;
+        while (!dispatchIfResumed(activity -> {})) {
+            if (SystemClock.elapsedRealtime() >= deadline) fail("MainActivity did not reach RESUMED");
+            SystemClock.sleep(200);
+        }
+        android.util.Log.i("GameQA", "MainActivity resumed");
+        try {
             await("document.body?.dataset.graphicsTier && document.querySelector('#start-training-btn:enabled') && !document.querySelector('#loading-screen:not(.done)')");
             evaluate("location.search='?map=yard&autostart=training&touch&fastload&nohdri'");
             await("document.body?.matches('.playing') && document.querySelector('#touch-fire')?.offsetWidth && window.__rofHandleBack");
@@ -82,6 +98,8 @@ public class GameBootTest {
             await("document.getElementById('resume-btn')?.offsetWidth");
             evaluate("document.getElementById('resume-btn').click()");
             await("document.body.matches('.playing') && !document.getElementById('resume-btn').offsetWidth");
+        } finally {
+            dispatchIfResumed(MainActivity::finish);
         }
     }
 }
