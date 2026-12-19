@@ -434,6 +434,15 @@ export class SndDirector {
     bot.botMoving = false;
     bot.botCrouch = false;
     if (st.phase === 'prep' || st.phase === 'over') return;
+    // goalFor can run more than once (or not at all during combat). Age
+    // cached patrols here, once per live simulation step across directors.
+    if (bot.goal) {
+      bot.goalAge = (bot.goalAge || 0) + dt;
+      const pos = bot.group.position;
+      const arrived = Math.hypot(bot.goal.x - pos.x, bot.goal.z - pos.z) < 1.3
+        && (!bot.goal.flag || sameObjectiveLevel(pos, bot.goal));
+      bot.goalHeld = arrived ? (bot.goalHeld || 0) + dt : 0;
+    }
     const persona = bot.persona || (bot.persona = personaFor(bot.slot ?? 0));
     const from = bot.group.position;
     const now = Number.isFinite(this.m.elapsed) ? this.m.elapsed : 0;

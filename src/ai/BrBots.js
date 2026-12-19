@@ -2,7 +2,7 @@
 // Squads (3 allied squadmates with follow/revive AI + 4 enemy squadmates).
 import * as THREE from 'three';
 import { SndDirector, markerTexture } from './SndBots.js';
-import { laneFor, laneGoal } from './BotTactics.js';
+import { laneFor, laneGoal, watchClue } from './BotTactics.js';
 import { BR, BR_SQUAD, canReviveLineOfSight } from '../modes/battleRoyale/BrMatch.js';
 import { clamp, floorHeightAt } from '../core/collision.js';
 import { absorbBrArmor, applyBrLoot, createBrInventory } from '../modes/battleRoyale/BrLoot.js';
@@ -379,16 +379,26 @@ export class BrDirector extends SndDirector {
     }
 
     // 5. Roam toward nearby loot or safe-zone landmarks.
+    const pickup = bot.goal?.pickup;
+    if (pickup && (!pickup.active || !usefulPickup(bot, pickup.item))) bot.goal = null;
+    if (bot.goal && this.storm && !this.storm.contains(bot.goal.x, bot.goal.z)) bot.goal = null;
     if (!bot.goal || (bot.goalAge || 0) > 8 || (bot.goalHeld || 0) > 3) {
       const loot = Math.random() < 0.45 ? this.nearestLoot(bot) : null;
       if (loot) {
-        bot.goal = { x: loot.x, z: loot.z, hold: false };
+        bot.goal = { x: loot.x, z: loot.z, hold: false, pickup: loot };
       } else {
         const pt = this.points.length ? this.points[bot.slot % this.points.length] : this.centre;
         const center = this.storm ? this.storm.snapshot().center : this.centre;
         const mix = { x: (pt.x + center.x) * 0.5 + (Math.random() - .5) * 6, z: (pt.z + center.z) * 0.5 + (Math.random() - .5) * 6 };
         const axis = { x: center.x - from.x, z: center.z - from.z };
-        bot.goal = { ...laneGoal(mix, laneFor(bot.slot ?? 0), 6, axis), hold: true };
+        const point = laneGoal(mix, laneFor(bot.slot ?? 0), 6, axis);
+        if (this.storm && !this.storm.contains(point.x, point.z)) {
+          const radius = this.storm.snapshot().radius * .65;
+          const scale = radius / Math.max(.01, Math.hypot(point.x-center.x, point.z-center.z));
+          point.x = center.x + (point.x-center.x)*scale;
+          point.z = center.z + (point.z-center.z)*scale;
+        }
+        bot.goal = { ...point, hold: true };
       }
       bot.goalAge = 0;
       bot.goalHeld = 0;
@@ -491,8 +501,7 @@ export class BrDirector extends SndDirector {
   }
 
   watchPoint(bot) {
-    const opp = this.opponentsOf(bot, null)[0];
-    return opp ? { x: opp.pos.x, z: opp.pos.z } : (this.storm ? this.storm.snapshot().center : this.centre);
+    return watchClue(bot, this.m?.elapsed) || (this.storm ? this.storm.snapshot().center : this.centre);
   }
 
   pickupNearbyLoot(bot) {

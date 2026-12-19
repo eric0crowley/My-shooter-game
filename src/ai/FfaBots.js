@@ -6,7 +6,7 @@
 // FfaState leaderboard.
 import * as THREE from 'three';
 import { SndDirector } from './SndBots.js';
-import { laneFor, laneGoal } from './BotTactics.js';
+import { laneFor, laneGoal, watchClue } from './BotTactics.js';
 import { FFA, pickFfaSpawn } from '../modes/FreeForAll.js';
 
 export const FFA_NAMES = ['عقاب', 'پلنگ', 'گرگ', 'شاهین', 'کبری', 'رعد', 'سایه'];
@@ -105,14 +105,7 @@ export class FfaDirector extends SndDirector {
   }
 
   watchPoint(bot) {
-    const now = Number.isFinite(this.m?.elapsed) ? this.m.elapsed : 0;
-    if (bot.lastKnownPlayer && now - (bot.lastKnownPlayer.at ?? -99) < 8) {
-      return { x: bot.lastKnownPlayer.x, z: bot.lastKnownPlayer.z };
-    }
-    if (bot.heard && now - (bot.heard.at ?? -99) < 5) {
-      return { x: bot.heard.x, z: bot.heard.z };
-    }
-    return this.centre;
+    return watchClue(bot, this.m?.elapsed) || this.centre;
   }
 
   /** Kills are credited to the leaderboard; the victim respawns on a timer. */

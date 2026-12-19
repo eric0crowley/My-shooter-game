@@ -138,12 +138,6 @@ export class TeamDirector extends SndDirector {
     return bot.goal;
   }
 
-  stepBot(bot, dt, player, colliders, bounds) {
-    bot.goalAge = (bot.goalAge || 0) + dt;
-    if (bot.goal && Math.hypot(bot.goal.x - bot.group.position.x, bot.goal.z - bot.group.position.z) < 1.3) bot.goalHeld = (bot.goalHeld || 0) + dt;
-    super.stepBot(bot, dt, player, colliders, bounds);
-  }
-
   /** Bots holding a point look toward the enemy half. */
   watchPoint(bot) {
     const s = this.spawns[bot.team === 'ally' ? 'enemy' : 'ally'][0];

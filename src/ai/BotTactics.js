@@ -140,3 +140,11 @@ export function coverPeekPoint(cover, threat, side = 1, offset = 0.95) {
   const s = side >= 0 ? 1 : -1;
   return { x: cover.x + tx * s * offset, z: cover.z + tz * s * offset };
 }
+
+// A sentry can face a remembered point, not track a hidden actor through walls.
+export function watchClue(bot, now = 0) {
+  const seen = bot.lastKnownPlayer, heard = bot.heard;
+  if (seen && now >= seen.at && now - seen.at < 8) return { x: seen.x, z: seen.z };
+  if (heard && now >= heard.at && now - heard.at < 5) return { x: heard.x, z: heard.z };
+  return null;
+}
