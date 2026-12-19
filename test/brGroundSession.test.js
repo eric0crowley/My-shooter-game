@@ -112,3 +112,29 @@ test('live BR pickup path: duplicate loot preserves trigger slot and in-flight r
   assert.equal(gun.loadout.rifle.model,'carbine');
   assert.equal(br.inventory.ammo.rifle,98);
 });
+
+for(const outcome of ['bleed','wipe','revive']) test(`squad ${outcome}: account for the player only on final elimination`,()=>{
+  const {br,deps,results}=solo();
+  br.squad=true;
+  br.state.reset([{id:'player',team:'alpha'},{id:'mate',team:'alpha'},{id:'bot',team:'bravo'}],{squad:true});
+  br.state.update(BR.prep+.1);
+  let deaths=0, scores=0, sounds=0;
+  deps.soundEffects.tone=()=>{};
+  deps.soundEffects.death=()=>sounds++;
+  deps.weapon.setUnarmed=v=>{deps.weapon.unarmed=v;};
+  deps.matchStats.playerDied=()=>deaths++;
+  deps.scoreKeeper.died=()=>scores++;
+  br.onPlayerDeath(deps);
+  assert.equal(deaths,0);
+  if(outcome==='revive') {
+    br.state.reviveTick('player','mate',10,true);
+    br.handlePlayerRevived(deps.player,deps.weapon,deps.combatFeed,deps.soundEffects);
+    br.state.eliminate('bot','mate');
+  } else if(outcome==='wipe') br.state.eliminate('mate','bot');
+  else br.state.actors.get('player').bleedLeft=.01;
+  br.update(.05,deps);
+  assert.equal(results.length,1);
+  assert.equal(results[0].won,outcome==='revive');
+  const expected=outcome==='revive'?0:1;
+  assert.deepEqual([deaths,scores,sounds],[expected,expected,expected]);
+});

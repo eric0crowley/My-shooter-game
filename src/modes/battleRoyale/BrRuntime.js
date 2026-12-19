@@ -93,6 +93,7 @@ export class BrRuntime {
   }
 
   clear() {
+    this.pendingElimination = null;
     this.lastDeathByStorm = false;
     this.playerDowned = false;
     this._playerAirStepped = false;
@@ -331,6 +332,7 @@ export class BrRuntime {
   }
 
   handlePlayerRevived(player, weapon, combatFeed, soundEffects, byBot = null) {
+    this.pendingElimination = null;
     this.playerDowned = false;
     player.downed = false;
     player.alive = true;
@@ -542,11 +544,7 @@ export class BrRuntime {
         soundEffects.matchStart();
       } else if (ev.type === 'over') {
         const won = this.state.wonBy('player');
-        if (!won && this.playerDowned) {
-          this.playerDowned = false;
-          player.downed = false;
-          player.alive = false;
-        }
+        if (!won && this.playerDowned) this.finishKnockdown(player);
         endGame({ br: { place: won ? 1 : this.state.stats('player').place, total: this.squad ? 2 : BR.size, squad: this.squad, won, kills: enemyMgr.kills } });
         return;
       }
@@ -555,9 +553,7 @@ export class BrRuntime {
     const meActor = this.state.actors.get('player');
     if (this.playerDowned) {
       if (!meActor || !meActor.alive) {
-        this.playerDowned = false;
-        player.downed = false;
-        player.alive = false;
+        this.finishKnockdown(player);
       } else {
         player.health = Math.max(1, Math.round((meActor.bleedLeft / BR_SQUAD.bleedout) * 100));
         if (!weapon.unarmed) weapon.setUnarmed(true);
@@ -613,6 +609,18 @@ export class BrRuntime {
     this.bigMap.update(dt);
   }
 
+  // Bleedout and squad wipes are settled by BrMatchState without a second
+  // Player.damage callback. Record the loss once before constructing results.
+  finishKnockdown(player) {
+    this.playerDowned = false;
+    player.downed = false;
+    player.alive = false;
+    player.health = 0;
+    const settle = this.pendingElimination;
+    this.pendingElimination = null;
+    settle?.();
+  }
+
   onPlayerDeath({ player, soundEffects, scoreKeeper, clearInput, weapon, enemyMgr, matchStats, statsActor, combatFeed, endGame }) {
     const stormDeath = this.lastDeathByStorm;
     this.lastDeathByStorm = false;
@@ -623,6 +631,12 @@ export class BrRuntime {
       const ev = this.state.down('player', killerId);
       if (ev?.type === 'downed') {
         this.playerDowned = true;
+        this.pendingElimination = () => {
+          soundEffects.death();
+          scoreKeeper.died();
+          // No fresh lethal attacker: never credit the old hit twice on wipe.
+          matchStats.playerDied(statsActor(null));
+        };
         if (player) {
           player.alive = true;
           player.downed = true;
@@ -638,6 +652,7 @@ export class BrRuntime {
       }
     }
 
+    this.pendingElimination = null;
     this.playerDowned = false;
     if (player) player.downed = false;
     soundEffects.death();

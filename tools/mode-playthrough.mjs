@@ -4,7 +4,7 @@ import {createServer} from 'vite';
 import {chromium} from 'playwright';
 import {mkdir,writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-const cases={harbor:'tdm',shahrak:'gungame',bazaar:'snd',persepolis:'dom',metro:'hp',lenj:'ffa',outpost:'snd'};
+const cases={island:'br',qayen:'br',alcatraz:'br',harbor:'tdm',shahrak:'gungame',bazaar:'snd',persepolis:'dom',metro:'hp',lenj:'ffa',outpost:'snd'};
 const dir='.cache/playthrough';
 await mkdir(dir,{recursive:true});
 const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false},plugins:[{name:'playthrough',transform(code,id){
@@ -15,7 +15,8 @@ const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false},plug
       if(stepFrameSimulation(.05)===false)break;
     }
     return {mode:activeMode,map:currentMapId,gameOver,running,kills:enemyMgr.kills,deaths:matchStats.you?.deaths,
-      scores:teamState?.score,round:snd?.round,leader:ffaState?.leader()?.kills};
+      playerAlive:activeMode==='br'?brRuntime.state.actors.get('player')?.alive:undefined,
+      survivors:activeMode==='br'?brRuntime.state.aliveCount:undefined,scores:teamState?.score,round:snd?.round,leader:ffaState?.leader()?.kills};
   };`;
 }}]});
 await server.listen();
@@ -31,6 +32,10 @@ try {
     try {
       await page.goto(`${server.resolvedUrls.local[0]}?map=${map}&autostart=${mode}&touch&fastload&nohdri`);
       await page.waitForSelector('body.playing');
+      if(mode==='br') {
+        await page.waitForSelector('body.br-aboard');
+        await page.tap('#touch-jump');
+      }
       for(let i=0;i<300;i++) {
         const state=await page.evaluate(()=>window.playthrough());
         assert.equal(state.map,map);assert.equal(state.mode,mode);
@@ -39,6 +44,10 @@ try {
         assert.ok(state.running,'unexpected pause');
       }
       assert.ok(row.state.gameOver,'match failed to finish');
+      if(mode==='br') {
+        assert.equal(typeof row.state.playerAlive,'boolean');
+        assert.equal(row.state.deaths,row.state.playerAlive?0:1,'BR elimination and results disagree');
+      }
       await page.waitForSelector('#game-over-menu-btn',{timeout:60000});
       row.result=await page.locator('#over-title').innerText();
       assert.ok(row.result.trim());
