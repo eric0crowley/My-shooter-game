@@ -4,7 +4,7 @@ export const TUTORIAL_STEPS = Object.freeze([
   { id: 'move', fa: 'حرکت و چرخش دوربین', en: 'Move & Look Around', hintFa: 'WASD یا جوی‌استیک چپ', hintEn: 'WASD or Left Stick', touchHintFa: 'جوی‌استیک چپ و کشیدن صفحه', touchHintEn: 'Left Stick & Drag Screen' },
   { id: 'fire', fa: 'شلیک به هدف', en: 'Fire Your Weapon', hintFa: 'کلیک چپ یا دکمهٔ شلیک', hintEn: 'Left Click or Fire', touchHintFa: 'دکمهٔ شلیک روی صفحه', touchHintEn: 'Tap Fire Button' },
   { id: 'reload', fa: 'تعویض خشاب', en: 'Reload Magazine', hintFa: 'کلید R یا دکمهٔ خشاب', hintEn: 'Press R or Reload', touchHintFa: 'دکمهٔ خشاب', touchHintEn: 'Tap Reload Button' },
-  { id: 'tactical', fa: 'تجهیز تاکتیکی یا ضربهٔ چاقو', en: 'Tactical Grenade or Quick Melee', hintFa: 'کلید Z / X یا دکمهٔ لمسی', hintEn: 'Press Z / X or Touch', touchHintFa: 'دکمهٔ نارنجک یا چاقو', touchHintEn: 'Tap Grenade or Melee' },
+  { id: 'tactical', fa: 'تجهیز تاکتیکی یا ضربهٔ چاقو', en: 'Tactical Grenade or Quick Melee', hintFa: 'کلید Z / X یا دکمهٔ لمسی', hintEn: 'Press Z / X or Touch', touchHintFa: 'دکمهٔ چاقو یا دودزا / فلش', touchHintEn: 'Tap Melee or Smoke / Flash' },
   { id: 'kill', fa: 'حذف ۱ دشمن', en: 'Eliminate 1 Enemy', hintFa: 'یک ربات تمرینی را از پای درآور', hintEn: 'Defeat 1 training bot', touchHintFa: 'یک ربات تمرینی را از پای درآور', touchHintEn: 'Defeat 1 training bot' },
 ]);
 
@@ -78,6 +78,11 @@ export class TutorialController {
 
   render() {
     if (!this.cardEl) return;
+    const controls = this.document?.getElementById('touch-controls');
+    if (controls?.dataset) {
+      if (this.active) controls.dataset.lesson = TUTORIAL_STEPS[this.stepIndex].id;
+      else delete controls.dataset.lesson;
+    }
     if (!this.active) {
       this.cardEl.hidden = true;
       return;

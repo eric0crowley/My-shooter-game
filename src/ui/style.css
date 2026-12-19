@@ -720,7 +720,7 @@ html[lang="en"] .main-menu .menu-icons #start-training-btn.icon-mode::after { co
   .menu-icons { order: 3; display: flex; gap: 6px; direction: ltr; }
   .overlay.main-menu .menu-tab.icon-tab { position: relative; width: 32px; height: 30px; padding: 0; font-size: 0; color: transparent; overflow: hidden; display: grid; place-items: center; background: var(--glass); border: 1px solid var(--edge); border-radius: 0; box-shadow: none; transform: none; }
   .overlay.main-menu .menu-tab.icon-tab::before { content: '⚙'; position: absolute; inset: 0; width: auto; height: auto; display: grid; place-items: center; background: none; transform: none; transition: none; font-size: 17px; line-height: 1; color: var(--gold-2); }
-  .overlay.main-menu .menu-tab.icon-tab[data-menu-tab="credits"]::before { content: 'ⓘ'; font-size: 16px; }
+  .overlay.main-menu .menu-tab.icon-tab[data-menu-tab="credits"]::before { content: 'i'; font: bold 16px Georgia, serif; border: 1px solid; border-radius: 50%; width: 18px; line-height: 18px; }
   .overlay.main-menu .menu-tab.icon-tab.active { background: linear-gradient(160deg, #ff3b47, #b3121d); border-color: #ff6a72; }
   .overlay.main-menu .menu-tab.icon-tab.active::before { color: #fff; }
 
@@ -1076,4 +1076,14 @@ body.touch-device .tutorial-card .tut-head button {
   #game-over.has-board .final-stats { grid-template-columns:repeat(5,minmax(0,1fr)); }
   #game-over.has-board .final-stats small { font-size:9px; }
   #game-over.has-board .vote-heading { margin-bottom:0; }
+}
+
+/* Identify the next control without moving the player's custom hitboxes. */
+#touch-controls[data-lesson="move"] #move-knob,
+#touch-controls[data-lesson="fire"] #touch-fire,
+#touch-controls[data-lesson="reload"] #touch-reload,
+#touch-controls[data-lesson="tactical"] :is(#touch-melee, #touch-tactical) {
+  outline: 2px solid #ffda75;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px #241908ba, inset 0 0 18px #ffb33966;
 }

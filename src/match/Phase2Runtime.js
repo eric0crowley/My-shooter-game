@@ -253,7 +253,7 @@ export function createPhase2Runtime({
       tactical.update(dt);
       comms.update(dt);
       if (tutorial.active) {
-        if (input && (Math.abs(input.moveX) + Math.abs(input.moveY) > 0.25 || input.forward || input.backward || input.left || input.right)) {
+        if (input && (Math.abs(input.moveX) + Math.abs(input.moveY) > 0.25 || input.forward || input.back || input.left || input.right)) {
           tutorial.completeStep('move');
         }
         if (weapon?.reloading) tutorial.completeStep('reload');

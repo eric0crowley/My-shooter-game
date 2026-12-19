@@ -59,3 +59,14 @@ describe('AAA-P2-4 Tutorial, Input Glyphs, High-Tier Post-FX & Release Minify', 
     assert.match(gradle, /release\s*\{[\s\S]*minifyEnabled\s+true/);
   });
 });
+
+it('touch guidance follows unfinished steps and disappears on skip',()=>{
+  const controls={dataset:{}};
+  const doc={getElementById:id=>id==='touch-controls'?controls:id==='tutorial-card'?{querySelector:()=>null}:null};
+  const t=new TutorialController({document:doc,storage:makeMemoryStorage()});
+  t.start(); assert.equal(controls.dataset.lesson,'move');
+  t.completeStep('fire'); assert.equal(controls.dataset.lesson,'move');
+  t.completeStep('move'); assert.equal(controls.dataset.lesson,'reload');
+  t.completeStep('reload'); assert.equal(controls.dataset.lesson,'tactical');
+  t.dismiss(); assert.equal(controls.dataset.lesson,undefined);
+});
