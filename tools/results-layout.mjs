@@ -11,17 +11,19 @@ const board=boardHtml(stats,{result:'lose',allyScore:25,enemyScore:40});
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
 mkdirSync('.cache/results',{recursive:true});
 try {
-  for(const [width,height] of [[568,320],[740,360],[844,390],[915,412],[1024,600]]){
+  for(const longTitle of [false,true]) for(const [width,height] of [[568,320],[740,360],[844,390],[915,412],[1024,600]]){
     const page=await browser.newPage({viewport:{width,height},hasTouch:true});
     await page.setContent(`<!doctype html><html lang="fa" dir="rtl"><style>${css}</style><body class="touch-device">${panel}</body></html>`);
-    const problems=await page.evaluate(board=>{
+    const problems=await page.evaluate(({board,longTitle})=>{
       const el=id=>document.getElementById(id);
       const over=el('game-over');over.style.display='flex';over.classList.add('has-board');
+      if(longTitle)el('over-title').textContent='باختی — ۱. پلنگ ۱۵ · ۲. کبری ۱۳ · ۳. رعد ۱۳';
       el('final-board').hidden=false;el('final-board').innerHTML=board;
       el('final-weapon').hidden=false;el('final-weapon').textContent='کارابین · سطح ۲';
       el('final-best').textContent='رکورد: ۱۲۳۴';
       el('final-crates-row').hidden=false;el('map-vote').hidden=false;
       el('vote-options').innerHTML='<button class="vote-card"><canvas width="40" height="40"></canvas><strong>میدان تمرین</strong><small>بتل رویال</small></button>'.repeat(3);
+      if(longTitle)over.querySelectorAll('.vote-card strong').forEach(el=>{el.textContent='میدان تمرین و اردوگاه';});
       const failures=[];
       const panel=over.querySelector('.panel');
       if(panel.scrollWidth>panel.clientWidth+1)failures.push('horizontal overflow');
@@ -32,10 +34,10 @@ try {
         }
       }
       return failures;
-    },board);
-    console.log(width,height,problems);
+    },{board,longTitle});
+    console.log(width,height,longTitle,problems);
     if(problems.length)process.exitCode=1;
-    await page.screenshot({path:`.cache/results/${width}.jpg`});
+    await page.screenshot({path:`.cache/results/${width}-${longTitle}.jpg`});
     await page.close();
   }
 }finally{await browser.close();}

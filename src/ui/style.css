@@ -1071,7 +1071,8 @@ body.touch-device .tutorial-card .tut-head button {
 .vote-heading .vote-title { margin:0; }
 #replay-current { width:auto; min-height:32px; margin:0; padding:3px 10px; border:1px solid #ffcf5580; border-radius:7px; background:#201e18; color:#ffcf55; font:inherit; font-size:12px; font-weight:700; }
 #replay-current:active { background:#514225; }
-@media (orientation:landscape) and (max-height:340px) {
+@media (orientation:landscape) and (max-height:390px) {
+  #game-over.has-board #over-title { font-size:clamp(15px,2.15vw,18px); line-height:1.15; }
   #game-over.has-board .final-stats { grid-template-columns:repeat(5,minmax(0,1fr)); }
   #game-over.has-board .final-stats small { font-size:9px; }
   #game-over.has-board .vote-heading { margin-bottom:0; }
