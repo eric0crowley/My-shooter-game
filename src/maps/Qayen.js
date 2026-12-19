@@ -12,6 +12,7 @@ import {
   QAYEN_HALF,
   QAYEN_POIS,
   FLAG_SPOTS,
+  roadSections,
   qayenLayout,
   qayenColliders,
   qayenZoneAt,
@@ -243,11 +244,11 @@ function createRoadMaterial(texLoader = null, assetUrl = null) {
   });
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(position, 1.)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec4 laneData; attribute vec4 roadCoord;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nlaneData = roadCoord; vWP = (modelMatrix * vec4(position, 1.)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vWP;
+varying vec3 vWP; varying vec4 laneData;
 float rh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
 float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(rh(i), rh(i + vec2(1, 0)), f.x), mix(rh(i + vec2(0, 1)), rh(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -256,41 +257,49 @@ float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return m
     diffuseColor.rgb = vec3(.30, .30, .31);
   #endif
   diffuseColor.rgb *= .8 + .4*n;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.44, .41, .37), smoothstep(.62, .8, rn(p*.03 + 9.))*.55); }`);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.44, .41, .37), smoothstep(.62, .8, rn(p*.03 + 9.))*.55);
+  // Local lateral distance, chainage, half-width and approach length.
+  float lateral = abs(laneData.x);
+  float footprint = max(fwidth(laneData.x), .001);
+  float alongPixel = max(fwidth(laneData.y), .001);
+  float dash = abs(mod(laneData.y + 3., 6.) - 3.);
+  float ends = laneData.w - abs(laneData.y);
+  float center = (1. - smoothstep(.055,.085+footprint,lateral)) *
+                 (1. - smoothstep(1.28,1.35+alongPixel,dash));
+  float edge = 1. - smoothstep(.06,.09+footprint,abs(lateral-laneData.z+.48));
+  float paint = max(center,edge) * smoothstep(.55,.85,ends) * min(1.,.13/footprint);
+  float wear = clamp(.25 + diffuseColor.g * 1.7 + (n-.5)*.65, .12, .86);
+  vec3 pigment = mix(vec3(.78,.73,.57),vec3(.86,.53,.10),center);
+  diffuseColor.rgb = mix(diffuseColor.rgb, pigment, paint * wear);
+}`);
   };
-  mat.customProgramCacheKey = () => 'qaen-road-v3';
+  mat.customProgramCacheKey = () => 'qaen-road-v4';
   return mat;
 }
 
 /** Merge non-overlapping street quads & lane dashes into 2 draw calls total. */
 function buildRoadMeshes(root, roads, texLoader = null, assetUrl = null) {
-  const pos = [], nrm = [], uv = [];
-  const pushQuad = (x, z, w, d, y) => {
+  const pos = [], nrm = [], uv = [], lanes = [];
+  const pushQuad = ({ x, z, w, d, axis, paint }, y) => {
+    const vertical = axis === 'z';
     const x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2;
     const pts = [[x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z1], [x1, y, z0], [x0, y, z0]];
     for (const p of pts) {
       pos.push(p[0], p[1], p[2]);
       nrm.push(0, 1, 0);
+      lanes.push(vertical ? p[0]-x : p[2]-z, vertical ? p[2]-z : p[0]-x,
+        (vertical ? w : d)/2, paint ? (vertical ? d : w)/2 : 0);
       uv.push(p[0] * 0.14, p[2] * 0.14);
     }
   };
   // Split east-west roads around the central north-south & secondary avenues so no triangles overlap
   const yRoad = finishPlate(0.025, 0.01).top;
-  for (const r of roads) {
-    if (r.axis === 'z') {
-      pushQuad(r.x, r.z, r.w, r.d, yRoad);
-    } else {
-      // Carve gaps across the N-S boulevards (-62..-52, -7..7, 52..62)
-      const spans = [
-        [r.x - r.w / 2, -62], [-52, -7], [7, 52], [62, r.x + r.w / 2],
-      ];
-      for (const [a, b] of spans) if (b > a + 0.1) pushQuad((a + b) / 2, r.z, b - a, r.d, yRoad);
-    }
-  }
+  for (const section of roadSections(roads)) pushQuad(section, yRoad);
   const roadGeo = new THREE.BufferGeometry();
   roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   roadGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  roadGeo.setAttribute('roadCoord', new THREE.Float32BufferAttribute(lanes, 4));
   roadGeo.computeBoundingSphere();
   const roadMesh = new THREE.Mesh(roadGeo, createRoadMaterial(texLoader, assetUrl));
   roadMesh.receiveShadow = true;
@@ -729,6 +738,7 @@ export function buildQayen(scene, options = {}) {
 
   // Selective 1-draw directional ground shadows for key BR landmarks & trees on low/medium tiers.
   const shadowEntries = [
+    ...layout.covers.map(c => ({ ...c, reach: .12, pad: c.kind === "car" ? 1.8 : .85, lift: finishPlate(.025,.01).top + .005 })),
     ...layout.buildings.map((b) => ({
       x: b.x, z: b.z, w: b.w, d: b.d, h: b.h,
       directional: !!(b.tower || b.landmark === 'minaret'),

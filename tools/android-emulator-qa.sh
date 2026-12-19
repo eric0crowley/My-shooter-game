@@ -21,8 +21,10 @@ report_failure() {
         sudo -n dmesg 2>/dev/null | grep -Ei 'out of memory|killed process|segfault' | tail -3 | sed 's/^/::error::/' || true
         tail -4 /tmp/game-emulator.log | sed 's/^/::error::/' || true
       fi
-      grep -E 'GameQA|FATAL EXCEPTION|Fatal signal|OutOfMemory|ANR in|TestRunner' /tmp/game-runtime.log | tail -6 | sed 's/^/::error::/' || true
-      tail -6 /tmp/game-gradle.log | sed "s/^/::error::/" || true
+      # Keep the first cause and last WebView state ahead of repetitive stack frames.
+      grep -Em1 'AssertionError|TimeoutException|Exception:|Error:' /tmp/game-gradle.log | cut -c1-450 | sed 's/^/::error::/' || true
+      grep 'GameQA' /tmp/game-runtime.log | tail -2 | cut -c1-450 | sed 's/^/::error::/' || true
+      grep -E 'FATAL EXCEPTION|Fatal signal|OutOfMemory|ANR in' /tmp/game-runtime.log | tail -2 | sed 's/^/::error::/' || true
       timeout 10s adb logcat -d -s GameQA:I AndroidRuntime:E TestRunner:E chromium:E | tail -6 | while read -r line; do
         echo "::error::${line:0:350}"
       done || true
@@ -92,6 +94,6 @@ echo "::notice::Starting packaged WebView test"
 timeout 320s adb shell am instrument -w -e class com.rageoffight.game.GameBootTest \
   com.rageoffight.game.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee /tmp/game-gradle.log
 grep -Eq '^OK \(1 test\)' /tmp/game-gradle.log || {
-  tail -6 /tmp/game-gradle.log | sed 's/^/::error::/'
+  echo "Instrumentation did not report success"
   exit 1
 }

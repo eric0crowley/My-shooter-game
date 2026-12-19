@@ -60,6 +60,8 @@ public class GameBootTest {
                 android.util.Log.i("GameQA", evaluate("({ready:document.readyState," +
                     "tier:document.body?.dataset.graphicsTier,body:document.body?.className," +
                     "loading:document.getElementById('loading-screen')?.className," +
+                    "trainingRoute:location.search.includes('autostart=training')," +
+                    "fireWidth:document.querySelector('#touch-fire')?.offsetWidth,back:typeof window.__rofHandleBack," +
                     "training:!!document.querySelector('#start-training-btn:enabled')})"));
                 nextLog = SystemClock.elapsedRealtime() + 10000;
             }

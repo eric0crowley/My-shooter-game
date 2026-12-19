@@ -228,8 +228,39 @@ export function qayenZoneAt(x, z) {
   return a ? a[4] : 'شهر قاین';
 }
 
+// Partition the crossing streets once. Crossings belong to the north-south
+// road, but remain unpainted so drivers see a clear junction from either axis.
+export function roadSections(roads) {
+  const sections = [];
+  for (const road of roads) {
+    const vertical = road.axis === 'z';
+    const center = vertical ? road.z : road.x;
+    const half = (vertical ? road.d : road.w) / 2;
+    let start = center - half;
+    const end = center + half;
+    const append = (a, b, paint) => {
+      if (a >= b) return;
+      const mid = (a + b) / 2;
+      sections.push({ ...road, paint, ...(vertical ? { z: mid, d: b-a } : { x: mid, w: b-a }) });
+    };
+    const crossings = roads.filter(other => other.axis !== road.axis &&
+      Math.abs(other.x-road.x) < (other.w+road.w)/2 && Math.abs(other.z-road.z) < (other.d+road.d)/2)
+      .map(other => vertical ? [other.z, other.d/2] : [other.x, other.w/2])
+      .sort(([a],[b]) => a-b);
+    for (const [at, radius] of crossings) {
+      append(start, at-radius, true);
+      if (vertical) append(Math.max(start, at-radius), Math.min(end, at+radius), false);
+      start = Math.max(start, at+radius);
+    }
+    append(start, end, true);
+  }
+  return sections;
+}
+
 export function qayenSurfaceAt(x, z) {
-  if (Math.abs(x) <= 7 || Math.abs(z) <= 7 || Math.abs(x + 57) <= 5 || Math.abs(x - 57) <= 5 || Math.abs(z + 53) <= 5 || Math.abs(z - 53) <= 5) return 'concrete';
+  for (const r of QAYEN_ROADS) {
+    if (Math.abs(x-r.x) <= r.w/2 && Math.abs(z-r.z) <= r.d/2) return 'concrete';
+  }
   if (Math.abs(x) <= 24 && Math.abs(z) <= 24) return 'stone';
   if (z >= 68 && z <= 76) return 'stone';
   return 'gravel';

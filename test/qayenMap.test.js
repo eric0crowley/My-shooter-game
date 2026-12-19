@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import {
   QAYEN_HALF,
+  QAYEN_ROADS, roadSections,
   QAYEN_POIS,
   FLAG_SPOTS,
   qayenLayout,
@@ -176,5 +177,20 @@ test('parked vehicles are solid cover outside building footprints', () => {
   for (const car of cars) {
     assert.equal(materialForBox(car, 'qayen'), 'metal');
     assert.ok(!walls.some(w => w !== car && w.minX < car.maxX && w.maxX > car.minX && w.minZ < car.maxZ && w.maxZ > car.minZ));
+  }
+});
+
+test('road paint stops at all nine junctions and road footprints agree with surface audio', () => {
+  const sections = roadSections([...QAYEN_ROADS].reverse());
+  assert.equal(sections.filter(s => !s.paint).length, 9);
+  for (let x = -119.5; x < 120; x++) {
+    for (let z = -119.5; z < 120; z++) {
+      const contains = s => Math.abs(x-s.x) < s.w/2 && Math.abs(z-s.z) < s.d/2;
+      const expected = QAYEN_ROADS.filter(contains).length;
+      const actual = sections.filter(contains);
+      assert.equal(actual.length, Number(expected > 0));
+      if (expected) assert.equal(actual[0].paint, expected === 1);
+      assert.equal(qayenSurfaceAt(x,z) === 'concrete', expected > 0);
+    }
   }
 });
