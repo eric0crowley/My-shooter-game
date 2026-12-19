@@ -476,6 +476,7 @@ export class Weapon {
     if (this.lockedSlot !== null && this.lockedSlot !== undefined && i !== this.lockedSlot) return; // v1.2 Gun Game
     if (this.allowedSlots && !this.allowedSlots.has(this.weapons[i].id)) return; // Battle Royale: only picked-up weapons
 
+    this.pendingReload = null;
     this.index = i;
     this.autoCadenceWeapon = null;
     this.inspectT = 0;
@@ -507,6 +508,8 @@ export class Weapon {
     const w = this.current;
     if (w.reloading || w.ammo >= w.mag) return;
     if (this.ammoSupply && (this.ammoSupply[w.id] || 0) <= 0) return;
+    // Buffer a tap, not a second animation or an early audio cue.
+    if (this.busy) { this.pendingReload = w; return; }
     w.reloading = true;
     this.autoCadenceWeapon = null;
     w.reloadRemaining = w.reload;
@@ -516,6 +519,7 @@ export class Weapon {
   }
 
   refill() {
+    this.pendingReload = null;
     for (const w of this.weapons) {
       w.ammo = w.mag;
       w.reloading = false;
@@ -524,6 +528,7 @@ export class Weapon {
   }
 
   reset() {
+    this.pendingReload = null;
     for (const w of this.weapons) {
       w.ammo = w.mag;
       w.cooldown = 0;
@@ -640,13 +645,21 @@ export class Weapon {
     // sprint, draw and weapon switches must never bank a burst for later.
     const carryCadence = this.autoCadenceWeapon === w && w.auto && this.triggerDown
       && !w.reloading && w.ammo > 0 && (this.sprintBlend || 0) < .5 && !this.sprintOut?.locked && !this.busy;
+    const drawLeft = this.drawRemaining || 0;
+    this.drawRemaining = Math.max(0, drawLeft - dt);
+    const queued = this.pendingReload;
+    const beginQueued = queued === w && !this.busy && !w.reloading;
+    if (queued && (!this.busy || queued !== w || this.unarmed)) {
+      this.pendingReload = null;
+      if (beginQueued) this.startReload();
+    }
     // Use simulation time, not wall-clock timers: reloads freeze while paused.
     // All equipped weapons advance, so switching away does not freeze a reload.
     for (const item of this.weapons) {
       const remaining = item.cooldown - fireDt;
       item.cooldown = item === w && carryCadence ? remaining : Math.max(0, remaining);
       if (item.reloading) {
-        item.reloadRemaining = Math.max(0, item.reloadRemaining - dt * (this.reloadSpeed || 1));
+        item.reloadRemaining = Math.max(0, item.reloadRemaining - (beginQueued && item === w ? dt - drawLeft : dt) * (this.reloadSpeed || 1));
         if (item.reloadRemaining === 0) {
           if (this.ammoSupply) {
             const avail = Math.max(0, this.ammoSupply[item.id] || 0);
@@ -660,7 +673,7 @@ export class Weapon {
         }
       }
     }
-    this.drawRemaining = Math.max(0, (this.drawRemaining || 0) - dt);
+
 
     // Advance the semantic camera after movement/clocks and before any due
     // shots. Immediate edge shots also refresh through aimResolver (dt=0).

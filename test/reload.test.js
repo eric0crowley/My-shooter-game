@@ -32,3 +32,15 @@ test('a quick trigger tap fires even when there is no frame between press and re
   gun.setTrigger(true); gun.setTrigger(false); assert.equal(shots,1);
   gun.update(0.1); gun.setTrigger(true); gun.setTrigger(false); assert.equal(shots,2);
 });
+
+for (const hz of [30,60,90,120]) test(`draw buffers repeated taps without early reload cues at ${hz}Hz`,()=>{
+  const gun=makeWeapon(); let cues=0;
+  gun.drawRemaining=.317; gun.onReload=()=>cues++;
+  gun.startReload(); gun.startReload();
+  const frames=Math.ceil(.317*hz);
+  for(let i=1;i<frames;i++)gun.update(1/hz);
+  assert.equal(cues,0); assert.equal(gun.current.reloading,false);
+  gun.update(1/hz);
+  assert.equal(cues,1);
+  assert.ok(Math.abs(gun.current.reloadRemaining-(1.4+.317-frames/hz))<1e-8);
+});

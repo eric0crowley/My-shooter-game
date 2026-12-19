@@ -174,7 +174,7 @@ test('P0 4.3: protected FPP viewmodel and base character GLB files remain unmodi
     'src/player/SkinViewArms.js': 'bb130c120b912b7c03db00cebb38326050864c9efe481138e421d12e6fc6a517',
     'src/player/ViewCalibration.js': 'b8e736b654018fdca49a96211ab9bc15bd15b7f81c31b181740f24329621b489',
     // Reviewed: optional per-model pistol origin; calibration, assets and aim unchanged.
-    'src/player/Weapon.js': 'c6298ad9b7b97ba7b6a5988f44620a842de64b991a88ae878e86e19e6f8fbbc2',
+    'src/player/Weapon.js': '2683cb3b45986a894ba8b8f6507fb822c341841865c11ff43fb885fb35cfb8c6',
   };
   for (const [rel, sha] of Object.entries(expected)) {
     const actual = createHash('sha256').update(readFileSync(new URL('../' + rel, import.meta.url))).digest('hex');

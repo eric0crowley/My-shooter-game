@@ -33,3 +33,13 @@ test('team spawns face the opposing half even after swapping sides',()=>{
     assert.ok(Math.cos(bot.group.rotation.y)*d.advance[team].z>0);
   }
 });
+
+test('flanker finishes a solo flip before retargeting',()=>{
+  const d=Object.create(TeamDirector.prototype);
+  const flag={name:'B',x:0,z:0,r:3.6,capturing:'ally',owner:'enemy'};
+  d.mode='dom'; d.state={flags:[flag,{...flag,x:20,name:'C'}],owned:()=>1};
+  const bot={team:'ally',slot:2,group:{position:{x:0,z:0}},goal:{flag:'B'},goalAge:8};
+  assert.equal(d.goalFor(bot).flag,'B');
+  flag.owner='ally'; flag.capturing=null;
+  assert.equal(d.goalFor(bot).flag,'C');
+});

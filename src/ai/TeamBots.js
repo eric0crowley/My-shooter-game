@@ -123,7 +123,11 @@ export class TeamDirector extends SndDirector {
       const runner = localSlot % 2 === 0;
       let f = bot.goal?.flag ? this.state.flags.find(x => x.name === bot.goal.flag) : null;
       // re-pick when our team took it (and others are open), or every few seconds
-      if (!f || bot.goalAge > 7 || (f.owner === bot.team && this.state.owned(bot.team) < this.state.flags.length && runner)) {
+      // A solo flip needs 12 seconds. The seven-second routing timer
+      // must not pull a flanker off a capture already in progress.
+      const committing = this.mode === 'dom' && f && f.owner !== bot.team
+        && insideObjective(bot.group.position, f) && (f.capturing === bot.team || f.contested);
+      if (!f || (bot.goalAge > 7 && !committing) || (f.owner === bot.team && this.state.owned(bot.team) < this.state.flags.length && runner)) {
         f = this.pickFlag(bot); bot.goalAge = 0;
         if (!f) return { x: bot.group.position.x, z: bot.group.position.z, hold: true };
         const a = bot.slot * 2.4, r = f.r * .45;
