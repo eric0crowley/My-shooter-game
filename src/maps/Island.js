@@ -111,6 +111,40 @@ class IslandGeomBuilder {
   }
 }
 
+// Face-local coordinates keep the trim on the same side as its window.
+function cabinFront(builder, sides, height, info, lowLod) {
+  for (const [origin,,,, normal, span] of sides) {
+    const [nx,,nz] = normal;
+    const part = (u,y,w,h,depth,kind) => {
+      // Flush inserts need just a front face. Map U along the wall, not
+      // along world X (the generic box reverses U on two facades).
+      if (kind >= 5 || lowLod) {
+        const point = (du,dy) => [origin[0]+nz*(u+du)+nx*depth, origin[1]+y+dy,
+          origin[2]-nx*(u+du)+nz*depth];
+        builder.quad(point(-w/2,0),point(w/2,0),point(w/2,h),point(-w/2,h),normal,
+          [0,0,kind],[w,0,kind],[w,h,kind],[0,h,kind],info);
+        return;
+      }
+      const offset = depth/2 - .004;
+      builder.box(origin[0]+nz*u+nx*offset, origin[1]+y, origin[2]-nx*u+nz*offset,
+        nx ? depth : w, h, nx ? w : depth, kind, info);
+    };
+    const bays = Math.max(2, Math.floor(span/2.55));
+    for (let i=0;i<bays;i++) {
+      const u = span*(i+.5)/bays;
+      if (!lowLod) part(u,1.23,1.42,1.55,.055,4);
+      part(u,1.33,1.22,1.34,.075,5);
+      if (lowLod) continue;
+      part(u,1.18,1.62,.12,.18,4);
+      part(u,2.77,1.57,.11,.14,4);
+      for (const sign of [-1,1]) part(u+sign*.91,1.31,.34,1.38,.085,6);
+    }
+    if (lowLod) continue;
+    for (const u of [.075,span-.075]) part(u,0,.15,height,.075,4);
+    part(span/2,.08,span,.26,.09,4);
+  }
+}
+
 function addBuildingToBuilder(builder, b, index, lowLod) {
   const y0 = b.baseY || 0;
   const h = Math.max(2.6, b.h - y0);
@@ -130,6 +164,16 @@ function addBuildingToBuilder(builder, b, index, lowLod) {
   // Roof slab
   builder.quad([x0, top, z1], [x1, top, z1], [x1, top, z0], [x0, top, z0], [0, 1, 0], [x0, z1, 1], [x1, z1, 1], [x1, z0, 1], [x0, z0, 1], info);
 
+  // Keep the roof silhouette and closed soffit through the chunk LOD swap.
+  if (b.fam === 1 && b.w >= 6 && b.d >= 5) {
+    builder.gable(b.x, top, b.z, b.w, b.d, 1.45, .38, info);
+    builder.box(b.x, top-.19, b.z, b.w+.76, .19, b.d+.76, 4, info);
+    const ex = hx+.38, ez = hz+.38, sy = top-.19;
+    builder.quad([b.x-ex,sy,b.z-ez],[b.x+ex,sy,b.z-ez],[b.x+ex,sy,b.z+ez],[b.x-ex,sy,b.z+ez],
+      [0,-1,0],[0,0,4],[b.w,0,4],[b.w,b.d,4],[0,b.d,4],info);
+    cabinFront(builder,sides,top-y0,info,lowLod);
+    return;
+  }
   if (lowLod) return;
 
   if (b.landmark === 'radio-tower') {
@@ -151,10 +195,7 @@ function addBuildingToBuilder(builder, b, index, lowLod) {
   }
 
   // Architectural roof & facade profiles per building family
-  if (b.fam === 1 && b.w >= 6 && b.d >= 5) {
-    // Coastal timber cabins: pitched gabled roof + eaves
-    builder.gable(b.x, top, b.z, b.w, b.d, 1.45, 0.38, info);
-  } else if (b.fam === 2 && b.w >= 6 && b.d >= 5) {
+  if (b.fam === 2 && b.w >= 6 && b.d >= 5) {
     // Metal hangars: stepped barrel truss roof
     builder.box(b.x, top, b.z, b.w * 0.96, 0.65, b.d * 0.72, 1, info);
     builder.box(b.x, top + 0.65, b.z, b.w * 0.92, 0.45, b.d * 0.42, 1, info);
@@ -221,7 +262,7 @@ float ivn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return 
       col = mix(col, vec3(.48, .44, .36), clamp(seam, 0., 1.) * .4);
     }
     // subtle window slits on cabins/concrete
-    if (fam < 1.5 && uv.y > 1.0 && uv.y < vI.z - .6) {
+    if (fam < .5 && uv.y > 1.0 && uv.y < vI.z - .6) {
       vec2 wuv = vec2(fract(uv.x / 2.6), fract((uv.y - 1.0) / 2.4));
       if (wuv.x > .28 && wuv.x < .72 && wuv.y > .22 && wuv.y < .68) {
         col = mix(col, vec3(.14, .22, .26), .75);
@@ -230,13 +271,27 @@ float ivn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return 
     // coastal damp / moss near ground
     float damp = 1.0 - smoothstep(0., 1.1, uv.y);
     col = mix(col, vec3(.25, .32, .20), damp * .28);
+  } else if (kind > 5.5) {
+    col = mix(vec3(.045,.20,.18),vec3(.12,.23,.31),ih1(seed));
+    col *= .60 + .40*smoothstep(.03,.23,fract(uv.y*10.));
+  } else if (kind > 4.5) {
+    col = mix(vec3(.025,.045,.055),vec3(.17,.29,.34),smoothstep(.2,1.35,uv.y));
+    vec2 bar = abs(uv-vec2(.61,.78));
+    if (min(bar.x,bar.y)<.034) col = vec3(.52,.47,.35);
+  } else if (kind > 3.5) {
+    col = vec3(.19,.105,.055);
   } else if (kind > 2.5) {
     col = vec3(.34, .37, .40);
   } else {
     // roof patina
     col = base * .78;
+    if (fam > .5 && fam < 1.5) col = mix(vec3(.15,.21,.22),vec3(.39,.14,.065),ih1(seed*3.));
   }
   col *= .88 + .24 * ivn(vWP.xz * .22);
+  #ifdef USE_MAP
+    // Use the existing concrete sample as luminance variation, not a flat replacement.
+    if (fam < .5 && kind < 1.5) col *= clamp(.68 + diffuseColor.g, .72, 1.18);
+  #endif
   diffuseColor.rgb = col;
 }`);
   };

@@ -54,7 +54,7 @@ try {
       return {...renderer.info.render};
     };
   });
-  for(const [name,pos] of Object.entries({coast:[112,1.7,26,140,3,26],grove:[50,1.7,37,58,3.5,28],pier:[5,2,104],above:[-4,16,113],side:[32,2,80]})) {
+  for(const [name,pos] of Object.entries({village:[-77,1.7,3,-84,2,16],coast:[112,1.7,26,140,3,26],grove:[50,1.7,37,58,3.5,28],pier:[5,2,104],above:[-4,16,113],side:[32,2,80]})) {
     const stats = await page.evaluate(p=>window.drawView(p),pos);
     console.log(name,stats);
     if (!stats.calls || stats.calls > 36 || stats.triangles >= 150000) throw Error(`${name}: medium render budget`);
