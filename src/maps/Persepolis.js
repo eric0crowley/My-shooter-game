@@ -351,6 +351,7 @@ export function buildPersepolis(scene, { assetUrl, pbr = FLAT_PBR } = {}) {
     attackerSpawns: layout.attackerSpawns.map(s => new THREE.Vector3(s.x, 0, s.z)),
     defenderSpawns: layout.defenderSpawns.map(s => new THREE.Vector3(s.x, 0, s.z)),
     sites: SITES,
+    flagSpots: layout.flagSpots,
     zoneAt: persepolisZoneAt,
     atmosphere: { background: 0xc9d6e4, fog: [0xd9ccb6, 55, 190] },
     sky: { horizon: 0xf2dcc0, zenith: 0x4f86c6, sun: [34, 38, -14] },

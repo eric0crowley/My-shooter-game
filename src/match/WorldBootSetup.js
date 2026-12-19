@@ -5,7 +5,7 @@ import { createPupilFlashlight } from '../render/PupilFlashlight.js';
  * Renderer, camera/viewmodel dual-layer setup, map world build, decals,
  * props/skyline, and initial HDRI/shader-warmup wiring extracted from src/main.js.
  */
-export function setupRendererAndWorld({
+export async function setupRendererAndWorld({
   THREE,
   document,
   window,
@@ -40,6 +40,15 @@ export function setupRendererAndWorld({
     BlobShadows, SelectiveGlow, createHdriController, mountMapPicker, assetUrl,
   } = deps;
 
+  // A promise microtask alone cannot service queued WebView input/Back
+  // callbacks. Separate expensive phases without gating startup on a rAF
+  // (which may be suspended when the app is backgrounded).
+  const yieldBoot = async stage => {
+    bootDiagnostics.mark(stage);
+    if (window.scheduler?.yield) await window.scheduler.yield();
+    else await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  if (isTouchDevice) await yieldBoot('renderer-start');
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouchDevice, powerPreference: 'high-performance' });
@@ -104,6 +113,7 @@ export function setupRendererAndWorld({
   const currentMapId = resolveMapId(location.search, mapStorage, sessionStore);
   const menuMapId = MENU_MAPS.some(m => m.id === currentMapId) ? currentMapId : savedMenuMap(mapStorage);
 
+  if (graphicsTier === 'low') await yieldBoot('renderer-ready');
   bootDiagnostics.mark('world-building');
   let world;
   try {
@@ -145,6 +155,7 @@ export function setupRendererAndWorld({
   });
 
   if (!debugFlags.has('nobatch')) batchStaticMeshes(scene);
+  if (graphicsTier === 'low') await yieldBoot('static-batched');
   installMeshBvh();
   if (!debugFlags.has('nobvh')) {
     buildSceneMeshBvh(scene);
@@ -153,6 +164,7 @@ export function setupRendererAndWorld({
     }).catch(() => {});
   }
   world.registerDisposable?.(() => disposeSceneMeshBvh(scene));
+  if (graphicsTier === 'low') await yieldBoot('spatial-index-ready');
   const decals = debugFlags.has('nodecals') ? null : (() => {
     const theme = { range: 'desert', harbor: 'harbor', yard: 'yard' }[currentMapId] || 'desert';
     const plan = decalPlan(world.colliders, {

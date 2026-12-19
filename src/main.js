@@ -154,6 +154,7 @@ import { bootstrapSafeBoot, armBootSentinel, advanceBootSentinel, clearBootSenti
 // C16: display tips while resources load; no forced reading time or blind timeout dismissal.
 const loadingScreen = document.getElementById('loading-screen');
 const loadingShownAt = performance.now();
+let pendingAutoStart = null;
 let loadingMatchPrepared = false, loadingMatchRejected = false, fatalBootFailure = false, menuFrameRendered = false, bootSentinelCleared = false;
 const { storage: bootStorage, sessionStore: bootSession, recovery: bootRecovery } = bootstrapSafeBoot({ win: window, hist: history, loc: location });
 const loadingReadiness = new LoadingReadiness(['runtime', 'world', 'menu']);
@@ -223,7 +224,7 @@ const canvas = document.getElementById('game');
 const earlyPrefs = (() => { try { return loadSettings(window.localStorage); } catch { return loadSettings(null); } })();
 const debugFlags = new URLSearchParams(location.search);
 let running = false, gameOver = false, menuSharp = false, ambience = null;
-const worldBoot = setupRendererAndWorld({
+const worldBoot = await setupRendererAndWorld({
   THREE, document, window, location, canvas, earlyPrefs, preferences, isTouchDevice,
   bootStorage, bootSession, loadingScreen, loadingReadiness, bootDiagnostics, debugFlags, loadingMatch, showError,
   setFatalBootFailure: (v) => { fatalBootFailure = v; },
@@ -1392,9 +1393,8 @@ const blobShadowSources = createBlobShadowSources({ enemyMgr, player, networkPla
 const decalProbe = createDecalProbe({ debugFlags, renderer, decals, scene, camera });
 const gamepadState = createGamepadState();
 const devShot = createDevShot(renderer);
-let pendingAutoStart = null;
 try { pendingAutoStart = sessionStorage.getItem('rof-autostart'); sessionStorage.removeItem('rof-autostart'); } catch { /* private mode */ }
-pendingAutoStart = lanRejoinBoot ? null : (debugFlags.get('autostart') || oneShotStart || pendingAutoStart);
+pendingAutoStart = loadingMatchRejected || lanRejoinBoot ? null : (debugFlags.get('autostart') || oneShotStart || pendingAutoStart);
 const autoStartNotBefore = performance.now() + Math.max(0, Number(debugFlags.get('autodelay')) || 0);
 installLayoutProbe({ debugFlags, devShot });
 installShotProbes({ debugFlags, camera, getMenuStage: () => menuStage, shotEffects, preferences, THREE });

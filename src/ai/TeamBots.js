@@ -56,7 +56,8 @@ export class TeamDirector extends SndDirector {
     bot.respawnAt = null; bot.sndTarget = null; bot.sndRetarget = random() * .15;
     bot.lastHit = null; bot.inContact = false; bot.reactionLeft = 0; bot.lastShotAt = -9; bot.lastDamagedAt = -9;
     bot.goal = null; bot.goalAge = 0; bot.goalHeld = 0;
-    bot.group.rotation.y = bot.team === 'ally' ? Math.PI : 0; // face the other half
+    const axis = this.advance[bot.team];
+    bot.group.rotation.y = Math.atan2(axis.x, axis.z); // face the opposing spawn, including swapped sides
   }
 
   /** Kill bookkeeping: the killer's team scores (bot killers carry lastHit.by). */

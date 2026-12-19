@@ -115,6 +115,8 @@ export function persepolisLayout() {
     columns: persepolisColumns(),
     props: PROPS.map(([x, z, w, d, h, tag]) => ({ x, z, w, d, h, tag })),
     sites: SITES,
+    // Route-balanced capture courts: east approach, Apadana passage, north-east court.
+    flagSpots: [{ x: 25, z: 23 }, { x: -15, z: 1 }, { x: 25, z: -27 }],
     pickups: [
       { x: -21, z: 13, type: 'ammo' }, { x: 0, z: 6.4, type: 'health' }, { x: 21, z: 11, type: 'ammo' },
       { x: -25, z: -27, type: 'health' }, { x: 25, z: -27, type: 'ammo' },

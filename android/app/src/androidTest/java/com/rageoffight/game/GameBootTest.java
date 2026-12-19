@@ -63,6 +63,7 @@ public class GameBootTest {
             if (result.startsWith("\"")) fail("Game reported: " + result);
             if (SystemClock.elapsedRealtime() >= nextLog) {
                 android.util.Log.i("GameQA", evaluate("({ready:document.readyState," +
+                    "stage:window.__rofBootDiagnostics?.()?.lastStage," +
                     "tier:document.body?.dataset.graphicsTier,body:document.body?.className," +
                     "loading:document.getElementById('loading-screen')?.className," +
                     "trainingRoute:location.search.includes('autostart=training')," +
@@ -91,7 +92,7 @@ public class GameBootTest {
         android.util.Log.i("GameQA", "MainActivity resumed");
         try {
             await("document.body?.dataset.graphicsTier && document.querySelector('#start-training-btn:enabled') && !document.querySelector('#loading-screen:not(.done)')");
-            evaluate("location.search='?map=yard&autostart=training&touch&fastload&nohdri'");
+            evaluate("location.search='?map=yard&autostart=training&touch&fastload&nohdri&boottrace'");
             await("document.body?.matches('.playing') && document.querySelector('#touch-fire')?.offsetWidth && window.__rofHandleBack");
             assertEquals("true", evaluate("(()=>{const gl=document.querySelector('#game').getContext('webgl2');return !!gl && !gl.isContextLost() && gl.drawingBufferWidth>0;})()"));
             onGameThread(activity -> activity.getOnBackPressedDispatcher().onBackPressed());
