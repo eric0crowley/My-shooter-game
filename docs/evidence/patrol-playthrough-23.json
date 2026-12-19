@@ -1,0 +1,252 @@
+{
+  "method": "Idle player, accelerated simulation, no injected scores. Initial BR before elimination fix, initial DOM/HP before runner correction. Independent unseeded runs, not a balance benchmark. Initial Lenj before compact results adjustment.",
+  "initial23": [
+    {
+      "map": "alcatraz",
+      "mode": "br",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "br",
+        "map": "alcatraz",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 0,
+        "survivors": 7
+      },
+      "result": "رتبه تیم ۲ از ۲",
+      "menu": true
+    },
+    {
+      "map": "island",
+      "mode": "br",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "br",
+        "map": "island",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 0,
+        "survivors": 7
+      },
+      "result": "رتبه تیم ۲ از ۲",
+      "menu": true
+    },
+    {
+      "map": "metro",
+      "mode": "hp",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "hp",
+        "map": "metro",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 0,
+        "scores": {
+          "ally": 62,
+          "enemy": 90
+        },
+        "round": 1
+      },
+      "result": "شکست ۶۲ : ۹۰",
+      "menu": true
+    },
+    {
+      "map": "persepolis",
+      "mode": "dom",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "dom",
+        "map": "persepolis",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 0,
+        "scores": {
+          "ally": 8,
+          "enemy": 150
+        },
+        "round": 1
+      },
+      "result": "شکست ۸ : ۱۵۰",
+      "menu": true
+    },
+    {
+      "map": "qayen",
+      "mode": "br",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "br",
+        "map": "qayen",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 1,
+        "survivors": 4
+      },
+      "result": "رتبه تیم ۲ از ۲",
+      "menu": true
+    },
+    {
+      "map": "lenj",
+      "mode": "ffa",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "ffa",
+        "map": "lenj",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 8,
+        "round": 1,
+        "leader": 15
+      },
+      "result": "باختی — ۱. پلنگ ۱۵ · ۲. کبری ۱۳ · ۳. رعد ۱۳",
+      "menu": true
+    }
+  ],
+  "playthrough": [
+    {
+      "map": "alcatraz",
+      "mode": "br",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "br",
+        "map": "alcatraz",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 1,
+        "playerAlive": false,
+        "survivors": 6
+      },
+      "result": "رتبه تیم ۲ از ۲",
+      "menu": true
+    },
+    {
+      "map": "harbor",
+      "mode": "tdm",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "tdm",
+        "map": "harbor",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 1,
+        "scores": {
+          "ally": 20,
+          "enemy": 26
+        }
+      },
+      "result": "شکست ۲۰ : ۲۶",
+      "menu": true
+    },
+    {
+      "map": "island",
+      "mode": "br",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "br",
+        "map": "island",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 1,
+        "playerAlive": false,
+        "survivors": 7
+      },
+      "result": "رتبه تیم ۲ از ۲",
+      "menu": true
+    },
+    {
+      "map": "lenj",
+      "mode": "ffa",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "ffa",
+        "map": "lenj",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 12,
+        "round": 1,
+        "leader": 15
+      },
+      "result": "باختی — ۱. پلنگ ۱۵ · ۲. شاهین ۱۲ · ۳. رعد ۱۱",
+      "menu": true
+    },
+    {
+      "map": "metro",
+      "mode": "hp",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "hp",
+        "map": "metro",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 0,
+        "scores": {
+          "ally": 50,
+          "enemy": 148
+        },
+        "round": 1
+      },
+      "result": "شکست ۵۰ : ۱۴۸",
+      "menu": true
+    },
+    {
+      "map": "persepolis",
+      "mode": "dom",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "dom",
+        "map": "persepolis",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 0,
+        "scores": {
+          "ally": 102,
+          "enemy": 150
+        },
+        "round": 1
+      },
+      "result": "شکست ۱۰۲ : ۱۵۰",
+      "menu": true
+    },
+    {
+      "map": "qayen",
+      "mode": "br",
+      "errors": [],
+      "accelerated": true,
+      "state": {
+        "mode": "br",
+        "map": "qayen",
+        "gameOver": true,
+        "running": false,
+        "kills": 0,
+        "deaths": 1,
+        "playerAlive": false,
+        "survivors": 7
+      },
+      "result": "رتبه تیم ۲ از ۲",
+      "menu": true
+    }
+  ]
+}

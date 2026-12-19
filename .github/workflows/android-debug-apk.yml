@@ -154,17 +154,24 @@ jobs:
       - name: Verify debug APK (zipalign + apksigner + aapt2)
         id: verify_apk
         run: |
+          set -eo pipefail
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           BUILD_TOOLS="${ANDROID_HOME}/build-tools/36.0.0"
           "${BUILD_TOOLS}/zipalign" -c -v 4 "$APK" | tail -n 5
           VERIFY_OUT="$("${BUILD_TOOLS}/apksigner" verify --verbose --print-certs "$APK")"
           echo "$VERIFY_OUT"
-          "${BUILD_TOOLS}/aapt2" dump badging "$APK" | head -n 25
+          "${BUILD_TOOLS}/aapt2" dump badging "$APK" > "$RUNNER_TEMP/rof-badging.txt"
+          head -n 25 "$RUNNER_TEMP/rof-badging.txt"
+          CODE=$(node -p "require('./version.json').androidVersionCode")
+          NAME=$(node -p "require('./version.json').version")-test${CODE}
+          grep -F "package: name='com.rageoffight.game' versionCode='$CODE' versionName='$NAME'" "$RUNNER_TEMP/rof-badging.txt"
           SHA=$(sha256sum "$APK" | awk '{print $1}')
           BYTES=$(stat -c%s "$APK")
           echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
           echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
           echo "APK SHA-256: $SHA ($BYTES bytes)"
+          # Accessible via the Checks API even when artifact downloads are unavailable.
+          echo "::notice title=Debug APK identity::source=$GITHUB_SHA run=$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT version=$NAME code=$CODE bytes=$BYTES apkSha256=$SHA"
 
       - name: Record verified APK metadata
         run: |
