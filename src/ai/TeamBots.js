@@ -116,20 +116,19 @@ export class TeamDirector extends SndDirector {
 
   goalFor(bot, player) {
     if (this.mode === 'dom' || this.mode === 'hp') { // v1.5 Hardpoint: the live zone is the only flag
-      bot.goalAge = (bot.goalAge || 0);
+      // Global slots start at 0 for allies and 3 for enemies. Use the
+      // same local runner/guard assignment for selection and movement.
+      const localSlot = bot.team === 'ally' ? bot.slot : bot.slot - (TEAM.size - 1);
+      const runner = localSlot % 2 === 0;
       let f = bot.goal?.flag ? this.state.flags.find(x => x.name === bot.goal.flag) : null;
       // re-pick when our team took it (and others are open), or every few seconds
-      if (!f || bot.goalAge > 7 || (f.owner === bot.team && this.state.owned(bot.team) < this.state.flags.length && bot.slot % 2 === 0)) {
+      if (!f || bot.goalAge > 7 || (f.owner === bot.team && this.state.owned(bot.team) < this.state.flags.length && runner)) {
         f = this.pickFlag(bot); bot.goalAge = 0;
         if (!f) return { x: bot.group.position.x, z: bot.group.position.z, hold: true };
         const a = bot.slot * 2.4, r = f.r * .45;
-        // Pair an objective runner with a free support bot on each side.
-        // Global slots start at 0 for allies and 3 for enemies.
-        const localSlot = bot.team === 'ally' ? bot.slot : bot.slot - (TEAM.size - 1);
-        const action = localSlot % 2 === 0 && !insideObjective(bot.group.position, f) ? 'capture' : null;
-        bot.goal = { flag: f.name, action, y: f.y ?? 0, x: f.x + Math.cos(a) * r, z: f.z + Math.sin(a) * r, hold: true };
+        bot.goal = { flag: f.name, action: null, y: f.y ?? 0, x: f.x + Math.cos(a) * r, z: f.z + Math.sin(a) * r, hold: true };
       }
-      if (insideObjective(bot.group.position, f)) bot.goal.action = null;
+      bot.goal.action = runner && !insideObjective(bot.group.position, f) ? 'capture' : null;
       return bot.goal;
     }
     if (!bot.goal || bot.goalAge > 16 || bot.goalHeld > ROAM_HOLD) {

@@ -152,5 +152,23 @@ test('objective runners on both sides commit until reaching the actual hill floo
     assert.equal(director.goalFor({ ...runner, goal: null, slot: slot + 1 }).action, null);
     position.y = 4;
     assert.equal(director.goalFor(runner).action, null);
+    position.y = 0;
+    assert.equal(director.goalFor(runner).action, "capture", "resume after falling off the hill");
+  }
+});
+
+test('Domination dispatches the same local roles after securing a flag on either team',async()=>{
+  const { TeamDirector } = await import('../src/ai/TeamBots.js');
+  for(const [team,base] of [['ally',0],['enemy',TEAM.size-1]]) {
+    const d=Object.create(TeamDirector.prototype);
+    d.mode='dom';
+    d.state=new TeamMatchState('dom',[{x:0,z:0},{x:15,z:0}]);
+    const runner={team,slot:base,group:{position:{x:0,y:0,z:0}}};
+    const guard={...runner,slot:base+1};
+    assert.equal(d.goalFor(runner).flag,'A');
+    assert.equal(d.goalFor(guard).flag,'A');
+    d.state.flags[0].owner=team;
+    assert.equal(d.goalFor(runner).flag,'B');
+    assert.equal(d.goalFor(guard).flag,'A');
   }
 });
