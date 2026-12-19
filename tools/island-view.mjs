@@ -46,15 +46,15 @@ try {
       if (Math.min(size.distanceTo(new THREE.Vector3(11,2.1,4)),
         size.distanceTo(new THREE.Vector3(10,2,3.5))) > .001) throw Error('Container size mismatch');
     }
-    window.drawView = ([x,y,z])=>{
+    window.drawView = ([x,y,z,...target])=>{
       camera.position.set(x,y,z);
-      camera.lookAt(20, 2,96);
+      camera.lookAt(...(target.length ? target : [20,2,96]));
       world.update(0,camera.position);
       renderer.render(scene,camera);
       return {...renderer.info.render};
     };
   });
-  for(const [name,pos] of Object.entries({pier:[5,2,104],above:[-4,16,113],side:[32,2,80]})) {
+  for(const [name,pos] of Object.entries({coast:[112,1.7,26,140,3,26],grove:[50,1.7,37,58,3.5,28],pier:[5,2,104],above:[-4,16,113],side:[32,2,80]})) {
     const stats = await page.evaluate(p=>window.drawView(p),pos);
     console.log(name,stats);
     if (!stats.calls || stats.calls > 36 || stats.triangles >= 150000) throw Error(`${name}: medium render budget`);

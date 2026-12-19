@@ -1,9 +1,40 @@
 {
-  "name":"Rage of Fight / خشم نبرد",
-  "repository":"https://github.com/eric0crowley/My-shooter-game",
-  "development":{"ref":"refs/heads/arena/40b6e92f-my-shooter-game","resolve":"git ls-remote origin; never infer HEAD from a build"},
-  "verifiedBuild":{"source":"98710c53fee5c4aaaa22c65fee085c754c79c1ba","sourceTarSha256":"02f13d417198e2fb101a1d1422f713f2517bc22c4e38fc7183c0714346ea0eb1","publicTree":"da91f5910ab39e5645f0a61ed554650ee351e05f","version":"1.9.45","configuredVersionCode":96,"variant":"debug","run":50442073907,"number":200,"artifact":17291107285,"artifactCreated":"2026-12-19T04:18:12Z","artifactZipSha256":"9af15862d4c2c721c6fc7ce62616834e7e3fe9a7e60a439960a179b21e76f078","apkSha256":null,"binaryVersionCode":null,"checks":["web tests and build","zipalign/apksigner/aapt2","API 35 WebView match and Back"],"physicalDevice":"unverified"},
-  "previousGood":{"source":"6a7b40c9b972672eba81b08b6fd6777720d3f6a2","run":50381973109},
-  "published":{"tag":"apk-1.9.45-r157","source":"396a1463e3da5be9cd24692c03c1ac1178960155"},
-  "drive":{"status":"pending verified mirror; do not advance pointer"}
+  "name": "Rage of Fight / خشم نبرد",
+  "repository": "https://github.com/eric0crowley/My-shooter-game",
+  "development": {
+    "ref": "refs/heads/arena/40b6e92f-my-shooter-game",
+    "resolve": "git ls-remote origin; never infer HEAD from a build"
+  },
+  "verifiedBuild": {
+    "source": "ef52035f8dd50c487d8d03f54f9cde063b6b367a",
+    "sourceTarSha256": "ace91087c68b3b76e855984241994806a92a8191204e9c61826878c889cfb8f8",
+    "publicTree": "da91f5910ab39e5645f0a61ed554650ee351e05f",
+    "version": "1.9.45",
+    "configuredVersionCode": 96,
+    "variant": "debug",
+    "run": 50451349697,
+    "number": 202,
+    "artifact": 17295355608,
+    "artifactCreated": "2026-12-19T05:59:00Z",
+    "artifactZipSha256": "3427f938e012e14d64405f357db399600263f5491c09bfb0aff3601da93ffaf5",
+    "apkSha256": null,
+    "binaryVersionCode": null,
+    "checks": [
+      "web tests and build",
+      "zipalign/apksigner/aapt2",
+      "API 35 WebView match and Back"
+    ],
+    "physicalDevice": "unverified"
+  },
+  "previousGood": {
+    "source": "98710c53fee5c4aaaa22c65fee085c754c79c1ba",
+    "run": 50442073907
+  },
+  "published": {
+    "tag": "apk-1.9.45-r157",
+    "source": "396a1463e3da5be9cd24692c03c1ac1178960155"
+  },
+  "drive": {
+    "status": "pending verified mirror; do not advance pointer"
+  }
 }

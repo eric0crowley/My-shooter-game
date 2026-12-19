@@ -1,3 +1,5 @@
+import { islandStone } from '../render/IslandStone.js';
+import { pineCrown } from '../render/PineCrown.js';
 import { applyIslandGround } from '../render/IslandGround.js';
 import * as THREE from 'three';
 import { createPickups } from '../world/World.js';
@@ -455,7 +457,9 @@ export function buildIsland(scene, options = {}) {
   const groundBatch = new BoxBatch();
   const batch = new BoxBatch();
 
-  // Sculpted jagged coastal cliffs & sea-stacks along ±140.5..±145 (batched, 0 extra draws, open cove at southern pier)
+  // Sculpted jagged coastal cliffs & sea-stacks along ±140.5..±145 (batched separately, open cove at southern pier)
+  const cliffs = new BoxBatch(islandStone(true));
+  const boulders = new BoxBatch(islandStone());
   let rockIdx = 0;
   const addCliffSide = (fixedSign, alongZ) => {
     for (let t = -H; t <= H; t += 7.5) {
@@ -464,7 +468,7 @@ export function buildIsland(scene, options = {}) {
       if (!alongZ && fixedSign > 0 && Math.abs(t) <= 12) {
         if (Math.abs(t) >= 8.5) {
           const rx = t, rz = fixedSign * (H + 0.6);
-          batch.add(M.rock, rx, 0.55, rz, 3.8, 1.5, 3.2);
+          cliffs.add(M.rock, rx, 0.55, rz, 3.8, 1.5, 3.2);
         }
         continue;
       }
@@ -476,10 +480,10 @@ export function buildIsland(scene, options = {}) {
       const off = (n2 - 0.35) * 1.4;
       const rx = alongZ ? fixedSign * (H + 0.9 + off) : t;
       const rz = alongZ ? t : fixedSign * (H + 0.9 + off);
-      batch.add(M.rock, rx, h * 0.42 - 0.3, rz, alongZ ? thick : span, h, alongZ ? span : thick);
+      cliffs.add(M.rock, rx, h * 0.42 - 0.3, rz, alongZ ? thick : span, h, alongZ ? span : thick, n1 > .5 ? Math.PI : 0);
       if (n1 > 0.45) {
         const sH = h + 0.8 + n2 * 1.4;
-        batch.add(M.rock, rx + (alongZ ? fixedSign * 0.9 : 1.1), sH * 0.4 - 0.3, rz + (alongZ ? 1.1 : fixedSign * 0.9), alongZ ? thick * 0.72 : span * 0.55, sH, alongZ ? span * 0.55 : thick * 0.72);
+        cliffs.add(M.rock, rx + (alongZ ? fixedSign * 0.9 : 1.1), sH * 0.4 - 0.3, rz + (alongZ ? 1.1 : fixedSign * 0.9), alongZ ? thick * 0.72 : span * 0.55, sH, alongZ ? span * 0.55 : thick * 0.72, n1 > .5 ? 0 : Math.PI);
       }
     }
   };
@@ -609,9 +613,11 @@ export function buildIsland(scene, options = {}) {
       proxies[c.kind].add(M.barrel, c.x, c.baseY + c.h / 2, c.z, c.w, c.h, c.d);
     } else {
       const mat = c.kind === 'sandbag' ? M.sandbag : M.rock;
-      batch.add(mat, c.x, c.baseY + c.h / 2, c.z, c.w, c.h, c.d);
+      (c.kind === "rock" ? boulders : batch).add(mat, c.x, c.baseY + c.h / 2, c.z, c.w, c.h, c.d);
     }
   }
+  cliffs.build(root);
+  boulders.build(root);
   groundBatch.build(root, { castShadow: false, receiveShadow: true });
   batch.build(root, { castShadow: true, receiveShadow: true });
   for (const kind of Object.keys(proxies)) {
@@ -623,9 +629,10 @@ export function buildIsland(scene, options = {}) {
   const palms = layout.trees.filter((t) => t[3] === 1);
   const pineTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.28, 3.8, 6).translate(0, 1.9, 0), M.trunk, Math.max(1, pines.length));
   const palmTrunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.14, 0.24, 3.8, 6).translate(0, 1.9, 0), M.trunk, Math.max(1, palms.length));
-  const pineCans = new THREE.InstancedMesh(new THREE.ConeGeometry(1.9, 3.8, 7), M.foliage, Math.max(1, pines.length));
+  M.foliage.vertexColors = true;
+  const pineCans = new THREE.InstancedMesh(pineCrown(tier === 'low'), M.foliage, Math.max(1, pines.length));
   const palmCans = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.85, 0), M.foliage, Math.max(1, palms.length));
-  pineTrunks.castShadow = true;
+  pineCans.castShadow = pineTrunks.castShadow = true;
   palmTrunks.castShadow = true;
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
