@@ -220,7 +220,7 @@ export class Weapon {
           });
           for (const arm of keep) model.add(arm.clone(true));
         }
-        if (pistol) { model.scale.setScalar(.68); model.position.set(.24, -.23, -.55); }
+        if (pistol) { model.scale.setScalar(.68); model.position.set(...(spec.viewOrigin || [.24, -.23, -.55])); }
         else model.position.set(0.27, -0.27, -0.55);
         // v0.9: never show the cut end of a sleeve (see ViewArms.js).
         extendViewArms(model, eyeInModelSpace(model));

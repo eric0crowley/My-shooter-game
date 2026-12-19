@@ -12,7 +12,7 @@ export const WEAPON_MODELS = {
   ],
   pistol: [
     { id: 'deagle', name: 'دیگل D-50', source: 'dustline', stats: {}, blurb: 'ضربهٔ سنگین' },
-    { id: 'makarov', name: 'ماکاروف PM', source: 'cc0-guns', file: 'third-party/cc0-guns/makarov.glb', rig: 'pistol', offset: [0, -.2, .02], gunScale: 1.7, muzzle: .1, stats: { damage: .76, fireRate: .7, spread: .85, mag: 9, reload: .8, recoil: .72 }, blurb: 'شلیک سریع، خشاب‌گذاری سریع' },
+    { id: 'makarov', name: 'ماکاروف PM', source: 'cc0-guns', file: 'third-party/cc0-guns/makarov.glb', rig: 'pistol', viewOrigin: [.17, -.075, -.49], offset: [0, -.2, .02], gunScale: 1.7, muzzle: .1, stats: { damage: .76, fireRate: .7, spread: .85, mag: 9, reload: .8, recoil: .72 }, blurb: 'شلیک سریع، خشاب‌گذاری سریع' },
   ],
   shotgun: [
     { id: 'pump', name: 'شات‌گان تاکتیکی', source: 'openstrike', stats: {}, blurb: 'پخش زیاد، نزدیک' },

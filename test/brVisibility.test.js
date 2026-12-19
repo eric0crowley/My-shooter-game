@@ -125,6 +125,16 @@ test('P0 4.3: EnemyManager.setRigged -> attachOwnRig equips both soldier & immor
       enemy.animate(0.005); // throttled step -> lod.update === false, syncWeaponPose still runs
       assert.equal(actor.botRifleStage.foldedArms, false);
 
+      // Unarmed BR players must not see a phantom rifle on a throttled rig.
+      enemy.setGunVisible(false);
+      enemy.animate(.005);
+      assert.equal(actor.gun.visible,false);
+      assert.equal(actor.getHeldGunPose(),null);
+      assert.equal(actor.botRifleStage.foldedArms,true);
+      enemy.setGunVisible(true);
+      enemy.animate(.005);
+      assert.equal(actor.gun.visible,true);
+
       // 4) brDowned folds arms & smoothly drops IK weight toward 0
       enemy.brDowned = true;
       const wBefore = actor.botRifleStage.soldierLobbyRifle.weight;
@@ -163,8 +173,8 @@ test('P0 4.3: protected FPP viewmodel and base character GLB files remain unmodi
     'src/characters/RifleRig.js': '4197723148d762b36b7f50bf5cd6bc3a4cbfb9a14b73e434a8c9f11fa3825f46',
     'src/player/SkinViewArms.js': 'bb130c120b912b7c03db00cebb38326050864c9efe481138e421d12e6fc6a517',
     'src/player/ViewCalibration.js': 'b8e736b654018fdca49a96211ab9bc15bd15b7f81c31b181740f24329621b489',
-    // Reviewed: shotgun-only loading port presentation; calibration, assets and aim unchanged.
-    'src/player/Weapon.js': 'cd27a08bf0dc28402b044ff0f3bc0b62905d046085f16b4ca1376613912e64eb',
+    // Reviewed: optional per-model pistol origin; calibration, assets and aim unchanged.
+    'src/player/Weapon.js': 'c6298ad9b7b97ba7b6a5988f44620a842de64b991a88ae878e86e19e6f8fbbc2',
   };
   for (const [rel, sha] of Object.entries(expected)) {
     const actual = createHash('sha256').update(readFileSync(new URL('../' + rel, import.meta.url))).digest('hex');

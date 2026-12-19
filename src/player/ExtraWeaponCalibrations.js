@@ -43,7 +43,7 @@ export const EXTRA_WEAPON_PROFILES = freeze({
   },
   makarov: {
     family: 'pistol',
-    elbows: { r: 85, l: 138 },
+    elbows: { r: 110, l: 112 },
     poles: { r: [0.8, -1.0, 0.0], l: [-0.9, -1.0, 0.0] },
     rWristOverride: [0.024, -0.228, 0.082],
     lWristOverride: [-0.028, -0.248, 0.055],
