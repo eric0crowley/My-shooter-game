@@ -163,8 +163,8 @@ test('P0 4.3: protected FPP viewmodel and base character GLB files remain unmodi
     'src/characters/RifleRig.js': '4197723148d762b36b7f50bf5cd6bc3a4cbfb9a14b73e434a8c9f11fa3825f46',
     'src/player/SkinViewArms.js': 'bb130c120b912b7c03db00cebb38326050864c9efe481138e421d12e6fc6a517',
     'src/player/ViewCalibration.js': 'b8e736b654018fdca49a96211ab9bc15bd15b7f81c31b181740f24329621b489',
-    // Reviewed change: fire intent and loadout stat invalidation; viewmodel unchanged.
-    'src/player/Weapon.js': '84a7d90d6ecde57786073c3e8cd19e360d9638f9950b33888e02d09e7cf5e659',
+    // Reviewed: shell-count driven reload impulse; calibration, assets and aim unchanged.
+    'src/player/Weapon.js': 'b980b8bf2adca652858f5514f16dca05e65162c327a82c695c418c7898a8edd6',
   };
   for (const [rel, sha] of Object.entries(expected)) {
     const actual = createHash('sha256').update(readFileSync(new URL('../' + rel, import.meta.url))).digest('hex');

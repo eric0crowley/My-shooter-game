@@ -1,3 +1,4 @@
+import { shellPush } from './ShellCycle.js';
 import * as THREE from 'three';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -509,6 +510,7 @@ export class Weapon {
     w.reloading = true;
     this.autoCadenceWeapon = null;
     w.reloadRemaining = w.reload;
+    w.reloadBeat = { shells: Math.min(w.mag - w.ammo, this.ammoSupply ? this.ammoSupply[w.id] : w.mag) };
     this.inspectT = 0;
     if (this.onReload) this.onReload(w.id);
   }
@@ -815,9 +817,8 @@ export class Weapon {
     // actual moving meshes on the very next idle frame (including the pistol).
     if (this.parts) parts.dirty = true;
     if (id === 'shotgun') {
-      // shells pushed in one by one: three short upward shoves
-      const shells = Math.sin(ss(.2, .8, t) * Math.PI * 3);
-      a.py += .012 * Math.max(0, shells) * tilt; a.rx += .05 * Math.max(0, shells) * tilt;
+      const push = shellPush(t, this.current?.reloadBeat?.shells);
+      a.py += .012 * push * tilt; a.rx += .05 * push * tilt;
       const pump = ss(.84, .9, t) * (1 - ss(.9, .97, t));
       a.pz += .035 * pump; a.rx += .05 * pump;
       if (parts.pumpNode && parts.pumpHome) parts.pumpNode.position.z = parts.pumpHome.z + .06 * pump;

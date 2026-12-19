@@ -1,3 +1,4 @@
+import { handTargetsForRig } from './ViewCalibration.js';
 import * as THREE from 'three';
 import { SkinViewArms, waitForOwnRigArms } from './SkinViewArms.js';
 import { VIEW_LAYER } from './ViewArms.js';
@@ -115,10 +116,14 @@ export function createFppArmsController({
     const modelId = currentWeaponModelId();
     const weaponId = weapon.current?.id || null;
     const reach = arms?.reach0 ? arms.reach0 * (arms.scale || 1) : null;
+    const rig = arms?.rig?.rigName;
     let cached = calibratedCache.get(rawTargets);
-    if (!cached || cached.modelId !== modelId || cached.weaponId !== weaponId) {
+    if (!cached || cached.modelId !== modelId || cached.weaponId !== weaponId || cached.rig !== rig || cached.reach !== reach) {
       const next = applyExtraCalibration(rawTargets, { modelId, weaponId, armReach: reach });
-      cached = { modelId, weaponId, targets: next };
+      // Resolve per-rig grip once, BEFORE choreography. Otherwise SkinViewArms
+      // reapplies the static wrist after reload IK and erases the entire reach.
+      const resolved = handTargetsForRig(next, rig);
+      cached = { modelId, weaponId, rig, reach, targets: resolved === next ? next : { ...resolved, rigWrists: null } };
       calibratedCache.set(rawTargets, cached);
     }
     return cached.targets;

@@ -276,3 +276,36 @@ test('E1/E2: owner visibility policy and feature-flagged FPP lower-body sample h
   assert.equal(arm.scale.x, 1);
   assert.equal(gun.visible, true);
 });
+
+test('support wrist is continuous across reload boundaries for calibrated sockets',()=>{
+  for(const id of ['rifle','shotgun','sniper','pistol']) {
+    const ctl=createReloadHandPoseController();
+    const targets={l:{wrist:new THREE.Vector3()},r:{wrist:new THREE.Vector3()},
+      reloadSockets:{mag:[0,-.08,-.22],pump:[0,-.03,-.28],bolt:[.04,.05,-.12]}};
+    const current={id,reloading:true,reload:1,reloadBeat:{shells:6}};
+    const at=p=>{current.reloadRemaining=1-p;return ctl.resolve({current},targets).l.wrist.clone();};
+    for(const t of [.14,.28,.52,.74,.8,.88,.94,1]) {
+      const jump=at(t-.00001).distanceTo(at(t+.00001));
+      assert.ok(jump<.001,`${id} ${t}: ${jump}m`);
+    }
+  }
+});
+
+test('UAL grip calibration survives idle but cannot overwrite the animated support wrist',async()=>{
+  const {handTargetsForRig}=await import('../src/player/ViewCalibration.js');
+  const raw={r:{wrist:new THREE.Vector3()},l:{wrist:new THREE.Vector3(0,0,-.2)},rigWrists:{ual:{l:new THREE.Vector3(0,-.04,-.24)}}};
+  const current={id:'shotgun',reload:2,reloadRemaining:1,reloading:false};
+  const weapon={current,loadout:{shotgun:{model:'pump'}},viewInstance:new THREE.Group(),setSkinArms(){}};
+  weapon.viewInstance.userData.handTargets=raw;
+  const wrists=[];
+  class Arms {
+    constructor(){this.ok=true;this.group=new THREE.Group();this.rig={rigName:'ual'};}
+    update(_,targets){wrists.push(handTargetsForRig(targets,'ual').l.wrist.clone());}
+  }
+  const ctl=createFppArmsController({camera:new THREE.Group(),weapon,SkinViewArmsClass:Arms,waitForOwnRig:()=>false});
+  const tick=()=>ctl.update(.016,{running:true,playerBodyCtl:{actor:{operatorSkin:{id:'test'}}},viewPresentationState:()=>({showFppSkinArms:true})});
+  tick();current.reloading=true;tick();current.reloading=false;tick();
+  assert.ok(wrists[0].equals(raw.rigWrists.ual.l));
+  assert.ok(wrists[1].distanceTo(wrists[0])>.04);
+  assert.ok(wrists[2].equals(wrists[0]));
+});

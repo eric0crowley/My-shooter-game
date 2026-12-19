@@ -1,3 +1,4 @@
+import { shellPush } from './ShellCycle.js';
 import * as THREE from 'three';
 
 function smoothstep(edge0, edge1, x) {
@@ -18,7 +19,7 @@ export function resolveReloadPhase({ reloading = false, reloadRemaining = 0, rel
   const progress = Math.max(0, Math.min(1, 1 - rem / total));
 
   if (weaponId === 'shotgun') {
-    if (progress < 0.14) return { active: true, phase: 'start', progress, supportWeight: smoothstep(0, 0.14, progress) * 0.4, socket: 'mag' };
+    if (progress < 0.14) return { active: true, phase: 'start', progress, supportWeight: smoothstep(0, 0.14, progress) * 0.85, socket: 'mag' };
     if (progress < 0.80) return { active: true, phase: 'mag-in', progress, supportWeight: 0.85, socket: 'mag' };
     if (progress < 0.94) return { active: true, phase: 'bolt', progress, supportWeight: 1, socket: 'pump' };
     return { active: true, phase: 'regrip', progress, supportWeight: 1 - smoothstep(0.94, 1, progress), socket: 'grip' };
@@ -43,7 +44,6 @@ export function resolveReloadPhase({ reloading = false, reloadRemaining = 0, rel
 }
 
 const _magWorld = new THREE.Vector3();
-const _pumpWorld = new THREE.Vector3();
 const _invInst = new THREE.Matrix4();
 
 function nodeLocalInInstance(node, viewInstance, out) {
@@ -63,6 +63,7 @@ function nodeLocalInInstance(node, viewInstance, out) {
 export function createReloadHandPoseController() {
   const scratchLeftWrist = new THREE.Vector3();
   const scratchGoal = new THREE.Vector3();
+  const mechanism = new THREE.Vector3();
   let lastWeaponId = null;
   let lastPhase = 'idle';
 
@@ -95,55 +96,40 @@ export function createReloadHandPoseController() {
     const fallbacks = targets.reloadSockets || {};
     const baseWrist = targets.l.wrist;
 
-    // Resolve interaction socket in viewInstance local space.
-    let hasGoal = false;
-    if (state.socket === 'bolt') {
-      if (parts.boltNode && nodeLocalInInstance(parts.boltNode, inst, scratchGoal)) {
-        scratchGoal.x -= 0.025;
-        scratchGoal.y -= 0.015;
-        hasGoal = true;
-      } else if (fallbacks.bolt) {
-        scratchGoal.copy(baseWrist).add({ x: fallbacks.bolt[0], y: fallbacks.bolt[1], z: fallbacks.bolt[2] });
-        hasGoal = true;
-      }
-    } else if (state.socket === 'pump') {
-      if (parts.pumpNode && nodeLocalInInstance(parts.pumpNode, inst, _pumpWorld)) {
-        const pull = smoothstep(0.80, 0.88, state.progress) * (1 - smoothstep(0.88, 0.94, state.progress));
-        scratchGoal.copy(_pumpWorld);
-        scratchGoal.y -= 0.03;
-        scratchGoal.z += 0.07 * pull;
-        hasGoal = true;
-      } else if (fallbacks.pump) {
-        scratchGoal.copy(baseWrist).add({ x: fallbacks.pump[0], y: fallbacks.pump[1], z: fallbacks.pump[2] });
-        hasGoal = true;
-      }
+    // Evaluate the handoff from absolute reload time, not the previous frame.
+    // Retain the mechanism through regrip: supportWeight releases it to grip.
+    const shotgun = cur.id === 'shotgun';
+    const t = state.progress;
+    const transfer = shotgun ? smoothstep(.80,.86,t) : smoothstep(.68,.81,t);
+    const liveMag = nodeLocalInInstance(parts.magNode, inst, _magWorld);
+    if (liveMag) {
+      scratchGoal.copy(_magWorld);
+      scratchGoal.y -= .04;
+    } else if (fallbacks.mag) {
+      scratchGoal.fromArray(fallbacks.mag).add(baseWrist);
     } else {
-      if (parts.magNode && nodeLocalInInstance(parts.magNode, inst, _magWorld)) {
-        scratchGoal.copy(_magWorld);
-        scratchGoal.y -= 0.04;
-        hasGoal = true;
-      } else if (fallbacks.mag) {
-        scratchGoal.copy(baseWrist).add({ x: fallbacks.mag[0], y: fallbacks.mag[1], z: fallbacks.mag[2] });
-        hasGoal = true;
-      }
+      scratchGoal.set(baseWrist.x + .02, baseWrist.y - .14, baseWrist.z + .09);
     }
-
-    if (!hasGoal) {
-      // Safe generic magazine drop arc beneath the receiver if no node or fallback exists.
-      scratchGoal.set(baseWrist.x + 0.02, baseWrist.y - 0.14, baseWrist.z + 0.09);
+    if (shotgun) {
+      scratchGoal.y -= .045 * (1 - shellPush(t, cur.reloadBeat?.shells));
+    } else if (!liveMag) {
+      scratchGoal.y -= .09 * smoothstep(.28,.44,t) * (1 - smoothstep(.52,.72,t));
     }
-
-    // Add downward drop dip during mag-out / mag-in when using static fallback offsets.
-    if (state.phase === 'mag-out' && !parts.magNode) {
-      const dip = smoothstep(0.28, 0.44, state.progress);
-      scratchGoal.y -= 0.09 * dip;
-    } else if (state.phase === 'mag-in' && !parts.magNode) {
-      const lift = smoothstep(0.52, 0.72, state.progress);
-      scratchGoal.y -= 0.09 * (1 - lift);
+    if (transfer > 0) {
+      const node = shotgun ? parts.pumpNode : parts.boltNode;
+      const offset = shotgun ? fallbacks.pump : fallbacks.bolt;
+      if (nodeLocalInInstance(node, inst, mechanism)) {
+        // The moving socket already includes the mechanical travel.
+        mechanism.x -= shotgun ? 0 : .025;
+        mechanism.y -= shotgun ? .03 : .015;
+      } else if (offset) {
+        mechanism.fromArray(offset).add(baseWrist);
+      } else mechanism.copy(baseWrist);
+      scratchGoal.lerp(mechanism, transfer);
     }
 
     const motionScale = reduceMotion ? 0.45 : 1;
-    const w = Math.max(0, Math.min(1, state.supportWeight * motionScale));
+    const w = Math.max(0, Math.min(1, (shotgun && t >= .8 ? state.supportWeight * (.85 + .15 * transfer) : state.supportWeight) * motionScale));
     scratchLeftWrist.copy(baseWrist).lerp(scratchGoal, w);
 
     return {

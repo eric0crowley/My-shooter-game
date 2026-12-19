@@ -65,7 +65,7 @@ export const EXTRA_WEAPON_PROFILES = freeze({
     lFingerOverride: [0.88, 0.12, -0.45],
     lPalmOverride: [-0.14, 0.99, 0.00],
     rigWrists: { ual: { l: [-0.026, -0.054, -0.245] } },
-    reloadSockets: { mag: [0.0, -0.08, -0.22], pump: [0.0, -0.03, -0.28] },
+    reloadSockets: { mag: [0.005, -0.055, 0.145], pump: [0.0, -0.015, 0.015] },
     reachLimit: 0.52,
   },
   classic: {
@@ -79,7 +79,7 @@ export const EXTRA_WEAPON_PROFILES = freeze({
     lFingerOverride: [0.88, 0.12, -0.45],
     lPalmOverride: [-0.14, 0.99, 0.00],
     rigWrists: { ual: { l: [-0.028, -0.054, -0.240] } },
-    reloadSockets: { mag: [0.0, -0.08, -0.22], pump: [0.0, -0.03, -0.28] },
+    reloadSockets: { mag: [0.005, -0.06, 0.135], pump: [0.0, -0.015, 0.012] },
     reachLimit: 0.52,
   },
   r700: {

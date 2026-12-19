@@ -1,3 +1,4 @@
+import { shellCycle } from './ShellCycle.js';
 import * as THREE from 'three';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -141,88 +142,53 @@ export class DamageFlinchController {
  * ReloadHands.js phase progression and stops cleanly on reload cancel/switch.
  */
 export function createReloadAudioSync({ resolveReloadPhase, soundEffects, onStage = null } = {}) {
-  let lastWeaponId = null;
-  let magOutPlayed = false;
-  let magInPlayed = false;
-  let boltPlayed = false;
-  let shotgunShellBucket = -1;
-
+  // Each reload owns its cues even if the player holsters and returns to it.
+  // Weak keys avoid retaining old weapons or writing audio state into gameplay.
+  let played = new WeakMap();
+  let fallback = null;
   function reset() {
-    lastWeaponId = null;
-    magOutPlayed = false;
-    magInPlayed = false;
-    boltPlayed = false;
-    shotgunShellBucket = -1;
+    played = new WeakMap();
+    fallback = null;
   }
 
   function update({
     reloading = false,
     reloadRemaining = 0,
+    reloadBeat = null,
     reloadTotal = 1.4,
     weaponId = 'rifle',
     modelId = null,
     paused = false,
     playerDead = false,
   } = {}) {
-    if (paused || playerDead || !reloading || !resolveReloadPhase) {
-      reset();
+    if (paused) return null;
+    if (playerDead || !reloading || !resolveReloadPhase) {
+      fallback = null;
       return null;
-    }
-    if (weaponId !== lastWeaponId) {
-      reset();
-      lastWeaponId = weaponId;
     }
     const state = resolveReloadPhase({ reloading, reloadRemaining, reloadTotal, weaponId });
-    if (!state.active) {
-      reset();
-      return null;
+    if (!state.active) return null;
+    const shotgun = weaponId === 'shotgun';
+    let stage = state.phase;
+    if (shotgun ? stage === 'start' : stage === 'release') stage = 'mag-out';
+    if (!['mag-out','mag-in','bolt'].includes(stage)) return null;
+    let cues = reloadBeat ? played.get(reloadBeat) : fallback;
+    if (!cues || cues.weaponId !== weaponId) {
+      cues = { weaponId, lastShell: -1 };
+      if (reloadBeat) played.set(reloadBeat, cues);
+      else fallback = cues;
     }
-
-    if (weaponId === 'shotgun') {
-      if (state.phase === 'start' && !magOutPlayed) {
-        magOutPlayed = true;
-        soundEffects?.reloadStage?.('mag-out', weaponId, modelId, reloadTotal);
-        onStage?.('mag-out', weaponId);
-        return 'mag-out';
-      }
-      if (state.phase === 'mag-in') {
-        const bucket = Math.floor(Math.max(0, state.progress - 0.14) / 0.18);
-        if (bucket > shotgunShellBucket) {
-          shotgunShellBucket = bucket;
-          magInPlayed = true;
-          soundEffects?.reloadStage?.('mag-in', weaponId, modelId, reloadTotal);
-          onStage?.('mag-in', weaponId);
-          return 'mag-in';
-        }
-      }
-      if (state.phase === 'bolt' && !boltPlayed) {
-        boltPlayed = true;
-        soundEffects?.reloadStage?.('bolt', weaponId, modelId, reloadTotal);
-        onStage?.('bolt', weaponId);
-        return 'bolt';
-      }
-      return null;
+    if (shotgun && stage === 'mag-in') {
+      const bucket = Math.floor(shellCycle(state.progress, reloadBeat?.shells) - .5);
+      if (bucket <= cues.lastShell) return null;
+      cues.lastShell = bucket;
+    } else {
+      if (cues[stage]) return null;
+      cues[stage] = true;
     }
-
-    if ((state.phase === 'release' || state.phase === 'mag-out') && !magOutPlayed) {
-      magOutPlayed = true;
-      soundEffects?.reloadStage?.('mag-out', weaponId, modelId, reloadTotal);
-      onStage?.('mag-out', weaponId);
-      return 'mag-out';
-    }
-    if (state.phase === 'mag-in' && !magInPlayed) {
-      magInPlayed = true;
-      soundEffects?.reloadStage?.('mag-in', weaponId, modelId, reloadTotal);
-      onStage?.('mag-in', weaponId);
-      return 'mag-in';
-    }
-    if (state.phase === 'bolt' && !boltPlayed) {
-      boltPlayed = true;
-      soundEffects?.reloadStage?.('bolt', weaponId, modelId, reloadTotal);
-      onStage?.('bolt', weaponId);
-      return 'bolt';
-    }
-    return null;
+    soundEffects?.reloadStage?.(stage, weaponId, modelId, reloadTotal);
+    onStage?.(stage, weaponId);
+    return stage;
   }
 
   return { update, reset };

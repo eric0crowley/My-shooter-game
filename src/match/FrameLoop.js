@@ -171,6 +171,7 @@ export function createFrameRunner({ state, deps }) {
       scoped: !!weapon.scoped && (weapon.aimBlend || 0) > 0.5,
     });
     reloadAudioSync?.update({
+      reloadBeat: weapon.current?.reloadBeat,
       reloading: !!weapon.reloading,
       reloadRemaining: weapon.current?.reloadRemaining,
       reloadTotal: weapon.current?.reload,

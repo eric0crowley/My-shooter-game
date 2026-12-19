@@ -199,3 +199,19 @@ test('AAA-P1-2 wiring: FrameLoop, Lifecycle, and main.js stay coherent and rende
   assert.match(lifecycleSrc, /damageFlinch\?\.reset\?\.\(\)/);
   assert.match(lifecycleSrc, /reloadAudioSync\?\.reset\?\.\(\)/);
 });
+
+test('shotgun insertion events track actual load and survive pause and re-equip',()=>{
+  for(const hz of [30,60,90,120]) for(const shells of [1,2,5,6]) {
+    const reloadBeat={shells};
+    const events=[];
+    const sync=createReloadAudioSync({resolveReloadPhase,onStage:s=>events.push(s)});
+    for(let i=0;i<=hz*2;i++) {
+      const args={weaponId:'shotgun',reloadBeat,reloading:true,reloadTotal:2,reloadRemaining:2-i/hz};
+      sync.update(args);
+      sync.update({...args,paused:true});
+      if(i===hz) sync.update({weaponId:'rifle',reloading:false});
+      sync.update(args);
+    }
+    assert.deepEqual(events,['mag-out',...Array(shells).fill('mag-in'),'bolt']);
+  }
+});

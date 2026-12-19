@@ -9,7 +9,7 @@ const guns=Object.fromEntries(Object.entries(WEAPON_MODELS).flatMap(([slot,model
 const dir='.cache/session-qa';
 await mkdir(dir,{recursive:true});
 const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false},plugins:[{name:'session-fixture',transform(code,id){
-  if(id.endsWith('/src/main.js')) return code+`\nwindow.fixture={weapon,player,get mode(){return activeMode},get map(){return currentMapId},get ranking(){return ffaRanking(ffaState.leaderboard())},endGame};`;
+  if(id.endsWith('/src/main.js')) return code+`\nwindow.fixture={weapon,player,sync:reloadAudioSync,get mode(){return activeMode},get map(){return currentMapId},get ranking(){return ffaRanking(ffaState.leaderboard())},endGame};`;
 }}]});
 await server.listen();
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']});
@@ -49,14 +49,44 @@ try {
         // Capture the transition even when the shortest reload finishes between polls.
         await page.evaluate(()=>{
           const w=window.fixture.weapon,previous=w.onReload;
+          if(w.current.id==='shotgun') {
+            const sync=window.fixture.sync, update=sync.update;
+            window.fixture.cues=[];
+            sync.update=args=>{
+              const cue=update(args);
+              if(cue) window.fixture.cues.push(cue);
+              return cue;
+            };
+          }
           w.onReload=id=>{
             if(w.current.reloading && w.ammo<w.maxAmmo)window.fixture.startedReload=id;
             previous?.call(w,id);
           };
         });
+        if(process.env.RELOAD_REVIEW==='1') await page.evaluate(()=>{
+          const w=window.fixture.weapon, step=w.update;
+          window.fixture.stopAt=.47;
+          w.update=function(...args){
+            const p=1-this.current.reloadRemaining/this.current.reload;
+            this.reloadSpeed=this.current.reloading && p>=window.fixture.stopAt ? 1e-8 : .25;
+            return step.apply(this,args);
+          };
+        });
         await page.tap('#touch-reload');
         await page.waitForFunction(slot=>window.fixture.startedReload===slot,slot);
+        if(process.env.RELOAD_REVIEW==='1') {
+          for(const phase of [.47,.74,.86]) {
+            await page.evaluate(p=>{window.fixture.stopAt=p;},phase);
+            await page.waitForFunction(p=>{const w=window.fixture.weapon.current;return w.reloading && 1-w.reloadRemaining/w.reload>=p;},phase,{timeout:90000});
+            await shot(`reload-${phase}`);
+          }
+          await page.evaluate(()=>{window.fixture.stopAt=2;});
+        }
         await page.waitForFunction(()=>{const w=window.fixture.weapon;return !w.current.reloading && w.ammo===w.maxAmmo;});
+        if(slot==='shotgun') {
+          const cues=await page.evaluate(()=>window.fixture.cues);
+          assert.deepEqual(cues,['mag-out','mag-in','bolt']);
+        }
       } else {
         // Inject only the terminal result, testing settlement and menu, not mode balance.
         await page.evaluate(mode=>{
