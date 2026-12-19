@@ -230,10 +230,10 @@ float qbox(vec2 p, vec2 c, vec2 s){ vec2 d = abs(p - c) - s; return max(d.x, d.y
 }
 
 function createRoadMaterial(texLoader = null, assetUrl = null) {
-  const map = texLoader && assetUrl ? loadMapTex(texLoader, assetUrl('assets/alcatraz/weathered-road.jpg'), 0.14, 0.14, true) : null;
-  const normalMap = texLoader && assetUrl ? loadMapTex(texLoader, assetUrl('assets/alcatraz/gravel_concrete_03-normal-512.jpg'), 0.14, 0.14, false) : null;
+  const map = texLoader && assetUrl ? loadMapTex(texLoader, assetUrl('assets/alcatraz/weathered-road.jpg'), 1, 1, true) : null;
+  const normalMap = texLoader && assetUrl ? loadMapTex(texLoader, assetUrl('assets/alcatraz/gravel_concrete_03-normal-512.jpg'), 1, 1, false) : null;
   const mat = new THREE.MeshStandardMaterial({
-    color: map ? 0x9c9890 : 0x55555a,
+    color: map ? 0xf5f5fa : 0x55555a,
     ...(map ? { map } : {}),
     ...(normalMap ? { normalMap, normalScale: new THREE.Vector2(0.55, 0.55) } : {}),
     roughness: 0.92,
@@ -252,10 +252,13 @@ float rh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
 float rn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(rh(i), rh(i + vec2(1, 0)), f.x), mix(rh(i + vec2(0, 1)), rh(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 { vec2 p = vWP.xz; float n = rn(p*.08)*.5 + rn(p*.5)*.3 + rn(p*3.)*.2;
-  diffuseColor.rgb = vec3(.30, .30, .31)*(.8 + .4*n);
+  #ifndef USE_MAP
+    diffuseColor.rgb = vec3(.30, .30, .31);
+  #endif
+  diffuseColor.rgb *= .8 + .4*n;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.44, .41, .37), smoothstep(.62, .8, rn(p*.03 + 9.))*.55); }`);
   };
-  mat.customProgramCacheKey = () => 'qaen-road-v2';
+  mat.customProgramCacheKey = () => 'qaen-road-v3';
   return mat;
 }
 

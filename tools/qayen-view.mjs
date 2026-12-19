@@ -31,15 +31,15 @@ try {
     if (invalid) throw Error(`Invalid materials on ${invalid} meshes`);
     const props = scene.getObjectByName("qayen-real-props");
     if(world.stats.assets.glbsLoaded !== 9 || !props.children.length) throw Error("Missing Qayen props");
-    window.drawView = ([x,y,z])=>{
+    window.drawView = ([x,y,z,...target])=>{
       camera.position.set(x,y,z);
-      camera.lookAt(-15, y>10 ? 6 : 4,0);
+      camera.lookAt(...(target.length ? target : [-15, y>10 ? 6 : 4,0]));
       world.update(0,camera.position);
       renderer.render(scene,camera);
       return {...renderer.info.render};
     };
   });
-  for(const [name,pos] of Object.entries({street:[-3,1.7,2],roof:[-2,18,17],square:[5,1.7,-5]})) {
+  for(const [name,pos] of Object.entries({road:[57,1.7,37,57,0,28],street:[-3,1.7,2],roof:[-2,18,17],square:[5,1.7,-5]})) {
     const stats = await page.evaluate(p=>window.drawView(p),pos);
     console.log(name,stats);
     assert.ok(stats.triangles > 0 && stats.triangles < 150000, `${name}: medium triangle budget`);

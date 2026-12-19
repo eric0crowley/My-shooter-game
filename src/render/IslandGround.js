@@ -2,7 +2,7 @@
 // no overlapping decals, new draw calls or changes to the collision heightfield.
 export function applyIslandGround(material, gravel, sand) {
   if (!gravel || !sand || !material.map) return;
-  material.customProgramCacheKey = () => 'island-surface-v1';
+  material.customProgramCacheKey = () => 'island-surface-v2';
   material.onBeforeCompile = shader => {
     shader.uniforms.islandGravel = { value: gravel };
     shader.uniforms.islandSand = { value: sand };
@@ -37,6 +37,12 @@ aggregate = mix(aggregate,vec3(.76,.45,.08),line * clamp(.66 + wear,.08,.88));
 diffuseColor.rgb *= 1. + wear * .31;
 diffuseColor.rgb = mix(diffuseColor.rgb, sand * vec3(.96,.84,.68),beach);
 diffuseColor.rgb = mix(diffuseColor.rgb, aggregate,road * .94);
+`).replace('#include <normal_fragment_maps>', `
+#include <normal_fragment_maps>
+#ifdef USE_NORMALMAP_TANGENTSPACE
+  // Fade leaf relief with the same coverage as the grass albedo.
+  normal = normalize(mix(normal, nonPerturbedNormal, max(beach, road)));
+#endif
 `);
   };
 }
