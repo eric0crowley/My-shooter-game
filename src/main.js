@@ -158,9 +158,12 @@ let pendingAutoStart = null;
 let loadingMatchPrepared = false, loadingMatchRejected = false, fatalBootFailure = false, menuFrameRendered = false, bootSentinelCleared = false;
 const { storage: bootStorage, sessionStore: bootSession, recovery: bootRecovery } = bootstrapSafeBoot({ win: window, hist: history, loc: location });
 const loadingReadiness = new LoadingReadiness(['runtime', 'world', 'menu']);
-const bootDiagnostics = new BootDiagnostics();
+const traceBoot = new URLSearchParams(location.search).has('boottrace');
+const bootDiagnostics = new BootDiagnostics({
+  onEvent: traceBoot ? ({stage, atMs}) => console.info(`ROF_BOOT ${stage} ${atMs}`) : null,
+});
 bootDiagnostics.mark('boot');
-if (new URLSearchParams(location.search).has('boottrace')) window.__rofBootDiagnostics = () => bootDiagnostics.snapshot(loadingReadiness.pending);
+if (traceBoot) window.__rofBootDiagnostics = () => bootDiagnostics.snapshot(loadingReadiness.pending);
 try { showLoadingTip(document, loadSettings(bootStorage).lang); } catch { showLoadingTip(document, 'fa', null); }
 const loadingLang = (() => { try { return loadSettings(bootStorage).lang; } catch { return 'fa'; } })();
 const oneShotStart = consumeOneShotStart(location.href, url => history.replaceState(history.state, '', url), id => MODE_CARDS.some(m => m.id === id));

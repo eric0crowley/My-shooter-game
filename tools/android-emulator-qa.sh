@@ -23,7 +23,9 @@ report_failure() {
       fi
       # Keep the first cause and last WebView state ahead of repetitive stack frames.
       grep -Em1 'AssertionError|TimeoutException|Exception:|Error:' /tmp/game-gradle.log | cut -c1-450 | sed 's/^/::error::/' || true
-      grep 'GameQA' /tmp/game-runtime.log | tail -2 | cut -c1-450 | sed 's/^/::error::/' || true
+      # Only emit stage names and elapsed times, never arbitrary console content.
+      grep -Eo 'ROF_BOOT [a-z0-9-]+ [0-9]+' /tmp/game-runtime.log | tail -5 | sed 's/^/::notice::/' || true
+      grep 'GameQA'  /tmp/game-runtime.log | tail -2 | cut -c1-450 | sed 's/^/::error::/' || true
       grep -E 'FATAL EXCEPTION|Fatal signal|OutOfMemory|ANR in' /tmp/game-runtime.log | tail -2 | sed 's/^/::error::/' || true
       timeout 10s adb logcat -d -s GameQA:I AndroidRuntime:E TestRunner:E chromium:E | tail -6 | while read -r line; do
         echo "::error::${line:0:350}"
@@ -87,7 +89,7 @@ stage=install-test
 timeout 45s adb install -r -t androidTest/debug/app-debug-androidTest.apk
 stage=instrumentation
 # Stream off-device: an emulator crash destroys its in-memory log buffer.
-adb logcat -v threadtime GameQA:I AndroidRuntime:E TestRunner:I ActivityManager:W libc:F chromium:E '*:S' >/tmp/game-runtime.log 2>&1 &
+adb logcat -v threadtime GameQA:I AndroidRuntime:E TestRunner:I ActivityManager:W libc:F Capacitor/Console:I chromium:I '*:S' >/tmp/game-runtime.log 2>&1 &
 logpid=$!
 echo "::notice::Starting packaged WebView test"
 # am instrument can exit zero for a failed test. Require the JUnit success footer.
