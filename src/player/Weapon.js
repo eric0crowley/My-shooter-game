@@ -818,6 +818,8 @@ export class Weapon {
     if (this.parts) parts.dirty = true;
     if (id === 'shotgun') {
       const push = shellPush(t, this.current?.reloadBeat?.shells);
+      // Present the loading port above the touch ammo strip during insertion.
+      a.py += .184 * tilt; a.px -= .046 * tilt; a.rx -= .095 * tilt;
       a.py += .012 * push * tilt; a.rx += .05 * push * tilt;
       const pump = ss(.84, .9, t) * (1 - ss(.9, .97, t));
       a.pz += .035 * pump; a.rx += .05 * pump;

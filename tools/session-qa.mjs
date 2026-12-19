@@ -65,19 +65,27 @@ try {
         });
         if(process.env.RELOAD_REVIEW==='1') await page.evaluate(()=>{
           const w=window.fixture.weapon, step=w.update;
-          window.fixture.stopAt=.47;
+          window.fixture.stopAt=.10;
           w.update=function(...args){
             const p=1-this.current.reloadRemaining/this.current.reload;
-            this.reloadSpeed=this.current.reloading && p>=window.fixture.stopAt ? 1e-8 : .25;
+            // Limit only the reload clock, not the rest of the simulation.
+            const seconds=(window.fixture.stopAt-p)*this.current.reload;
+            this.reloadSpeed=this.current.reloading && args[0]>0
+              ? Math.max(1e-8,Math.min(.25,seconds/args[0])) : .25;
             return step.apply(this,args);
           };
         });
         await page.tap('#touch-reload');
         await page.waitForFunction(slot=>window.fixture.startedReload===slot,slot);
         if(process.env.RELOAD_REVIEW==='1') {
-          for(const phase of [.47,.74,.86]) {
+          for(const phase of [.10,.25,.47,.50,.74,.75,.86,.90]) {
             await page.evaluate(p=>{window.fixture.stopAt=p;},phase);
-            await page.waitForFunction(p=>{const w=window.fixture.weapon.current;return w.reloading && 1-w.reloadRemaining/w.reload>=p;},phase,{timeout:90000});
+            await page.waitForFunction(p=>{const w=window.fixture.weapon.current;return w.reloading && 1-w.reloadRemaining/w.reload>=p-1e-7;},phase,{timeout:90000});
+            const actual=await page.evaluate(()=>{
+              const w=window.fixture.weapon.current;
+              return 1-w.reloadRemaining/w.reload;
+            });
+            assert.ok(Math.abs(actual-phase)<.001, `${key} reload ${phase} drifted to ${actual}`);
             await shot(`reload-${phase}`);
           }
           await page.evaluate(()=>{window.fixture.stopAt=2;});
