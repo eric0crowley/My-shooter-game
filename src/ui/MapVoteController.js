@@ -1,5 +1,6 @@
 // End-of-match map & mode vote panel controller,
 // extracted from src/main.js in Milestone 0 (F1) with zero behavior change.
+import { PRACTICE_MODES } from '../progression/SeasonalRank.js';
 
 export function createMapVoteController({
   document: doc,
@@ -63,6 +64,9 @@ export function createMapVoteController({
   function startVote() {
     stopVote();
     if (getLanRole() || !mapVoteEl || !voteOptionsEl) return null;
+    // Practice (training/zombie) is about learning, not matchmaking: replay is
+    // the one obvious next step, so no foreign map is offered as the big CTA.
+    if (PRACTICE_MODES.includes(getActiveMode())) return null;
     const options = getVoteOptions();
     vote = { options, choice: -1, left: VOTE_SECONDS, result: null, timer: 0, cards: [] };
     voteOptionsEl.textContent = '';

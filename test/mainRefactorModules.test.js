@@ -262,6 +262,34 @@ test('F1 MapVoteController builds vote cards, resolves winner, and cleans up on 
   assert.equal(restartBtn.textContent, 'Play again');
 });
 
+test('C29 practice results skip the map vote and keep a plain replay CTA', () => {
+  const mapVoteEl = fakeElement('map-vote');
+  const restartBtn = fakeElement('restart-btn');
+  const doc = {
+    getElementById: (id) => ({ 'map-vote': mapVoteEl, 'restart-btn': restartBtn })[id] || null,
+    createElement: (tag) => fakeElement(tag),
+  };
+  const mv = createMapVoteController({
+    document: doc,
+    MAPS: [{ id: 'yard', name: 'میدان تیر', en: 'Training Yard' }],
+    VOTE_SECONDS: 12,
+    VOTE_MODES: { training: 'تمرین' },
+    VOTE_MODES_EN: { training: 'Bot training' },
+    mapPreview: () => ({}), drawMapPreview: () => {},
+    getVoteOptions: () => [{ map: 'yard', mode: 'training' }],
+    tallyVotes: () => ({ winner: 0, counts: [1] }),
+    isTeamMode: () => false,
+    numberFa: { format: (n) => String(n) },
+    soundEffects: { tone() {} },
+    getLang: () => 'fa',
+    getLanRole: () => null,
+    getActiveMode: () => 'training',
+  });
+  assert.equal(mv.startVote(), null, 'no vote panel for practice');
+  assert.equal(mapVoteEl.hidden, true);
+  assert.equal(restartBtn.textContent, 'شروع دوباره');
+});
+
 test('F1 ZombiePerks manages skill cards, perk rolls, timer auto-pick, and reset', () => {
   const perkPicker = fakeElement('perk-picker');
   perkPicker.hidden = true;

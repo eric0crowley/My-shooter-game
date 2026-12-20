@@ -1,4 +1,8 @@
 export const DEFAULT_MMR = 1200;
+/** Practice modes: coins and career XP still settle, competitive MMR must not. */
+export const PRACTICE_MODES = Object.freeze(['training', 'zombie']);
+/** Ranked means "another player can take the loss"; practice cannot. */
+export const isRankedMode = (mode) => !PRACTICE_MODES.includes(mode);
 export const MIN_MMR = 800;
 
 export const RANK_TIERS = Object.freeze([

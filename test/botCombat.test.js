@@ -60,3 +60,14 @@ test('canBotShoot gates dead actors, non-finite inputs, range, and line of sight
   assert.equal(canBotShoot(makeBot(), actor, null, []), false);
   assert.equal(canBotShoot(makeBot({ shootRange: Number.NaN }), actor, { x: 4, y: 1.4, z: 0 }, []), false);
 });
+
+test('training ceasefire blocks bot fire even with a clear line of sight', () => {
+  const bot = { alive: true, group: { position: { x: 0, y: 0, z: 0 } }, shootRange: 40, manager: {} };
+  const player = { alive: true };
+  const target = { x: 0, y: 1.4, z: 12 };
+  assert.equal(canBotShoot(bot, player, target, []), true);
+  bot.manager.practiceCeasefire = true;
+  assert.equal(canBotShoot(bot, player, target, []), false);
+  bot.manager.practiceCeasefire = false;
+  assert.equal(canBotShoot(bot, player, target, []), true);
+});

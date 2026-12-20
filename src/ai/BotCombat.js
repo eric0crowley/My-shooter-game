@@ -38,6 +38,9 @@ export function botLineOfSight(from, target, colliders, eyeHeight = BOT_EYE_HEIG
  * to damage a cached target. Keep the existing horizontal shootRange tuning. */
 export function canBotShoot(bot, actor, target, colliders) {
   if (bot.alive === false || !actor || actor.alive === false || !target) return false;
+  // Training-only onboarding ceasefire, set by Phase2Runtime from the live
+  // tutorial: a first-timer is never shot while reading how to move or reload.
+  if (bot.manager?.practiceCeasefire) return false;
   if ((bot.flashedUntil || 0) > (bot.manager?.elapsed ?? 0)) return false;
   const from = bot.group.position;
   if (![from.x, from.z, target.x, target.z, bot.shootRange].every(Number.isFinite)) return false;

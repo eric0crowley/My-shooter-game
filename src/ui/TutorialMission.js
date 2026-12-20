@@ -1,4 +1,7 @@
 export const TUTORIAL_STORAGE_KEY = 'rof-tutorial-done-v1';
+/** Step the player actually reached, so a defeat mid-lesson resumes instead of
+ * restarting from "move" (checkpoint 29: first-timers were killed at 4/5). */
+export const TUTORIAL_PROGRESS_KEY = 'rof-tutorial-progress-v1';
 
 export const TUTORIAL_STEPS = Object.freeze([
   { id: 'move', fa: 'حرکت و چرخش دوربین', en: 'Move & Look Around', hintFa: 'WASD یا جوی‌استیک چپ', hintEn: 'WASD or Left Stick', touchHintFa: 'جوی‌استیک چپ و کشیدن صفحه', touchHintEn: 'Left Stick & Drag Screen' },
@@ -10,6 +13,22 @@ export const TUTORIAL_STEPS = Object.freeze([
 
 export function isTutorialDone(storage) {
   try { return storage?.getItem(TUTORIAL_STORAGE_KEY) === '1'; } catch { return false; }
+}
+
+export function loadTutorialStep(storage) {
+  try {
+    const n = Number.parseInt(storage?.getItem(TUTORIAL_PROGRESS_KEY) || '0', 10);
+    return Number.isFinite(n) ? Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, n)) : 0;
+  } catch { return 0; }
+}
+
+export function saveTutorialStep(storage, index) {
+  try {
+    const n = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, Math.round(Number(index) || 0)));
+    if (n <= 0) storage?.removeItem(TUTORIAL_PROGRESS_KEY);
+    else storage?.setItem(TUTORIAL_PROGRESS_KEY, String(n));
+    return true;
+  } catch { return false; }
 }
 
 export function setTutorialDone(storage, done = true) {
@@ -47,8 +66,9 @@ export class TutorialController {
       return false;
     }
     this.active = true;
-    this.stepIndex = 0;
-    this.completed.clear();
+    this.stepIndex = force ? 0 : loadTutorialStep(this.storage);
+    this.completed = new Set(TUTORIAL_STEPS.slice(0, this.stepIndex).map(s => s.id));
+    this.trainingSafety = mode === 'training';
     this.render();
     return true;
   }
@@ -56,6 +76,7 @@ export class TutorialController {
   dismiss() {
     this.active = false;
     setTutorialDone(this.storage, true);
+    saveTutorialStep(this.storage, 0);
     this.render();
   }
 
@@ -68,10 +89,12 @@ export class TutorialController {
     if (this.stepIndex >= TUTORIAL_STEPS.length) {
       this.active = false;
       setTutorialDone(this.storage, true);
+      saveTutorialStep(this.storage, 0);
       this.render();
       this.onComplete?.();
       return true;
     }
+    saveTutorialStep(this.storage, this.stepIndex);
     this.render();
     return true;
   }
@@ -98,6 +121,14 @@ export class TutorialController {
     if (stepEl) stepEl.textContent = en ? step.en : step.fa;
     if (hintEl) hintEl.textContent = en ? (isTouch && step.touchHintEn ? step.touchHintEn : step.hintEn) : (isTouch && step.touchHintFa ? step.touchHintFa : step.hintFa);
     if (progEl) progEl.style.width = `${Math.round((this.stepIndex / TUTORIAL_STEPS.length) * 100)}%`;
+    const safeEl = this.cardEl.querySelector('[data-tut-safe]');
+    if (safeEl) {
+      const on = !!this.trainingSafety;
+      safeEl.hidden = !on;
+      safeEl.textContent = on
+        ? (en ? 'Bots hold fire until training ends' : 'ربات‌ها تا پایان آموزش شلیک نمی‌کنند')
+        : '';
+    }
     this.cardEl.hidden = false;
   }
 }

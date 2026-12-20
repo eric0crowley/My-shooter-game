@@ -46,3 +46,17 @@ test('C20 completed team-win daily coins and XP are included in the same commit'
   assert.equal(JSON.parse(store.getItem(DAILY_KEY)).done[c.id],true);assert.equal(JSON.parse(store.getItem(DAILY_KEY)).day,dayKey(date));
   const again=settleMatch(store,'match:daily',summary);assert.equal(again.value.coins,r.value.coins);
 });
+test('C29 practice (training/zombie) settles coins and XP but never moves ranked MMR', () => {
+  const { store, summary } = setup();
+  const before = loadProfile(store).stats.mmr;
+  const practice = { ...summary, mode: 'training', result: 'lose', teamResult: null, teamBonus: 0 };
+  const r = settleMatch(store, 'match:practice', practice);
+  assert.equal(r.ok, true);
+  assert.equal(r.value.rec.mmrUpdate, null);
+  assert.equal(loadProfile(store).stats.mmr, before);
+  assert.ok(r.value.rec.gained > 0, 'practice still pays career XP');
+  assert.ok(r.value.coins > 0, 'practice still pays coins');
+  const ranked = settleMatch(store, 'match:ranked', { ...summary, mode: 'tdm' });
+  assert.ok(ranked.value.rec.mmrUpdate, 'team modes stay ranked');
+  assert.notEqual(loadProfile(store).stats.mmr, before);
+});

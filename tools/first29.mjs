@@ -4,7 +4,7 @@ const s=await preview({preview:{port:0,host:'127.0.0.1'}});
 const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--enable-unsafe-swiftshader']});
 const p=await b.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true});
 p.on('pageerror',e=>console.log(e.message));
-const shot=async name=>{await p.screenshot({path:`docs/evidence/first29/${process.env.GUIDED?'guided-':''}${name}.jpg`,quality:88}); console.log(name,(await p.locator('body').innerText()).slice(0,360))};
+const shot=async name=>{await p.screenshot({path:`docs/evidence/first29/${process.env.PREFIX??(process.env.GUIDED?'guided-':'')}${name}.jpg`,quality:88}); console.log(name,(await p.locator('body').innerText()).slice(0,120).replace(/\s+/g,' '),'| safe:',await p.locator('[data-tut-safe]').isVisible().catch(()=>false),'| over:',await p.isVisible('#game-over').catch(()=>false))};
 try{
 await p.goto(s.resolvedUrls.local[0],{waitUntil:'domcontentloaded'});
 await shot('load');await p.waitForSelector('#loading-screen:not(.done)',{state:'hidden',timeout:60000});await shot('menu');

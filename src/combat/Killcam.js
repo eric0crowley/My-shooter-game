@@ -136,7 +136,7 @@ export class KillcamRecorder {
   }
 }
 
-export function renderPostMatchBreakdown({ stats, mmrUpdate = null, potm = null, finalKill = null, lang = 'fa' } = {}) {
+export function renderPostMatchBreakdown({ stats, mmrUpdate = null, practice = false, potm = null, finalKill = null, lang = 'fa' } = {}) {
   const en = lang === 'en';
   const num = n => (en ? String(n) : fa(n));
   const you = stats?.you || { kills: 0, deaths: 0, headshots: 0, score: 0 };
@@ -148,6 +148,12 @@ export function renderPostMatchBreakdown({ stats, mmrUpdate = null, potm = null,
   const tacticals = stats?.tacticalUses || 0;
 
   let mmrHtml = '';
+  if (!mmrUpdate && practice) {
+    // Practice must never read as a ranked loss: say plainly that nothing moved.
+    mmrHtml = '<div class="pm-rank-row pm-practice-row">'
+      + `<span class="pm-rank-badge">◈ <b>${en ? 'Practice' : 'تمرین'}</b></span>`
+      + `<span class="pm-rank-mmr">${en ? 'Ranked MMR unchanged' : 'رتبه تغییر نکرد'}</span></div>`;
+  }
   if (mmrUpdate) {
     const sign = mmrUpdate.delta >= 0 ? '+' : '';
     const tierName = en ? mmrUpdate.tier.en : mmrUpdate.tier.fa;

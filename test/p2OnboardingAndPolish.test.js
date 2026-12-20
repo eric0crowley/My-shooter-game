@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { TutorialController, TUTORIAL_STEPS, isTutorialDone } from '../src/ui/TutorialMission.js';
+import { TutorialController, TUTORIAL_STEPS, isTutorialDone, loadTutorialStep, saveTutorialStep } from '../src/ui/TutorialMission.js';
 import { detectInputKind, formatWeaponHint } from '../src/ui/InputGlyphs.js';
 import { installGrading, applyVignette } from '../src/render/Grading.js';
 import { TIER_PRESETS } from '../src/render/Graphics.js';
@@ -69,4 +69,29 @@ it('touch guidance follows unfinished steps and disappears on skip',()=>{
   t.completeStep('move'); assert.equal(controls.dataset.lesson,'reload');
   t.completeStep('reload'); assert.equal(controls.dataset.lesson,'tactical');
   t.dismiss(); assert.equal(controls.dataset.lesson,undefined);
+});
+
+it('a lesson interrupted by defeat resumes at the step the player reached', () => {
+  const storage = makeMemoryStorage();
+  const doc = { getElementById: id => (id === 'touch-controls' ? { dataset: {} } : id === 'tutorial-card' ? { querySelector: () => null } : null) };
+  const t = new TutorialController({ document: doc, storage });
+  assert.equal(t.start(), true);
+  t.completeStep('move'); t.completeStep('fire');
+  assert.equal(loadTutorialStep(storage), 2);
+  const again = new TutorialController({ document: doc, storage });
+  again.start();
+  assert.equal(again.stepIndex, 2, 'resumes at reload instead of replaying move/fire');
+  again.dismiss();
+  assert.equal(loadTutorialStep(storage), 0, 'skipping clears the saved step');
+  assert.equal(isTutorialDone(storage), true);
+});
+
+it('restarting the guide from the pause menu starts a clean lesson', () => {
+  const storage = makeMemoryStorage();
+  const doc = { getElementById: id => (id === 'touch-controls' ? { dataset: {} } : id === 'tutorial-card' ? { querySelector: () => null } : null) };
+  saveTutorialStep(storage, 3);
+  const t = new TutorialController({ document: doc, storage });
+  t.start({ mode: 'training', force: true });
+  assert.equal(t.stepIndex, 0);
+  assert.equal(t.completed.size, 0);
 });

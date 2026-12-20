@@ -6,6 +6,7 @@ import { KillcamRecorder, renderPostMatchBreakdown } from '../combat/Killcam.js'
 import { TacticalCommsController, COMMAND_WHEEL_ITEMS } from '../ui/TacticalComms.js';
 import { TutorialController } from '../ui/TutorialMission.js';
 import { DynamicGlyphController } from '../ui/InputGlyphs.js';
+import { PRACTICE_MODES } from '../progression/SeasonalRank.js';
 
 export function createHdriController({ scene, renderer, assetUrl, debugFlags, world, preferences, shaderWarmup }) {
   let hdriRequested = false;
@@ -74,6 +75,7 @@ export function createPhase2Runtime({
   const glyphs = new DynamicGlyphController({
     document, isTouchDevice, getLang: () => preferences.lang,
   });
+  let activeMode = 'training';
   const tutorial = new TutorialController({
     document,
     storage: preferenceStorage,
@@ -189,6 +191,7 @@ export function createPhase2Runtime({
     return renderPostMatchBreakdown({
       stats: matchStats,
       mmrUpdate,
+      practice: !mmrUpdate && PRACTICE_MODES.includes(activeMode),
       potm: killcam.selectPotm(),
       finalKill: killcam.selectFinalKill(),
       lang: preferences.lang,
@@ -234,7 +237,9 @@ export function createPhase2Runtime({
     recordKillEvent,
     buildPostMatchBreakdown,
     onMatchStart(mode) {
+      activeMode = mode;
       tutorial.start({ mode });
+      if (enemyMgr) enemyMgr.practiceCeasefire = tutorial.active && mode === 'training';
       glyphs.sync(true);
     },
     onPlayerShot() {
@@ -244,6 +249,7 @@ export function createPhase2Runtime({
       glyphs.notify(source);
     },
     reset() {
+      if (enemyMgr) enemyMgr.practiceCeasefire = false;
       tactical.reset();
       killcam.reset();
       comms.reset();
@@ -258,6 +264,9 @@ export function createPhase2Runtime({
         }
         if (weapon?.reloading) tutorial.completeStep('reload');
       }
+      // Safety follows the live lesson: it ends the moment the tutorial closes
+      // (done, skip or completion) and never leaks into other modes.
+      if (enemyMgr) enemyMgr.practiceCeasefire = tutorial.active && activeMode === 'training';
       syncTacticalUi();
     },
     handleKeyDown(event) {
