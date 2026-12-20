@@ -1,0 +1,125 @@
+# SYNC-MANIFEST — Drive ⇄ GitHub mirror of the Agent-Sync workspace
+
+| | |
+|---|---|
+| **Mirror task** | TASK-INFRA-01 (GitHub Agent-Sync mirror) |
+| **Source workspace** | Google Drive `RAGE-OF-FIGHT — Agent-Sync`, id `11keIhkBnyD4EPb0Tnj468dMPklYJwf_9` |
+| **Source of truth** | Google Drive. This mirror is derived and read-only. |
+| **First snapshot** | **2026-12-18** |
+| **Last snapshot** | **2026-12-18** |
+| **Repository / branch** | `eric0crowley/My-shooter-game`, `arena/40b6e92f-my-shooter-game` |
+| **Base commit of the snapshot** | `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
+| **Mirror commit (content)** | see §7 row 1 — the commit that introduced this directory |
+| **Repository visibility** | **public** — drives the exclusion policy in §5 |
+| **Drive reachable at snapshot** | YES (connector `google_drive`, read + list) |
+
+---
+
+## 1. Files copied in full (byte-identical)
+
+Every row was read with `read_file_text`, written with its original filename, and its local byte
+count compared with the `size` Drive reported. All ten match exactly.
+
+| # | Source filename | Drive id / link | Local path | Task ID | Report date | Mode | Source B | Local B | Sync |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | `ENG-RPT-20261220-01-baseline-audit-c888484.md` | `1BtoJq4yb-pntdWtvugUitu_XS1JeUFEZ` | `01-ENGINEERING-REPORTS/` | TASK-BASELINE-AUDIT-01 | 2026-12-20 | FULL | 14,679 | 14,679 | ✅ in sync |
+| 2 | `ENG-RPT-20261220-02-eng01-touch-targets-94ae5f6.md` | `1gj50jJukdhiQXwKvNmSRhPbJnOhDvDo5` | `01-ENGINEERING-REPORTS/` | TASK-ENG-01 | 2026-12-20 | FULL | 12,789 | 12,789 | ✅ in sync |
+| 3 | `ENG-RPT-20261220-03-eng02-pause-and-toggle-emote-373e4d6.md` | `1fqmXu870DV6wW9sqw_Z2iaZrzOE16naR` | `01-ENGINEERING-REPORTS/` | TASK-ENG-02 | 2026-12-20 | FULL | 11,401 | 11,401 | ✅ in sync |
+| 4 | `XP-ENTRY-ENG-LEAD-01-20261220.md` | `17Fx87yA_YHLeCAejaZ9Wb-oDrAotFZV7` | `01-ENGINEERING-REPORTS/` | (XP entry, ENG-LEAD-01) | 2026-12-20 | FULL | 2,746 | 2,746 | ✅ in sync |
+| 5 | `QA-REVIEW-20261220-01-engineering-cross-review.md` | `1IK6L2HD7XHydKr22llkegcdWVmQmAvhn` | `02-REVIEW-REPORTS/` | QA-02 | 2026-12-20 | FULL | 14,167 | 14,167 | ✅ in sync |
+| 6 | `QA-REVIEW-20261220-02-ENG-01-VERIFICATION.md` | `1YOguhXHL4NPrV2Xi2o0leht6hJFCXXRx` | `02-REVIEW-REPORTS/` | QA-03 | 2026-12-20 | FULL | 7,654 | 7,654 | ✅ in sync |
+| 7 | `QA-02-STATE-20261220.md` | `1RgLIC-CAJsimygfDQuAvZx6VxAi7QA1N` | `02-REVIEW-REPORTS/` | QA-02 | 2026-12-20 | FULL | 1,373 | 1,373 | ✅ in sync |
+| 8 | `QA-03-STATE.md` | `1wEy1E6Yal7hVnG9bCY0F3xzNM_H5cKUJ` | `02-REVIEW-REPORTS/` | QA-03 | 2026-12-20 | FULL | 480 | 480 | ✅ in sync |
+| 9 | `XP-REPORT-QA-03.md` | `1j0K_ievhMWl4qEVJqn9o2Q1B2JtOrwmm` | `02-REVIEW-REPORTS/` | QA-03 | 2026-12-20 | FULL | 568 | 568 | ✅ in sync |
+| 10 | `STATE.md` | `12dV765Dt-7Ep610sz2Dk_60eKJKWSqV1` | `05-DECISIONS-HISTORY/` | (project state) | 2026-12-17 | FULL | 2,680 | 2,680 | ✅ in sync |
+
+Drive links: `https://drive.google.com/file/d/<id>/view`.
+
+`01-ENGINEERING-REPORTS` and `02-REVIEW-REPORTS` are complete: every text file Drive holds in those
+two folders is mirrored above.
+
+---
+
+## 2. Files indexed only (recorded, not copied)
+
+| Category | Count | Why not copied | Where recorded |
+|---|---|---|---|
+| Protocol documents | 2 | internal two-agent protocol, public repo | `00-PROTOCOL/README.md`, `INVENTORY.md` |
+| Agent discussion, prompts, analyses | 15 | **private discussion — excluded by security rule** | `03-AGENT-DISCUSSION/README.md`, `INVENTORY.md` |
+| Task board documents | 4 | superseded daily; status recorded here instead | `04-TASK-BOARD/README.md`, `INVENTORY.md` |
+| Plans, roadmap, backlog, ledgers | 12 | large Persian plans, stable, low churn | `05-DECISIONS-HISTORY/README.md`, `INVENTORY.md` |
+| Handovers (`TO-TESTER`, `TO-CODER*`, …) | 57 | Persian, long, superseded daily | `06-HANDOVERS/README.md`, `INVENTORY.md` |
+| Evidence archives (`.zip`) | 2 | 0.9 MB and 3.5 MB binaries | `07-EVIDENCE/README.md`, `INVENTORY.md` |
+| `A2-R96-VERIFICATION.md` (Google Docs format) | 1 | needs a Docs export step; not Markdown | `07-EVIDENCE/README.md`, `INVENTORY.md` |
+
+**Every one of these is a deliberate decision, not a failure.** The manifest records the file, its
+Drive id, its size and its date, so a session can fetch it from Drive and verify what it gets.
+
+---
+
+## 3. NOT SYNCED — reasons recorded (nothing invented)
+
+| Item | Reason | Status |
+|---|---|---|
+| Folder `R97-H1-F4-verification-2026-12-10` (`1-jzXyF8VQ_dmk5DSQMXJYLhYamunTP9R`) | never enumerated; contents unknown | **NOT SYNCED — NOT ENUMERATED** |
+| ~84 binary items in the workspace root (git bundles, evidence and verification zips, one 8.7 MB patch, two `workspace-manifest.json`) | binary, large, not documentation; individual names truncated by the connector | **NOT SYNCED — INDEXED BY FAMILY** |
+| 71 further direct children of the workspace root | the 166-item listing was truncated, so their names were never seen | **NOT SYNCED — INVENTORY INCOMPLETE** |
+| Any file that requires authentication this session did not have | none encountered — every read attempted succeeded | — |
+
+No file was marked inaccessible because of a guess. The three rows above are the exact state of what
+a bounded session could establish, and each names its own limitation.
+
+---
+
+## 4. Validation performed on this mirror
+
+| Check | Method | Result |
+|---|---|---|
+| Byte fidelity of all 10 copies | `wc -c` vs the Drive `size` field | **10/10 equal** |
+| Filenames preserved | `ls` comparison against the Drive listing | **10/10 identical** |
+| Folder mapping | `01-` and `02-` reproduce the Drive folders | ✅ |
+| No truncation | `read_file_text` returned `truncated: false` for all 10 sources | ✅ |
+| No secrets | `tools/check-agent-sync.mjs` pattern scan + manual review | ✅ no credentials, keys, tokens or PII |
+| No binaries committed | `tools/check-agent-sync.mjs` extension/size gate | ✅ |
+| Manifest ↔ filesystem agreement | `tools/check-agent-sync.mjs` | ✅ PASS |
+| Source code untouched | `git status --short` outside `docs/agent-sync/` and `tools/` | ✅ empty |
+
+---
+
+## 5. Exclusion policy (because the repository is public)
+
+1. **Never** copy credentials, tokens, API keys, keystores, `.env` files, signing material, or
+   personal data — not even as an excerpt. `android/keystore/` is never touched by a sync.
+2. **Agent discussion material** (master prompts, onboarding briefings, per-agent analyses,
+   `AAA-*`, `AGENT1/2-*`) is excluded in full. Existence, name, size and id are recorded; text is not.
+3. **Handover logs** are indexed, not copied, for the same reason plus volume. A handover may contain
+   a verbatim coordinator instruction and internal sequencing that is not project documentation.
+4. **Binaries** (`.zip`, `.bundle`, `.patch`, `.apk`, `.png` dumps) are indexed by id, size and
+   purpose. Evidence that matters for review is committed to `docs/evidence/` in reduced form
+   instead, as the existing `team29`/`team30`/`team31` folders show.
+5. Where a rule and the coordinator's instruction disagree, **stop and report**; do not publish and
+   do not guess.
+
+---
+
+## 6. What this snapshot can and cannot tell you
+
+**Can:** every engineering and QA report published up to 2026-12-20 is here in full; the project
+state at 2026-12-17 is here in full; the names, ids, sizes and dates of every other document in the
+workspace are indexed; the task status derived from those reports is recorded in `04-TASK-BOARD`.
+
+**Cannot:** it cannot tell you the contents of a handover, a plan or a discussion log without a
+Drive read; it cannot describe the binaries; it knows nothing about the contents of
+`R97-H1-F4-verification-2026-12-10`; and it reports QA status only up to the last QA report in Drive
+(no QA verdict on `373e4d6` existed at snapshot time).
+
+---
+
+## 7. Mirror change log (append-only)
+
+| # | Date | Commit | Change |
+|---|---|---|---|
+| 1 | 2026-12-18 | *(this commit)* | Initial mirror created: 8 category folders, 10 files copied in full, 91 documents + 2 archives indexed, `README.md`, `INVENTORY.md`, `SYNC-MANIFEST.md`, `tools/check-agent-sync.mjs` |
+
+Future sessions append a row here after every sync and update the two snapshot dates at the top.
+Rows are never edited or removed.

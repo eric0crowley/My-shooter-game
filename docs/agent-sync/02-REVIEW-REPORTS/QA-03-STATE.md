@@ -1,0 +1,2 @@
+# QA-03 state checkpoint — 2026-12-20
+Tested exact 94ae5f6237bc43a345d9e8f50e68542ec553c5a2 vs c888484b0b4e1eb14633b73ed959b14370ceab12, read-only. Verdict PARTIAL; browser simulated; pause and view/emote defects confirmed. Node 22 full 1706/1706. Report QA-REVIEW-20261220-02-ENG-01-VERIFICATION.md, evidence https://drive.google.com/file/d/12Vs6AEfDyWvvENwDX0Xi0UFYnsCQRUa9/view. Next: deliver report to coordinator and stop pending assignment. No source edits/commits/merge.
