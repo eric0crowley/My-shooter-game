@@ -19,5 +19,5 @@ if(process.env.GUIDED){
  await shot('move');
 }
 await p.tap('#touch-aim');await shot('aim');await p.tap('#touch-fire');await shot('fire');await p.tap('#touch-reload');await shot('reload');
-if(process.env.GUIDED){await p.locator('#touch-melee').tap({timeout:3500}).catch(async e=>{if(!await p.isVisible('#game-over'))throw e;});await shot(await p.isVisible('#game-over')?'defeat':'melee');}
+if(process.env.GUIDED){await p.locator('#touch-melee').tap({timeout:15000}).catch(async e=>{if(!await p.isVisible('#game-over'))throw e;});await shot(await p.isVisible('#game-over')?'defeat':'melee');}
 }finally{await b.close();await s.close()}
