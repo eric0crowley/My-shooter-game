@@ -1,0 +1,672 @@
+[
+  {
+    "w": 640,
+    "h": 360,
+    "controls": [
+      {
+        "id": "pause-btn",
+        "hiddenAttr": false,
+        "x": 205.11,
+        "y": 10,
+        "w": 44,
+        "h": 30,
+        "display": "block",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "auto",
+        "right": "auto",
+        "zIndex": "auto",
+        "shown": true,
+        "center": {
+          "id": "pause-btn",
+          "tag": "button",
+          "owner": "pause-btn"
+        },
+        "points": [
+          {
+            "name": "left",
+            "px": 207.1,
+            "py": 25,
+            "hit": {
+              "id": "pause-btn",
+              "tag": "button",
+              "owner": "pause-btn"
+            }
+          },
+          {
+            "name": "right",
+            "px": 247.1,
+            "py": 25,
+            "hit": {
+              "id": "pause-btn",
+              "tag": "button",
+              "owner": "pause-btn"
+            }
+          },
+          {
+            "name": "top",
+            "px": 227.1,
+            "py": 12,
+            "hit": {
+              "id": "pause-btn",
+              "tag": "button",
+              "owner": "pause-btn"
+            }
+          },
+          {
+            "name": "bottom",
+            "px": 227.1,
+            "py": 38,
+            "hit": {
+              "id": "pause-btn",
+              "tag": "button",
+              "owner": "pause-btn"
+            }
+          }
+        ]
+      },
+      {
+        "id": "view-toggle",
+        "hiddenAttr": false,
+        "x": 582,
+        "y": 10,
+        "w": 44,
+        "h": 44,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "10px",
+        "right": "14px",
+        "zIndex": "14",
+        "shown": true,
+        "center": {
+          "id": null,
+          "tag": "path",
+          "owner": "emote-btn"
+        },
+        "points": [
+          {
+            "name": "left",
+            "px": 584,
+            "py": 32,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          },
+          {
+            "name": "right",
+            "px": 624,
+            "py": 32,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          },
+          {
+            "name": "top",
+            "px": 604,
+            "py": 12,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          },
+          {
+            "name": "bottom",
+            "px": 604,
+            "py": 52,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          }
+        ]
+      },
+      {
+        "id": "emote-btn",
+        "hiddenAttr": false,
+        "x": 582,
+        "y": 10,
+        "w": 44,
+        "h": 44,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "10px",
+        "right": "14px",
+        "zIndex": "14",
+        "shown": true,
+        "center": {
+          "id": null,
+          "tag": "path",
+          "owner": "emote-btn"
+        },
+        "points": [
+          {
+            "name": "left",
+            "px": 584,
+            "py": 32,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          },
+          {
+            "name": "right",
+            "px": 624,
+            "py": 32,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          },
+          {
+            "name": "top",
+            "px": 604,
+            "py": 12,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          },
+          {
+            "name": "bottom",
+            "px": 604,
+            "py": 52,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          }
+        ]
+      }
+    ],
+    "neighbours": [
+      {
+        "id": "top-bar",
+        "hiddenAttr": false,
+        "x": 194.11,
+        "y": 6,
+        "w": 251.78,
+        "h": 38,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "6px",
+        "right": "68.2188px",
+        "zIndex": "auto",
+        "shown": true
+      },
+      {
+        "id": "radar",
+        "hiddenAttr": false,
+        "x": 8,
+        "y": 6,
+        "w": 86,
+        "h": 86,
+        "display": "block",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "6px",
+        "right": "546px",
+        "zIndex": "auto",
+        "shown": true
+      },
+      {
+        "id": "kill-feed",
+        "hiddenAttr": false,
+        "x": 8,
+        "y": 116,
+        "w": 0,
+        "h": 0,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "116px",
+        "right": "632px",
+        "zIndex": "3",
+        "shown": true
+      },
+      {
+        "id": "touch-ping",
+        "hiddenAttr": false,
+        "x": 584,
+        "y": 125,
+        "w": 46,
+        "h": 46,
+        "display": "grid",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "-44px",
+        "right": "27px",
+        "zIndex": "auto",
+        "shown": true
+      },
+      {
+        "id": "bottom-left",
+        "hiddenAttr": false,
+        "x": 193.81,
+        "y": 299,
+        "w": 115.19,
+        "h": 53,
+        "display": "block",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "299px",
+        "right": "331px",
+        "zIndex": "auto",
+        "shown": true
+      },
+      {
+        "id": "bottom-right",
+        "hiddenAttr": false,
+        "x": 315,
+        "y": 312.55,
+        "w": 115,
+        "h": 39.45,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "312.547px",
+        "right": "210px",
+        "zIndex": "auto",
+        "shown": true
+      },
+      {
+        "id": "streak-btn",
+        "hiddenAttr": true,
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "display": "none",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "62px",
+        "right": "66px",
+        "zIndex": "12",
+        "shown": false
+      }
+    ],
+    "overlaps": [
+      {
+        "ids": [
+          "pause-btn",
+          "top-bar"
+        ],
+        "ow": 44,
+        "oh": 30
+      },
+      {
+        "ids": [
+          "view-toggle",
+          "emote-btn"
+        ],
+        "ow": 44,
+        "oh": 44
+      }
+    ],
+    "gate": [
+      {
+        "type": "small-target",
+        "ids": [
+          "pause-btn"
+        ]
+      },
+      {
+        "type": "overlap",
+        "ids": [
+          "view-toggle",
+          "emote-btn"
+        ]
+      }
+    ],
+    "tag": "before",
+    "viewport": "640x360",
+    "errors": []
+  },
+  {
+    "w": 740,
+    "h": 360,
+    "controls": [
+      {
+        "id": "pause-btn",
+        "hiddenAttr": false,
+        "x": 255.11,
+        "y": 10,
+        "w": 44,
+        "h": 30,
+        "display": "block",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "auto",
+        "right": "auto",
+        "zIndex": "auto",
+        "shown": true,
+        "center": {
+          "id": "pause-btn",
+          "tag": "button",
+          "owner": "pause-btn"
+        },
+        "points": [
+          {
+            "name": "left",
+            "px": 257.1,
+            "py": 25,
+            "hit": {
+              "id": "pause-btn",
+              "tag": "button",
+              "owner": "pause-btn"
+            }
+          },
+          {
+            "name": "right",
+            "px": 297.1,
+            "py": 25,
+            "hit": {
+              "id": "pause-btn",
+              "tag": "button",
+              "owner": "pause-btn"
+            }
+          },
+          {
+            "name": "top",
+            "px": 277.1,
+            "py": 12,
+            "hit": {
+              "id": "pause-btn",
+              "tag": "button",
+              "owner": "pause-btn"
+            }
+          },
+          {
+            "name": "bottom",
+            "px": 277.1,
+            "py": 38,
+            "hit": {
+              "id": "pause-btn",
+              "tag": "button",
+              "owner": "pause-btn"
+            }
+          }
+        ]
+      },
+      {
+        "id": "view-toggle",
+        "hiddenAttr": false,
+        "x": 682,
+        "y": 10,
+        "w": 44,
+        "h": 44,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "10px",
+        "right": "14px",
+        "zIndex": "14",
+        "shown": true,
+        "center": {
+          "id": null,
+          "tag": "path",
+          "owner": "emote-btn"
+        },
+        "points": [
+          {
+            "name": "left",
+            "px": 684,
+            "py": 32,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          },
+          {
+            "name": "right",
+            "px": 724,
+            "py": 32,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          },
+          {
+            "name": "top",
+            "px": 704,
+            "py": 12,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          },
+          {
+            "name": "bottom",
+            "px": 704,
+            "py": 52,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          }
+        ]
+      },
+      {
+        "id": "emote-btn",
+        "hiddenAttr": false,
+        "x": 682,
+        "y": 10,
+        "w": 44,
+        "h": 44,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "10px",
+        "right": "14px",
+        "zIndex": "14",
+        "shown": true,
+        "center": {
+          "id": null,
+          "tag": "path",
+          "owner": "emote-btn"
+        },
+        "points": [
+          {
+            "name": "left",
+            "px": 684,
+            "py": 32,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          },
+          {
+            "name": "right",
+            "px": 724,
+            "py": 32,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          },
+          {
+            "name": "top",
+            "px": 704,
+            "py": 12,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          },
+          {
+            "name": "bottom",
+            "px": 704,
+            "py": 52,
+            "hit": {
+              "id": "emote-btn",
+              "tag": "button",
+              "owner": "emote-btn"
+            }
+          }
+        ]
+      }
+    ],
+    "neighbours": [
+      {
+        "id": "top-bar",
+        "hiddenAttr": false,
+        "x": 244.11,
+        "y": 6,
+        "w": 251.78,
+        "h": 38,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "6px",
+        "right": "118.219px",
+        "zIndex": "auto",
+        "shown": true
+      },
+      {
+        "id": "radar",
+        "hiddenAttr": false,
+        "x": 8,
+        "y": 6,
+        "w": 86,
+        "h": 86,
+        "display": "block",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "6px",
+        "right": "646px",
+        "zIndex": "auto",
+        "shown": true
+      },
+      {
+        "id": "kill-feed",
+        "hiddenAttr": false,
+        "x": 8,
+        "y": 116,
+        "w": 0,
+        "h": 0,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "116px",
+        "right": "732px",
+        "zIndex": "3",
+        "shown": true
+      },
+      {
+        "id": "touch-ping",
+        "hiddenAttr": false,
+        "x": 684,
+        "y": 125,
+        "w": 46,
+        "h": 46,
+        "display": "grid",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "-44px",
+        "right": "27px",
+        "zIndex": "auto",
+        "shown": true
+      },
+      {
+        "id": "bottom-left",
+        "hiddenAttr": false,
+        "x": 226.81,
+        "y": 299,
+        "w": 133.19,
+        "h": 53,
+        "display": "block",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "299px",
+        "right": "380px",
+        "zIndex": "auto",
+        "shown": true
+      },
+      {
+        "id": "bottom-right",
+        "hiddenAttr": false,
+        "x": 366,
+        "y": 326.61,
+        "w": 164,
+        "h": 25.39,
+        "display": "flex",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "326.609px",
+        "right": "210px",
+        "zIndex": "auto",
+        "shown": true
+      },
+      {
+        "id": "streak-btn",
+        "hiddenAttr": true,
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "display": "none",
+        "visibility": "visible",
+        "opacity": "1",
+        "top": "62px",
+        "right": "66px",
+        "zIndex": "12",
+        "shown": false
+      }
+    ],
+    "overlaps": [
+      {
+        "ids": [
+          "pause-btn",
+          "top-bar"
+        ],
+        "ow": 44,
+        "oh": 30
+      },
+      {
+        "ids": [
+          "view-toggle",
+          "emote-btn"
+        ],
+        "ow": 44,
+        "oh": 44
+      }
+    ],
+    "gate": [
+      {
+        "type": "small-target",
+        "ids": [
+          "pause-btn"
+        ]
+      },
+      {
+        "type": "overlap",
+        "ids": [
+          "view-toggle",
+          "emote-btn"
+        ]
+      }
+    ],
+    "tag": "before",
+    "viewport": "740x360",
+    "errors": []
+  }
+]

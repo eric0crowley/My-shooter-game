@@ -69,3 +69,31 @@ Also found while measuring, out of this task's scope and reported for a follow-u
 `emote-btn`; `tools/hud-audit.html` measures without `src/ui/styles/*.css`
 because `tools/hud-audit-server.py` answers 404 for `/src/ui/styles/…`, so its
 45-case DOM report is currently meaningless.
+
+## ENG-02 — pause target and toggle/emote collision (TASK-ENG-02)
+
+Copy-box text for the coordinator / QA Agent. Verbatim below the fence.
+
+```text
+TASK-ENG-02 انجام شد: دو نقص باقی‌ماندهٔ HUD کنترل‌ها رفع شد.
+۱) pause-btn از ۴۴×۳۰ به ۴۴×۴۴ رسید. علت: عرض از flex: 0 0 44px در modals.css
+   می‌آمد ولی ارتفاع ۳۰px از قاعدهٔ style.css؛ خودِ تراشهٔ ۳۰×۳۰ حالا با ::after
+   داخل هدف ۴۴×۴۴ کشیده می‌شود، پس نوار امتیاز همان ۳۸px و ظاهر قبلی می‌ماند.
+۲) view-toggle و emote-btn در یک مستطیل ۴۴×۴۴ افتاده بودند و elementFromPoint
+   مرکز toggle را emote برمی‌گرداند (دکمهٔ دید کاملاً پوشیده بود). علت: قاعدهٔ
+   جابه‌جایی emote در modals.css هم‌ویژگی با قاعدهٔ toggle در style.css بود و
+   چون modals زودتر import می‌شود، top مربوط به toggle برنده می‌شد. با یک کلاس
+   اضافه در style.css، emote یک اسلات ۴۴px به چپ toggle رفت (فاصلهٔ ۱۰px) و از
+   جای #streak-btn هم دور ماند.
+اثبات با elementFromPoint در ۶ اندازه (۶۴۰×۳۶۰، ۷۴۰×۳۶۰، ۸۰۰×۳۷۴، ۸۰۰×۳۸۲،
+۸۴۴×۳۹۰، ۹۱۵×۴۱۲): مرکز و چهار نقطهٔ محوری هر سه دکمه به خودشان می‌رسد،
+هیچ هم‌پوشانی‌ای نیست و گیت خود پروژه (auditHudBoxes) پاک است.
+کارکرد حفظ شد: تاپ روی toggle وضعیت را عوض می‌کند، پنل emote باز می‌شود،
+صفحهٔ مکث باز می‌شود (tap واقعی در همان اجرا).
+گیت‌ها: lint پاک، ۱۷۱۱/۱۷۱۱ تست (۵ تست جدید)، verify-project ok، build ۱٫۳۷s.
+بدون دستگاه فیزیکی — ادعایی هم ثبت نشده است. TASK-ENG-01 همچنان PARTIAL است.
+```
+
+Still open from QA's disputed list: the ENG-01 regression test is a static CSS
+model (its titles now say so explicitly); real hit-shape, multi-touch, safe-area
+and physical-device testing remain unverified — TASK-ENG-01 stays PARTIAL.

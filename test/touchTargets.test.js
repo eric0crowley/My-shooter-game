@@ -27,7 +27,7 @@ function rules(text) {
   // rules; their extra closing brace is harmless to the pattern below.
   const re = /([^{}]+)\{([^{}]*)\}/g;
   let m;
-  while ((m = re.exec(text.replace(/@[a-zA-Z-]+[^{;]*\{/g, '')))) {
+  while ((m = re.exec(text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@[a-zA-Z-]+[^{;]*\{/g, '')))) {
     const selector = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
     if (!selector || selector.startsWith('@')) continue;
     out.push({ selector, body: m[2] });
@@ -85,7 +85,7 @@ test('ENG-01 the short-phone cluster is never scaled (scale shrinks real hit are
   }
 });
 
-test('ENG-01 every touch control keeps a hit area of at least HUD_MIN_TARGET at 360 px tall', () => {
+test('ENG-01 every modelled arc control is at least HUD_MIN_TARGET at 360 px tall', () => {
   for (const [width, height] of [[640, 360], [740, 360]]) {
     for (const id of ARC_IDS) {
       const b = geometry(id, width, height);
@@ -95,7 +95,7 @@ test('ENG-01 every touch control keeps a hit area of at least HUD_MIN_TARGET at 
   }
 });
 
-test('ENG-01 the re-spaced arc stays inside the screen and never self-overlaps', () => {
+test('ENG-01 the modelled arc boxes stay inside the screen and never self-overlap', () => {
   for (const [width, height] of [[640, 360], [740, 360]]) {
     const boxes = ARC_IDS.map((id) => geometry(id, width, height));
     for (const b of boxes) {
@@ -111,7 +111,7 @@ test('ENG-01 the re-spaced arc stays inside the screen and never self-overlaps',
   }
 });
 
-test('ENG-01 the arc geometry mirrors the project gate, so the editor agrees with it', () => {
+test('ENG-01 the modelled arc geometry passes the project gate unchanged', () => {
   const boxes = ARC_IDS.map((id) => ({ ...geometry(id, 640, 360), interactive: true }));
   assert.deepEqual(auditHudBoxes(boxes, { width: 640, height: 360, insets: {} }), []);
   // A full pixel under the minimum must still be caught, or the gate is toothless.
