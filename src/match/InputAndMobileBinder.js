@@ -60,6 +60,7 @@ export function createInputAndMobileBinding({
   currentMapId,
   mapStorage,
   sessionStore,
+  bootStorage = null,
   saveMapId,
   matchReloadUrl,
   showError,
@@ -486,6 +487,9 @@ export function createInputAndMobileBinding({
     stopVote();
     if (o.map === currentMapId) { getMatchLifecycle().startGame(o.mode); return true; }
     saveMapId(o.map, mapStorage);
+    // Deliberate handoff: the next page arms its own boot sentinel, and leaving
+    // this one armed would report an unfinished load that never failed.
+    try { bootStorage?.removeItem?.('rof-boot-sentinel-v1'); } catch { /* private mode */ }
     location.replace(matchReloadUrl(location.href, o.map, o.mode, sessionStore));
     return true;
   }

@@ -98,7 +98,10 @@ public class GameBootTest {
         }
         android.util.Log.i("GameQA", "MainActivity resumed");
         try {
-            await("document.body?.dataset.graphicsTier && document.querySelector('#start-training-btn:enabled') && !document.querySelector('#loading-screen:not(.done)')");
+            // The menu must also have cleared its boot sentinel (a rendered first
+            // frame). Navigating before that made the next boot report "previous
+            // map load did not finish" and quarantine the run to the range map.
+            await("document.body?.dataset.graphicsTier && document.querySelector('#start-training-btn:enabled') && !document.querySelector('#loading-screen:not(.done)') && !localStorage.getItem('rof-boot-sentinel-v1')");
             evaluate("location.search='?map=yard&autostart=training&touch&fastload&nohdri&boottrace'");
             await("document.body?.matches('.playing') && document.querySelector('#touch-fire')?.offsetWidth && window.__rofHandleBack");
             assertEquals("true", evaluate("(()=>{const gl=document.querySelector('#game').getContext('webgl2');return !!gl && !gl.isContextLost() && gl.drawingBufferWidth>0;})()"));

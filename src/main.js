@@ -34,7 +34,7 @@ import { resolveCircleBoxes, segmentBoxEntry } from './core/collision.js';
 import { AutoFire, gyroDelta, pickAssistTarget, assistSlowdown, assistPull, assistSnap, assistTargetForEnemy } from './player/AimAssist.js';
 import { updateMapCompatibility, alignSelectedMap, drawMapPreview } from './ui/MapMenu.js';
 import { createHdriController, mountMapPicker, createPhase2Runtime } from './match/Phase2Runtime.js';
-import { mapSupportsMode } from './maps/MapCompatibility.js';
+import { mapSupportsMode, compatibleMapsForMode } from './maps/MapCompatibility.js';
 import { matchReloadUrl, consumeOneShotStart } from './core/MatchReload.js';
 import { voteOptions, tallyVotes, VOTE_SECONDS, VOTE_MODES, VOTE_MODES_EN } from './ui/MapVote.js';
 import { Player } from './player/Player.js';
@@ -1198,7 +1198,7 @@ inputBinding = createInputAndMobileBinding({
   getMainMenu: () => mainMenu, getMatchLifecycle: () => matchLifecycle, getLanGlue: () => lanGlue,
   bindHoldButton, movePad, moveKnob, touchSprintBtn, startScreen, pauseScreen, overScreen, lanScreen, pauseRestartBtn,
   MAPS, MENU_MAPS, VOTE_SECONDS, VOTE_MODES, VOTE_MODES_EN, mapPreview, drawMapPreview, voteOptions, tallyVotes,
-  isTeamMode, numberFa, currentMapId, mapStorage, sessionStore, saveMapId, matchReloadUrl, showError,
+  isTeamMode, numberFa, currentMapId, mapStorage, sessionStore, saveMapId, matchReloadUrl, showError, bootStorage,
   segmentBoxEntry, assistTargetForEnemy, assistSlowdown, pickAssistTarget, assistSnap, assistPull, findEnemyFromObject,
   AutoFireController: AutoFire, analogStick, gyroDelta, toggleSprintControl, resetSprintControl, sprintCtl,
   createMapVoteController, installBackHandler,
@@ -1254,9 +1254,23 @@ controls.addEventListener('unlock', () => {
 
 const showIncompatibleMapError = (mode = 'snd') => matchLifecycle.showIncompatibleMapError(mode);
 function launchMode(mode) {
-  if (!mapSupportsMode(mode, MAPS.find(m => m.id === menuMapId))) { showIncompatibleMapError(mode); return; }
+  if (!mapSupportsMode(mode, MAPS.find(m => m.id === menuMapId))) {
+    // The player asked for a mode; make the map follow instead of answering with
+    // an error and leaving them to hunt for a compatible card.
+    const fallback = compatibleMapsForMode(mode, MENU_MAPS)[0];
+    if (!fallback) { showIncompatibleMapError(mode); return; }
+    clearBootSentinel(bootStorage);
+    saveMapId(fallback.id, mapStorage);
+    document.getElementById('map-grid')?.classList.add('loading');
+    location.replace(matchReloadUrl(location.href, fallback.id, mode, sessionStore));
+    return;
+  }
   const want = mapForMode(mode, menuMapId);
   if (want !== currentMapId && !lanRole) {
+    // A deliberate map handoff is not a failed boot. The next page arms its own
+    // sentinel at boot-start, but leaving this one armed made a fast tap (before
+    // the menu's first frame) look like a crash and reset the player to range.
+    clearBootSentinel(bootStorage);
     const url = matchReloadUrl(location.href, want, mode, sessionStore);
     document.getElementById('map-grid')?.classList.add('loading');
     location.replace(url);

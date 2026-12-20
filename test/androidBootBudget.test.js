@@ -14,3 +14,13 @@ test('C29 WebView QA allows a slow shader compile instead of failing the build',
   assert.ok(deadline >= 120000, `await deadline is ${deadline}ms`);
   assert.match(source, /Still waiting: .*elapsed/, 'the test logs how long it has been waiting');
 });
+
+test('C29 WebView QA only leaves a fully booted menu, and a handoff clears the sentinel', () => {
+  assert.match(source, /!localStorage\.getItem\('rof-boot-sentinel-v1'\)/, 'menu wait includes the cleared sentinel');
+  const app = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const launch = app.slice(app.indexOf('function launchMode('), app.indexOf('function launchMode(') + 800);
+  assert.match(launch, /clearBootSentinel\(bootStorage\)/, 'a deliberate map handoff clears the sentinel');
+  assert.match(launch, /matchReloadUrl/, 'and still navigates to the chosen map');
+  const votes = fs.readFileSync(new URL('../src/match/InputAndMobileBinder.js', import.meta.url), 'utf8');
+  assert.ok(votes.includes("rof-boot-sentinel-v1"), 'the vote handoff clears it too');
+});
