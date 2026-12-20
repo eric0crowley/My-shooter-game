@@ -9,7 +9,7 @@
 | **Last snapshot** | **2026-12-20** |
 | **Repository / branch** | `eric0crowley/My-shooter-game`, `arena/40b6e92f-my-shooter-game` |
 | **Base commit of the snapshot** | `4b198a0a98a02f8cd3726ce64f259a3c570e5375` (sync 2) · sync 1 was `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
-| **Mirror commit (content)** | sync 1: `c44daa729926bf0f60bf029b44173fd1a919c3c2` (§7 row 1) · sync 2: recorded in §7 row 2 |
+| **Mirror commit (content)** | sync 1: `c44daa729926bf0f60bf029b44173fd1a919c3c2` (§7 row 1) · sync 2: `905aba879c3e0d7481563498f8a9041affc490ae` (§7 row 2) |
 | **Snapshot clock basis** | UTC, cross-checked against Drive `modifiedTime` values and CI runs `50659877293` (2026-12-20T18:04Z, sync 1) and the sync-2 push on 2026-12-20 |
 | **Mirror state at handover** | always resolvable as `git log -1 --format=%H -- docs/agent-sync` |
 | **Repository visibility** | **public** — drives the exclusion policy in §5 |
@@ -131,7 +131,7 @@ Drive read; it cannot describe the binaries; it knows nothing about the contents
 | # | Date | Commit | Change |
 |---|---|---|---|
 | 1 | 2026-12-20 | `c44daa7` (annotated here by the next commit) | Initial mirror created: 8 category folders, 10 files copied in full, 91 documents + 2 archives indexed, `README.md`, `INVENTORY.md`, `SYNC-MANIFEST.md`, `tools/check-agent-sync.mjs` |
-| 2 | 2026-12-20 | sync 2 commit (SHA in the handover, section B; annotated by the follow-up commit) | Sync 2: 8 new text documents copied in full (ENG-RPT-04, ENG-RPT-05/PROJECT-AUDIT-01, QA-REVIEW-03, QA-04-STATE, XP-REPORT-QA-04, PROJECT-WIDE-QA-AUDIT-01, PROJECT-WIDE-QA-01-STATE, XP-REPORT-PROJECT-WIDE-QA-01) and 2 new evidence archives indexed; 18 full copies total; base commit moved to `4b198a0` |
+| 2 | 2026-12-20 | `905aba879c3e0d7481563498f8a9041affc490ae` (annotated here by the follow-up commit) | Sync 2: 8 new text documents copied in full (ENG-RPT-04, ENG-RPT-05/PROJECT-AUDIT-01, QA-REVIEW-03, QA-04-STATE, XP-REPORT-QA-04, PROJECT-WIDE-QA-AUDIT-01, PROJECT-WIDE-QA-01-STATE, XP-REPORT-PROJECT-WIDE-QA-01) and 2 new evidence archives indexed; 18 full copies total; base commit moved to `4b198a0` |
 
 Future sessions append a row here after every sync and update the two snapshot dates at the top.
 Rows are never edited or removed.
