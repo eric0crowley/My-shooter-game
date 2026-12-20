@@ -19,7 +19,7 @@ cannot reach Drive still knows what exists, what it is called and where it lives
 | `01-ENGINEERING-REPORTS/` | Engineering reports, **copied in full, byte-for-byte** | `01-ENGINEERING-REPORTS/` |
 | `02-REVIEW-REPORTS/` | Independent QA reports and QA state checkpoints, **copied in full**; QA evidence archives indexed | `02-REVIEW-REPORTS/` |
 | `03-AGENT-DISCUSSION/` | Index only — agent-to-agent discussion logs and master prompts. **Contents are not copied** (public repository, see §Security) | `07 Agent-Sync` root |
-| `04-TASK-BOARD/` | Index of the current sequence/board documents | `07 Agent-Sync` root |
+| `04-TASK-BOARD/` | Index of the current sequence/board documents, plus the living `PROJECT-STATUS-BOARD.md` mirrored **in full** | `07 Agent-Sync` root |
 | `05-DECISIONS-HISTORY/` | Index of plans, roadmaps, backlog decisions; `STATE.md` copied in full | `07 Agent-Sync` root |
 | `06-HANDOVERS/` | Index of `TO-CODER*` / `TO-TESTER` handovers | `07 Agent-Sync` root |
 | `07-EVIDENCE/` | Index of screenshot/geometry archives, git bundles and verification zips, plus pointers to evidence already committed in this repository | `07 Agent-Sync` root, `R97-H1-F4-verification-2026-12-10/` |

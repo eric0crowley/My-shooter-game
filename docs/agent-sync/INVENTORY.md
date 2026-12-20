@@ -13,7 +13,7 @@ Drive links are `https://drive.google.com/file/d/<id>/view`.
 
 | Folder | Drive id | Status |
 |---|---|---|
-| `01-ENGINEERING-REPORTS` | `1Iuivx3CkmAqhoc7RVV-KuNxJmiOxKfxL` | FULL (7/7 files mirrored) |
+| `01-ENGINEERING-REPORTS` | `1Iuivx3CkmAqhoc7RVV-KuNxJmiOxKfxL` | FULL (8/8 files mirrored) |
 | `02-REVIEW-REPORTS` | `1rKTzIhhOS4v8TWj5bkVe4IV9R_l6fS-a` | FULL for 11 text files; 4 zips IDX |
 | `R97-H1-F4-verification-2026-12-10` | `1-jzXyF8VQ_dmk5DSQMXJYLhYamunTP9R` | **GAP — NOT ENUMERATED** |
 
@@ -24,7 +24,7 @@ Drive links are `https://drive.google.com/file/d/<id>/view`.
 | `AGENT-FILE-SAFETY-PROTOCOL-FA.md` | `19aE12bh2V0NxhbxQeLurLdFQaPY7HNBB` | 5,699 | 2026-12-10 | IDX |
 | `README-SYNC.md` | `1bsuW_h7dwgCGlhn7y7KG3mHaXn9O5o6G` | 2,392 | 2026-12-03 | IDX |
 
-## 01-ENGINEERING-REPORTS (7 documents — all FULL)
+## 01-ENGINEERING-REPORTS (8 documents — all FULL)
 
 | File | Drive id | Bytes | Modified | Local path |
 |---|---|---|---|---|
@@ -34,6 +34,7 @@ Drive links are `https://drive.google.com/file/d/<id>/view`.
 | `ENG-RPT-20261220-04-infra01-agent-sync-mirror-4b198a0.md` | `1nLtRzglGyTyflGKFK1CNN0nenbS3T4j3` | 12,229 | 2026-12-20 | `01-ENGINEERING-REPORTS/` |
 | `ENG-RPT-20261220-05-project-audit-01-4b198a0.md` | `1qvp7V9wZGrj0x-wUlDsQMQP-cg3m8U9h` | 62,675 | 2026-12-20 | `01-ENGINEERING-REPORTS/` |
 | `ENG-RPT-20261220-06-agent-sync-sync2-and-audit-report.md` | `1CEHYNO1fBXPT5QRSZt0jzCYZFHKV-vsV` | 6,900 | 2026-12-20 | `01-ENGINEERING-REPORTS/` |
+| `ENG-RPT-20261220-07-phase1-decision-package.md` | `14ibxXkA2_scNwhBWSYHsyHSftYrph6J7` | 16,079 | 2026-12-20 | `01-ENGINEERING-REPORTS/` |
 | `XP-ENTRY-ENG-LEAD-01-20261220.md` | `17Fx87yA_YHLeCAejaZ9Wb-oDrAotFZV7` | 2,746 | 2026-12-20 | `01-ENGINEERING-REPORTS/` |
 
 ## 02-REVIEW-REPORTS (15 items — 11 FULL, 4 IDX)
@@ -76,7 +77,12 @@ Drive links are `https://drive.google.com/file/d/<id>/view`.
 | `T2.2-PREAUDIT-AGENT2.md` | `1WCTGObhSRrdWIgPmQJCDaEgMEn7IfThG` | 5,723 | 2026-12-15 |
 | `ZOMBIE-ASSETS-PREAUDIT-AGENT2.md` | `13MSz1n0K3fHRw96RWuRDHgpeiaV3Ez2V` | 10,501 | 2026-12-13 |
 
-## 04-TASK-BOARD (4 documents — all IDX)
+## 04-TASK-BOARD (5 documents — 1 FULL, 4 IDX)
+
+| File | Drive id | Bytes | Modified | Status |
+|---|---|---|---|---|
+| `PROJECT-STATUS-BOARD.md` (Drive: workspace root) | `1BnlmvKlVC-jRq00_jZpJ6A55RaS5yY8W` | 5,445 | 2026-12-20 | **FULL** — living status board, owner decision D2 |
+
 
 | File | Drive id | Bytes | Modified |
 |---|---|---|---|
@@ -184,8 +190,8 @@ and two different files both named `workspace-manifest.json` (256 KB each; ids b
 | Measure | Value |
 |---|---|
 | Direct children of the workspace root enumerated | **95 of 166** (3 folders + 91 Markdown + 1 Google Doc) |
-| Files inside `01-ENGINEERING-REPORTS` / `02-REVIEW-REPORTS` enumerated | 7 + 15 = **22 of 22** (sync 3) |
-| Copied in full (byte-identical) | **19** (10 in sync 1 + 8 in sync 2 + 1 in sync 3) |
+| Files inside `01-ENGINEERING-REPORTS` / `02-REVIEW-REPORTS` enumerated | 8 + 15 = **23 of 23** (sync 4) |
+| Copied in full (byte-identical) | **21** (10 sync 1 + 8 sync 2 + 1 sync 3 + 2 sync 4) |
 | Indexed only — documents | **91** |
 | Indexed only — archives (link + size) | **4** |
 | Not synchronised (GAP) | 1 folder, ~84 binary items (partial inventory), 71 unenumerated direct children |

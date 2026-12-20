@@ -1,7 +1,9 @@
 # 04-TASK-BOARD — task status and board documents (index + status record)
 
-Board documents are **indexed** (see `INVENTORY.md` for ids, sizes and dates). This file is the
-place where a future Engineering session records task status — never by editing a report.
+Board documents are **indexed** (see `INVENTORY.md` for ids, sizes and dates), with one exception:
+`PROJECT-STATUS-BOARD.md` is copied here **in full** because it is the living one-page status the
+owner asked for (decision D2, 2026-12-20). This file is the place where a future Engineering session
+records task status — never by editing a report.
 
 ## Current task status (as of the 2026-12-20 snapshot)
 
@@ -9,7 +11,11 @@ place where a future Engineering session records task status — never by editin
 |---|---|---|---|
 | TASK-BASELINE-AUDIT-01 | COMPLETE (read-only audit) | `01-ENGINEERING-REPORTS/ENG-RPT-20261220-01-…` | Produced findings ENG-01…ENG-07 |
 | TASK-ENG-01 — mobile HUD touch targets | **PARTIAL** | `01-ENGINEERING-REPORTS/ENG-RPT-20261220-02-…`, `02-REVIEW-REPORTS/QA-REVIEW-20261220-02-…` | Box geometry and centre hit routing verified at four viewports; real hit shape, multi-touch, safe-area, other modes and physical devices unverified. Do not close it. |
-| TASK-ENG-02 — pause target + toggle/emote collision | IMPLEMENTED, awaiting independent QA | `01-ENGINEERING-REPORTS/ENG-RPT-20261220-03-…`; commit `373e4d6`; CI run `50658335539` green | QA of `373e4d6` was not published at snapshot date |
+| TASK-ENG-02 — pause target + toggle/emote collision | **PARTIAL** | `ENG-RPT-20261220-03`, `QA-REVIEW-20261220-03`; commit `373e4d6`; CI `50658335539` green | Independent QA confirmed the six landscape layouts (44×44, 10 px gap, correct centre/axis routing) and confirmed a **new P1 portrait collision** (emote over the score bar, 42.89×34 CSS px at 390×844) plus incomplete rounded-corner hit shape. Not closed. |
+| TASK-PROJECT-WIDE-AUDIT-01 — full technical/gameplay audit | COMPLETE (read-only) | `ENG-RPT-20261220-05` (36 findings, A–F), `ENG-RPT-20261220-07` (decision package) | No source change. Delivered triage, ranked backlog and phased roadmap P0–P3. |
+| TASK-QA-04 — verify ENG-02 at `373e4d6` | **PARTIAL** | `QA-REVIEW-20261220-03`, `QA-04-STATE` | Portrait regression + corner hit shape withheld acceptance. |
+| PROJECT-WIDE-QA-01 — independent playability audit | **PARTIAL** | `PROJECT-WIDE-QA-AUDIT-01`, `PROJECT-WIDE-QA-01-STATE` | 12 mode/map scenes + one natural TDM; PW-01…PW-06; no device, no audio, no human playtest. |
+| TASK-INFRA-01 — Agent-Sync mirror | COMPLETE (living) | `ENG-RPT-20261220-04/06`, `SYNC-MANIFEST.md` | 21 full copies after sync 4; guard PASS. |
 | TASK-INFRA-01 — GitHub agent-sync mirror | IN PROGRESS → this directory | `README.md`, `SYNC-MANIFEST.md` | Self-approved? No. Awaiting coordinator review |
 | ENG-02 finding — no verified-build record for HEAD | OPEN (P1) | ENG-RPT-20261220-01 §2 | `project-manifest.json` still points at `828c03d` |
 | Audit fixture 404 (`hud-audit-server.py`) | OPEN (P2) | ENG-RPT-20261220-02 §9, QA-REVIEW-20261220-02 | Independently reproduced twice |
