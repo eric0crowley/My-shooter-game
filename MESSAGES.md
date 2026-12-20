@@ -41,3 +41,31 @@ Category: skill-gap — three runs of standing still produced three different bo
 numbers (death at 16 s, 171 s, 233 s; one run survived 210 s). Single exposure runs cannot
 establish difficulty; only instrumented, repeated runs with a fixed pose can.
 ```
+
+## ENG-01 — Rage of Fight, touch targets at 360 px tall (TASK-ENG-01)
+
+Copy-box text for the coordinator / QA Agent. Verbatim below the fence.
+
+```text
+TASK-ENG-01 انجام شد: اهداف لمسی کوچک HUD رفع شدند.
+علت ریشه‌ای: در @media (max-height: 380px) کل خوشهٔ دکمه‌ها با
+transform: scale(.9) کوچک می‌شد — یعنی خودِ ناحیهٔ لمس هم ۱۰٪ کم می‌شد:
+۴۶px → ۴۱٫۴px و ۴۲px → ۳۷٫۸px، زیر حد ۴۴px که بقیهٔ HUD رعایت می‌کند.
+اصلاح: آن scale حذف شد؛ چیدمان فشردهٔ همان کمان در همان media query
+به‌صورت صریح با right/bottom نوشته شد و دکمه‌ها اندازهٔ کامل خود را
+نگه می‌دارند (۴۶ / ۵۴ / شلیک ۷۲). alt-fire سراسری از ۴۲ به ۴۶ رفت.
+اندازه‌گیری واقعی (کروم هدلس، درخواست زندهٔ بازی):
+  640×360 و 740×360: هر ۱۴ کنترل ≥۴۶px، هیچ هم‌پوشانی، هیچ عنصر بیرون صفحه،
+  کمترین فاصلهٔ بین دو دکمه ۲px. قبل: ۹ کنترل زیر ۴۴px.
+گیت خود پروژه (auditHudBoxes) پس از اصلاح فقط دو مورد از قبل موجود را
+گزارش می‌کند که در محدودهٔ این تسک نبودند: pause-btn ۴۴×۳۰ و هم‌پوشانی
+view-toggle/emote-btn.
+گیت‌ها: verify-project ok، lint پاک، ۱۷۰۶/۱۷۰۶ تست (۵ تست جدید)، build ۱٫۰۳s.
+بدون تأیید دستگاه فیزیکی — ادعایی هم ثبت نشده است.
+```
+
+Also found while measuring, out of this task's scope and reported for a follow-up:
+`pause-btn` renders 44×30 (below the 44 px minimum) and `view-toggle` overlaps
+`emote-btn`; `tools/hud-audit.html` measures without `src/ui/styles/*.css`
+because `tools/hud-audit-server.py` answers 404 for `/src/ui/styles/…`, so its
+45-case DOM report is currently meaningless.

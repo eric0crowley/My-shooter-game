@@ -1,0 +1,1210 @@
+[
+  {
+    "w": 640,
+    "h": 360,
+    "dpr": 2,
+    "boxes": [
+      {
+        "id": "move-pad",
+        "x": 14,
+        "y": 216,
+        "w": 136,
+        "h": 136,
+        "cssW": "136px",
+        "cssH": "136px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-sprint",
+        "x": 150,
+        "y": 214,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-fire",
+        "x": 537,
+        "y": 237,
+        "w": 72,
+        "h": 72,
+        "cssW": "72px",
+        "cssH": "72px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 36, 36)",
+        "smallPx": "8px",
+        "visible": true
+      },
+      {
+        "id": "touch-aim",
+        "x": 472,
+        "y": 253,
+        "w": 54,
+        "h": 54,
+        "cssW": "54px",
+        "cssH": "54px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 27, 27)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-reload",
+        "x": 510,
+        "y": 187,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-switch",
+        "x": 584,
+        "y": 312,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-jump",
+        "x": 570,
+        "y": 180,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-crouch",
+        "x": 483,
+        "y": 312,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-altfire",
+        "x": 533,
+        "y": 312,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-grenade",
+        "x": 451,
+        "y": 199,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-tactical",
+        "x": 423,
+        "y": 249,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-melee",
+        "x": 435,
+        "y": 309,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-ping",
+        "x": 584,
+        "y": 125,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "view-toggle",
+        "x": 582,
+        "y": 10,
+        "w": 44,
+        "h": 44,
+        "cssW": "44px",
+        "cssH": "44px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      }
+    ],
+    "panelBoxes": [
+      {
+        "id": "radar",
+        "x": 8,
+        "y": 6,
+        "w": 86,
+        "h": 86,
+        "cssW": "86px",
+        "cssH": "86px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      },
+      {
+        "id": "kill-feed",
+        "x": 8,
+        "y": 116,
+        "w": 0,
+        "h": 0,
+        "cssW": "0px",
+        "cssH": "0px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      },
+      {
+        "id": "top-bar",
+        "x": 194.11,
+        "y": 6,
+        "w": 251.78,
+        "h": 38,
+        "cssW": "251.781px",
+        "cssH": "38px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, -125.891, 0)",
+        "smallPx": "8px",
+        "visible": true
+      },
+      {
+        "id": "bottom-left",
+        "x": 193.81,
+        "y": 299,
+        "w": 115.19,
+        "h": 53,
+        "cssW": "115.188px",
+        "cssH": "53px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "10px",
+        "visible": true
+      },
+      {
+        "id": "bottom-right",
+        "x": 315,
+        "y": 312.55,
+        "w": 115,
+        "h": 39.45,
+        "cssW": "115px",
+        "cssH": "39.4531px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "10px",
+        "visible": true
+      },
+      {
+        "id": "pause-btn",
+        "x": 205.11,
+        "y": 10,
+        "w": 44,
+        "h": 30,
+        "cssW": "44px",
+        "cssH": "30px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      }
+    ],
+    "issues": [
+      {
+        "type": "overlap",
+        "ids": [
+          "top-bar",
+          "pause-btn"
+        ],
+        "ow": 44,
+        "oh": 30
+      }
+    ],
+    "gate": {
+      "targets": 17,
+      "issues": [
+        {
+          "type": "small-target",
+          "ids": [
+            "pause-btn"
+          ]
+        },
+        {
+          "type": "overlap",
+          "ids": [
+            "view-toggle",
+            "emote-btn"
+          ]
+        }
+      ]
+    },
+    "touchDevice": true,
+    "playing": true,
+    "tag": "after",
+    "viewport": "640x360"
+  },
+  {
+    "w": 740,
+    "h": 360,
+    "dpr": 2,
+    "boxes": [
+      {
+        "id": "move-pad",
+        "x": 14,
+        "y": 216,
+        "w": 136,
+        "h": 136,
+        "cssW": "136px",
+        "cssH": "136px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-sprint",
+        "x": 150,
+        "y": 214,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-fire",
+        "x": 637,
+        "y": 237,
+        "w": 72,
+        "h": 72,
+        "cssW": "72px",
+        "cssH": "72px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 36, 36)",
+        "smallPx": "8px",
+        "visible": true
+      },
+      {
+        "id": "touch-aim",
+        "x": 572,
+        "y": 253,
+        "w": 54,
+        "h": 54,
+        "cssW": "54px",
+        "cssH": "54px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 27, 27)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-reload",
+        "x": 610,
+        "y": 187,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-switch",
+        "x": 684,
+        "y": 312,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-jump",
+        "x": 670,
+        "y": 180,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-crouch",
+        "x": 583,
+        "y": 312,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-altfire",
+        "x": 633,
+        "y": 312,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-grenade",
+        "x": 551,
+        "y": 199,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-tactical",
+        "x": 523,
+        "y": 249,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-melee",
+        "x": 535,
+        "y": 309,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-ping",
+        "x": 684,
+        "y": 125,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "view-toggle",
+        "x": 682,
+        "y": 10,
+        "w": 44,
+        "h": 44,
+        "cssW": "44px",
+        "cssH": "44px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      }
+    ],
+    "panelBoxes": [
+      {
+        "id": "radar",
+        "x": 8,
+        "y": 6,
+        "w": 86,
+        "h": 86,
+        "cssW": "86px",
+        "cssH": "86px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      },
+      {
+        "id": "kill-feed",
+        "x": 8,
+        "y": 116,
+        "w": 0,
+        "h": 0,
+        "cssW": "0px",
+        "cssH": "0px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      },
+      {
+        "id": "top-bar",
+        "x": 244.11,
+        "y": 6,
+        "w": 251.78,
+        "h": 38,
+        "cssW": "251.781px",
+        "cssH": "38px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, -125.891, 0)",
+        "smallPx": "8px",
+        "visible": true
+      },
+      {
+        "id": "bottom-left",
+        "x": 226.81,
+        "y": 299,
+        "w": 133.19,
+        "h": 53,
+        "cssW": "133.188px",
+        "cssH": "53px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "10px",
+        "visible": true
+      },
+      {
+        "id": "bottom-right",
+        "x": 366,
+        "y": 326.61,
+        "w": 164,
+        "h": 25.39,
+        "cssW": "164px",
+        "cssH": "25.3906px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "10px",
+        "visible": true
+      },
+      {
+        "id": "pause-btn",
+        "x": 255.11,
+        "y": 10,
+        "w": 44,
+        "h": 30,
+        "cssW": "44px",
+        "cssH": "30px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      }
+    ],
+    "issues": [
+      {
+        "type": "overlap",
+        "ids": [
+          "top-bar",
+          "pause-btn"
+        ],
+        "ow": 44,
+        "oh": 30
+      }
+    ],
+    "gate": {
+      "targets": 17,
+      "issues": [
+        {
+          "type": "small-target",
+          "ids": [
+            "pause-btn"
+          ]
+        },
+        {
+          "type": "overlap",
+          "ids": [
+            "view-toggle",
+            "emote-btn"
+          ]
+        }
+      ]
+    },
+    "touchDevice": true,
+    "playing": true,
+    "tag": "after",
+    "viewport": "740x360"
+  },
+  {
+    "w": 844,
+    "h": 390,
+    "dpr": 2,
+    "boxes": [
+      {
+        "id": "move-pad",
+        "x": 14,
+        "y": 232,
+        "w": 150,
+        "h": 150,
+        "cssW": "150px",
+        "cssH": "150px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-sprint",
+        "x": 164,
+        "y": 232,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-fire",
+        "x": 730,
+        "y": 254,
+        "w": 80,
+        "h": 80,
+        "cssW": "80px",
+        "cssH": "80px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 40, 40)",
+        "smallPx": "8px",
+        "visible": true
+      },
+      {
+        "id": "touch-aim",
+        "x": 661,
+        "y": 279,
+        "w": 54,
+        "h": 54,
+        "cssW": "54px",
+        "cssH": "54px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 27, 27)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-reload",
+        "x": 703,
+        "y": 203,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-switch",
+        "x": 785,
+        "y": 337,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-jump",
+        "x": 769,
+        "y": 193,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-crouch",
+        "x": 681,
+        "y": 337,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-altfire",
+        "x": 733,
+        "y": 339,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-grenade",
+        "x": 637,
+        "y": 217,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-tactical",
+        "x": 611,
+        "y": 270,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-melee",
+        "x": 619,
+        "y": 333,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-ping",
+        "x": 785,
+        "y": 132,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "view-toggle",
+        "x": 786,
+        "y": 10,
+        "w": 44,
+        "h": 44,
+        "cssW": "44px",
+        "cssH": "44px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      }
+    ],
+    "panelBoxes": [
+      {
+        "id": "radar",
+        "x": 8,
+        "y": 6,
+        "w": 86,
+        "h": 86,
+        "cssW": "86px",
+        "cssH": "86px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      },
+      {
+        "id": "kill-feed",
+        "x": 8,
+        "y": 116,
+        "w": 0,
+        "h": 0,
+        "cssW": "0px",
+        "cssH": "0px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      },
+      {
+        "id": "top-bar",
+        "x": 296.11,
+        "y": 6,
+        "w": 251.78,
+        "h": 38,
+        "cssW": "251.781px",
+        "cssH": "38px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, -125.891, 0)",
+        "smallPx": "8px",
+        "visible": true
+      },
+      {
+        "id": "bottom-left",
+        "x": 268,
+        "y": 329,
+        "w": 150,
+        "h": 53,
+        "cssW": "150px",
+        "cssH": "53px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "10px",
+        "visible": true
+      },
+      {
+        "id": "bottom-right",
+        "x": 426,
+        "y": 353,
+        "w": 182.08,
+        "h": 29,
+        "cssW": "182.078px",
+        "cssH": "29px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "10px",
+        "visible": true
+      },
+      {
+        "id": "pause-btn",
+        "x": 307.11,
+        "y": 10,
+        "w": 44,
+        "h": 30,
+        "cssW": "44px",
+        "cssH": "30px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      }
+    ],
+    "issues": [
+      {
+        "type": "overlap",
+        "ids": [
+          "top-bar",
+          "pause-btn"
+        ],
+        "ow": 44,
+        "oh": 30
+      }
+    ],
+    "gate": {
+      "targets": 17,
+      "issues": [
+        {
+          "type": "small-target",
+          "ids": [
+            "pause-btn"
+          ]
+        },
+        {
+          "type": "overlap",
+          "ids": [
+            "view-toggle",
+            "emote-btn"
+          ]
+        }
+      ]
+    },
+    "touchDevice": true,
+    "playing": true,
+    "tag": "after",
+    "viewport": "844x390"
+  },
+  {
+    "w": 915,
+    "h": 412,
+    "dpr": 2,
+    "boxes": [
+      {
+        "id": "move-pad",
+        "x": 14,
+        "y": 254,
+        "w": 150,
+        "h": 150,
+        "cssW": "150px",
+        "cssH": "150px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-sprint",
+        "x": 164,
+        "y": 254,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-fire",
+        "x": 801,
+        "y": 276,
+        "w": 80,
+        "h": 80,
+        "cssW": "80px",
+        "cssH": "80px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 40, 40)",
+        "smallPx": "8px",
+        "visible": true
+      },
+      {
+        "id": "touch-aim",
+        "x": 732,
+        "y": 301,
+        "w": 54,
+        "h": 54,
+        "cssW": "54px",
+        "cssH": "54px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 27, 27)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-reload",
+        "x": 774,
+        "y": 225,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-switch",
+        "x": 856,
+        "y": 359,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-jump",
+        "x": 840,
+        "y": 215,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-crouch",
+        "x": 752,
+        "y": 359,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-altfire",
+        "x": 804,
+        "y": 361,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-grenade",
+        "x": 708,
+        "y": 239,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-tactical",
+        "x": 682,
+        "y": 292,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-melee",
+        "x": 690,
+        "y": 355,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "touch-ping",
+        "x": 856,
+        "y": 154,
+        "w": 46,
+        "h": 46,
+        "cssW": "46px",
+        "cssH": "46px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, 23, 23)",
+        "smallPx": "7.5px",
+        "visible": true
+      },
+      {
+        "id": "view-toggle",
+        "x": 857,
+        "y": 10,
+        "w": 44,
+        "h": 44,
+        "cssW": "44px",
+        "cssH": "44px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      }
+    ],
+    "panelBoxes": [
+      {
+        "id": "radar",
+        "x": 8,
+        "y": 6,
+        "w": 86,
+        "h": 86,
+        "cssW": "86px",
+        "cssH": "86px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      },
+      {
+        "id": "kill-feed",
+        "x": 8,
+        "y": 116,
+        "w": 0,
+        "h": 0,
+        "cssW": "0px",
+        "cssH": "0px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      },
+      {
+        "id": "top-bar",
+        "x": 331.61,
+        "y": 6,
+        "w": 251.78,
+        "h": 38,
+        "cssW": "251.781px",
+        "cssH": "38px",
+        "scale": "none",
+        "transform": "matrix(1, 0, 0, 1, -125.891, 0)",
+        "smallPx": "8px",
+        "visible": true
+      },
+      {
+        "id": "bottom-left",
+        "x": 303.5,
+        "y": 351,
+        "w": 150,
+        "h": 53,
+        "cssW": "150px",
+        "cssH": "53px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "10px",
+        "visible": true
+      },
+      {
+        "id": "bottom-right",
+        "x": 461.5,
+        "y": 375,
+        "w": 182.08,
+        "h": 29,
+        "cssW": "182.078px",
+        "cssH": "29px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": "10px",
+        "visible": true
+      },
+      {
+        "id": "pause-btn",
+        "x": 342.61,
+        "y": 10,
+        "w": 44,
+        "h": 30,
+        "cssW": "44px",
+        "cssH": "30px",
+        "scale": "none",
+        "transform": "none",
+        "smallPx": null,
+        "visible": true
+      }
+    ],
+    "issues": [
+      {
+        "type": "overlap",
+        "ids": [
+          "top-bar",
+          "pause-btn"
+        ],
+        "ow": 44,
+        "oh": 30
+      }
+    ],
+    "gate": {
+      "targets": 17,
+      "issues": [
+        {
+          "type": "small-target",
+          "ids": [
+            "pause-btn"
+          ]
+        },
+        {
+          "type": "overlap",
+          "ids": [
+            "view-toggle",
+            "emote-btn"
+          ]
+        }
+      ]
+    },
+    "touchDevice": true,
+    "playing": true,
+    "tag": "after",
+    "viewport": "915x412"
+  }
+]

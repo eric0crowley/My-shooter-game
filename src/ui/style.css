@@ -119,7 +119,7 @@ body.touch-device #touch-jump { right: 46px; bottom: 170px; }
 body.touch-device #touch-reload { right: 112px; bottom: 160px; }
 body.touch-device #touch-grenade { right: 178px; bottom: 146px; }
 body.touch-device #touch-crouch { right: 134px; bottom: 26px; }
-body.touch-device #touch-altfire { width: 42px; height: 42px; right: 82px; bottom: 24px; }
+body.touch-device #touch-altfire { width: 46px; height: 46px; right: 82px; bottom: 24px; }
 body.touch-device #touch-altfire[aria-pressed="true"] { background: rgba(45, 165, 150, 0.72); border-color: rgba(135, 255, 238, 0.78); }
 body.touch-device #touch-altfire[disabled] { opacity: 0.35; }
 body.touch-device #touch-switch { right: 30px; bottom: 26px; }
@@ -149,13 +149,6 @@ body.touch-device .sprint-lock b { font-size: 18px; line-height: .8; direction: 
 body.touch-device .sprint-lock small { font-size: 7.5px; }
 body.touch-device.sprinting .sprint-lock { color: #ffd27a; text-shadow: 0 0 10px rgba(255, 200, 90, .8); transform: translateX(-50%) translateY(-3px); }
 body.touch-device.sprinting .stick-base { border-color: rgba(255, 210, 122, .65); box-shadow: inset 0 0 26px rgba(255, 200, 90, .2); }
-
-/* short phones (≤ 380 px tall): shrink the cluster a little */
-@media (max-height: 380px) {
-  body.touch-device .touch-actions { transform: scale(.9); transform-origin: 100% 100%; }
-  body.touch-device .virtual-stick { width: 136px; height: 136px; }
-  body.touch-device #touch-sprint { left: calc(max(14px, env(safe-area-inset-left)) + 136px); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 92px); }
-}
 
 /* HUD editor on a phone: a slim bar docked at the top instead of a big panel over the middle */
 body.touch-device #hud-editor {
@@ -1003,6 +996,30 @@ body[data-reduce-motion="true"] #wave-banner {
 body.touch-device #touch-tactical { right: 204px; bottom: 93px; }
 body.touch-device #touch-melee { right: 196px; bottom: 30px; }
 body.touch-device #touch-ping { right: 30px; bottom: 231px; }
+
+/* Short phones (≤ 380 px tall, i.e. every 360 px landscape phone) get a tighter
+   arc, but the BUTTONS must stay full size: the old `transform: scale(.9)` here
+   scaled the hit areas too, so a 46 px control measured 41.4 px and the 42 px
+   alt-fire 37.8 px — under the 44 px minimum the rest of the HUD keeps, and
+   reported by src/ui/HudSafety.js as `small-target`. The offsets below are the
+   compacted arc written out in px (measured at 640×360 and 740×360: every
+   control ≥ 46 px, all gaps ≥ 2 px, nothing off screen). Keep them in sync with
+   HUD_MIN_TARGET in src/ui/HudSafety.js — test/touchTargets.test.js enforces it. */
+@media (max-height: 380px) {
+  body.touch-device .fire-button { width: 72px; height: 72px; right: 61px; bottom: 83px; }
+  body.touch-device #touch-aim { right: 135px; bottom: 76px; }
+  body.touch-device #touch-reload { right: 101px; bottom: 146px; }
+  body.touch-device #touch-jump { right: 41px; bottom: 153px; }
+  body.touch-device #touch-grenade { right: 160px; bottom: 134px; }
+  body.touch-device #touch-tactical { right: 188px; bottom: 84px; }
+  body.touch-device #touch-melee { right: 176px; bottom: 24px; }
+  body.touch-device #touch-ping { right: 27px; bottom: 208px; }
+  body.touch-device #touch-crouch { right: 128px; bottom: 21px; }
+  body.touch-device #touch-altfire { right: 78px; bottom: 21px; }
+  body.touch-device #touch-switch { right: 27px; bottom: 21px; }
+  body.touch-device .virtual-stick { width: 136px; height: 136px; }
+  body.touch-device #touch-sprint { left: calc(max(14px, env(safe-area-inset-left)) + 136px); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 92px); }
+}
 body.touch-device.playing.br-mode.br-aboard .touch-actions .touch-action:not(#touch-jump),
 body.touch-device.playing.br-mode.br-aboard #touch-fire,
 body.touch-device.playing.br-mode.br-aboard #bottom-right,

@@ -1,3 +1,7 @@
+/** The minimum interactive touch target, in CSS pixels. Every touch control and
+ * every check (this module, the HUD editor, the regression test) must use it. */
+export const HUD_MIN_TARGET = 44;
+
 /** Screen-space HUD diagnostics. Advisory only: never moves or saves a layout.
  * Boxes must be measured AFTER CSS transforms, in CSS pixels, not device pixels. */
 export const HUD_SAFETY_TARGETS = [
@@ -19,7 +23,7 @@ export const HUD_SAFETY_TARGETS = [
 const valid = b => b && !b.hidden && [b.x, b.y, b.w, b.h].every(Number.isFinite) && b.w > 0 && b.h > 0;
 const overlap = (a, b, t) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > t
   && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > t;
-export function auditHudBoxes(boxes, { width, height, insets = {}, minTarget = 44, tolerance = .5, editor = null }) {
+export function auditHudBoxes(boxes, { width, height, insets = {}, minTarget = HUD_MIN_TARGET, tolerance = .5, editor = null }) {
   const visible = boxes.filter(valid), issues = [];
   const left = insets.left || 0, right = width - (insets.right || 0);
   const top = insets.top || 0, bottom = height - (insets.bottom || 0);

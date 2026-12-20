@@ -1,4 +1,4 @@
-import { auditHudBoxes, collectHudBoxes, createSafeAreaProbe, readSafeArea, hudIssueText } from './HudSafety.js';
+import { HUD_MIN_TARGET, auditHudBoxes, collectHudBoxes, createSafeAreaProbe, readSafeArea, hudIssueText } from './HudSafety.js';
 
 // v0.7 HUD layout editor (inspired by CoD Mobile "Customize" controls):
 // drag any HUD element / touch button, resize it, change its transparency,
@@ -380,7 +380,7 @@ export class HudEditor {
         insets: readSafeArea(this.safeProbe),
         editor: { x: r.x, y: r.y, w: r.width, h: r.height },
         // Desktop pointer layouts do not impose a touch-target minimum.
-        minTarget: this.isTouch ? 44 : 0,
+        minTarget: this.isTouch ? HUD_MIN_TARGET : 0,
       });
       // Real layout problems precede temporary editor-bar obstruction notices.
       const priority = { unsafe: 0, 'small-target': 1, overlap: 2, 'editor-covered': 3 };
