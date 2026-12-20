@@ -6,7 +6,7 @@
 | **Source workspace** | Google Drive `RAGE-OF-FIGHT — Agent-Sync`, id `11keIhkBnyD4EPb0Tnj468dMPklYJwf_9` |
 | **Source of truth** | Google Drive. This mirror is derived and read-only. |
 | **First snapshot** | **2026-12-20** |
-| **Last snapshot** | **2026-12-20** |
+| **Last snapshot** | **2026-12-20** (sync 3) |
 | **Repository / branch** | `eric0crowley/My-shooter-game`, `arena/40b6e92f-my-shooter-game` |
 | **Base commit of the snapshot** | `4b198a0a98a02f8cd3726ce64f259a3c570e5375` (sync 2) · sync 1 was `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
 | **Mirror commit (content)** | sync 1: `c44daa729926bf0f60bf029b44173fd1a919c3c2` (§7 row 1) · sync 2: `905aba879c3e0d7481563498f8a9041affc490ae` (§7 row 2) |
@@ -20,7 +20,7 @@
 ## 1. Files copied in full (byte-identical)
 
 Every row was read with `read_file_text`, written with its original filename, and its local byte
-count compared with the `size` Drive reported. All eighteen match exactly.
+count compared with the `size` Drive reported. All nineteen match exactly.
 
 | # | Source filename | Drive id / link | Local path | Task ID | Report date | Mode | Source B | Local B | Sync |
 |---|---|---|---|---|---|---|---|---|---|
@@ -42,12 +42,14 @@ count compared with the `size` Drive reported. All eighteen match exactly.
 | 16 | `PROJECT-WIDE-QA-AUDIT-01-20261220.md` | `17dOkjMGh_AuLUyDXa0_b8I3EkuH41SDM` | `02-REVIEW-REPORTS/` | PROJECT-WIDE-QA-AUDIT-01 | 2026-12-20 | FULL | 24,450 | 24,450 | ✅ in sync |
 | 17 | `PROJECT-WIDE-QA-01-STATE.md` | `1GNloZIBBz0lDra_si0Z03ecJwWZnpyHk` | `02-REVIEW-REPORTS/` | PROJECT-WIDE-QA-AUDIT-01 | 2026-12-20 | FULL | 630 | 630 | ✅ in sync |
 | 18 | `XP-REPORT-PROJECT-WIDE-QA-01.md` | `1qtm7bCuvG2aBqkBauQ2mdJrtVyLWCoez` | `02-REVIEW-REPORTS/` | PROJECT-WIDE-QA-AUDIT-01 | 2026-12-20 | FULL | 553 | 553 | ✅ in sync |
+| 19 | `ENG-RPT-20261220-06-agent-sync-sync2-and-audit-report.md` | `1CEHYNO1fBXPT5QRSZt0jzCYZFHKV-vsV` | `01-ENGINEERING-REPORTS/` | PROJECT-WIDE-AUDIT-01 (B) / TASK-INFRA-01 | 2026-12-20 | FULL | 6,900 | 6,900 | ✅ in sync |
 
 Drive links: `https://drive.google.com/file/d/<id>/view`.
 
 Rows 1–10 are sync 1 (2026-12-20, base `373e4d6`); rows 11–18 are sync 2 (2026-12-20, base
-`4b198a0`). `01-ENGINEERING-REPORTS` (6 text files) and `02-REVIEW-REPORTS` (11 text files, 4
-archives) are complete: every text file Drive holds in those two folders is mirrored above.
+`4b198a0`). Row 19 is sync 3 (2026-12-20, owner-authorised mirror follow-up; no code change).
+`01-ENGINEERING-REPORTS` (7 text files) and `02-REVIEW-REPORTS` (11 text files, 4 archives) are
+complete: every text file Drive holds in those two folders is mirrored above.
 
 ---
 
@@ -132,6 +134,7 @@ Drive read; it cannot describe the binaries; it knows nothing about the contents
 |---|---|---|---|
 | 1 | 2026-12-20 | `c44daa7` (annotated here by the next commit) | Initial mirror created: 8 category folders, 10 files copied in full, 91 documents + 2 archives indexed, `README.md`, `INVENTORY.md`, `SYNC-MANIFEST.md`, `tools/check-agent-sync.mjs` |
 | 2 | 2026-12-20 | `905aba879c3e0d7481563498f8a9041affc490ae` (annotated here by the follow-up commit) | Sync 2: 8 new text documents copied in full (ENG-RPT-04, ENG-RPT-05/PROJECT-AUDIT-01, QA-REVIEW-03, QA-04-STATE, XP-REPORT-QA-04, PROJECT-WIDE-QA-AUDIT-01, PROJECT-WIDE-QA-01-STATE, XP-REPORT-PROJECT-WIDE-QA-01) and 2 new evidence archives indexed; 18 full copies total; base commit moved to `4b198a0` |
+| 3 | 2026-12-20 | the commit that adds this row — resolvable as `git log -1 --format=%H -- docs/agent-sync/01-ENGINEERING-REPORTS/ENG-RPT-20261220-06-agent-sync-sync2-and-audit-report.md` | Sync 3: `ENG-RPT-20261220-06` (owner-authorised mirror follow-up; supersedes §13 of ENG-RPT-05) copied in full, one row added to §1 and to `INVENTORY.md`; no source, test, asset or build-config change |
 
 Future sessions append a row here after every sync and update the two snapshot dates at the top.
 Rows are never edited or removed.

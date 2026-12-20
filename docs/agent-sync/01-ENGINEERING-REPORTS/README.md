@@ -1,8 +1,8 @@
 # 01-ENGINEERING-REPORTS — mirrored in full
 
 Source: Drive `RAGE-OF-FIGHT — Agent-Sync / 01-ENGINEERING-REPORTS`
-(`1Iuivx3CkmAqhoc7RVV-KuNxJmiOxKfxL`). Six files existed at the 2026-12-20 sync-2 snapshot; **all
-six are copied here byte-for-byte**, with their original names.
+(`1Iuivx3CkmAqhoc7RVV-KuNxJmiOxKfxL`). Seven files existed at the 2026-12-20 sync-3 snapshot; **all
+seven are copied here byte-for-byte**, with their original names.
 
 | Report | Local file | Drive id | Bytes | Date | Task |
 |---|---|---|---|---|---|
@@ -11,6 +11,7 @@ six are copied here byte-for-byte**, with their original names.
 | ENG-RPT-20261220-03 | `ENG-RPT-20261220-03-eng02-pause-and-toggle-emote-373e4d6.md` | `1fqmXu870DV6wW9sqw_Z2iaZrzOE16naR` | 11,401 | 2026-12-20 | TASK-ENG-02 |
 | ENG-RPT-20261220-04 | `ENG-RPT-20261220-04-infra01-agent-sync-mirror-4b198a0.md` | `1nLtRzglGyTyflGKFK1CNN0nenbS3T4j3` | 12,229 | 2026-12-20 | TASK-INFRA-01 |
 | ENG-RPT-20261220-05 | `ENG-RPT-20261220-05-project-audit-01-4b198a0.md` | `1qvp7V9wZGrj0x-wUlDsQMQP-cg3m8U9h` | 62,675 | 2026-12-20 | PROJECT-WIDE-AUDIT-01 (read-only) |
+| ENG-RPT-20261220-06 | `ENG-RPT-20261220-06-agent-sync-sync2-and-audit-report.md` | `1CEHYNO1fBXPT5QRSZt0jzCYZFHKV-vsV` | 6,900 | 2026-12-20 | TASK-INFRA-01 / PROJECT-WIDE-AUDIT-01 (B) |
 | XP-ENTRY-ENG-LEAD-01 | `XP-ENTRY-ENG-LEAD-01-20261220.md` | `17Fx87yA_YHLeCAejaZ9Wb-oDrAotFZV7` | 2,746 | 2026-12-20 | XP entries XP-045…XP-047 |
 
 Links: `https://drive.google.com/file/d/<id>/view`
