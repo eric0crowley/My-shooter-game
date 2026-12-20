@@ -9,7 +9,7 @@
 | **Last snapshot** | **2026-12-18** |
 | **Repository / branch** | `eric0crowley/My-shooter-game`, `arena/40b6e92f-my-shooter-game` |
 | **Base commit of the snapshot** | `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
-| **Mirror commit (content)** | see §7 row 1 — the commit that introduced this directory |
+| **Mirror commit (content)** | `c44daa729926bf0f60bf029b44173fd1a919c3c2` (see §7 row 1) |
 | **Repository visibility** | **public** — drives the exclusion policy in §5 |
 | **Drive reachable at snapshot** | YES (connector `google_drive`, read + list) |
 
@@ -119,7 +119,7 @@ Drive read; it cannot describe the binaries; it knows nothing about the contents
 
 | # | Date | Commit | Change |
 |---|---|---|---|
-| 1 | 2026-12-18 | *(this commit)* | Initial mirror created: 8 category folders, 10 files copied in full, 91 documents + 2 archives indexed, `README.md`, `INVENTORY.md`, `SYNC-MANIFEST.md`, `tools/check-agent-sync.mjs` |
+| 1 | 2026-12-18 | `c44daa7` (annotated here by the next commit) | Initial mirror created: 8 category folders, 10 files copied in full, 91 documents + 2 archives indexed, `README.md`, `INVENTORY.md`, `SYNC-MANIFEST.md`, `tools/check-agent-sync.mjs` |
 
 Future sessions append a row here after every sync and update the two snapshot dates at the top.
 Rows are never edited or removed.
