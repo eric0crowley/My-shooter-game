@@ -46,14 +46,20 @@ public class GameBootTest {
     private String evaluate(String expression) throws Exception {
         ArrayBlockingQueue<String> result = new ArrayBlockingQueue<>(1);
         onGameThread(activity -> activity.getBridge().getWebView().evaluateJavascript(expression, value -> result.offer(value == null ? "null" : value)));
-        String value = result.poll(15, TimeUnit.SECONDS);
-        assertNotNull("No WebView response: " + expression, value);
+        // The WebView main thread compiles the match shaders on a SwiftShader
+        // emulator, and a callback can sit behind that work. Measured first
+        // world render is ~15.3 s (ROF_BOOT first-world-render-enter 15291), so
+        // a 15 s poll turned a busy renderer into a false red build. The outer
+        // await() deadline still bounds a genuinely hung page.
+        String value = result.poll(40, TimeUnit.SECONDS);
+        assertNotNull("No WebView response after 40s: " + expression, value);
         return value;
     }
 
     private void await(String condition) throws Exception {
         android.util.Log.i("GameQA", "Waiting for " + condition);
-        long deadline = SystemClock.elapsedRealtime() + 90000;
+        final long started = SystemClock.elapsedRealtime();
+        long deadline = started + 120000;
         long nextLog = 0;
         while (SystemClock.elapsedRealtime() < deadline) {
             String result = evaluate("(()=>{const e=document.getElementById('error');" +
@@ -62,6 +68,7 @@ public class GameBootTest {
             if ("true".equals(result)) return;
             if (result.startsWith("\"")) fail("Game reported: " + result);
             if (SystemClock.elapsedRealtime() >= nextLog) {
+                android.util.Log.i("GameQA", "Still waiting: " + (SystemClock.elapsedRealtime() - started) / 1000 + "s elapsed");
                 android.util.Log.i("GameQA", evaluate("({ready:document.readyState," +
                     "stage:window.__rofBootDiagnostics?.()?.lastStage," +
                     "tier:document.body?.dataset.graphicsTier,body:document.body?.className," +
