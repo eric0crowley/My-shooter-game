@@ -94,7 +94,12 @@ export function createPhase2Runtime({
   function syncTacticalUi() {
     if (tacticalBtn) {
       const icon = tactical.selected === 'smoke' ? '☁' : '⚡';
-      tacticalBtn.textContent = tactical.charges > 0 ? `${icon}${tactical.charges}` : icon;
+      const glyph = tactical.charges > 0 ? `${icon}${tactical.charges}` : icon;
+      // v1.7: the count lives in the glyph span, never in the button, so the
+      // «دود/فلش» caption under it survives — a bare ☁1 told a newcomer nothing.
+      const glyphEl = tacticalBtn.querySelector('span');
+      if (glyphEl) glyphEl.textContent = glyph;
+      else tacticalBtn.textContent = glyph;
       tacticalBtn.disabled = tactical.charges <= 0;
     }
     if (flashEl) {
