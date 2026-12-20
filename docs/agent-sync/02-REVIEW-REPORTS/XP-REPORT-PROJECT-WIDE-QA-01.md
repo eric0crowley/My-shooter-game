@@ -1,0 +1,2 @@
+# XP-REPORT — Project-wide QA audit 01
+2026-12-20: For a gameplay audit, scene boot coverage is not full mode or map-loop coverage; explicit matrices and an unattended natural-match outcome make that distinction auditable. Synthetic multi-touch and software rendering cannot establish physical ergonomics, audio quality or enjoyment. Proposed skill improvement only: require separate records for menu-path, debug-override, outcome-path and human/device observation; no skill document modified. Unique session entry avoids unsafe shared-log overwrite.

@@ -1,0 +1,2 @@
+# XP-REPORT — QA-04 session entry
+2026-12-20: Independent tests found that fixing a landscape overlap by shifting a control introduced a portrait score-bar overlap; CSS bounding boxes also overstated rounded corner hit coverage. Recommend, without changing skill documents, adding cross-orientation baseline/target comparisons, corner hit sampling, actual state assertions, and explicit invalidation of probe steps following failed UI reset. Separate append-only entry avoids overwriting the shared report in the absence of atomic append.

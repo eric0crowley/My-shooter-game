@@ -10,6 +10,8 @@ smaller evidence for the same work under `docs/evidence/`.
 |---|---|---|---|
 | `QA-03-evidence-94ae5f6.zip` | `12Vs6AEfDyWvvENwDX0Xi0UFYnsCQRUa9` | 3,542,054 | INDEXED — geometry JSON, hit sampling, probe, diff, logs, 4 PNGs |
 | `QA-REVIEW-20261220-01-evidence.zip` | `1kCdcLk8Z188gZWzltXb06GSiw6jXuVIN` | 896,576 | INDEXED — QA-02 browser probe |
+| `QA-04-evidence-373e4d6.zip` | `15C5knGd1ZSBVdO_6gp2rWSrFqidTp0hK` | 9,713,973 | INDEXED — QA-04 probe scripts, JSON, logs, diff, seven landscape/portrait screenshots |
+| `PROJECT-WIDE-QA-01-EVIDENCE-4b198a0.zip` | `1OER7DpZy5nN35wD2zCDUYvJqzkJEgQlI` | 8,092,073 | INDEXED — project-wide QA-01 screenshots of twelve scenes, movement, match, result |
 | `A2-R96-VERIFICATION.md` (Google Doc, not Markdown) | `1pFrZobCXTH4XOm9VaSmtHE7dnBB5B7vjZi5u7BCN2hg` | 6,566 | INDEXED — Google Docs format |
 
 ## Drive archive families (existence recorded, contents not enumerated)

@@ -1,8 +1,8 @@
 # 02-REVIEW-REPORTS — independent QA, mirrored in full
 
 Source: Drive `RAGE-OF-FIGHT — Agent-Sync / 02-REVIEW-REPORTS`
-(`1rKTzIhhOS4v8TWj5bkVe4IV9R_l6fS-a`). Seven files existed at the 2026-12-20 snapshot: five text
-files copied here byte-for-byte, two evidence archives indexed by link.
+(`1rKTzIhhOS4v8TWj5bkVe4IV9R_l6fS-a`). Fifteen files existed at the 2026-12-20 sync-2 snapshot:
+eleven text files copied here byte-for-byte, four evidence archives indexed by link.
 
 | Report | Local file | Drive id | Bytes | Date | Reviewed SHA |
 |---|---|---|---|---|---|
@@ -11,6 +11,12 @@ files copied here byte-for-byte, two evidence archives indexed by link.
 | QA-02 state | `QA-02-STATE-20261220.md` | `1RgLIC-CAJsimygfDQuAvZx6VxAi7QA1N` | 1,373 | 2026-12-20 | `c888484` |
 | QA-03 state | `QA-03-STATE.md` | `1wEy1E6Yal7hVnG9bCY0F3xzNM_H5cKUJ` | 480 | 2026-12-20 | `94ae5f6` |
 | XP-REPORT-QA-03 | `XP-REPORT-QA-03.md` | `1j0K_ievhMWl4qEVJqn9o2Q1B2JtOrwmm` | 568 | 2026-12-20 | `94ae5f6` |
+| QA-REVIEW-20261220-03 | `QA-REVIEW-20261220-03-ENG-02-VERIFICATION.md` | `1EEhR7slCREUDwGfKR2c88WGmbqcZZ8n6` | 12,370 | 2026-12-20 | `373e4d6` |
+| QA-04 state | `QA-04-STATE.md` | `1jJe7fG9vesVIJRU2dq2bt8HfuhchEf74` | 591 | 2026-12-20 | `373e4d6` |
+| XP-REPORT-QA-04 | `XP-REPORT-QA-04.md` | `1Vb_XsyN0qCAluB4ysoG8PioHJLkpvnZ7` | 541 | 2026-12-20 | `373e4d6` |
+| PROJECT-WIDE-QA-AUDIT-01 | `PROJECT-WIDE-QA-AUDIT-01-20261220.md` | `17dOkjMGh_AuLUyDXa0_b8I3EkuH41SDM` | 24,450 | 2026-12-20 | `4b198a0` |
+| PROJECT-WIDE-QA-01 state | `PROJECT-WIDE-QA-01-STATE.md` | `1GNloZIBBz0lDra_si0Z03ecJwWZnpyHk` | 630 | 2026-12-20 | `4b198a0` |
+| XP-REPORT-PROJECT-WIDE-QA-01 | `XP-REPORT-PROJECT-WIDE-QA-01.md` | `1qtm7bCuvG2aBqkBauQ2mdJrtVyLWCoez` | 553 | 2026-12-20 | `4b198a0` |
 
 Evidence archives (indexed only, not copied — several MB of screenshots and JSON):
 
@@ -18,6 +24,8 @@ Evidence archives (indexed only, not copied — several MB of screenshots and JS
 |---|---|---|---|
 | `QA-03-evidence-94ae5f6.zip` | `12Vs6AEfDyWvvENwDX0Xi0UFYnsCQRUa9` | 3,542,054 | INDEXED ONLY — `https://drive.google.com/file/d/12Vs6AEfDyWvvENwDX0Xi0UFYnsCQRUa9/view` |
 | `QA-REVIEW-20261220-01-evidence.zip` | `1kCdcLk8Z188gZWzltXb06GSiw6jXuVIN` | 896,576 | INDEXED ONLY — `https://drive.google.com/file/d/1kCdcLk8Z188gZWzltXb06GSiw6jXuVIN/view` |
+| `QA-04-evidence-373e4d6.zip` | `15C5knGd1ZSBVdO_6gp2rWSrFqidTp0hK` | 9,713,973 | INDEXED ONLY — `https://drive.google.com/file/d/15C5knGd1ZSBVdO_6gp2rWSrFqidTp0hK/view` |
+| `PROJECT-WIDE-QA-01-EVIDENCE-4b198a0.zip` | `1OER7DpZy5nN35wD2zCDUYvJqzkJEgQlI` | 8,092,073 | INDEXED ONLY — `https://drive.google.com/file/d/1OER7DpZy5nN35wD2zCDUYvJqzkJEgQlI/view` |
 
 ## What the two reviews establish
 
@@ -42,6 +50,18 @@ fixture 404 and the tactical `pointerdown`-without-`click` observation remain op
 
 `QA-03-STATE.md` records that QA-03 tested the exact SHA `94ae5f6` read-only, ran the full suite
 (1,706/1,706 on Node 22), and stopped pending assignment. Its report is
-`QA-REVIEW-20261220-02-ENG-01-VERIFICATION.md`. A QA pass of `373e4d6` (TASK-ENG-02) had **not**
-been published at this snapshot date — the mirror records that absence rather than assuming the
-result.
+`QA-REVIEW-20261220-02-ENG-01-VERIFICATION.md`.
+
+## QA of TASK-ENG-02 and the project-wide QA audit (sync 2)
+
+**QA-REVIEW-20261220-03** (verification of TASK-ENG-02 at `373e4d6`) exists as of sync 2 and
+replaces the earlier "not yet published" state: verdict **PARTIAL**. It confirms the landscape fixes
+at six viewports (44×44 boxes, 10 px gap, sampled centre/axis routing correct) and records a **new
+P1 portrait collision** at 390×844 where the emote control overlaps the score bar, plus an
+incomplete corner hit shape on the rounded pause target. `QA-04-STATE.md` and `XP-REPORT-QA-04.md`
+are its checkpoint files.
+
+**PROJECT-WIDE-QA-AUDIT-01** (at `4b198a0`) is an independent project-wide gameplay/quality
+evaluation: verdict **PARTIAL**, twelve mode/map initializations plus one naturally completed TDM,
+with `PROJECT-WIDE-QA-01-STATE.md` and `XP-REPORT-PROJECT-WIDE-QA-01.md` as its checkpoints. Neither
+QA document substitutes for a physical-device or human playtest.

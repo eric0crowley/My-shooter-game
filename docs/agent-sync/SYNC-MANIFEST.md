@@ -8,9 +8,9 @@
 | **First snapshot** | **2026-12-20** |
 | **Last snapshot** | **2026-12-20** |
 | **Repository / branch** | `eric0crowley/My-shooter-game`, `arena/40b6e92f-my-shooter-game` |
-| **Base commit of the snapshot** | `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
-| **Mirror commit (content)** | `c44daa729926bf0f60bf029b44173fd1a919c3c2` (see §7 row 1) |
-| **Snapshot clock basis** | UTC, cross-checked against Drive `modifiedTime` values and CI run `50659877293` (2026-12-20T18:04Z) |
+| **Base commit of the snapshot** | `4b198a0a98a02f8cd3726ce64f259a3c570e5375` (sync 2) · sync 1 was `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
+| **Mirror commit (content)** | sync 1: `c44daa729926bf0f60bf029b44173fd1a919c3c2` (§7 row 1) · sync 2: recorded in §7 row 2 |
+| **Snapshot clock basis** | UTC, cross-checked against Drive `modifiedTime` values and CI runs `50659877293` (2026-12-20T18:04Z, sync 1) and the sync-2 push on 2026-12-20 |
 | **Mirror state at handover** | always resolvable as `git log -1 --format=%H -- docs/agent-sync` |
 | **Repository visibility** | **public** — drives the exclusion policy in §5 |
 | **Drive reachable at snapshot** | YES (connector `google_drive`, read + list) |
@@ -20,7 +20,7 @@
 ## 1. Files copied in full (byte-identical)
 
 Every row was read with `read_file_text`, written with its original filename, and its local byte
-count compared with the `size` Drive reported. All ten match exactly.
+count compared with the `size` Drive reported. All eighteen match exactly.
 
 | # | Source filename | Drive id / link | Local path | Task ID | Report date | Mode | Source B | Local B | Sync |
 |---|---|---|---|---|---|---|---|---|---|
@@ -34,11 +34,20 @@ count compared with the `size` Drive reported. All ten match exactly.
 | 8 | `QA-03-STATE.md` | `1wEy1E6Yal7hVnG9bCY0F3xzNM_H5cKUJ` | `02-REVIEW-REPORTS/` | QA-03 | 2026-12-20 | FULL | 480 | 480 | ✅ in sync |
 | 9 | `XP-REPORT-QA-03.md` | `1j0K_ievhMWl4qEVJqn9o2Q1B2JtOrwmm` | `02-REVIEW-REPORTS/` | QA-03 | 2026-12-20 | FULL | 568 | 568 | ✅ in sync |
 | 10 | `STATE.md` | `12dV765Dt-7Ep610sz2Dk_60eKJKWSqV1` | `05-DECISIONS-HISTORY/` | (project state) | 2026-12-17 | FULL | 2,680 | 2,680 | ✅ in sync |
+| 11 | `ENG-RPT-20261220-04-infra01-agent-sync-mirror-4b198a0.md` | `1nLtRzglGyTyflGKFK1CNN0nenbS3T4j3` | `01-ENGINEERING-REPORTS/` | TASK-INFRA-01 | 2026-12-20 | FULL | 12,229 | 12,229 | ✅ in sync |
+| 12 | `ENG-RPT-20261220-05-project-audit-01-4b198a0.md` | `1qvp7V9wZGrj0x-wUlDsQMQP-cg3m8U9h` | `01-ENGINEERING-REPORTS/` | PROJECT-WIDE-AUDIT-01 | 2026-12-20 | FULL | 62,675 | 62,675 | ✅ in sync |
+| 13 | `QA-REVIEW-20261220-03-ENG-02-VERIFICATION.md` | `1EEhR7slCREUDwGfKR2c88WGmbqcZZ8n6` | `02-REVIEW-REPORTS/` | TASK-QA-04 | 2026-12-20 | FULL | 12,370 | 12,370 | ✅ in sync |
+| 14 | `QA-04-STATE.md` | `1jJe7fG9vesVIJRU2dq2bt8HfuhchEf74` | `02-REVIEW-REPORTS/` | TASK-QA-04 | 2026-12-20 | FULL | 591 | 591 | ✅ in sync |
+| 15 | `XP-REPORT-QA-04.md` | `1Vb_XsyN0qCAluB4ysoG8PioHJLkpvnZ7` | `02-REVIEW-REPORTS/` | TASK-QA-04 | 2026-12-20 | FULL | 541 | 541 | ✅ in sync |
+| 16 | `PROJECT-WIDE-QA-AUDIT-01-20261220.md` | `17dOkjMGh_AuLUyDXa0_b8I3EkuH41SDM` | `02-REVIEW-REPORTS/` | PROJECT-WIDE-QA-AUDIT-01 | 2026-12-20 | FULL | 24,450 | 24,450 | ✅ in sync |
+| 17 | `PROJECT-WIDE-QA-01-STATE.md` | `1GNloZIBBz0lDra_si0Z03ecJwWZnpyHk` | `02-REVIEW-REPORTS/` | PROJECT-WIDE-QA-AUDIT-01 | 2026-12-20 | FULL | 630 | 630 | ✅ in sync |
+| 18 | `XP-REPORT-PROJECT-WIDE-QA-01.md` | `1qtm7bCuvG2aBqkBauQ2mdJrtVyLWCoez` | `02-REVIEW-REPORTS/` | PROJECT-WIDE-QA-AUDIT-01 | 2026-12-20 | FULL | 553 | 553 | ✅ in sync |
 
 Drive links: `https://drive.google.com/file/d/<id>/view`.
 
-`01-ENGINEERING-REPORTS` and `02-REVIEW-REPORTS` are complete: every text file Drive holds in those
-two folders is mirrored above.
+Rows 1–10 are sync 1 (2026-12-20, base `373e4d6`); rows 11–18 are sync 2 (2026-12-20, base
+`4b198a0`). `01-ENGINEERING-REPORTS` (6 text files) and `02-REVIEW-REPORTS` (11 text files, 4
+archives) are complete: every text file Drive holds in those two folders is mirrored above.
 
 ---
 
@@ -51,7 +60,7 @@ two folders is mirrored above.
 | Task board documents | 4 | superseded daily; status recorded here instead | `04-TASK-BOARD/README.md`, `INVENTORY.md` |
 | Plans, roadmap, backlog, ledgers | 12 | large Persian plans, stable, low churn | `05-DECISIONS-HISTORY/README.md`, `INVENTORY.md` |
 | Handovers (`TO-TESTER`, `TO-CODER*`, …) | 57 | Persian, long, superseded daily | `06-HANDOVERS/README.md`, `INVENTORY.md` |
-| Evidence archives (`.zip`) | 2 | 0.9 MB and 3.5 MB binaries | `07-EVIDENCE/README.md`, `INVENTORY.md` |
+| Evidence archives (`.zip`) | 4 | 0.9 MB, 3.5 MB, 8.1 MB and 9.7 MB binaries | `07-EVIDENCE/README.md`, `INVENTORY.md` |
 | `A2-R96-VERIFICATION.md` (Google Docs format) | 1 | needs a Docs export step; not Markdown | `07-EVIDENCE/README.md`, `INVENTORY.md` |
 
 **Every one of these is a deliberate decision, not a failure.** The manifest records the file, its
@@ -77,10 +86,10 @@ a bounded session could establish, and each names its own limitation.
 
 | Check | Method | Result |
 |---|---|---|
-| Byte fidelity of all 10 copies | `wc -c` vs the Drive `size` field | **10/10 equal** |
-| Filenames preserved | `ls` comparison against the Drive listing | **10/10 identical** |
+| Byte fidelity of all 18 copies | `wc -c` vs the Drive `size` field | **18/18 equal** (sync 2 additionally cross-checked with `download_file`, byte-identical) |
+| Filenames preserved | `ls` comparison against the Drive listing | **18/18 identical** |
 | Folder mapping | `01-` and `02-` reproduce the Drive folders | ✅ |
-| No truncation | `read_file_text` returned `truncated: false` for all 10 sources | ✅ |
+| No truncation | `read_file_text` returned `truncated: false` for all 18 sources; the one oversized Persian report was re-fetched with `download_file` and matched byte-for-byte | ✅ |
 | No secrets | `tools/check-agent-sync.mjs` pattern scan + manual review | ✅ no credentials, keys, tokens or PII |
 | No binaries committed | `tools/check-agent-sync.mjs` extension/size gate | ✅ |
 | Manifest ↔ filesystem agreement | `tools/check-agent-sync.mjs` | ✅ PASS |
@@ -122,6 +131,7 @@ Drive read; it cannot describe the binaries; it knows nothing about the contents
 | # | Date | Commit | Change |
 |---|---|---|---|
 | 1 | 2026-12-20 | `c44daa7` (annotated here by the next commit) | Initial mirror created: 8 category folders, 10 files copied in full, 91 documents + 2 archives indexed, `README.md`, `INVENTORY.md`, `SYNC-MANIFEST.md`, `tools/check-agent-sync.mjs` |
+| 2 | 2026-12-20 | sync 2 commit (SHA in the handover, section B; annotated by the follow-up commit) | Sync 2: 8 new text documents copied in full (ENG-RPT-04, ENG-RPT-05/PROJECT-AUDIT-01, QA-REVIEW-03, QA-04-STATE, XP-REPORT-QA-04, PROJECT-WIDE-QA-AUDIT-01, PROJECT-WIDE-QA-01-STATE, XP-REPORT-PROJECT-WIDE-QA-01) and 2 new evidence archives indexed; 18 full copies total; base commit moved to `4b198a0` |
 
 Future sessions append a row here after every sync and update the two snapshot dates at the top.
 Rows are never edited or removed.
