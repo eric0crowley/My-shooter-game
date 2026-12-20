@@ -25,6 +25,12 @@ const toggleClass = (el, name, on) => {
   el[key] = want; el.classList.toggle(name, want);
 };
 
+/** Pure: the win-condition line shown under the team score strip. */
+export function teamGoalLabel({ mode, limit }, num = String) {
+  const target = num(limit);
+  return mode === 'dom' || mode === 'hp' ? `تا ${target} امتیاز` : `تا ${target} حذف`;
+}
+
 export class HUD {
   constructor() {
     this.healthFill = document.getElementById('health-fill');
@@ -220,6 +226,11 @@ export class HUD {
     }
   }
 
+  /** Win condition in words, sized for a phone: "تا ۴۰ حذف" / "تا ۱۵۰ امتیاز". */
+  teamGoal(t) {
+    return teamGoalLabel(t, formatNumber);
+  }
+
   /** v1.4 TDM / Domination: the S&D score panel (us · clock · them) plus flag chips. */
   updateTeam(t) {
     setDisplay(this.domFlags, t && (t.mode === 'dom' || t.mode === 'hp') ? 'flex' : 'none');
@@ -232,9 +243,10 @@ export class HUD {
     const key = [t.mode, t.us, t.them, hint, flags, Math.ceil(t.hillClock || 0), ffa ? t.leader?.name : ''].join('|');
     if (key === this.teamKey) return;
     this.teamKey = key; this.sndKey = '';
-    this.sndRound.textContent = ffa
-      ? `همه علیه همه · تا ${formatNumber(t.limit)}`
-      : `${t.mode === 'dom' ? 'تسلط' : t.mode === 'hp' ? 'هاردپوینت' : 'نبرد تیمی'} · تا ${formatNumber(t.limit)}`;
+    // State the win condition in words a first-timer understands ("until 40
+    // eliminations"). The mode name is already in the top bar, so repeating it
+    // here only stole the width the goal needed at a readable size.
+    this.sndRound.textContent = this.teamGoal(t);
     this.sndUs.textContent = formatNumber(t.us); this.sndThem.textContent = formatNumber(t.them);
     // FFA: your kills on the left, the leader's on the right, the leader's name in the hint
     this.sndHint.textContent = ffa ? `${hint}${t.leader ? ` · رهبر ${t.leader.name} ${formatNumber(t.leader.kills)}` : ''}` : hint;

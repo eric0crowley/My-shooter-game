@@ -1,0 +1,41 @@
+import { preview } from 'vite';
+import { chromium } from 'playwright';
+const s = await preview({ preview: { port: 0, host: '127.0.0.1' } });
+const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+p.on('pageerror', e => console.log('PAGEERROR', e.message));
+const shot = async (name) => { await p.screenshot({ path: `docs/evidence/team29/${name}.jpg`, quality: 88 }); };
+const read = async () => p.evaluate(() => {
+  const t = (id) => document.getElementById(id)?.innerText?.replace(/\s+/g, ' ').trim() || '';
+  const rect = (sel) => { const el = document.querySelector(sel); if (!el || el.hidden || !el.offsetWidth) return null; const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; };
+  const boxes = { top: rect('#top-bar'), snd: rect('#snd-panel'), flags: rect('#dom-flags'), left: rect('#bottom-left'), right: rect('#bottom-right'), card: rect('#tutorial-card'), pause: rect('#pause-btn') };
+  const hit = (a, b) => a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const overlaps = [];
+  for (const [k1, v1] of Object.entries(boxes)) for (const [k2, v2] of Object.entries(boxes)) if (k1 < k2 && hit(v1, v2)) overlaps.push(`${k1}×${k2}`);
+  return { mode: t('mode-label'), snd: t('snd-panel'), flags: t('dom-flags'), hp: t('health-value'), ammo: t('ammo-value'), boxes, overlaps, players: document.querySelectorAll('#kill-feed > *').length };
+});
+try {
+  await p.goto(s.resolvedUrls.local[0], { waitUntil: 'domcontentloaded' });
+  await p.waitForSelector('#loading-screen:not(.done)', { state: 'hidden', timeout: 60000 });
+  await p.tap('#start-tdm-btn', { timeout: 10000 });
+  await p.waitForTimeout(400);
+  console.log('selected', await p.evaluate(() => document.querySelector('[data-play-mode]')?.textContent));
+  await p.tap('#start-tdm-btn', { timeout: 10000 });
+  await p.waitForSelector('body.playing', { timeout: 60000 });
+  console.log('entry', JSON.stringify(await read()));
+  await shot('entry');
+  const c = await p.context().newCDPSession(p);
+  const pad = await p.locator('#move-pad').boundingBox();
+  await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pad.x + pad.width / 2, y: pad.y + pad.height / 2 }] });
+  await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: pad.x + pad.width / 2, y: pad.y + pad.height / 2 - 40 }] });
+  await p.waitForTimeout(1400);
+  await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.tap('#touch-fire'); await p.waitForTimeout(250);
+  await shot('move');
+  await p.waitForTimeout(12000);
+  console.log('live', JSON.stringify(await read()));
+  await shot('live');
+  await p.waitForTimeout(12000);
+  console.log('later', JSON.stringify(await read()));
+  await shot('later');
+} finally { await b.close(); await s.close(); }

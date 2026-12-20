@@ -290,8 +290,8 @@ body.optic-ads #crosshair { opacity: 0 !important; }
 #snd-panel > b { min-width: 32px; display: grid; place-items: center; font-size: 17px; font-weight: 900; color: #fff; padding: 0 7px; font-variant-numeric: tabular-nums; }
 #snd-panel > b.us { background: linear-gradient(#2f8fd0, #1d6aa3); }
 #snd-panel > b.them { background: linear-gradient(#d23b44, #a32a31); }
-#snd-panel .mid { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3px 12px; background: rgba(10, 16, 22, .84); min-width: 82px; direction: rtl; }
-#snd-panel .mid small { font-size: 9.5px; color: #c9d2d8; font-weight: 700; line-height: 1.2; }
+#snd-panel .mid { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3px 8px; background: rgba(10, 16, 22, .84); min-width: 82px; direction: rtl; }
+#snd-panel .mid small { font-size: 11px; color: #dbe4ea; font-weight: 700; line-height: 1.2; white-space: nowrap; }
 #snd-panel .mid strong { font-size: 13.5px; color: #fff; font-weight: 900; line-height: 1.15; }
 #snd-panel.planted .mid strong { color: #ff8a3a; }
 #snd-panel.urgent .mid strong { color: #ff4a3d; animation: sndPulse .5s ease-in-out infinite alternate; }
