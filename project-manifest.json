@@ -6,35 +6,45 @@
     "resolve": "git ls-remote origin; never infer HEAD from a build"
   },
   "verifiedBuild": {
-    "source": "828c03d02e5f2ab05ffa1eee2f11e248e1926071",
-    "sourceTarSha256": "094ae39ca85e646ffeaf94b5f7275131c4accfc803783b8b69390906a6ee79c7",
-    "publicTree": "da91f5910ab39e5645f0a61ed554650ee351e05f",
+    "commit": "c83a7160a07debe57a2634f31600823c17c38599",
+    "source": "4b198a0a98a02f8cd3726ce64f259a3c570e5375",
+    "note": "commit = the exact tree CI built; source = last commit that changed code/test/build files (documentation-only commits do not move it). Both resolve with `git ls-remote origin` / `git log`.",
     "version": "1.9.45",
     "configuredVersionCode": 96,
     "variant": "debug",
-    "run": 50483233729,
-    "number": 211,
-    "artifact": 17307074929,
-    "artifactCreated": "2026-12-19T11:48:10Z",
-    "artifactZipSha256": "a2821b7e037d7f5943c9ac7ef8a2746af1a22d8c30ba027ce986698d4fa7369b",
+    "run": 50675330022,
+    "number": 242,
+    "artifact": 17385414641,
+    "artifactName": "rage-of-fight-debug-c83a7160a07debe57a2634f31600823c17c38599",
+    "artifactBytes": 70504271,
+    "artifactZipSha256": "36a359340d056c9ab50070672591ae8cc271cd533299c046be127751cf677bc9",
+    "artifactDigestSource": "GitHub Actions artifacts API (/actions/runs/50675330022/artifacts -> digest)",
     "apkSha256": null,
+    "apkSha256Reason": "the artifact zip is served from blob.core.windows.net, which this environment cannot reach, so the APK bytes were never hashed here. Recorded as null instead of guessing (audit finding AUD-I05).",
     "binaryVersionCode": null,
     "checks": [
-      "web tests and build",
-      "zipalign/apksigner/aapt2",
-      "API 35 WebView match and Back"
+      "Tests + web build: lint, shader smoke, WebGL compile/link, full test suite, vite build, production bundle boot smoke",
+      "Debug APK: zipalign/apksigner/aapt2 verification, built from the same commit",
+      "API 35 WebView: match start and Android Back"
     ],
-    "physicalDevice": "unverified"
+    "checksVerification": "all three recorded by CI run 50675330022 (conclusion: success); none re-run by hand here",
+    "physicalDevice": "unverified",
+    "pinnedAt": "2026-12-20",
+    "pinnedIn": "P0 of the phase-1 plan (docs/agent-sync/01-ENGINEERING-REPORTS/ENG-RPT-20261220-07-phase1-decision-package.md)"
   },
   "previousGood": {
-    "source": "5cc3dba4d55c6c33ba1aea750753909205ce00aa",
-    "run": 50480537923
+    "source": "828c03d02e5f2ab05ffa1eee2f11e248e1926071",
+    "sourceTarSha256": "094ae39ca85e646ffeaf94b5f7275131c4accfc803783b8b69390906a6ee79c7",
+    "publicTree": "da91f5910ab39e5645f0a61ed554650ee351e05f",
+    "run": 50483233729,
+    "artifact": 17307074929,
+    "artifactZipSha256": "a2821b7e037d7f5943c9ac7ef8a2746af1a22d8c30ba027ce986698d4fa7369b"
   },
   "published": {
     "tag": "apk-1.9.45-r157",
     "source": "396a1463e3da5be9cd24692c03c1ac1178960155"
   },
   "drive": {
-    "status": "pending verified mirror; do not advance pointer"
+    "status": "mirror branch mirror-20261220 tracks c83a716; pull the mirror into this workspace only after verifying the SHA"
   }
 }
