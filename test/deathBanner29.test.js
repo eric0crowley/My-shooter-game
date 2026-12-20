@@ -6,11 +6,16 @@ import { readFileSync } from 'node:fs';
 const css = readFileSync('src/ui/styles/hud.css', 'utf8');
 const binder = readFileSync('src/match/ModeControllersBinder.js', 'utf8');
 
-test('dead-state banner is pushed clear of the top-centre score panel on short landscape', () => {
-  assert.match(css, /@media \(orientation: landscape\) and \(max-height: 460px\)\s*\{\s*body\.touch-device\.gg-dead #center-banner \{ top: \d+%; \}/);
-  const rule = css.match(/body\.touch-device\.gg-dead #center-banner \{ top: (\d+)%; \}/);
+test('banners clear the top-centre score panel on short landscape', () => {
+  assert.match(css, /@media \(orientation: landscape\) and \(max-height: 460px\)\s*\{\s*body\.touch-device #center-banner \{ top: \d+%; \}/);
+  const rule = css.match(/body\.touch-device #center-banner \{ top: (\d+)%; \}/);
   const top = Number(rule[1]);
-  assert.ok(top >= 27, `dead banner top ${top}% must clear the 100 px score strip on a 390 px screen`);
+  assert.ok(top >= 27, `banner top ${top}% must clear the 100 px score strip on a 390 px screen`);
+});
+
+test('the announcement layer stays above the score strip and the bomb chip', () => {
+  const banner = css.match(/#center-banner \{[^}]*z-index: (\d+);/);
+  assert.ok(banner && Number(banner[1]) >= 7, 'a banner hidden behind the score panel says nothing');
 });
 
 test('banner text carries a shadow so it stays legible over bright sand', () => {
