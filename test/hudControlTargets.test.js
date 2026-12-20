@@ -14,19 +14,35 @@ const css = readFileSync(new URL('../src/ui/style.css', import.meta.url), 'utf8'
 const modals = readFileSync(new URL('../src/ui/styles/modals.css', import.meta.url), 'utf8');
 const SAFE = { top: 10, right: 14 }; // env(safe-area-inset-*) resolves to 0 in the tests
 
-/** `selector { body }` in source order, at-rules flattened. */
+/** `selector { body }` in source order, with the enclosing at-rule condition kept so a
+ * rule inside `@media (orientation: portrait)` can be modelled separately from the base one. */
 function rules(text) {
   // Comments are stripped first: a comment may quote CSS with braces in it.
-  const flat = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@[a-zA-Z-]+[^{;]*\{/g, '');
+  const clean = text.replace(/\/\*[\s\S]*?\*\//g, '');
   const out = [];
-  const re = /([^{}]+)\{([^{}]*)\}/g;
-  let m;
-  while ((m = re.exec(flat))) {
-    const selector = m[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
-    if (selector) out.push({ selector, body: m[2] });
+  const stack = [];
+  let buf = '';
+  let i = 0;
+  while (i < clean.length) {
+    const ch = clean[i];
+    if (ch === '{') {
+      const head = buf.trim();
+      buf = '';
+      if (head.startsWith('@')) { stack.push(head.slice(1)); i += 1; continue; }
+      const end = clean.indexOf('}', i);
+      if (end < 0) break;
+      if (head) out.push({ selector: head, body: clean.slice(i + 1, end), media: stack.join(' && ') });
+      i = end + 1;
+      continue;
+    }
+    if (ch === '}') { stack.pop(); buf = ''; i += 1; continue; }
+    if (ch === ';' && buf.trim().startsWith('@')) { buf = ''; i += 1; continue; } // @import / @charset
+    buf += ch;
+    i += 1;
   }
   return out;
 }
+const portable = (media) => /orientation:\s*portrait/.test(media || '');
 const num = (body, prop) => {
   const m = new RegExp(`(?:^|[;{\\s])${prop}\\s*:\\s*(-?[\\d.]+)px`).exec(body);
   return m ? Number(m[1]) : null;
@@ -44,10 +60,19 @@ const length = (body, prop) => {
   }
   return seen ? total : null;
 };
-/** Declarations for an exact selector, in file order (style.css is imported last, so its rules win ties). */
-const decls = (selector) => {
+/** Declarations for an exact selector, in file order (style.css is imported last, so its rules win ties).
+ * `portrait: true` reads the `@media (orientation: portrait)` declarations instead of the base ones. */
+const decls = (selector, { portrait = false, narrow = false } = {}) => {
   const found = [];
-  for (const file of [modals, css]) for (const r of rules(file)) if (r.selector === selector) found.push(r.body);
+  for (const file of [modals, css]) {
+    for (const r of rules(file)) {
+      if (r.selector !== selector) continue;
+      if (portrait !== portable(r.media)) continue;
+      // PW-01 has a second portrait tier for phones too narrow for the one-row strip.
+      if (narrow !== /max-width:/.test(r.media || '')) continue;
+      found.push(r.body);
+    }
+  }
   return found;
 };
 const spec = (selector) => {
@@ -87,8 +112,19 @@ test('ENG-02 the emote offset outranks the toggle position instead of tying with
   assert.ok(spec(emoteRule) > spec(toggleRule), 'the emote rule must have strictly higher specificity');
   const emote = decls(emoteRule).pop();
   assert.ok(emote, 'the touch emote offset must be declared with the extra class');
-  assert.equal(length(emote, 'top'), SAFE.top, 'emote sits on the same top line as the toggle');
+  assert.equal(length(emote, 'top'), SAFE.top, 'emote sits on the same top line as the toggle in landscape');
   assert.equal(length(emote, 'right'), SAFE.right + 54, 'emote sits one 44px slot plus a 10px gap to the left');
+
+  // PW-01 (portrait): the same two controls share one right-hand column instead of a
+  // row, because in portrait the score bar needs the width the row used to take.
+  const emotePortrait = decls(emoteRule, { portrait: true }).pop();
+  const togglePortrait = decls(toggleRule, { portrait: true }).pop();
+  assert.ok(emotePortrait && togglePortrait, 'portrait must position both controls explicitly');
+  const emoteTop = length(emotePortrait, 'top');
+  const toggleTop = length(togglePortrait, 'top');
+  assert.ok(emoteTop >= toggleTop + HUD_MIN_TARGET,
+    `portrait: emote (top ${emoteTop}) must clear the 44px toggle (top ${toggleTop})`);
+  assert.equal(length(emotePortrait, 'right'), length(togglePortrait, 'right'), 'portrait: one right-hand column');
 });
 
 test('ENG-02 toggle and emote never share space and neither leaves the viewport', () => {
@@ -106,6 +142,37 @@ test('ENG-02 toggle and emote never share space and neither leaves the viewport'
       assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= width && b.y + b.h <= height, `${b.id} leaves the ${width}x${height} viewport`);
     }
   }
+
+  // PW-01 (portrait): radar | score bar | control column, and below 360 px the bar
+  // moves under the strip. Radar is 86 px wide at left 8, inset 8 on both sides.
+  const overlaps = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.5
+    && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.5;
+  const barWide = decls('body.touch-device #top-bar', { portrait: true }).pop();
+  const colRule = decls('body.touch-device .view-toggle', { portrait: true }).pop();
+  const emoteRulePortrait = decls('body.touch-device .view-toggle.emote-btn', { portrait: true }).pop();
+  const barLeft = length(barWide, 'left');
+  const barRightInset = length(barWide, 'right');
+  const colRight = length(colRule, 'right');
+  const stackStep = length(emoteRulePortrait, 'top') - length(colRule, 'top');
+  for (const [width, height] of [[360, 800], [390, 844], [412, 915]]) {
+    const radar = { id: 'radar', w: 86, h: 86, x: 8, y: 6 };
+    const toggle = { id: 'view-toggle', w: 44, h: 44, x: width - colRight - 44, y: length(colRule, 'top') };
+    const emote = { id: 'emote-btn', w: 44, h: 44, x: toggle.x, y: toggle.y + stackStep };
+    const bar = { id: 'top-bar', x: barLeft, y: 6, w: width - barRightInset - barLeft, h: 38 };
+    for (const [a, b] of [[bar, toggle], [bar, emote], [bar, radar], [radar, toggle]]) {
+      assert.ok(!overlaps(a, b), `${a.id} overlaps ${b.id} at ${width}x${height} (portrait)`);
+    }
+    assert.ok(bar.w > 140, `portrait score bar keeps usable width at ${width}px, got ${bar.w}`);
+    for (const b of [toggle, emote, bar]) {
+      assert.ok(b.x >= 0 && b.x + b.w <= width, `${b.id} leaves the ${width}x${height} viewport (portrait)`);
+    }
+  }
+  const barNarrow = decls('body.touch-device #top-bar', { portrait: true, narrow: true }).pop();
+  assert.ok(barNarrow, 'phones below 360 px need the stacked bar rule');
+  const narrowTop = length(barNarrow, 'top');
+  const narrowEmoteBottom = length(colRule, 'top') + stackStep + 44;
+  assert.ok(narrowTop >= narrowEmoteBottom + 4, `stacked bar (top ${narrowTop}) must clear the control column (bottom ${narrowEmoteBottom})`);
+  assert.ok(narrowTop >= 6 + 86 + 4, 'stacked bar must clear the 86px radar');
 });
 
 test('ENG-02 the pause target stays on screen with its bar at 640x360 and 740x360', () => {

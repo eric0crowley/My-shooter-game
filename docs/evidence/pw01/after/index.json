@@ -1,0 +1,877 @@
+{
+  "label": "after (PW-01 portrait top strip)",
+  "url": "http://127.0.0.1:5391",
+  "pairs": [
+    [
+      "emote-btn",
+      "top-bar"
+    ],
+    [
+      "view-toggle",
+      "top-bar"
+    ],
+    [
+      "pause-btn",
+      "emote-btn"
+    ],
+    [
+      "pause-btn",
+      "view-toggle"
+    ],
+    [
+      "emote-btn",
+      "view-toggle"
+    ],
+    [
+      "emote-btn",
+      "radar"
+    ],
+    [
+      "view-toggle",
+      "radar"
+    ],
+    [
+      "pause-btn",
+      "radar"
+    ],
+    [
+      "emote-btn",
+      "streak-btn"
+    ],
+    [
+      "view-toggle",
+      "streak-btn"
+    ],
+    [
+      "emote-btn",
+      "snd-panel"
+    ],
+    [
+      "view-toggle",
+      "snd-panel"
+    ],
+    [
+      "pause-btn",
+      "snd-panel"
+    ],
+    [
+      "top-bar",
+      "snd-panel"
+    ]
+  ],
+  "viewports": [
+    {
+      "spec": "320x568",
+      "viewport": {
+        "w": 320,
+        "h": 568
+      },
+      "dpr": 1,
+      "boxes": {
+        "top-bar": {
+          "x": 8,
+          "y": 116,
+          "w": 304,
+          "h": 38,
+          "right": 312,
+          "bottom": 154,
+          "opacity": 1
+        },
+        "emote-btn": {
+          "x": 268,
+          "y": 56,
+          "w": 44,
+          "h": 44,
+          "right": 312,
+          "bottom": 100,
+          "opacity": 1
+        },
+        "view-toggle": {
+          "x": 268,
+          "y": 6,
+          "w": 44,
+          "h": 44,
+          "right": 312,
+          "bottom": 50,
+          "opacity": 1
+        },
+        "pause-btn": {
+          "x": 19,
+          "y": 113,
+          "w": 44,
+          "h": 44,
+          "right": 63,
+          "bottom": 157,
+          "opacity": 1
+        },
+        "streak-btn": null,
+        "radar": {
+          "x": 8,
+          "y": 6,
+          "w": 86,
+          "h": 86,
+          "right": 94,
+          "bottom": 92,
+          "opacity": 1
+        },
+        "kill-feed": null,
+        "objective-hud": null,
+        "snd-panel": {
+          "x": 80.5,
+          "y": 66,
+          "w": 159,
+          "h": 36.7,
+          "right": 239.5,
+          "bottom": 102.7,
+          "opacity": 1
+        },
+        "bottom-left": {
+          "x": 95.2,
+          "y": 493,
+          "w": 60.8,
+          "h": 67,
+          "right": 156,
+          "bottom": 560,
+          "opacity": 1
+        },
+        "bottom-right": {
+          "x": 164,
+          "y": 529.31,
+          "w": 96,
+          "h": 30.69,
+          "right": 260,
+          "bottom": 560,
+          "opacity": 1
+        }
+      },
+      "hits": {
+        "emote-btn": {
+          "centre": "emote-btn",
+          "top": "emote-btn",
+          "bottom": "emote-btn",
+          "left": "emote-btn",
+          "right": "emote-btn"
+        },
+        "view-toggle": {
+          "centre": "view-toggle",
+          "top": "view-toggle",
+          "bottom": "view-toggle",
+          "left": "view-toggle",
+          "right": "view-toggle"
+        },
+        "pause-btn": {
+          "centre": "pause-btn",
+          "top": "pause-btn",
+          "bottom": "pause-btn",
+          "left": "pause-btn",
+          "right": "pause-btn"
+        }
+      },
+      "playing": true,
+      "bodyClasses": "touch-device has-zone team-mode playing",
+      "conflicts": {
+        "overlaps": [],
+        "hitMisses": [],
+        "tooSmall": []
+      },
+      "msToHud": 15958
+    },
+    {
+      "spec": "360x800",
+      "viewport": {
+        "w": 360,
+        "h": 800
+      },
+      "dpr": 1,
+      "boxes": {
+        "top-bar": {
+          "x": 102,
+          "y": 6,
+          "w": 190,
+          "h": 38,
+          "right": 292,
+          "bottom": 44,
+          "opacity": 1
+        },
+        "emote-btn": {
+          "x": 308,
+          "y": 56,
+          "w": 44,
+          "h": 44,
+          "right": 352,
+          "bottom": 100,
+          "opacity": 1
+        },
+        "view-toggle": {
+          "x": 308,
+          "y": 6,
+          "w": 44,
+          "h": 44,
+          "right": 352,
+          "bottom": 50,
+          "opacity": 1
+        },
+        "pause-btn": {
+          "x": 113,
+          "y": 3,
+          "w": 44,
+          "h": 44,
+          "right": 157,
+          "bottom": 47,
+          "opacity": 0
+        },
+        "streak-btn": null,
+        "radar": {
+          "x": 8,
+          "y": 6,
+          "w": 86,
+          "h": 86,
+          "right": 94,
+          "bottom": 92,
+          "opacity": 1
+        },
+        "kill-feed": null,
+        "objective-hud": null,
+        "snd-panel": {
+          "x": 100.5,
+          "y": 66,
+          "w": 159,
+          "h": 36.7,
+          "right": 259.5,
+          "bottom": 102.7,
+          "opacity": 1
+        },
+        "bottom-left": {
+          "x": 107.61,
+          "y": 725,
+          "w": 68.39,
+          "h": 67,
+          "right": 176,
+          "bottom": 792,
+          "opacity": 1
+        },
+        "bottom-right": {
+          "x": 184,
+          "y": 761.31,
+          "w": 108,
+          "h": 30.69,
+          "right": 292,
+          "bottom": 792,
+          "opacity": 1
+        }
+      },
+      "hits": {
+        "emote-btn": {
+          "centre": "emote-btn",
+          "top": "emote-btn",
+          "bottom": "emote-btn",
+          "left": "emote-btn",
+          "right": "emote-btn"
+        },
+        "view-toggle": {
+          "centre": "view-toggle",
+          "top": "view-toggle",
+          "bottom": "view-toggle",
+          "left": "view-toggle",
+          "right": "view-toggle"
+        },
+        "pause-btn": {
+          "centre": "pause-btn",
+          "top": "pause-btn",
+          "bottom": "pause-btn",
+          "left": "pause-btn",
+          "right": "pause-btn"
+        }
+      },
+      "playing": true,
+      "bodyClasses": "touch-device has-zone team-mode playing",
+      "conflicts": {
+        "overlaps": [],
+        "hitMisses": [],
+        "tooSmall": []
+      },
+      "msToHud": 7599
+    },
+    {
+      "spec": "390x844",
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "dpr": 1,
+      "boxes": {
+        "top-bar": {
+          "x": 102,
+          "y": 6,
+          "w": 220,
+          "h": 38,
+          "right": 322,
+          "bottom": 44,
+          "opacity": 1
+        },
+        "emote-btn": {
+          "x": 338,
+          "y": 56,
+          "w": 44,
+          "h": 44,
+          "right": 382,
+          "bottom": 100,
+          "opacity": 1
+        },
+        "view-toggle": {
+          "x": 338,
+          "y": 6,
+          "w": 44,
+          "h": 44,
+          "right": 382,
+          "bottom": 50,
+          "opacity": 1
+        },
+        "pause-btn": {
+          "x": 113,
+          "y": 3,
+          "w": 44,
+          "h": 44,
+          "right": 157,
+          "bottom": 47,
+          "opacity": 0.1
+        },
+        "streak-btn": null,
+        "radar": {
+          "x": 8,
+          "y": 6,
+          "w": 86,
+          "h": 86,
+          "right": 94,
+          "bottom": 92,
+          "opacity": 1
+        },
+        "kill-feed": null,
+        "objective-hud": null,
+        "snd-panel": {
+          "x": 115.5,
+          "y": 66,
+          "w": 159,
+          "h": 36.7,
+          "right": 274.5,
+          "bottom": 102.7,
+          "opacity": 1
+        },
+        "bottom-left": {
+          "x": 116.91,
+          "y": 769,
+          "w": 74.09,
+          "h": 67,
+          "right": 191,
+          "bottom": 836,
+          "opacity": 1
+        },
+        "bottom-right": {
+          "x": 199,
+          "y": 805.31,
+          "w": 117,
+          "h": 30.69,
+          "right": 316,
+          "bottom": 836,
+          "opacity": 1
+        }
+      },
+      "hits": {
+        "emote-btn": {
+          "centre": "emote-btn",
+          "top": "emote-btn",
+          "bottom": "emote-btn",
+          "left": "emote-btn",
+          "right": "emote-btn"
+        },
+        "view-toggle": {
+          "centre": "view-toggle",
+          "top": "view-toggle",
+          "bottom": "view-toggle",
+          "left": "view-toggle",
+          "right": "view-toggle"
+        },
+        "pause-btn": {
+          "centre": "pause-btn",
+          "top": "pause-btn",
+          "bottom": "pause-btn",
+          "left": "pause-btn",
+          "right": "pause-btn"
+        }
+      },
+      "playing": true,
+      "bodyClasses": "touch-device has-zone team-mode playing",
+      "conflicts": {
+        "overlaps": [],
+        "hitMisses": [],
+        "tooSmall": []
+      },
+      "msToHud": 9000
+    },
+    {
+      "spec": "412x915",
+      "viewport": {
+        "w": 412,
+        "h": 915
+      },
+      "dpr": 1,
+      "boxes": {
+        "top-bar": {
+          "x": 102,
+          "y": 6,
+          "w": 242,
+          "h": 38,
+          "right": 344,
+          "bottom": 44,
+          "opacity": 1
+        },
+        "emote-btn": {
+          "x": 360,
+          "y": 56,
+          "w": 44,
+          "h": 44,
+          "right": 404,
+          "bottom": 100,
+          "opacity": 1
+        },
+        "view-toggle": {
+          "x": 360,
+          "y": 6,
+          "w": 44,
+          "h": 44,
+          "right": 404,
+          "bottom": 50,
+          "opacity": 1
+        },
+        "pause-btn": {
+          "x": 113,
+          "y": 3,
+          "w": 44,
+          "h": 44,
+          "right": 157,
+          "bottom": 47,
+          "opacity": 0
+        },
+        "streak-btn": null,
+        "radar": {
+          "x": 8,
+          "y": 6,
+          "w": 86,
+          "h": 86,
+          "right": 94,
+          "bottom": 92,
+          "opacity": 1
+        },
+        "kill-feed": null,
+        "objective-hud": null,
+        "snd-panel": {
+          "x": 126.5,
+          "y": 66,
+          "w": 159,
+          "h": 36.7,
+          "right": 285.5,
+          "bottom": 102.7,
+          "opacity": 1
+        },
+        "bottom-left": {
+          "x": 123.73,
+          "y": 840,
+          "w": 78.27,
+          "h": 67,
+          "right": 202,
+          "bottom": 907,
+          "opacity": 1
+        },
+        "bottom-right": {
+          "x": 210,
+          "y": 876.31,
+          "w": 123.59,
+          "h": 30.69,
+          "right": 333.59,
+          "bottom": 907,
+          "opacity": 1
+        }
+      },
+      "hits": {
+        "emote-btn": {
+          "centre": "emote-btn",
+          "top": "emote-btn",
+          "bottom": "emote-btn",
+          "left": "emote-btn",
+          "right": "emote-btn"
+        },
+        "view-toggle": {
+          "centre": "view-toggle",
+          "top": "view-toggle",
+          "bottom": "view-toggle",
+          "left": "view-toggle",
+          "right": "view-toggle"
+        },
+        "pause-btn": {
+          "centre": "pause-btn",
+          "top": "pause-btn",
+          "bottom": "pause-btn",
+          "left": "pause-btn",
+          "right": "pause-btn"
+        }
+      },
+      "playing": true,
+      "bodyClasses": "touch-device has-zone team-mode playing",
+      "conflicts": {
+        "overlaps": [],
+        "hitMisses": [],
+        "tooSmall": []
+      },
+      "msToHud": 9184
+    },
+    {
+      "spec": "640x360",
+      "viewport": {
+        "w": 640,
+        "h": 360
+      },
+      "dpr": 1,
+      "boxes": {
+        "top-bar": {
+          "x": 193,
+          "y": 6,
+          "w": 254,
+          "h": 38,
+          "right": 447,
+          "bottom": 44,
+          "opacity": 1
+        },
+        "emote-btn": {
+          "x": 528,
+          "y": 10,
+          "w": 44,
+          "h": 44,
+          "right": 572,
+          "bottom": 54,
+          "opacity": 1
+        },
+        "view-toggle": {
+          "x": 582,
+          "y": 10,
+          "w": 44,
+          "h": 44,
+          "right": 626,
+          "bottom": 54,
+          "opacity": 1
+        },
+        "pause-btn": {
+          "x": 204,
+          "y": 3,
+          "w": 44,
+          "h": 44,
+          "right": 248,
+          "bottom": 47,
+          "opacity": 1
+        },
+        "streak-btn": null,
+        "radar": {
+          "x": 8,
+          "y": 6,
+          "w": 86,
+          "h": 86,
+          "right": 94,
+          "bottom": 92,
+          "opacity": 1
+        },
+        "kill-feed": null,
+        "objective-hud": null,
+        "snd-panel": {
+          "x": 240.5,
+          "y": 64,
+          "w": 159,
+          "h": 36.7,
+          "right": 399.5,
+          "bottom": 100.7,
+          "opacity": 1
+        },
+        "bottom-left": {
+          "x": 193.81,
+          "y": 299,
+          "w": 115.19,
+          "h": 53,
+          "right": 309,
+          "bottom": 352,
+          "opacity": 1
+        },
+        "bottom-right": {
+          "x": 315,
+          "y": 312.55,
+          "w": 115,
+          "h": 39.45,
+          "right": 430,
+          "bottom": 352,
+          "opacity": 1
+        }
+      },
+      "hits": {
+        "emote-btn": {
+          "centre": "emote-btn",
+          "top": "emote-btn",
+          "bottom": "emote-btn",
+          "left": "emote-btn",
+          "right": "emote-btn"
+        },
+        "view-toggle": {
+          "centre": "view-toggle",
+          "top": "view-toggle",
+          "bottom": "view-toggle",
+          "left": "view-toggle",
+          "right": "view-toggle"
+        },
+        "pause-btn": {
+          "centre": "pause-btn",
+          "top": "pause-btn",
+          "bottom": "pause-btn",
+          "left": "pause-btn",
+          "right": "pause-btn"
+        }
+      },
+      "playing": true,
+      "bodyClasses": "touch-device has-zone team-mode playing",
+      "conflicts": {
+        "overlaps": [],
+        "hitMisses": [],
+        "tooSmall": []
+      },
+      "msToHud": 18773
+    },
+    {
+      "spec": "740x360",
+      "viewport": {
+        "w": 740,
+        "h": 360
+      },
+      "dpr": 1,
+      "boxes": {
+        "top-bar": {
+          "x": 243,
+          "y": 6,
+          "w": 254,
+          "h": 38,
+          "right": 497,
+          "bottom": 44,
+          "opacity": 1
+        },
+        "emote-btn": {
+          "x": 628,
+          "y": 10,
+          "w": 44,
+          "h": 44,
+          "right": 672,
+          "bottom": 54,
+          "opacity": 1
+        },
+        "view-toggle": {
+          "x": 682,
+          "y": 10,
+          "w": 44,
+          "h": 44,
+          "right": 726,
+          "bottom": 54,
+          "opacity": 1
+        },
+        "pause-btn": {
+          "x": 254,
+          "y": 3,
+          "w": 44,
+          "h": 44,
+          "right": 298,
+          "bottom": 47,
+          "opacity": 1
+        },
+        "streak-btn": null,
+        "radar": {
+          "x": 8,
+          "y": 6,
+          "w": 86,
+          "h": 86,
+          "right": 94,
+          "bottom": 92,
+          "opacity": 1
+        },
+        "kill-feed": null,
+        "objective-hud": null,
+        "snd-panel": {
+          "x": 290.5,
+          "y": 64,
+          "w": 159,
+          "h": 36.7,
+          "right": 449.5,
+          "bottom": 100.7,
+          "opacity": 1
+        },
+        "bottom-left": {
+          "x": 226.81,
+          "y": 299,
+          "w": 133.19,
+          "h": 53,
+          "right": 360,
+          "bottom": 352,
+          "opacity": 1
+        },
+        "bottom-right": {
+          "x": 366,
+          "y": 326.61,
+          "w": 164,
+          "h": 25.39,
+          "right": 530,
+          "bottom": 352,
+          "opacity": 1
+        }
+      },
+      "hits": {
+        "emote-btn": {
+          "centre": "emote-btn",
+          "top": "emote-btn",
+          "bottom": "emote-btn",
+          "left": "emote-btn",
+          "right": "emote-btn"
+        },
+        "view-toggle": {
+          "centre": "view-toggle",
+          "top": "view-toggle",
+          "bottom": "view-toggle",
+          "left": "view-toggle",
+          "right": "view-toggle"
+        },
+        "pause-btn": {
+          "centre": "pause-btn",
+          "top": "pause-btn",
+          "bottom": "pause-btn",
+          "left": "pause-btn",
+          "right": "pause-btn"
+        }
+      },
+      "playing": true,
+      "bodyClasses": "touch-device has-zone team-mode playing",
+      "conflicts": {
+        "overlaps": [],
+        "hitMisses": [],
+        "tooSmall": []
+      },
+      "msToHud": 14746
+    },
+    {
+      "spec": "844x390",
+      "viewport": {
+        "w": 844,
+        "h": 390
+      },
+      "dpr": 1,
+      "boxes": {
+        "top-bar": {
+          "x": 295,
+          "y": 6,
+          "w": 254,
+          "h": 38,
+          "right": 549,
+          "bottom": 44,
+          "opacity": 1
+        },
+        "emote-btn": {
+          "x": 732,
+          "y": 10,
+          "w": 44,
+          "h": 44,
+          "right": 776,
+          "bottom": 54,
+          "opacity": 1
+        },
+        "view-toggle": {
+          "x": 786,
+          "y": 10,
+          "w": 44,
+          "h": 44,
+          "right": 830,
+          "bottom": 54,
+          "opacity": 1
+        },
+        "pause-btn": {
+          "x": 306,
+          "y": 3,
+          "w": 44,
+          "h": 44,
+          "right": 350,
+          "bottom": 47,
+          "opacity": 1
+        },
+        "streak-btn": null,
+        "radar": {
+          "x": 8,
+          "y": 6,
+          "w": 86,
+          "h": 86,
+          "right": 94,
+          "bottom": 92,
+          "opacity": 1
+        },
+        "kill-feed": null,
+        "objective-hud": null,
+        "snd-panel": {
+          "x": 342.5,
+          "y": 64,
+          "w": 159,
+          "h": 36.7,
+          "right": 501.5,
+          "bottom": 100.7,
+          "opacity": 1
+        },
+        "bottom-left": {
+          "x": 268,
+          "y": 329,
+          "w": 150,
+          "h": 53,
+          "right": 418,
+          "bottom": 382,
+          "opacity": 1
+        },
+        "bottom-right": {
+          "x": 426,
+          "y": 353,
+          "w": 184,
+          "h": 29,
+          "right": 610,
+          "bottom": 382,
+          "opacity": 1
+        }
+      },
+      "hits": {
+        "emote-btn": {
+          "centre": "emote-btn",
+          "top": "emote-btn",
+          "bottom": "emote-btn",
+          "left": "emote-btn",
+          "right": "emote-btn"
+        },
+        "view-toggle": {
+          "centre": "view-toggle",
+          "top": "view-toggle",
+          "bottom": "view-toggle",
+          "left": "view-toggle",
+          "right": "view-toggle"
+        },
+        "pause-btn": {
+          "centre": "pause-btn",
+          "top": "pause-btn",
+          "bottom": "pause-btn",
+          "left": "pause-btn",
+          "right": "pause-btn"
+        }
+      },
+      "playing": true,
+      "bodyClasses": "touch-device has-zone team-mode playing",
+      "conflicts": {
+        "overlaps": [],
+        "hitMisses": [],
+        "tooSmall": []
+      },
+      "msToHud": 15506
+    }
+  ],
+  "finishedAt": "2026-12-20T21:29:35.882Z"
+}
