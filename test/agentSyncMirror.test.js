@@ -70,7 +70,7 @@ test('the manifest records every report Drive held at the snapshot, with a Drive
 
 test('the snapshot date and base commit are stated, not implied', () => {
   const manifest = readFileSync(join(MIRROR, 'SYNC-MANIFEST.md'), 'utf8');
-  assert.match(manifest, /First snapshot\*\*\s*\|\s*\*\*2026-12-18\*\*/);
+  assert.match(manifest, /First snapshot\*\*\s*\|\s*\*\*2026-12-20\*\*/);
   assert.match(manifest, /Base commit of the snapshot\*\*\s*\|\s*`[0-9a-f]{40}`/);
   assert.match(manifest, /Repository visibility\*\*\s*\|\s*\*\*public\*\*/);
 });

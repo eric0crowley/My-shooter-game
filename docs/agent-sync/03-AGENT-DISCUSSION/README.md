@@ -17,7 +17,7 @@ If the coordinator wants any of these mirrored in full, the decision has to be e
 repository becomes private, or a redacted copy is prepared for publication. The mirror will not make
 that call on its own.
 
-## Inventory (Drive `07 Agent-Sync` root, snapshot 2026-12-18)
+## Inventory (Drive `07 Agent-Sync` root, snapshot 2026-12-20)
 
 | Source file | Drive id | Size (B) | Modified | Status |
 |---|---|---|---|---|

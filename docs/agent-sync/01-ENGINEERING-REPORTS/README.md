@@ -1,7 +1,7 @@
 # 01-ENGINEERING-REPORTS — mirrored in full
 
 Source: Drive `RAGE-OF-FIGHT — Agent-Sync / 01-ENGINEERING-REPORTS`
-(`1Iuivx3CkmAqhoc7RVV-KuNxJmiOxKfxL`). Four files existed at the 2026-12-18 snapshot; **all four
+(`1Iuivx3CkmAqhoc7RVV-KuNxJmiOxKfxL`). Four files existed at the 2026-12-20 snapshot; **all four
 are copied here byte-for-byte**, with their original names.
 
 | Report | Local file | Drive id | Bytes | Date | Task |

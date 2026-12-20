@@ -5,11 +5,13 @@
 | **Mirror task** | TASK-INFRA-01 (GitHub Agent-Sync mirror) |
 | **Source workspace** | Google Drive `RAGE-OF-FIGHT — Agent-Sync`, id `11keIhkBnyD4EPb0Tnj468dMPklYJwf_9` |
 | **Source of truth** | Google Drive. This mirror is derived and read-only. |
-| **First snapshot** | **2026-12-18** |
-| **Last snapshot** | **2026-12-18** |
+| **First snapshot** | **2026-12-20** |
+| **Last snapshot** | **2026-12-20** |
 | **Repository / branch** | `eric0crowley/My-shooter-game`, `arena/40b6e92f-my-shooter-game` |
 | **Base commit of the snapshot** | `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
 | **Mirror commit (content)** | `c44daa729926bf0f60bf029b44173fd1a919c3c2` (see §7 row 1) |
+| **Snapshot clock basis** | UTC, cross-checked against Drive `modifiedTime` values and CI run `50659877293` (2026-12-20T18:04Z) |
+| **Mirror state at handover** | always resolvable as `git log -1 --format=%H -- docs/agent-sync` |
 | **Repository visibility** | **public** — drives the exclusion policy in §5 |
 | **Drive reachable at snapshot** | YES (connector `google_drive`, read + list) |
 
@@ -119,7 +121,7 @@ Drive read; it cannot describe the binaries; it knows nothing about the contents
 
 | # | Date | Commit | Change |
 |---|---|---|---|
-| 1 | 2026-12-18 | `c44daa7` (annotated here by the next commit) | Initial mirror created: 8 category folders, 10 files copied in full, 91 documents + 2 archives indexed, `README.md`, `INVENTORY.md`, `SYNC-MANIFEST.md`, `tools/check-agent-sync.mjs` |
+| 1 | 2026-12-20 | `c44daa7` (annotated here by the next commit) | Initial mirror created: 8 category folders, 10 files copied in full, 91 documents + 2 archives indexed, `README.md`, `INVENTORY.md`, `SYNC-MANIFEST.md`, `tools/check-agent-sync.mjs` |
 
 Future sessions append a row here after every sync and update the two snapshot dates at the top.
 Rows are never edited or removed.

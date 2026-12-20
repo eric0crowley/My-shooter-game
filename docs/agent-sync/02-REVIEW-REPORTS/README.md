@@ -1,7 +1,7 @@
 # 02-REVIEW-REPORTS — independent QA, mirrored in full
 
 Source: Drive `RAGE-OF-FIGHT — Agent-Sync / 02-REVIEW-REPORTS`
-(`1rKTzIhhOS4v8TWj5bkVe4IV9R_l6fS-a`). Seven files existed at the 2026-12-18 snapshot: five text
+(`1rKTzIhhOS4v8TWj5bkVe4IV9R_l6fS-a`). Seven files existed at the 2026-12-20 snapshot: five text
 files copied here byte-for-byte, two evidence archives indexed by link.
 
 | Report | Local file | Drive id | Bytes | Date | Reviewed SHA |

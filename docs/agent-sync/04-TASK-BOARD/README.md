@@ -3,7 +3,7 @@
 Board documents are **indexed** (see `INVENTORY.md` for ids, sizes and dates). This file is the
 place where a future Engineering session records task status — never by editing a report.
 
-## Current task status (as of the 2026-12-18 snapshot)
+## Current task status (as of the 2026-12-20 snapshot)
 
 | Task | Status | Evidence | Notes |
 |---|---|---|---|

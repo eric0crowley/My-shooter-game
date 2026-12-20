@@ -25,7 +25,7 @@ Two drives of the same name exist — `TO-CODER-archive-TESTER-SEQ-26.md` appear
 modified 4 minutes apart). Both entries are recorded; neither is dropped. This is a duplicate the
 coordinator may want to resolve **in Drive**, not here.
 
-## Mandatory handover format (from 2026-12-18 onward)
+## Mandatory handover format (from 2026-12-20 onward)
 
 **A — Implementation:** task ID, base SHA, result SHA, changed source files, tests run with actual
 results, known limitations.
