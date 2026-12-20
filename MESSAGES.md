@@ -97,3 +97,34 @@ TASK-ENG-02 انجام شد: دو نقص باقی‌ماندهٔ HUD کنترل�
 Still open from QA's disputed list: the ENG-01 regression test is a static CSS
 model (its titles now say so explicitly); real hit-shape, multi-touch, safe-area
 and physical-device testing remain unverified — TASK-ENG-01 stays PARTIAL.
+
+## TASK-INFRA-01 — mirror Drive → GitHub
+
+Copy-box text for the coordinator / QA Agent. Verbatim below the fence.
+
+```text
+TASK-INFRA-01 انجام شد: فضای کاری Drive «RAGE-OF-FIGHT — Agent-Sync» در مخزن آینه شد.
+مسیر: docs/agent-sync/ با هشت پوشهٔ 00-PROTOCOL تا 07-EVIDENCE به‌همراه README.md،
+INVENTORY.md و SYNC-MANIFEST.md.
+کپی کامل و بایت‌به‌بایت (۱۰ فایل): سه گزارش مهندسی ENG-RPT-01/02/03، دو گزارش مستقل
+QA (QA-REVIEW-01 و QA-REVIEW-02)، دو STATE مربوط به QA-02/QA-03، فایل XP-QA-03،
+فایل XP مهندسی (XP-045..047) و STATE.md پروژه. اندازهٔ هر نسخهٔ محلی دقیقاً برابر
+اندازهٔ Drive است (۱۴٬۶۷۹ / ۱۲٬۷۸۹ / ۱۱٬۴۰۱ / ۲٬۷۴۶ / ۱۴٬۱۶۷ / ۷٬۶۵۴ /
+۱٬۳۷۳ / ۴۸۰ / ۵۶۸ / ۲٬۶۸۰ بایت).
+ایندکس‌شده بدون کپی (۹۱ سند + ۲ آرشیو): همه با نام، شناسهٔ Drive، اندازه و تاریخ در
+INVENTORY.md ثبت شده‌اند — از جمله ۵۷ فایل تحویل (TO-CODER/TO-TESTER) و ۱۵ سند
+گفت‌وگوی عامل‌ها.
+کپی نشده (با دلیل ثبت‌شده، نه حدس): گفت‌وگوها و پرامپت‌های داخلی (مخزن عمومی است)،
+آرشیوهای zip/bundle/patch، و پوشهٔ R97-H1-F4-verification-2026-12-10 که هرگز
+فهرست نشد. هیچ محتوایی از این‌ها حدس زده نشده است.
+گیت جدید: tools/check-agent-sync.mjs — ساختار، تطابق مانیفست با فایل‌ها، برابری
+بایت‌ها، اسکن راز (کلید/توکن)، پسوندهای ممنوع و وجود SHA پایه را بررسی می‌کند.
+سه آزمون منفی روی خود گیت اجرا شد (یک بایت اضافه، کلید AWS جعلی، فایل zip) و هر سه
+درست شکست خوردند؛ در حالت سالم PASS می‌دهد. test/agentSyncMirror.test.js همین گیت را
+داخل npm test اجرا می‌کند.
+گیت‌ها: lint پاک · ۱۷۱۵/۱۷۱۵ تست (۴ تست جدید) · verify-project ok · build ۱٫۳۳s ·
+CI سبز برای همین SHA.
+کد منبع، گیم‌پلی، دارایی‌ها و تنظیمات بیلد دست نخورد (git status فقط سه مسیر جدید
+docs/agent-sync/، test/agentSyncMirror.test.js و tools/check-agent-sync.mjs).
+TASK-ENG-01 همچنان PARTIAL و ENG-02 همچنان منتظر بازبینی مستقل است.
+```
