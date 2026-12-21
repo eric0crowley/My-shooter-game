@@ -6,19 +6,19 @@
     "resolve": "git ls-remote origin; never infer HEAD from a build"
   },
   "verifiedBuild": {
-    "commit": "94fafb9d127a68cfa27ca36ca5db6d01d57ed005",
-    "source": "b9f3650d58b01812de86eb4a30eb41eb84748195",
-    "note": "commit = the exact tree CI built (P0 + PW-01); source = last commit that changed code, tests or build files (documentation-only commits after it do not move it). Previous pin kept under previousGood.",
+    "commit": "2dabca001d8c1bd1562933f723ac71f98d4541f0",
+    "source": "2dabca001d8c1bd1562933f723ac71f98d4541f0",
+    "note": "commit = the exact tree CI built; source = last commit touching src/test/public/index.html/package.json. Refreshed only when a newer green run exists, so this entry can trail HEAD by documentation commits — check the note above before assuming otherwise.",
     "version": "1.9.45",
     "configuredVersionCode": 96,
     "variant": "debug",
-    "run": 50683721252,
-    "number": 244,
-    "artifact": 17388998837,
-    "artifactName": "rage-of-fight-debug-94fafb9d127a68cfa27ca36ca5db6d01d57ed005",
+    "run": 50842070052,
+    "number": 246,
+    "artifact": 17455632573,
+    "artifactName": "rage-of-fight-debug-2dabca001d8c1bd1562933f723ac71f98d4541f0",
     "artifactBytes": 70504516,
-    "artifactZipSha256": "72b54489e79a45ef08d904283912cbf84920248d2447e84daa1a395b561b1058",
-    "artifactDigestSource": "GitHub Actions artifacts API (/actions/runs/50683721252/artifacts -> digest)",
+    "artifactZipSha256": "c866cf81dc2750f73e3b78603486276e17db8d7701230212d735f6f024741393",
+    "artifactDigestSource": "GitHub Actions artifacts API (/actions/runs/50842070052/artifacts -> digest)",
     "apkSha256": null,
     "apkSha256Reason": "the artifact zip is served from blob.core.windows.net, which this environment cannot reach, so the APK bytes were never hashed here. Recorded as null instead of guessing (audit finding AUD-I05).",
     "binaryVersionCode": null,
@@ -27,19 +27,19 @@
       "Debug APK: zipalign/apksigner/aapt2 verification, built from the same commit",
       "API 35 WebView: match start and Android Back"
     ],
-    "checksVerification": "CI run 50683721252 finished success on 2026-12-20 after one automatic Gradle retry (the first attempt failed on HTTP 429 from repo.maven.apache.org, an external rate limit); nothing re-run by hand here",
+    "checksVerification": "CI run 50842070052 finished success on 2026-12-21 on the first attempt; nothing re-run by hand here",
     "physicalDevice": "unverified",
-    "pinnedAt": "2026-12-20",
-    "pinnedIn": "P0 of the phase-1 plan; refreshed after PW-01 so the pin and HEAD agree"
+    "pinnedAt": "2026-12-21",
+    "pinnedIn": "P0 of the phase-1 plan; refreshed after the portable-Chromium tooling change"
   },
   "previousGood": {
-    "commit": "c83a7160a07debe57a2634f31600823c17c38599",
-    "source": "4b198a0a98a02f8cd3726ce64f259a3c570e5375",
-    "run": 50675330022,
-    "number": 242,
-    "artifact": 17385414641,
-    "artifactZipSha256": "36a359340d056c9ab50070672591ae8cc271cd533299c046be127751cf677bc9",
-    "note": "first pin taken in this session, before the PW-01 fix"
+    "commit": "94fafb9d127a68cfa27ca36ca5db6d01d57ed005",
+    "source": "b9f3650d58b01812de86eb4a30eb41eb84748195",
+    "run": 50683721252,
+    "number": 244,
+    "artifact": 17388998837,
+    "artifactZipSha256": "72b54489e79a45ef08d904283912cbf84920248d2447e84daa1a395b561b1058",
+    "note": "P0 + PW-01 pin, taken before the portable-Chromium tooling commit"
   },
   "published": {
     "tag": "apk-1.9.45-r157",
