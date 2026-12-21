@@ -1,6 +1,6 @@
 # Agent-Sync mirror — RAGE OF FIGHT
 
-**Latest snapshot: 2026-12-20 (UTC), sync 2 (base `4b198a0`) · snapshot commit: see `SYNC-MANIFEST.md` §7 · mirror task: TASK-INFRA-01.**
+**Latest snapshot: 2026-12-21 (UTC), sync 5 (base `89bf8e4`) · snapshot commit: see `SYNC-MANIFEST.md` §7 · mirror task: TASK-INFRA-01.**
 
 This directory is a **read-only mirror** of the Google Drive workspace
 `RAGE-OF-FIGHT — Agent-Sync`

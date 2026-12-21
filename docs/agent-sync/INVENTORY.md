@@ -1,6 +1,6 @@
 # INVENTORY — every document that exists in the Drive workspace
 
-Snapshot 2026-12-20 (sync 1), re-synced 2026-12-20 (sync 2, base `4b198a0`). Source: `RAGE-OF-FIGHT — Agent-Sync`, Drive id
+Snapshot 2026-12-20 (sync 1), re-synced 2026-12-20 (sync 2, base `4b198a0`), 2026-12-20 (syncs 3–4) and 2026-12-21 (sync 5, base `89bf8e4`). Source: `RAGE-OF-FIGHT — Agent-Sync`, Drive id
 `11keIhkBnyD4EPb0Tnj468dMPklYJwf_9` (166 direct children at snapshot: 3 folders, 91 Markdown files,
 1 Google Doc, and 71 further items whose names were only partially captured — see §Binaries).
 
@@ -13,7 +13,7 @@ Drive links are `https://drive.google.com/file/d/<id>/view`.
 
 | Folder | Drive id | Status |
 |---|---|---|
-| `01-ENGINEERING-REPORTS` | `1Iuivx3CkmAqhoc7RVV-KuNxJmiOxKfxL` | FULL (8/8 files mirrored) |
+| `01-ENGINEERING-REPORTS` | `1Iuivx3CkmAqhoc7RVV-KuNxJmiOxKfxL` | FULL (10/10 files mirrored) |
 | `02-REVIEW-REPORTS` | `1rKTzIhhOS4v8TWj5bkVe4IV9R_l6fS-a` | FULL for 11 text files; 4 zips IDX |
 | `R97-H1-F4-verification-2026-12-10` | `1-jzXyF8VQ_dmk5DSQMXJYLhYamunTP9R` | **GAP — NOT ENUMERATED** |
 
@@ -24,7 +24,7 @@ Drive links are `https://drive.google.com/file/d/<id>/view`.
 | `AGENT-FILE-SAFETY-PROTOCOL-FA.md` | `19aE12bh2V0NxhbxQeLurLdFQaPY7HNBB` | 5,699 | 2026-12-10 | IDX |
 | `README-SYNC.md` | `1bsuW_h7dwgCGlhn7y7KG3mHaXn9O5o6G` | 2,392 | 2026-12-03 | IDX |
 
-## 01-ENGINEERING-REPORTS (8 documents — all FULL)
+## 01-ENGINEERING-REPORTS (10 documents — all FULL)
 
 | File | Drive id | Bytes | Modified | Local path |
 |---|---|---|---|---|
@@ -36,6 +36,8 @@ Drive links are `https://drive.google.com/file/d/<id>/view`.
 | `ENG-RPT-20261220-06-agent-sync-sync2-and-audit-report.md` | `1CEHYNO1fBXPT5QRSZt0jzCYZFHKV-vsV` | 6,900 | 2026-12-20 | `01-ENGINEERING-REPORTS/` |
 | `ENG-RPT-20261220-07-phase1-decision-package.md` | `14ibxXkA2_scNwhBWSYHsyHSftYrph6J7` | 16,079 | 2026-12-20 | `01-ENGINEERING-REPORTS/` |
 | `XP-ENTRY-ENG-LEAD-01-20261220.md` | `17Fx87yA_YHLeCAejaZ9Wb-oDrAotFZV7` | 2,746 | 2026-12-20 | `01-ENGINEERING-REPORTS/` |
+| `ENG-RPT-20261220-08-pw01-portrait-hud-b9f3650.md` | `1GJRLyRMdtX_eNXMRVefGxPyKhyKmpALA` | 7,725 | 2026-12-20 | `01-ENGINEERING-REPORTS/` |
+| `ENG-RPT-20261221-09-p0-closure-and-browser-tooling-2dabca0.md` | `1vGSGfLhQONKWV3lRLZ8OgrXJH-diGcjl` | 9,252 | 2026-12-21 | `01-ENGINEERING-REPORTS/` |
 
 ## 02-REVIEW-REPORTS (15 items — 11 FULL, 4 IDX)
 
@@ -190,8 +192,8 @@ and two different files both named `workspace-manifest.json` (256 KB each; ids b
 | Measure | Value |
 |---|---|
 | Direct children of the workspace root enumerated | **95 of 166** (3 folders + 91 Markdown + 1 Google Doc) |
-| Files inside `01-ENGINEERING-REPORTS` / `02-REVIEW-REPORTS` enumerated | 8 + 15 = **23 of 23** (sync 4) |
-| Copied in full (byte-identical) | **21** (10 sync 1 + 8 sync 2 + 1 sync 3 + 2 sync 4) |
+| Files inside `01-ENGINEERING-REPORTS` / `02-REVIEW-REPORTS` enumerated | 10 + 15 = **25 of 25** (sync 5) |
+| Copied in full (byte-identical) | **23** (10 sync 1 + 8 sync 2 + 1 sync 3 + 2 sync 4 + 2 sync 5) |
 | Indexed only — documents | **91** |
 | Indexed only — archives (link + size) | **4** |
 | Not synchronised (GAP) | 1 folder, ~84 binary items (partial inventory), 71 unenumerated direct children |

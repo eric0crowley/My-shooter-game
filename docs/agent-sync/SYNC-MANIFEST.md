@@ -6,13 +6,13 @@
 | **Source workspace** | Google Drive `RAGE-OF-FIGHT — Agent-Sync`, id `11keIhkBnyD4EPb0Tnj468dMPklYJwf_9` |
 | **Source of truth** | Google Drive. This mirror is derived and read-only. |
 | **First snapshot** | **2026-12-20** |
-| **Last snapshot** | **2026-12-20** (sync 4) |
+| **Last snapshot** | **2026-12-21** (sync 5) |
 | **Repository / branch** | `eric0crowley/My-shooter-game`, `arena/40b6e92f-my-shooter-game` |
-| **Base commit of the snapshot** | `4b198a0a98a02f8cd3726ce64f259a3c570e5375` (sync 2) · sync 1 was `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
+| **Base commit of the snapshot** | `89bf8e400be3e87576702f4124e1a3df68497928` (sync 5) · sync 4 was `c83a7160a07debe57a2634f31600823c17c38599`, sync 2 `4b198a0a98a02f8cd3726ce64f259a3c570e5375`, sync 1 `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
 | **Mirror commit (content)** | sync 1: `c44daa729926bf0f60bf029b44173fd1a919c3c2` (§7 row 1) · sync 2: `905aba879c3e0d7481563498f8a9041affc490ae` (§7 row 2) |
 | **Snapshot clock basis** | UTC, cross-checked against Drive `modifiedTime` values and CI runs `50659877293` (2026-12-20T18:04Z, sync 1) and the sync-2 push on 2026-12-20 |
 | **Mirror state at handover** | always resolvable as `git log -1 --format=%H -- docs/agent-sync` |
-| **CODE_REV (code revision)** | `4b198a0a98a02f8cd3726ce64f259a3c570e5375` — moves only with a change to `src/`, `test/`, `public/`, `index.html`, `package.json`, `android/` or the workflow; documentation commits never move it (owner decision D3/R1) |
+| **CODE_REV (code revision)** | `2dabca001d8c1bd1562933f723ac71f98d4541f0` — moves only with a change to `src/`, `test/`, `public/`, `index.html`, `package.json`, `android/` or the workflow; documentation commits never move it (owner decision D3/R1) |
 | **Repository visibility** | **public** — drives the exclusion policy in §5 |
 | **Drive reachable at snapshot** | YES (connector `google_drive`, read + list) |
 
@@ -21,7 +21,7 @@
 ## 1. Files copied in full (byte-identical)
 
 Every row was read with `read_file_text`, written with its original filename, and its local byte
-count compared with the `size` Drive reported. All twenty-one match exactly.
+count compared with the `size` Drive reported. All twenty-three match exactly.
 
 | # | Source filename | Drive id / link | Local path | Task ID | Report date | Mode | Source B | Local B | Sync |
 |---|---|---|---|---|---|---|---|---|---|
@@ -45,14 +45,18 @@ count compared with the `size` Drive reported. All twenty-one match exactly.
 | 18 | `XP-REPORT-PROJECT-WIDE-QA-01.md` | `1qtm7bCuvG2aBqkBauQ2mdJrtVyLWCoez` | `02-REVIEW-REPORTS/` | PROJECT-WIDE-QA-AUDIT-01 | 2026-12-20 | FULL | 553 | 553 | ✅ in sync |
 | 19 | `ENG-RPT-20261220-06-agent-sync-sync2-and-audit-report.md` | `1CEHYNO1fBXPT5QRSZt0jzCYZFHKV-vsV` | `01-ENGINEERING-REPORTS/` | PROJECT-WIDE-AUDIT-01 (B) / TASK-INFRA-01 | 2026-12-20 | FULL | 6,900 | 6,900 | ✅ in sync |
 | 20 | `ENG-RPT-20261220-07-phase1-decision-package.md` | `14ibxXkA2_scNwhBWSYHsyHSftYrph6J7` | `01-ENGINEERING-REPORTS/` | PROJECT-WIDE-AUDIT-01 (final pack) | 2026-12-20 | FULL | 16,079 | 16,079 | ✅ in sync |
-| 21 | `PROJECT-STATUS-BOARD.md` | `1BnlmvKlVC-jRq00_jZpJ6A55RaS5yY8W` | `04-TASK-BOARD/` | PROJECT-GOVERNANCE (owner decision D2) | 2026-12-20 | FULL | 5,445 | 5,445 | ✅ in sync |
+| 21 | `PROJECT-STATUS-BOARD.md` | `1BnlmvKlVC-jRq00_jZpJ6A55RaS5yY8W` | `04-TASK-BOARD/` | PROJECT-GOVERNANCE (owner decision D2) | 2026-12-21 | FULL | 6,608 | 6,608 | ✅ in sync (refreshed in sync 5) |
+| 22 | `ENG-RPT-20261220-08-pw01-portrait-hud-b9f3650.md` | `1GJRLyRMdtX_eNXMRVefGxPyKhyKmpALA` | `01-ENGINEERING-REPORTS/` | PW-01 (portrait HUD) | 2026-12-20 | FULL | 7,725 | 7,725 | ✅ in sync |
+| 23 | `ENG-RPT-20261221-09-p0-closure-and-browser-tooling-2dabca0.md` | `1vGSGfLhQONKWV3lRLZ8OgrXJH-diGcjl` | `01-ENGINEERING-REPORTS/` | P0 (pin, browser smoke, docs, Chromium) | 2026-12-21 | FULL | 9,252 | 9,252 | ✅ in sync |
 
 Drive links: `https://drive.google.com/file/d/<id>/view`.
 
 Rows 1–10 are sync 1 (2026-12-20, base `373e4d6`); rows 11–18 are sync 2 (2026-12-20, base
 `4b198a0`). Row 19 is sync 3 (2026-12-20, owner-authorised mirror follow-up; no code change).
 Rows 20–21 are sync 4 (2026-12-20, owner decisions D1–D4: phase-1 decision package and the
-living status board). `01-ENGINEERING-REPORTS` (8 text files) and `02-REVIEW-REPORTS` (11 text
+living status board). Rows 22–23 are sync 5 (2026-12-21): the PW-01 report and the P0/tooling report;
+the living status board (row 21) was refreshed in the same sync, so its byte columns moved from 5,445
+to 6,608. `01-ENGINEERING-REPORTS` (10 text files) and `02-REVIEW-REPORTS` (11 text
 files, 4 archives) are complete: every text file Drive holds in those two folders is mirrored above.
 The status board's Drive source sits in the workspace root, not in a category folder; it is filed
 here under `04-TASK-BOARD/` because it is a board document.
@@ -94,8 +98,8 @@ a bounded session could establish, and each names its own limitation.
 
 | Check | Method | Result |
 |---|---|---|
-| Byte fidelity of all 18 copies | `wc -c` vs the Drive `size` field | **18/18 equal** (sync 2 additionally cross-checked with `download_file`, byte-identical) |
-| Filenames preserved | `ls` comparison against the Drive listing | **18/18 identical** |
+| Byte fidelity of all 23 copies | `wc -c` vs the Drive `size` field | **23/23 equal** (sync 2 additionally cross-checked with `download_file`, byte-identical; sync 5 verified from the `size` returned by `upload_file`/`update_file_content`) |
+| Filenames preserved | `ls` comparison against the Drive listing | **23/23 identical** |
 | Folder mapping | `01-` and `02-` reproduce the Drive folders | ✅ |
 | No truncation | `read_file_text` returned `truncated: false` for all 18 sources; the one oversized Persian report was re-fetched with `download_file` and matched byte-for-byte | ✅ |
 | No secrets | `tools/check-agent-sync.mjs` pattern scan + manual review | ✅ no credentials, keys, tokens or PII |
@@ -142,6 +146,8 @@ Drive read; it cannot describe the binaries; it knows nothing about the contents
 | 2 | 2026-12-20 | `905aba879c3e0d7481563498f8a9041affc490ae` (annotated here by the follow-up commit) | Sync 2: 8 new text documents copied in full (ENG-RPT-04, ENG-RPT-05/PROJECT-AUDIT-01, QA-REVIEW-03, QA-04-STATE, XP-REPORT-QA-04, PROJECT-WIDE-QA-AUDIT-01, PROJECT-WIDE-QA-01-STATE, XP-REPORT-PROJECT-WIDE-QA-01) and 2 new evidence archives indexed; 18 full copies total; base commit moved to `4b198a0` |
 | 3 | 2026-12-20 | the commit that adds this row — resolvable as `git log -1 --format=%H -- docs/agent-sync/01-ENGINEERING-REPORTS/ENG-RPT-20261220-06-agent-sync-sync2-and-audit-report.md` | Sync 3: `ENG-RPT-20261220-06` (owner-authorised mirror follow-up; supersedes §13 of ENG-RPT-05) copied in full, one row added to §1 and to `INVENTORY.md`; no source, test, asset or build-config change |
 | 4 | 2026-12-20 | the commit that adds this row — resolvable as `git log -1 --format=%H -- docs/agent-sync/04-TASK-BOARD/PROJECT-STATUS-BOARD.md` | Sync 4: owner decisions D1–D4 recorded; `ENG-RPT-20261220-07` (phase-1 decision package) and `PROJECT-STATUS-BOARD.md` (living status, 8 sections) copied in full; `CODE_REV` field added; no code change |
+
+| 5 | 2026-12-21 | the commit that adds this row — resolvable as `git log -1 --format=%H -- docs/agent-sync/01-ENGINEERING-REPORTS/ENG-RPT-20261221-09-p0-closure-and-browser-tooling-2dabca0.md` | Sync 5: `ENG-RPT-20261220-08` (PW-01 portrait fix) and `ENG-RPT-20261221-09` (P0 closure + portable Chromium) copied in full; `PROJECT-STATUS-BOARD.md` refreshed in place (5,445 → 6,608 B, same Drive id); 23 full copies total; `CODE_REV` moved to `2dabca0` (the Chromium tooling touched `package.json`/`test/`); base commit `89bf8e4` |
 
 Future sessions append a row here after every sync and update the two snapshot dates at the top.
 Rows are never edited or removed.

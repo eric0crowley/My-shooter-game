@@ -5,7 +5,7 @@ Board documents are **indexed** (see `INVENTORY.md` for ids, sizes and dates), w
 owner asked for (decision D2, 2026-12-20). This file is the place where a future Engineering session
 records task status — never by editing a report.
 
-## Current task status (as of the 2026-12-20 snapshot)
+## Current task status (as of the 2026-12-21 snapshot, sync 5)
 
 | Task | Status | Evidence | Notes |
 |---|---|---|---|
@@ -15,9 +15,12 @@ records task status — never by editing a report.
 | TASK-PROJECT-WIDE-AUDIT-01 — full technical/gameplay audit | COMPLETE (read-only) | `ENG-RPT-20261220-05` (36 findings, A–F), `ENG-RPT-20261220-07` (decision package) | No source change. Delivered triage, ranked backlog and phased roadmap P0–P3. |
 | TASK-QA-04 — verify ENG-02 at `373e4d6` | **PARTIAL** | `QA-REVIEW-20261220-03`, `QA-04-STATE` | Portrait regression + corner hit shape withheld acceptance. |
 | PROJECT-WIDE-QA-01 — independent playability audit | **PARTIAL** | `PROJECT-WIDE-QA-AUDIT-01`, `PROJECT-WIDE-QA-01-STATE` | 12 mode/map scenes + one natural TDM; PW-01…PW-06; no device, no audio, no human playtest. |
-| TASK-INFRA-01 — Agent-Sync mirror | COMPLETE (living) | `ENG-RPT-20261220-04/06`, `SYNC-MANIFEST.md` | 21 full copies after sync 4; guard PASS. |
+| TASK-INFRA-01 — Agent-Sync mirror | COMPLETE (living) | `ENG-RPT-20261220-04/06`, `SYNC-MANIFEST.md` | 23 full copies after sync 5; guard PASS. |
+| **P0 — pin + browser smoke + docs** | **COMPLETE** | `ENG-RPT-20261221-09`; `project-manifest.json`; `test/browserSmoke.test.js`; CI `50842070052` | Build pinned to `2dabca0`, a real browser smoke test now runs inside `npm test` (1727 tests), README/TODO-FA/ROADMAP reconciled. `apkSha256` still null (AUD-I05). |
+| **PW-01 — portrait HUD collision** | **FIXED, awaiting independent QA** | `ENG-RPT-20261220-08`; commit `b9f3650`; `docs/evidence/pw01/` | Three collisions measured (emote×bar 1496 px², toggle×bar 850/170 px², pause×radar up to 1804 px²), all 0 after the fix; regression tests fail when the CSS is reverted. Request `QA-REVIEW-PW01-01` filed — not self-approved. |
+| **Browser test infrastructure** | COMPLETE | `docs/BROWSER-TEST-SETUP-FA.md`, `tools/install-chromium.mjs` | Playwright's browser CDN is blocked here, so `npm run browser:install` installs a pinned portable Chromium (sha1 verified, ~3 s); the harness picks it up automatically. |
 | TASK-INFRA-01 — GitHub agent-sync mirror | IN PROGRESS → this directory | `README.md`, `SYNC-MANIFEST.md` | Self-approved? No. Awaiting coordinator review |
-| ENG-02 finding — no verified-build record for HEAD | OPEN (P1) | ENG-RPT-20261220-01 §2 | `project-manifest.json` still points at `828c03d` |
+| ~~ENG-02 finding — no verified-build record for HEAD~~ | **RESOLVED (P0)** | `project-manifest.json`, `ENG-RPT-20261221-09` §2 | Now pins `2dabca0` / CI `50842070052`, with `previousGood` and `olderVerifiedBuild` kept and `apkSha256` documented as null |
 | Audit fixture 404 (`hud-audit-server.py`) | OPEN (P2) | ENG-RPT-20261220-02 §9, QA-REVIEW-20261220-02 | Independently reproduced twice |
 | Tactical `pointerdown` without `click` | OPEN, unowned | QA-REVIEW-20261220-02 | Needs its own task |
 
