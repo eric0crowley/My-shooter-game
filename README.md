@@ -27,7 +27,8 @@
 
 ```bash
 npm ci
-npx playwright install --with-deps chromium   # یک‌بار؛ دو آزمون مرورگر به آن نیاز دارند
+npm run browser:install                       # یک‌بار؛ Chromium قابل‌حمل (~۳ ثانیه، بدون root)
+# یا اگر Playwright کار می‌کند: npx playwright install --with-deps chromium
 npm run dev     # http://localhost:5173
 npm test        # ۱۷۲۷ آزمون node:test (شامل دو آزمون مرورگر واقعی)
 npm run build   # خروجی وب در dist/

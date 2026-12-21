@@ -27,8 +27,9 @@ test('browser smoke: menu boots and a match starts', { skip: SKIP && 'SKIP_BROWS
   } catch (error) {
     await server.close();
     assert.fail(`no usable browser: ${error.message}\n`
-      + 'Install one with `npx playwright install --with-deps chromium`, set CHROMIUM_PATH to an existing '
-      + 'Chromium build (plus CHROMIUM_ARGS for extra flags), or set SKIP_BROWSER_TESTS=1 to skip on purpose.');
+      + 'Install one with `npm run browser:install` (portable Chromium from the npm registry, no root needed), '
+      + 'or `npx playwright install --with-deps chromium`, or point CHROMIUM_PATH at an existing Chromium build '
+      + '(plus CHROMIUM_ARGS / CHROMIUM_LD_LIBRARY_PATH), or set SKIP_BROWSER_TESTS=1 to skip on purpose.');
   }
 
   const page = await browser.newPage({ viewport: { width: 740, height: 360 }, isMobile: true, hasTouch: true });

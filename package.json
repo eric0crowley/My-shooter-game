@@ -15,7 +15,9 @@
     "smoke:boot": "node tools/boot-smoke.mjs",
     "android:sync": "bash tools/sync-android-assets.sh",
     "backup": "bash tools/backup-bundle.sh",
-    "qa:roadmap": "node tools/roadmap-qa.mjs"
+    "qa:roadmap": "node tools/roadmap-qa.mjs",
+    "browser:install": "node tools/install-chromium.mjs",
+    "test:browser": "node --test test/browserSmoke.test.js test/hudLayout.test.js"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.2",

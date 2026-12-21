@@ -7,9 +7,14 @@
 //
 // Browser resolution (in order):
 //   1. `CHROMIUM_PATH` — an explicit Chromium/Chrome binary.
-//   2. Playwright's own Chromium (`npx playwright install chromium`), used by CI.
-// Optional: `CHROMIUM_ARGS` — extra flags, space separated (e.g. single-process setups).
+//   2. The portable build installed by `npm run browser:install` (tools/install-chromium.mjs),
+//      which is what this sandbox uses because Playwright's download is blocked here.
+//   3. Playwright's own Chromium (`npx playwright install chromium`), used by CI.
+// Optional: `CHROMIUM_ARGS` / `CHROMIUM_LD_LIBRARY_PATH` — extra flags and loader path.
 
+import { existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { chromium } from 'playwright';
 
 /** IDs measured by default: the touch cluster plus the informational blocks it must not cover. */
@@ -61,11 +66,35 @@ export async function startDevServer({ port = 5391, root = new URL('..', import.
   };
 }
 
+/** What `npm run browser:install` recorded, when it has been run on this machine. */
+export function installedChromium() {
+  const dir = process.env.CHROMIUM_DIR || path.join(tmpdir(), 'rof-chromium');
+  try {
+    const info = JSON.parse(readFileSync(path.join(dir, 'install.json'), 'utf8'));
+    if (info.chromium && existsSync(info.chromium)) return info;
+  } catch { /* not installed — Playwright's own browser is the fallback */ }
+  return null;
+}
+
 export async function launchBrowser({ headless = true } = {}) {
-  const args = ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'];
+  const base = ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader'];
   const extra = (process.env.CHROMIUM_ARGS || '').split(' ').filter(Boolean);
-  const options = { headless, args: [...args, ...extra] };
-  if (process.env.CHROMIUM_PATH) options.executablePath = process.env.CHROMIUM_PATH;
+  const portable = process.env.CHROMIUM_PATH ? null : installedChromium();
+  const args = [...base, ...(portable?.args || []), ...extra];
+  const options = { headless, args: [...new Set(args)] };
+  if (process.env.CHROMIUM_PATH) {
+    options.executablePath = process.env.CHROMIUM_PATH;
+    if (process.env.CHROMIUM_LD_LIBRARY_PATH) {
+      options.env = { ...process.env, LD_LIBRARY_PATH: process.env.CHROMIUM_LD_LIBRARY_PATH };
+    }
+  } else if (portable) {
+    // A portable build brings its own shared libraries; point the loader at them.
+    options.executablePath = portable.chromium;
+    options.env = {
+      ...process.env,
+      LD_LIBRARY_PATH: [portable.ldLibraryPath, process.env.LD_LIBRARY_PATH].filter(Boolean).join(':'),
+    };
+  }
   return chromium.launch(options);
 }
 

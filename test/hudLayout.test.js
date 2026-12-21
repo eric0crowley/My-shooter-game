@@ -37,8 +37,9 @@ test('portrait HUD: no collisions, every control stays tappable', { skip: SKIP &
   } catch (error) {
     await server.close();
     assert.fail(`no usable browser: ${error.message}\n`
-      + 'Install one with `npx playwright install --with-deps chromium`, set CHROMIUM_PATH to an existing '
-      + 'Chromium build (plus CHROMIUM_ARGS for extra flags), or set SKIP_BROWSER_TESTS=1 to skip on purpose.');
+      + 'Install one with `npm run browser:install` (portable Chromium from the npm registry, no root needed), '
+      + 'or `npx playwright install --with-deps chromium`, or point CHROMIUM_PATH at an existing Chromium build '
+      + '(plus CHROMIUM_ARGS / CHROMIUM_LD_LIBRARY_PATH), or set SKIP_BROWSER_TESTS=1 to skip on purpose.');
   }
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();

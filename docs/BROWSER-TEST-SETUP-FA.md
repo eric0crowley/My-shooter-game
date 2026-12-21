@@ -1,6 +1,6 @@
 # آزمون مرورگر — پیش‌نیازها و نحوهٔ اجرا
 
-> به‌روزشده: ۲۰۲۶-۱۲-۲۰ · مربوط به P0 (آزمون دود مرورگر) و PW-01 (آزمون چیدمان HUD)
+> به‌روزشده: ۲۰۲۶-۱۲-۲۱ · مربوط به P0 (آزمون دود مرورگر) و PW-01 (آزمون چیدمان HUD)
 
 دو آزمون در `npm test` واقعاً یک مرورگر بالا می‌آورند و برنامه را اجرا می‌کنند:
 
@@ -23,8 +23,23 @@ node tools/pw01-probe.mjs --out docs/evidence/pw01/after   # JSON + اسکرین
 
 آزمون **بدون مرورگر شکست می‌خورد** (نه اینکه بی‌صدا سبز شود). ترتیب پیدا کردن مرورگر:
 
-1. `CHROMIUM_PATH` — مسیر یک Chromium/Chrome موجود.
-2. مرورگر خود Playwright: `npx playwright install --with-deps chromium` (کاری که CI می‌کند).
+1. `CHROMIUM_PATH` — مسیر یک Chromium/Chrome موجود (+ `CHROMIUM_LD_LIBRARY_PATH` اگر کتابخانه‌هایش جدا است).
+2. مرورگر قابل‌حملی که `npm run browser:install` نصب می‌کند (پیش‌فرض: `<tmp>/rof-chromium` یا `CHROMIUM_DIR`) — همین در این محیط کار می‌کند و CI به آن نیاز ندارد.
+3. مرورگر خود Playwright: `npx playwright install --with-deps chromium` (کاری که CI می‌کند).
+
+### نصب سریع روی ماشینی که CDN پلی‌رایت بسته است
+
+```bash
+npm run browser:install      # ≈۳ ثانیه، بدون root، تنها از registry.npmjs.org
+npm run test:browser         # فقط دو آزمون مرورگر (~۸۰ ثانیه)
+npm test                     # کل سوئیت
+```
+
+نصب‌کننده `@sparticuz/chromium` را با نسخهٔ سنجاق‌شده (`131.0.1`) از registry می‌گیرد،
+sha1 منتشرشده را بررسی می‌کند، `chromium.br` را باز می‌کند و کتابخانه‌های `al2023` و
+SwiftShader را کنارش می‌گذارد؛ سپس `install.json` را می‌نویسد که
+`tools/hud-geometry.mjs` خودکار می‌خواند. هیچ فایلی داخل مخزن نوشته نمی‌شود و
+`npm run browser:install -- --check` فقط وضعیت را گزارش می‌کند.
 
 متغیرهای محیطی:
 
@@ -37,10 +52,9 @@ node tools/pw01-probe.mjs --out docs/evidence/pw01/after   # JSON + اسکرین
 CI (`.github/workflows/android-debug-apk.yml`) پیش از `npm test` دستور
 `npx playwright install --with-deps chromium` را اجرا می‌کند، بنابراین هر دو آزمون در هر اجرا واقعاً اجرا می‌شوند.
 
-## اجرا روی ماشینی که فقط Chromium قابل‌حمل دارد
+## روش دستی (بدون نصب‌کننده)
 
-اگر مرورگر Playwright نصب‌شدنی نیست (مثلاً دانلود بسته‌هایش مسدود است)، این نسخه در همین محیط
-آزموده شده و کار می‌کند:
+اگر نمی‌خواهی نصب‌کننده اجرا شود، همین نسخه به‌صورت دستی هم در این محیط آزموده شده:
 
 ```bash
 # ۱) بستهٔ Chromium قابل‌حمل (بدون دانلود Playwright)
