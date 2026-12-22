@@ -6,9 +6,9 @@
 | **Source workspace** | Google Drive `RAGE-OF-FIGHT — Agent-Sync`, id `11keIhkBnyD4EPb0Tnj468dMPklYJwf_9` |
 | **Source of truth** | Google Drive. This mirror is derived and read-only. |
 | **First snapshot** | **2026-12-20** |
-| **Last snapshot** | **2026-12-22** (sync 6) |
+| **Last snapshot** | **2026-12-22** (sync 7) |
 | **Repository / branch** | `eric0crowley/My-shooter-game`, `arena/40b6e92f-my-shooter-game` |
-| **Base commit of the snapshot** | `c391605706a006dc7090e93a6d3228f971ae880d` (sync 6) · sync 5 was `89bf8e400be3e87576702f4124e1a3df68497928` · sync 4 was `c83a7160a07debe57a2634f31600823c17c38599`, sync 2 `4b198a0a98a02f8cd3726ce64f259a3c570e5375`, sync 1 `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
+| **Base commit of the snapshot** | `a3022aff7216ce90283abc01fcad275c5878db44` (sync 7) · sync 6 was `c391605706a006dc7090e93a6d3228f971ae880d` · sync 4 was `c83a7160a07debe57a2634f31600823c17c38599`, sync 2 `4b198a0a98a02f8cd3726ce64f259a3c570e5375`, sync 1 `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
 | **Mirror commit (content)** | sync 1: `c44daa729926bf0f60bf029b44173fd1a919c3c2` (§7 row 1) · sync 2: `905aba879c3e0d7481563498f8a9041affc490ae` (§7 row 2) |
 | **Snapshot clock basis** | UTC, cross-checked against Drive `modifiedTime` values and CI runs `50659877293` (2026-12-20T18:04Z, sync 1) and the sync-2 push on 2026-12-20 |
 | **Mirror state at handover** | always resolvable as `git log -1 --format=%H -- docs/agent-sync` |
@@ -47,7 +47,7 @@ interpretation of extracted text.
 | 18 | `XP-REPORT-PROJECT-WIDE-QA-01.md` | `1qtm7bCuvG2aBqkBauQ2mdJrtVyLWCoez` | `02-REVIEW-REPORTS/` | PROJECT-WIDE-QA-AUDIT-01 | 2026-12-20 | FULL | 553 | 553 | ✅ in sync |
 | 19 | `ENG-RPT-20261220-06-agent-sync-sync2-and-audit-report.md` | `1CEHYNO1fBXPT5QRSZt0jzCYZFHKV-vsV` | `01-ENGINEERING-REPORTS/` | PROJECT-WIDE-AUDIT-01 (B) / TASK-INFRA-01 | 2026-12-20 | FULL | 6,900 | 6,900 | ✅ in sync |
 | 20 | `ENG-RPT-20261220-07-phase1-decision-package.md` | `14ibxXkA2_scNwhBWSYHsyHSftYrph6J7` | `01-ENGINEERING-REPORTS/` | PROJECT-WIDE-AUDIT-01 (final pack) | 2026-12-20 | FULL | 16,079 | 16,079 | ✅ in sync |
-| 21 | `PROJECT-STATUS-BOARD.md` | `1BnlmvKlVC-jRq00_jZpJ6A55RaS5yY8W` | `04-TASK-BOARD/` | PROJECT-GOVERNANCE (owner decision D2) | 2026-12-22 | FULL | 7,285 | 7,285 | ✅ in sync (refreshed in syncs 5 and 6) |
+| 21 | `PROJECT-STATUS-BOARD.md` | `1BnlmvKlVC-jRq00_jZpJ6A55RaS5yY8W` | `04-TASK-BOARD/` | PROJECT-GOVERNANCE (owner decision D2) | 2026-12-22 | FULL | 7,284 | 7,284 | ✅ local sync 7 (Drive push pending when connected) |
 | 22 | `ENG-RPT-20261220-08-pw01-portrait-hud-b9f3650.md` | `1GJRLyRMdtX_eNXMRVefGxPyKhyKmpALA` | `01-ENGINEERING-REPORTS/` | PW-01 (portrait HUD) | 2026-12-20 | FULL | 7,725 | 7,725 | ✅ in sync |
 | 23 | `ENG-RPT-20261221-09-p0-closure-and-browser-tooling-2dabca0.md` | `1vGSGfLhQONKWV3lRLZ8OgrXJH-diGcjl` | `01-ENGINEERING-REPORTS/` | P0 (pin, browser smoke, docs, Chromium) | 2026-12-21 | FULL | 9,252 | 9,252 | ✅ in sync |
 | 24 | `PW01-FINAL-VERIFICATION.md` | `1VYditVIDpai4dYDcMfRdaQHDSf4gCCoN` | `02-REVIEW-REPORTS/` | QA-REVIEW-PW01-01 (independent) | 2026-12-22 | FULL | 5,643 | 5,643 | ✅ in sync |
@@ -158,6 +158,8 @@ Drive read; it cannot describe the binaries; it knows nothing about the contents
 | 5 | 2026-12-21 | the commit that adds this row — resolvable as `git log -1 --format=%H -- docs/agent-sync/01-ENGINEERING-REPORTS/ENG-RPT-20261221-09-p0-closure-and-browser-tooling-2dabca0.md` | Sync 5: `ENG-RPT-20261220-08` (PW-01 portrait fix) and `ENG-RPT-20261221-09` (P0 closure + portable Chromium) copied in full; `PROJECT-STATUS-BOARD.md` refreshed in place (5,445 → 6,608 B, same Drive id); 23 full copies total; `CODE_REV` moved to `2dabca0` (the Chromium tooling touched `package.json`/`test/`); base commit `89bf8e4` |
 
 | 6 | 2026-12-22 | the commit that adds this row — resolvable as `git log -1 --format=%H -- docs/agent-sync/02-REVIEW-REPORTS/PW01-FINAL-VERIFICATION.md` | Sync 6: the independent PW-01 verification published in `02-REVIEW-REPORTS` (**FAIL** — 320×568 top-bar×streak 48×38, six other viewports clean) copied in full with its state and XP checkpoint; `PW01-EVIDENCE.zip` indexed; 26 full copies; `PROJECT-STATUS-BOARD.md` refreshed in place (6,608 → 7,285 B); `CODE_REV` unchanged at `2dabca0` (documentation only); base commit `c391605` |
+
+| 7 | 2026-12-22 | the commit that adds this row | Sync 7: records `TASK-PW01B` fix (`a3022af`, 320×568 `#streak-btn` moved clear of `#top-bar`, `hud-geometry.mjs` + `hudLayout.test.js` extended to 7 viewports and `top-bar × streak-btn`, 14/14 pass, lint/build pass) — status remains awaiting independent QA (not closed); 26 full copies unchanged; Google Drive upload of refreshed `PROJECT-STATUS-BOARD.md` pending connector availability |
 
 Future sessions append a row here after every sync and update the two snapshot dates at the top.
 Rows are never edited or removed.

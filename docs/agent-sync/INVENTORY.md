@@ -1,6 +1,6 @@
 # INVENTORY — every document that exists in the Drive workspace
 
-Snapshot 2026-12-20 (sync 1), re-synced 2026-12-20 (sync 2, base `4b198a0`), 2026-12-20 (syncs 3–4) 2026-12-21 (sync 5, base `89bf8e4`) and 2026-12-22 (sync 6, base `c391605`). Source: `RAGE-OF-FIGHT — Agent-Sync`, Drive id
+Snapshot 2026-12-20 (sync 1), re-synced 2026-12-20 (sync 2, base `4b198a0`), 2026-12-20 (syncs 3–4) 2026-12-21 (sync 5, base `89bf8e4`) 2026-12-22 (sync 6, base `c391605`) and 2026-12-22 (sync 7, base `a3022af`). Source: `RAGE-OF-FIGHT — Agent-Sync`, Drive id
 `11keIhkBnyD4EPb0Tnj468dMPklYJwf_9` (166 direct children at snapshot: 3 folders, 91 Markdown files,
 1 Google Doc, and 71 further items whose names were only partially captured — see §Binaries).
 
