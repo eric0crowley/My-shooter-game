@@ -1,6 +1,6 @@
 # INVENTORY — every document that exists in the Drive workspace
 
-Snapshot 2026-12-20 (sync 1), re-synced 2026-12-20 (sync 2, base `4b198a0`), 2026-12-20 (syncs 3–4) and 2026-12-21 (sync 5, base `89bf8e4`). Source: `RAGE-OF-FIGHT — Agent-Sync`, Drive id
+Snapshot 2026-12-20 (sync 1), re-synced 2026-12-20 (sync 2, base `4b198a0`), 2026-12-20 (syncs 3–4) 2026-12-21 (sync 5, base `89bf8e4`) and 2026-12-22 (sync 6, base `c391605`). Source: `RAGE-OF-FIGHT — Agent-Sync`, Drive id
 `11keIhkBnyD4EPb0Tnj468dMPklYJwf_9` (166 direct children at snapshot: 3 folders, 91 Markdown files,
 1 Google Doc, and 71 further items whose names were only partially captured — see §Binaries).
 
@@ -39,7 +39,7 @@ Drive links are `https://drive.google.com/file/d/<id>/view`.
 | `ENG-RPT-20261220-08-pw01-portrait-hud-b9f3650.md` | `1GJRLyRMdtX_eNXMRVefGxPyKhyKmpALA` | 7,725 | 2026-12-20 | `01-ENGINEERING-REPORTS/` |
 | `ENG-RPT-20261221-09-p0-closure-and-browser-tooling-2dabca0.md` | `1vGSGfLhQONKWV3lRLZ8OgrXJH-diGcjl` | 9,252 | 2026-12-21 | `01-ENGINEERING-REPORTS/` |
 
-## 02-REVIEW-REPORTS (15 items — 11 FULL, 4 IDX)
+## 02-REVIEW-REPORTS (19 items — 14 FULL, 5 IDX)
 
 | File | Drive id | Bytes | Modified | Status |
 |---|---|---|---|---|
@@ -54,6 +54,10 @@ Drive links are `https://drive.google.com/file/d/<id>/view`.
 | `PROJECT-WIDE-QA-AUDIT-01-20261220.md` | `17dOkjMGh_AuLUyDXa0_b8I3EkuH41SDM` | 24,450 | 2026-12-20 | FULL |
 | `PROJECT-WIDE-QA-01-STATE.md` | `1GNloZIBBz0lDra_si0Z03ecJwWZnpyHk` | 630 | 2026-12-20 | FULL |
 | `XP-REPORT-PROJECT-WIDE-QA-01.md` | `1qtm7bCuvG2aBqkBauQ2mdJrtVyLWCoez` | 553 | 2026-12-20 | FULL |
+| `PW01-FINAL-VERIFICATION.md` | `1VYditVIDpai4dYDcMfRdaQHDSf4gCCoN` | 5,643 | 2026-12-22 | FULL |
+| `PW01-STATE.md` | `145KxeOHVe2IFoVwnN2D8etVKQSluDARO` | 544 | 2026-12-22 | FULL |
+| `XP-REPORT-PW01.md` | `1Au0kY5QcBJcwpoBQBoDidysnr-8w0JAR` | 470 | 2026-12-22 | FULL |
+| `PW01-EVIDENCE.zip` | `1z2bgDLoTLtpcl1yGDUEIPF-2lfZXxXpC` | 2,022,250 | 2026-12-22 | IDX — too large |
 | `QA-03-evidence-94ae5f6.zip` | `12Vs6AEfDyWvvENwDX0Xi0UFYnsCQRUa9` | 3,542,054 | 2026-12-20 | IDX |
 | `QA-REVIEW-20261220-01-evidence.zip` | `1kCdcLk8Z188gZWzltXb06GSiw6jXuVIN` | 896,576 | 2026-12-20 | IDX |
 | `QA-04-evidence-373e4d6.zip` | `15C5knGd1ZSBVdO_6gp2rWSrFqidTp0hK` | 9,713,973 | 2026-12-20 | IDX |
@@ -192,10 +196,10 @@ and two different files both named `workspace-manifest.json` (256 KB each; ids b
 | Measure | Value |
 |---|---|
 | Direct children of the workspace root enumerated | **95 of 166** (3 folders + 91 Markdown + 1 Google Doc) |
-| Files inside `01-ENGINEERING-REPORTS` / `02-REVIEW-REPORTS` enumerated | 10 + 15 = **25 of 25** (sync 5) |
-| Copied in full (byte-identical) | **23** (10 sync 1 + 8 sync 2 + 1 sync 3 + 2 sync 4 + 2 sync 5) |
+| Files inside `01-ENGINEERING-REPORTS` / `02-REVIEW-REPORTS` enumerated | 10 + 19 = **29 of 29** (sync 6) |
+| Copied in full (byte-identical) | **26** (10 sync 1 + 8 sync 2 + 1 sync 3 + 2 sync 4 + 2 sync 5 + 3 sync 6) |
 | Indexed only — documents | **91** |
-| Indexed only — archives (link + size) | **4** |
+| Indexed only — archives (link + size) | **5** |
 | Not synchronised (GAP) | 1 folder, ~84 binary items (partial inventory), 71 unenumerated direct children |
 
 The 71 unenumerated items are binaries or text files whose names the Drive connector truncated in the

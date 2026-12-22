@@ -1,8 +1,8 @@
 # 02-REVIEW-REPORTS — independent QA, mirrored in full
 
 Source: Drive `RAGE-OF-FIGHT — Agent-Sync / 02-REVIEW-REPORTS`
-(`1rKTzIhhOS4v8TWj5bkVe4IV9R_l6fS-a`). Fifteen files existed at the 2026-12-20 sync-2 snapshot:
-eleven text files copied here byte-for-byte, four evidence archives indexed by link.
+(`1rKTzIhhOS4v8TWj5bkVe4IV9R_l6fS-a`). Nineteen files existed at the 2026-12-22 sync-6 snapshot:
+fourteen text files copied here byte-for-byte, five evidence archives indexed by link.
 
 | Report | Local file | Drive id | Bytes | Date | Reviewed SHA |
 |---|---|---|---|---|---|
@@ -17,6 +17,9 @@ eleven text files copied here byte-for-byte, four evidence archives indexed by l
 | PROJECT-WIDE-QA-AUDIT-01 | `PROJECT-WIDE-QA-AUDIT-01-20261220.md` | `17dOkjMGh_AuLUyDXa0_b8I3EkuH41SDM` | 24,450 | 2026-12-20 | `4b198a0` |
 | PROJECT-WIDE-QA-01 state | `PROJECT-WIDE-QA-01-STATE.md` | `1GNloZIBBz0lDra_si0Z03ecJwWZnpyHk` | 630 | 2026-12-20 | `4b198a0` |
 | XP-REPORT-PROJECT-WIDE-QA-01 | `XP-REPORT-PROJECT-WIDE-QA-01.md` | `1qtm7bCuvG2aBqkBauQ2mdJrtVyLWCoez` | 553 | 2026-12-20 | `4b198a0` |
+| **PW-01 final verification** (sync 6) | `PW01-FINAL-VERIFICATION.md` | `1VYditVIDpai4dYDcMfRdaQHDSf4gCCoN` | 5,643 | 2026-12-22 | `b9f3650` (from branch head `c391605`) |
+| PW-01 QA state | `PW01-STATE.md` | `145KxeOHVe2IFoVwnN2D8etVKQSluDARO` | 544 | 2026-12-22 | `b9f3650` |
+| XP-REPORT-PW01 | `XP-REPORT-PW01.md` | `1Au0kY5QcBJcwpoBQBoDidysnr-8w0JAR` | 470 | 2026-12-22 | `b9f3650` |
 
 Evidence archives (indexed only, not copied — several MB of screenshots and JSON):
 
@@ -26,6 +29,7 @@ Evidence archives (indexed only, not copied — several MB of screenshots and JS
 | `QA-REVIEW-20261220-01-evidence.zip` | `1kCdcLk8Z188gZWzltXb06GSiw6jXuVIN` | 896,576 | INDEXED ONLY — `https://drive.google.com/file/d/1kCdcLk8Z188gZWzltXb06GSiw6jXuVIN/view` |
 | `QA-04-evidence-373e4d6.zip` | `15C5knGd1ZSBVdO_6gp2rWSrFqidTp0hK` | 9,713,973 | INDEXED ONLY — `https://drive.google.com/file/d/15C5knGd1ZSBVdO_6gp2rWSrFqidTp0hK/view` |
 | `PROJECT-WIDE-QA-01-EVIDENCE-4b198a0.zip` | `1OER7DpZy5nN35wD2zCDUYvJqzkJEgQlI` | 8,092,073 | INDEXED ONLY — `https://drive.google.com/file/d/1OER7DpZy5nN35wD2zCDUYvJqzkJEgQlI/view` |
+| `PW01-EVIDENCE.zip` | `1z2bgDLoTLtpcl1yGDUEIPF-2lfZXxXpC` | 2,022,250 | INDEXED ONLY — `https://drive.google.com/file/d/1z2bgDLoTLtpcl1yGDUEIPF-2lfZXxXpC/view` |
 
 ## What the two reviews establish
 
@@ -65,3 +69,27 @@ are its checkpoint files.
 evaluation: verdict **PARTIAL**, twelve mode/map initializations plus one naturally completed TDM,
 with `PROJECT-WIDE-QA-01-STATE.md` and `XP-REPORT-PROJECT-WIDE-QA-01.md` as its checkpoints. Neither
 QA document substitutes for a physical-device or human playtest.
+
+## PW-01 independent verification (sync 6, 2026-12-22)
+
+**`PW01-FINAL-VERIFICATION.md` — verdict FAIL.** An independent QA session fetched branch HEAD
+`c391605`, tested the exact target `b9f3650` (proven ancestor), and ran an exhaustive pairwise
+rectangle probe over radar / top-bar / view / emote / pause / streak at seven viewports, plus
+`elementFromPoint` sampling at 140 centre-and-edge points.
+
+- **The defect it found:** at **320×568** the ready kill-streak button (`streak` box `264,110,48,48`,
+  DOM-unhidden) overlaps the top status bar (`8,116,304,38`) by **48×38 px**. The other six
+  viewports — 360×800, 390×844, 412×915, 640×360, 740×360, 844×390 — have **no** unintended pair
+  overlap, and every sampled control point resolves to its own button.
+- **Why the committed regression tests missed it:** they test a fixed pair list that omits
+  `top-bar × streak`, they never include 640×360, and they unhide streak without deciding whether
+  the visible ready state is the state under test. 13/13 of Engineering's tests pass on the failing
+  layout.
+- **What it does not claim:** no natural achievement/activation of a streak, no physical device, no
+  safe-area/notch, no other modes or locales, no gameplay-handler behaviour.
+- **Scope:** source remediation is explicitly outside that QA; the read-only/no-commit boundary
+  prevented it from updating this mirror, which is what sync 6 does.
+
+So PW-01 is **not closed**. It is fixed for the three collisions Engineering measured
+(emote×bar, toggle×bar, pause×radar) and now has a fourth, narrower defect at the 320 px portrait
+width. The pair inventory — not the individual pair — is the lesson: `XP-REPORT-PW01.md` records it.

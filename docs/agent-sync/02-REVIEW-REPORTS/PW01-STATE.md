@@ -1,0 +1,2 @@
+# PW-01 STATE — 2026-12-20
+Exact target b9f3650d58b01812de86eb4a30eb41eb84748195; branch fetched c391605706a006dc7090e93a6d3228f971ae880d. Verdict FAIL: 320×568 top-bar/streak 48×38 overlap when streak DOM unhidden; natural readiness/activation unverified. Target tests 13/13; 7 independent geometries; parent comparison run. Report PW01-FINAL-VERIFICATION.md and evidence ZIP published in QA review folder; protocol-complete Git mirror remains blocked by read-only/no-commit constraint. Owner review pending. No source changes or commits.

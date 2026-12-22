@@ -1,0 +1,2 @@
+# XP-REPORT — PW-01 — 2026-12-20
+One entry: A green browser suite missed a real simulated-state collision because its forbidden-pair list omitted top-bar versus streak. Independent exhaustive pairwise geometry plus explicit distinction between synthetic visibility and natural activation surfaced the gap. Recommendation for future skill/playbook revision: require pair inventory, ready-state behavior, edge routing and mutation sensitivity; no skill files changed.
