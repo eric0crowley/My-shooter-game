@@ -44,6 +44,7 @@ export const FORBIDDEN_OVERLAPS = [
   ['pause-btn', 'radar'],
   ['emote-btn', 'streak-btn'],
   ['view-toggle', 'streak-btn'],
+  ['top-bar', 'streak-btn'],
   ['emote-btn', 'snd-panel'],
   ['view-toggle', 'snd-panel'],
   ['pause-btn', 'snd-panel'],

@@ -1180,5 +1180,12 @@ body.touch-device .tutorial-card .tut-head button {
     top: calc(max(6px, env(safe-area-inset-top)) + 110px);
     max-width: none;
   }
+  /* PW-01b: below 360 px the full-width top bar occupies top +110 px, which collided
+     with the default portrait streak-btn slot (+104 px). Place the ready streak button
+     to the left of the right-hand control column, clear of radar, controls and top bar. */
+  body.touch-device #streak-btn {
+    top: calc(max(6px, env(safe-area-inset-top)) + 50px);
+    right: calc(max(8px, env(safe-area-inset-right)) + 52px);
+  }
   body.touch-device #kill-feed { top: calc(max(6px, env(safe-area-inset-top)) + 158px); }
 }
