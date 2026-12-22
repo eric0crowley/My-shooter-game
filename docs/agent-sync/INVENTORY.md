@@ -1,6 +1,6 @@
 # INVENTORY — every document that exists in the Drive workspace
 
-Snapshot 2026-12-20 (sync 1), re-synced 2026-12-20 (sync 2, base `4b198a0`), 2026-12-20 (syncs 3–4) 2026-12-21 (sync 5, base `89bf8e4`) 2026-12-22 (sync 6, base `c391605`) and 2026-12-22 (sync 7, base `a3022af`). Source: `RAGE-OF-FIGHT — Agent-Sync`, Drive id
+Snapshot 2026-12-20 (sync 1), re-synced 2026-12-20 (sync 2, base `4b198a0`), 2026-12-20 (syncs 3–4) 2026-12-21 (sync 5, base `89bf8e4`) 2026-12-22 (sync 6, base `c391605`), 2026-12-22 (sync 7, base `a3022af`) and 2026-12-22 (sync 8, base `4bea961`). Source: `RAGE-OF-FIGHT — Agent-Sync`, Drive id
 `11keIhkBnyD4EPb0Tnj468dMPklYJwf_9` (166 direct children at snapshot: 3 folders, 91 Markdown files,
 1 Google Doc, and 71 further items whose names were only partially captured — see §Binaries).
 
@@ -197,7 +197,7 @@ and two different files both named `workspace-manifest.json` (256 KB each; ids b
 |---|---|
 | Direct children of the workspace root enumerated | **95 of 166** (3 folders + 91 Markdown + 1 Google Doc) |
 | Files inside `01-ENGINEERING-REPORTS` / `02-REVIEW-REPORTS` enumerated | 10 + 19 = **29 of 29** (sync 6) |
-| Copied in full (byte-identical) | **26** (10 sync 1 + 8 sync 2 + 1 sync 3 + 2 sync 4 + 2 sync 5 + 3 sync 6) |
+| Copied in full (byte-identical) | **27** (10 sync 1 + 8 sync 2 + 1 sync 3 + 2 sync 4 + 2 sync 5 + 3 sync 6 + 1 sync 8 local Master Audit) |
 | Indexed only — documents | **91** |
 | Indexed only — archives (link + size) | **5** |
 | Not synchronised (GAP) | 1 folder, ~84 binary items (partial inventory), 71 unenumerated direct children |

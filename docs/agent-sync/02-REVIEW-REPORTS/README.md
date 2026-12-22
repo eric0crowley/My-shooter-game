@@ -93,3 +93,18 @@ rectangle probe over radar / top-bar / view / emote / pause / streak at seven vi
 So PW-01 is **not closed**. It is fixed for the three collisions Engineering measured
 (emote×bar, toggle×bar, pause×radar) and now has a fourth, narrower defect at the 320 px portrait
 width. The pair inventory — not the individual pair — is the lesson: `XP-REPORT-PW01.md` records it.
+
+## Independent QA on `a3022af` — **PARTIAL** (sync 8, indexed only)
+
+A second independent QA agent audited exact code SHA `a3022aff7216ce90283abc01fcad275c5878db44`
+(branch HEAD `4bea96102ccbcb924cbac874002ef8c76bf833b6` at fetch time) and published:
+
+- **Report (Google Doc, Drive ID `1c4mvj0a_H2qWreUVfsWiWkrtXC7G1YyO`):** `https://docs.google.com/document/d/1c4mvj0a_H2qWreUVfsWiWkrtXC7G1YyO/edit` — **INDEXED ONLY** (Google Drive connector was off during sync 8; byte-identical copy pending connector availability).
+- **Evidence & Matrix bundle (Drive ID `1ZPFb8U0yxXNGpQ-sofPvQ3753IhNgPIC`):** `https://drive.google.com/file/d/1ZPFb8U0yxXNGpQ-sofPvQ3753IhNgPIC/view` — **INDEXED ONLY**.
+
+Summary recorded from the QA agent's published handoff:
+- **Verdict:** **PARTIAL** (no area has final approval).
+- **PW-01b (`320×568`):** the previous `top-bar × streak-btn` collision did **not** reproduce across all 7 viewports with synthetic `streak` reveal. Natural acquisition/activation of a kill-streak remains **`[unverified]`**.
+- **Modes/Paths:** one mostly-passive TDM ran from the normal menu to result and return; 12 other combinations were checked only via dev flags up to start/HUD.
+- **108-combination matrix:** **13 PARTIAL, 62 UNVERIFIED, 33 BLOCKED**.
+- **Main limitations:** no physical device, no evaluable audio, no two-device LAN, no human playtest, and most full mode loops remain untested.

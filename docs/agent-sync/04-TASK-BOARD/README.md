@@ -5,7 +5,7 @@ Board documents are **indexed** (see `INVENTORY.md` for ids, sizes and dates), w
 owner asked for (decision D2, 2026-12-20). This file is the place where a future Engineering session
 records task status — never by editing a report.
 
-## Current task status (as of the 2026-12-22 snapshot, sync 7)
+## Current task status (as of the 2026-12-22 snapshot, sync 8)
 
 | Task | Status | Evidence | Notes |
 |---|---|---|---|
@@ -15,10 +15,10 @@ records task status — never by editing a report.
 | TASK-PROJECT-WIDE-AUDIT-01 — full technical/gameplay audit | COMPLETE (read-only) | `ENG-RPT-20261220-05` (36 findings, A–F), `ENG-RPT-20261220-07` (decision package) | No source change. Delivered triage, ranked backlog and phased roadmap P0–P3. |
 | TASK-QA-04 — verify ENG-02 at `373e4d6` | **PARTIAL** | `QA-REVIEW-20261220-03`, `QA-04-STATE` | Portrait regression + corner hit shape withheld acceptance. |
 | PROJECT-WIDE-QA-01 — independent playability audit | **PARTIAL** | `PROJECT-WIDE-QA-AUDIT-01`, `PROJECT-WIDE-QA-01-STATE` | 12 mode/map scenes + one natural TDM; PW-01…PW-06; no device, no audio, no human playtest. |
-| TASK-INFRA-01 — Agent-Sync mirror | COMPLETE (living) | `ENG-RPT-20261220-04/06`, `SYNC-MANIFEST.md` | 26 full copies after sync 7; guard PASS. |
+| TASK-INFRA-01 — Agent-Sync mirror | COMPLETE (living) | `ENG-RPT-20261220-04/06`, `SYNC-MANIFEST.md` | 27 full copies after sync 8 (adds `ENG-RPT-20261222-MASTER-AUDIT-01.md`); external QA `1c4mvj0a_H2qWreUVfsWiWkrtXC7G1YyO` indexed pending Drive copy. |
 | **P0 — pin + browser smoke + docs** | **COMPLETE** | `ENG-RPT-20261221-09`; `project-manifest.json`; `test/browserSmoke.test.js`; CI `50842070052` | Build pinned to `2dabca0`, a real browser smoke test now runs inside `npm test` (1727 tests), README/TODO-FA/ROADMAP reconciled. `apkSha256` still null (AUD-I05). |
 | **QA-REVIEW-PW01-01 — independent verification of PW-01** | **FAIL** | `02-REVIEW-REPORTS/PW01-FINAL-VERIFICATION.md` (5,643 B), `PW01-STATE.md`, `XP-REPORT-PW01.md`; evidence `PW01-EVIDENCE.zip` indexed | Seven viewports, exhaustive pairwise boxes, 140 hit samples: at **320×568** the ready streak button (48×48 at 264,110) overlaps the top status bar (304×38 at 8,116) by **48×38**; the other six viewports are clean and every sampled point routes to its own control. Natural streak activation, devices, safe-area and other modes remain unverified. Source remediation is outside QA. |
-| **PW-01 — portrait HUD collision** | **PW-01b FIXED (`a3022af`), awaiting independent QA** | `ENG-RPT-20261220-08`; commit `b9f3650`; `docs/evidence/pw01/` | Three collisions measured (emote×bar 1496 px², toggle×bar 850/170 px², pause×radar up to 1804 px²), all 0 after the fix; regression tests fail when the CSS is reverted. Request `QA-REVIEW-PW01-01` filed — not self-approved. |
+| **PW-01 — portrait HUD collision** | **PARTIAL (re-tested on `a3022af`: PW-01b did not reproduce; natural streak `[unverified]`)** | `ENG-RPT-20261220-08`; commit `b9f3650`; `docs/evidence/pw01/` | Three collisions measured (emote×bar 1496 px², toggle×bar 850/170 px², pause×radar up to 1804 px²), all 0 after the fix; regression tests fail when the CSS is reverted. Request `QA-REVIEW-PW01-01` filed — not self-approved. |
 | **Browser test infrastructure** | COMPLETE | `docs/BROWSER-TEST-SETUP-FA.md`, `tools/install-chromium.mjs` | Playwright's browser CDN is blocked here, so `npm run browser:install` installs a pinned portable Chromium (sha1 verified, ~3 s); the harness picks it up automatically. |
 | TASK-INFRA-01 — GitHub agent-sync mirror | IN PROGRESS → this directory | `README.md`, `SYNC-MANIFEST.md` | Self-approved? No. Awaiting coordinator review |
 | ~~ENG-02 finding — no verified-build record for HEAD~~ | **RESOLVED (P0)** | `project-manifest.json`, `ENG-RPT-20261221-09` §2 | Now pins `2dabca0` / CI `50842070052`, with `previousGood` and `olderVerifiedBuild` kept and `apkSha256` documented as null |
