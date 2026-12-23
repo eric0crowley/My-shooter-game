@@ -6,9 +6,9 @@
 | **Source workspace** | Google Drive `RAGE-OF-FIGHT — Agent-Sync`, id `11keIhkBnyD4EPb0Tnj468dMPklYJwf_9` |
 | **Source of truth** | Google Drive. This mirror is derived and read-only. |
 | **First snapshot** | **2026-12-20** |
-| **Last snapshot** | **2026-12-23** (sync 9) |
+| **Last snapshot** | **2026-12-23** (sync 10) |
 | **Repository / branch** | `eric0crowley/My-shooter-game`, `arena/40b6e92f-my-shooter-game` |
-| **Base commit of the snapshot** | `e5b5427fb9e45addb8e0617656bc5fc7c43bba28` (sync 9) · sync 8 was `4bea96102ccbcb924cbac874002ef8c76bf833b6` · sync 4 was `c83a7160a07debe57a2634f31600823c17c38599`, sync 2 `4b198a0a98a02f8cd3726ce64f259a3c570e5375`, sync 1 `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
+| **Base commit of the snapshot** | `534b757a1c9e2dfa8e0816ccd2eb73710699fe63` (sync 9) · sync 8 was `4bea96102ccbcb924cbac874002ef8c76bf833b6` · sync 4 was `c83a7160a07debe57a2634f31600823c17c38599`, sync 2 `4b198a0a98a02f8cd3726ce64f259a3c570e5375`, sync 1 `373e4d642267f91aec6154cbe8465c6c8e0d5fba` |
 | **Mirror commit (content)** | sync 1: `c44daa729926bf0f60bf029b44173fd1a919c3c2` (§7 row 1) · sync 2: `905aba879c3e0d7481563498f8a9041affc490ae` (§7 row 2) |
 | **Snapshot clock basis** | UTC, cross-checked against Drive `modifiedTime` values and CI runs `50659877293` (2026-12-20T18:04Z, sync 1) and the sync-2 push on 2026-12-20 |
 | **Mirror state at handover** | always resolvable as `git log -1 --format=%H -- docs/agent-sync` |
@@ -47,7 +47,7 @@ interpretation of extracted text.
 | 18 | `XP-REPORT-PROJECT-WIDE-QA-01.md` | `1qtm7bCuvG2aBqkBauQ2mdJrtVyLWCoez` | `02-REVIEW-REPORTS/` | PROJECT-WIDE-QA-AUDIT-01 | 2026-12-20 | FULL | 553 | 553 | ✅ in sync |
 | 19 | `ENG-RPT-20261220-06-agent-sync-sync2-and-audit-report.md` | `1CEHYNO1fBXPT5QRSZt0jzCYZFHKV-vsV` | `01-ENGINEERING-REPORTS/` | PROJECT-WIDE-AUDIT-01 (B) / TASK-INFRA-01 | 2026-12-20 | FULL | 6,900 | 6,900 | ✅ in sync |
 | 20 | `ENG-RPT-20261220-07-phase1-decision-package.md` | `14ibxXkA2_scNwhBWSYHsyHSftYrph6J7` | `01-ENGINEERING-REPORTS/` | PROJECT-WIDE-AUDIT-01 (final pack) | 2026-12-20 | FULL | 16,079 | 16,079 | ✅ in sync |
-| 21 | `PROJECT-STATUS-BOARD.md` | `1BnlmvKlVC-jRq00_jZpJ6A55RaS5yY8W` | `04-TASK-BOARD/` | PROJECT-GOVERNANCE (owner decision D2) | 2026-12-22 | FULL | 7,329 | 7,329 | ✅ local sync 9 (Drive push pending when connected) |
+| 21 | `PROJECT-STATUS-BOARD.md` | `1BnlmvKlVC-jRq00_jZpJ6A55RaS5yY8W` | `04-TASK-BOARD/` | PROJECT-GOVERNANCE (owner decision D2) | 2026-12-22 | FULL | 7,331 | 7,331 | ✅ local sync 10 (Drive push pending when connected) |
 | 22 | `ENG-RPT-20261220-08-pw01-portrait-hud-b9f3650.md` | `1GJRLyRMdtX_eNXMRVefGxPyKhyKmpALA` | `01-ENGINEERING-REPORTS/` | PW-01 (portrait HUD) | 2026-12-20 | FULL | 7,725 | 7,725 | ✅ in sync |
 | 23 | `ENG-RPT-20261221-09-p0-closure-and-browser-tooling-2dabca0.md` | `1vGSGfLhQONKWV3lRLZ8OgrXJH-diGcjl` | `01-ENGINEERING-REPORTS/` | P0 (pin, browser smoke, docs, Chromium) | 2026-12-21 | FULL | 9,252 | 9,252 | ✅ in sync |
 | 24 | `PW01-FINAL-VERIFICATION.md` | `1VYditVIDpai4dYDcMfRdaQHDSf4gCCoN` | `02-REVIEW-REPORTS/` | QA-REVIEW-PW01-01 (independent) | 2026-12-22 | FULL | 5,643 | 5,643 | ✅ in sync |
@@ -165,6 +165,8 @@ Drive read; it cannot describe the binaries; it knows nothing about the contents
 | 8 | 2026-12-22 | the commit that adds this row | Sync 8: added `ENG-RPT-20261222-MASTER-AUDIT-01.md` (9,466 B, local copy, Drive upload pending) to `01-ENGINEERING-REPORTS/`; indexed the second independent QA agent's **PARTIAL** report (`1c4mvj0a_H2qWreUVfsWiWkrtXC7G1YyO`) and evidence bundle (`1ZPFb8U0yxXNGpQ-sofPvQ3753IhNgPIC`) in `02-REVIEW-REPORTS/README.md` (full byte-identical copy pending Google Drive connector); 27 full copies; `PROJECT-STATUS-BOARD.md` refreshed locally (`7,329` B) |
 
 | 9 | 2026-12-23 | the commit that adds this row | Sync 9: resolved `AUD-GOV-01` — advanced `CODE_REV` to `e5b5427fb9e45addb8e0617656bc5fc7c43bba28` after adding the opt-in `?test=1` read-only `window.gameState()` & `renderer.info` telemetry hook (`src/dev/TestHook.js`, `src/main.js`, `test/testHook.test.js` 4/4 pass, lint/build pass); `PROJECT-STATUS-BOARD.md` refreshed (`7,329` B) |
+
+| 10 | 2026-12-23 | the commit that adds this row | Sync 10: added `docs/AGENT-HANDOFF-NEXT.md` for incoming collaborating agent; recorded `tools/profile-maps.mjs` (`534b757`) and full 11-map `renderer.info` baseline (`docs/MAP-PERF-BASELINE.md`, `1df9e32`); advanced `CODE_REV` to `534b757a1c9e2dfa8e0816ccd2eb73710699fe63` |
 
 Future sessions append a row here after every sync and update the two snapshot dates at the top.
 Rows are never edited or removed.
