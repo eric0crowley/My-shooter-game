@@ -64,6 +64,7 @@ import { installProgressTransfer } from './ui/ProgressTransfer.js';
 import { createDevShot, installShotBindings } from './dev/ShotCapture.js';
 import { createDecalProbe } from './dev/DecalProbe.js';
 import { installDevMatchDemos, installMemLogProbe, installLayoutProbe, installShotProbes } from './dev/DevProbes.js';
+import { installTestHook } from './dev/TestHook.js';
 import { installDevConsoleLoggers, computePerfBreakdown } from './core/PerfBreakdown.js';
 import { buildPerfContext, createPerfTelemetry } from './core/PerfTelemetry.js';
 import { createPreferencesController } from './ui/PreferencesBinder.js';
@@ -1543,4 +1544,22 @@ function animateFrame(now) {
 }
 loadingReadiness.complete('runtime');
 bootDiagnostics.mark('runtime-ready');
+installTestHook({
+  getSnapshot: () => ({
+    playing: document.body.classList.contains('playing'),
+    running,
+    gameOver,
+    map: typeof currentMapId === 'string' ? currentMapId : null,
+    mode: null,
+    hp: player?.hp,
+    alive: player?.alive,
+    ammo: weapon?.ammo,
+    kills: null,
+    streakReady: (() => {
+      const btn = document.getElementById('streak-btn');
+      return Boolean(btn && !btn.hidden);
+    })(),
+    renderer,
+  }),
+});
 animate();
