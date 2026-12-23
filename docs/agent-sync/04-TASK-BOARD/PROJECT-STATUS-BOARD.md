@@ -1,13 +1,13 @@
 # PROJECT-STATUS-BOARD — خشم نبرد / Rage of Fight
 
 > نقطهٔ شروع برای فهم سریع وضعیت. **جایگزین هیچ گزارشی نیست**؛ جزئیات و شاهدها در گزارش‌های مرجع (Drive + آینهٔ GitHub) است.
-> آخرین به‌روزرسانی: **۲۰۲۶-۱۲-۲۲** (sync 8). هر نوبت فقط اگر تغییر واقعی باشد به‌روز می‌شود.
+> آخرین به‌روزرسانی: **۲۰۲۶-۱۲-۲۳** (sync 9). هر نوبت فقط اگر تغییر واقعی باشد به‌روز می‌شود.
 
 ## ۱. نسخهٔ معتبر کد
 
 | مورد | مقدار |
 |---|---|
-| `CODE_REV` | `2dabca001d8c1bd1562933f723ac71f98d4541f0` |
+| `CODE_REV` | `e5b5427fb9e45addb8e0617656bc5fc7c43bba28` |
 | ساخت تأییدشده | `project-manifest.json` → اجرای CI `50842070052` (#246) · artifact `17455632573` · zip `c866cf81…` |
 | نسخه | `1.9.45` (versionCode 96) |
 | تعریف | آخرین commitی که `src/`, `test/`, `public/`, `index.html`, `package.json`, `android/` یا workflow را تغییر داده — commitهای مستنداتی آن را جابه‌جا نمی‌کنند |
@@ -86,6 +86,6 @@
 | مورد | مقدار |
 |---|---|
 | Drive | `01-ENGINEERING-REPORTS` ۱۰ سند · `02-REVIEW-REPORTS` ۱۹ آیتم (تازه: `PW01-FINAL-VERIFICATION`, `PW01-STATE`, `XP-REPORT-PW01`, `PW01-EVIDENCE.zip`) · این Board در ریشه |
-| آینه | `docs/agent-sync/` · **sync 8** · گارد `tools/check-agent-sync.mjs` = PASS · ۲۷ کپی کامل |
+| آینه | `docs/agent-sync/` · **sync 9** · گارد `tools/check-agent-sync.mjs` = PASS · ۲۷ کپی کامل |
 | `CODE_REV` در آینه | با `SYNC-MANIFEST.md` هم‌گام است و فقط با تغییر واقعی کد/آزمون جابه‌جا می‌شود |
 | سیاست | مخزن عمومی (D1)؛ بحث ایجنت و تحویل‌ها فقط ایندکس، بدون محتوا |
